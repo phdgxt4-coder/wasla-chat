@@ -1,0 +1,172 @@
+'use strict';
+// Storage layer. Uses better-sqlite3 when it loads; otherwise falls back to the
+// built-in node:sqlite module (Node 22.13+), which needs no native install.
+const fs = require('fs');
+const path = require('path');
+
+// Columns added after the first release. Existing databases get them on boot; nothing is dropped.
+const USER_COLUMNS = {
+  avatar: 'TEXT',        // uploaded file name of the profile photo (in the uploads folder)
+  cover: 'TEXT',         // uploaded file name of the cover photo
+  email: 'TEXT',         // linked Gmail address (optional)
+  email_at: 'INTEGER',   // when the Gmail address was linked
+  pub_key: 'TEXT',       // end-to-end public key (JSON JWK). The server never sees the private key.
+  wrapped_key: 'TEXT',   // private key wrapped with a key derived from the password (JSON: salt, iv, ct)
+};
+
+// Message columns added later: kind (text or voice), file (voice blob name), enc (1 = end-to-end ciphertext).
+const MESSAGE_COLUMNS = {
+  kind: "TEXT NOT NULL DEFAULT 'text'",
+  file: 'TEXT',
+  enc: 'INTEGER NOT NULL DEFAULT 0',
+};
+
+function openDatabase(file) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  let db, engine;
+  try {
+    const Better = require('better-sqlite3');
+    db = new Better(file);
+    engine = 'better-sqlite3';
+  } catch (e) {
+    const { DatabaseSync } = require('node:sqlite');
+    db = new DatabaseSync(file);
+    engine = 'node:sqlite';
+  }
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      name TEXT NOT NULL,
+      pass_hash TEXT NOT NULL,
+      is_bot INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
+    CREATE TABLE IF NOT EXISTS contacts (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      contact_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (user_id, contact_id)
+    );
+    CREATE TABLE IF NOT EXISTS messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      from_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      to_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      text TEXT NOT NULL,
+      ts INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'sent',
+      cid TEXT,
+      UNIQUE (from_id, cid)
+    );
+    CREATE INDEX IF NOT EXISTS messages_pair ON messages(from_id, to_id, id);
+    CREATE INDEX IF NOT EXISTS messages_to_status ON messages(to_id, status);
+    CREATE TABLE IF NOT EXISTS posts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,            -- 'text' or 'photo'
+      body TEXT NOT NULL DEFAULT '',
+      file TEXT,                     -- uploaded photo file name (photo posts only)
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS posts_id ON posts(id);
+    CREATE TABLE IF NOT EXISTS post_likes (
+      post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (post_id, user_id)
+    );
+    CREATE TABLE IF NOT EXISTS post_comments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      body TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS post_comments_post ON post_comments(post_id, id);
+    CREATE TABLE IF NOT EXISTS stories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      file TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS stories_expires ON stories(expires_at);
+    CREATE TABLE IF NOT EXISTS email_codes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      purpose TEXT NOT NULL,         -- 'link' (connect Gmail) or 'reset' (password reset)
+      code_hash TEXT NOT NULL,
+      target TEXT,                   -- Gmail address the code was sent to
+      attempts INTEGER NOT NULL DEFAULT 0,
+      expires_at INTEGER NOT NULL,
+      used INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS email_codes_user ON email_codes(user_id, purpose, id);
+    CREATE TABLE IF NOT EXISTS message_likes (
+      message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (message_id, user_id)
+    );
+    CREATE TABLE IF NOT EXISTS comment_likes (
+      comment_id INTEGER NOT NULL REFERENCES post_comments(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (comment_id, user_id)
+    );
+    CREATE TABLE IF NOT EXISTS blobs (
+      name TEXT PRIMARY KEY,         -- encrypted voice file in the uploads folder
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      attached INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    );
+  `);
+
+  // Add missing user columns (older databases). Never drops anything.
+  const have = new Set(all0(db, 'PRAGMA table_info(users)').map(r => r.name));
+  for (const [col, type] of Object.entries(USER_COLUMNS)) {
+    if (!have.has(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} ${type}`);
+  }
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email) WHERE email IS NOT NULL');
+  const mHave = new Set(all0(db, 'PRAGMA table_info(messages)').map(r => r.name));
+  for (const [col, type] of Object.entries(MESSAGE_COLUMNS)) {
+    if (!mHave.has(col)) db.exec(`ALTER TABLE messages ADD COLUMN ${col} ${type}`);
+  }
+
+  // Small helper: prepared statements are cached per SQL string.
+  const cache = new Map();
+  const stmt = sql => {
+    let s = cache.get(sql);
+    if (!s) { s = db.prepare(sql); cache.set(sql, s); }
+    return s;
+  };
+  const tx = fn => {
+    db.exec('BEGIN IMMEDIATE');
+    try { const r = fn(); db.exec('COMMIT'); return r; }
+    catch (e) { try { db.exec('ROLLBACK'); } catch (_) { /* already closed */ } throw e; }
+  };
+  return {
+    engine,
+    run: (sql, ...p) => stmt(sql).run(...p),
+    get: (sql, ...p) => stmt(sql).get(...p),
+    all: (sql, ...p) => stmt(sql).all(...p),
+    tx,
+    close: () => { try { db.close(); } catch (e) { /* ignore */ } },
+  };
+}
+
+function all0(db, sql) {
+  const s = db.prepare(sql);
+  return s.all();
+}
+
+module.exports = { openDatabase };

@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#030405">
+<title>وصلة</title>
+<link rel="icon" href="data:,">
+<style>
+/* Some motion and style ideas come from Moments (guanmo-ai, MIT). Rewritten here in our own code. */
+:root{
+  --bg:#030405; --ink:#e9f7f0; --muted:#8ea79b; --faint:#5d7267;
+  --line:rgba(255,255,255,.1); --glass:rgba(255,255,255,.065);
+  --accent:#3dffa6; --accent-2:#14c9a2; --accent-ink:#03150d; --glow:rgba(61,255,166,.42);
+  --danger:#ff6f86; --read:#4fc3ff; --vh:100dvh;
+  --font:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);line-height:1.5;overflow-x:hidden;max-width:100%}
+body{min-height:100%;background:radial-gradient(ellipse at 50% 0%,rgba(61,255,166,.12),transparent 55%),linear-gradient(180deg,#050908,#020303)}
+[hidden],.hidden{display:none!important}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+img{max-width:100%}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.muted{color:var(--muted);font-size:.9rem;margin:8px 0}
+.glass{background:linear-gradient(150deg,rgba(255,255,255,.12),rgba(255,255,255,.035) 55%,rgba(61,255,166,.04));border:1px solid rgba(255,255,255,.14);-webkit-backdrop-filter:blur(18px) saturate(140%);backdrop-filter:blur(18px) saturate(140%);box-shadow:0 24px 60px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.14)}
+.screen{position:relative;z-index:1;min-height:var(--vh);width:100%;max-width:100%;overflow-x:hidden}
+.toast{position:fixed;left:50%;bottom:calc(72px + env(safe-area-inset-bottom));transform:translate(-50%,20px);z-index:50;max-width:calc(100vw - 24px);padding:10px 16px;border-radius:14px;background:rgba(10,20,16,.96);border:1px solid rgba(61,255,166,.35);font-size:.95rem;opacity:0;visibility:hidden;transition:transform .25s,opacity .25s,visibility .25s;pointer-events:none}
+.toast.show{transform:translate(-50%,0);opacity:1;visibility:visible}
+.conn{position:fixed;top:0;left:0;right:0;z-index:40;text-align:center;font-size:.8rem;padding:4px;background:rgba(255,111,134,.18);color:var(--danger);transform:translateY(-100%);transition:transform .2s}
+.conn.show{transform:none}
+
+/* sign-in */
+#auth{display:grid;place-items:center;padding:24px 14px}
+.auth-card{width:100%;max-width:420px;padding:clamp(20px,5vw,32px);border-radius:26px;animation:rise .6s cubic-bezier(.2,.7,.2,1) both}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.brand{font-size:1.6rem;font-weight:800;margin:0;letter-spacing:.01em}
+.brand em{font-style:normal;color:var(--accent);text-shadow:0 0 20px var(--glow)}
+.sub{margin:6px 0 16px;color:var(--muted);font-size:.95rem}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:rgba(0,0,0,.35);border:1px solid var(--line)}
+.tabs button{min-height:44px;border:0;border-radius:11px;background:transparent;color:var(--muted);font-weight:700}
+.tabs button.on{background:rgba(61,255,166,.16);color:var(--accent)}
+.field{display:grid;gap:4px;margin-top:12px;min-width:0}
+.field>label{font-size:.9rem;color:var(--muted)}
+.input{display:flex;align-items:center;min-height:50px;padding:0 14px;border-radius:14px;background:rgba(0,0,0,.4);border:1px solid var(--line);min-width:0}
+.input:focus-within{border-color:rgba(61,255,166,.75);box-shadow:0 0 0 4px rgba(61,255,166,.14)}
+.input input,.input textarea{flex:1;min-width:0;width:100%;border:0;outline:0;background:transparent;padding:12px 0;font-size:1rem}
+.input input::placeholder,textarea::placeholder{color:var(--faint)}
+.ltr{direction:ltr;text-align:left}
+.hint-txt{font-size:.85rem;color:var(--muted);margin:8px 0 0}
+.err{min-height:1.3em;margin:8px 0 0;font-size:.9rem;color:var(--danger)}
+.btn{display:block;width:100%;min-height:50px;margin-top:12px;border:0;border-radius:15px;background:linear-gradient(135deg,#5affba,#20e09a 55%,#12c4a0);color:var(--accent-ink);font-weight:800;font-size:1.02rem}
+.btn:active{transform:scale(.98)}
+.btn:disabled{opacity:.6;cursor:progress}
+.link{border:0;background:none;color:var(--accent);font-weight:700;padding:8px 4px;min-height:44px}
+.link-row{display:flex;justify-content:center;margin-top:4px}
+.step-box{margin-top:10px}
+
+/* app shell */
+#app{display:flex;flex-direction:column;height:var(--vh);max-height:var(--vh)}
+.topbar{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.03);min-width:0}
+.topbar .brand{font-size:1.15rem;margin:0;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar #meName{color:var(--muted);font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40%}
+.icon-btn{min-width:44px;min-height:44px;padding:0 10px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--ink);font-size:.9rem;flex:none}
+.pane{display:none;flex:1;min-height:0;overflow:hidden}
+.pane.on{display:flex;flex-direction:column}
+.tabbar{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:6px 8px calc(6px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:rgba(7,11,9,.92)}
+.tabbar button{min-height:48px;border:0;border-radius:12px;background:transparent;color:var(--muted);font-weight:700;font-size:.92rem}
+.tabbar button.on{color:var(--accent);background:rgba(61,255,166,.12)}
+
+/* chat pane */
+#paneChat{flex-direction:row}
+.side{display:flex;flex-direction:column;min-width:0;min-height:0;width:min(300px,38%);border-inline-end:1px solid var(--line);background:rgba(255,255,255,.02)}
+.find{padding:10px 12px}
+.find input{width:100%;min-height:44px;border-radius:14px;border:1px solid var(--line);background:rgba(0,0,0,.35);padding:0 14px;outline:0;color:var(--ink)}
+.find input:focus{border-color:rgba(61,255,166,.6)}
+.find-res{padding:0 12px}
+.find-row{display:flex;align-items:center;gap:8px;padding:6px 0}
+.contacts{flex:1;min-height:0;overflow-y:auto;padding:4px 8px 12px;display:flex;flex-direction:column;gap:2px}
+.empty-list{padding:20px;text-align:center;color:var(--muted)}
+.contact{display:flex;align-items:center;gap:10px;width:100%;padding:10px;border-radius:16px;border:0;background:transparent;text-align:start;min-height:64px;min-width:0}
+.contact:hover{background:rgba(255,255,255,.05)}
+.contact.on{background:rgba(61,255,166,.12)}
+.cinfo{flex:1;min-width:0;display:flex;flex-direction:column}
+.cinfo b{font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cinfo small{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.85rem}
+.cmeta{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
+.cmeta small{color:var(--muted);font-size:.75rem}
+.badge{min-width:22px;height:22px;padding:0 6px;border-radius:99px;background:var(--accent);color:var(--accent-ink);font-size:.78rem;font-weight:800;display:grid;place-items:center}
+.avatar{position:relative;flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:var(--accent-ink);background:linear-gradient(135deg,#5affba,#13c9a2);object-fit:cover;overflow:visible}
+.avatar.sm{width:40px;height:40px}
+.avatar.xs{width:30px;height:30px;font-size:.8rem}
+img.avatar{display:block}
+.avatar.online::after{content:"";position:absolute;inset-inline-end:0;bottom:0;width:12px;height:12px;border-radius:50%;background:var(--accent);border:2px solid #0a0f0d;box-shadow:0 0 8px var(--glow)}
+#chatCol{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative}
+#chatEmpty{margin:auto;text-align:center;color:var(--muted);padding:24px}
+#chatEmpty h2{color:var(--ink);font-size:1.15rem;margin:0 0 6px}
+#chatCol:not(.open) .chat-in{display:none}
+#chatCol.open #chatEmpty{display:none}
+.chat-in{display:flex;flex-direction:column;flex:1;min-height:0}
+.chat-head{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.03);min-width:0}
+.back{display:none;min-width:44px;min-height:44px;border:0;background:transparent;color:var(--accent);font-size:1.3rem}
+.h-text{min-width:0;flex:1;display:flex;flex-direction:column}
+.h-text b{font-size:1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#peerState{color:var(--muted);font-size:.85rem}
+#peerState.typing{color:var(--accent)}
+.msgs{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:6px;padding:14px clamp(10px,3vw,22px);background:radial-gradient(circle at 20% 0%,rgba(61,255,166,.07),transparent 45%),#050806;overscroll-behavior:contain}
+.row{display:flex;min-width:0}
+.row.mine{justify-content:flex-end}
+.row.theirs{justify-content:flex-start}
+.bubble{position:relative;max-width:min(80%,520px);min-width:0;padding:8px 12px 5px;border-radius:18px;overflow-wrap:anywhere}
+.theirs .bubble{background:rgba(255,255,255,.08);border:1px solid var(--line)}
+.mine .bubble{background:linear-gradient(135deg,#5affba,#14c9a2);color:var(--accent-ink);box-shadow:0 6px 18px rgba(61,255,166,.18)}
+.txt{margin:0;white-space:pre-wrap}
+.meta{display:flex;align-items:center;justify-content:flex-end;gap:6px;direction:ltr;font-size:.75rem;color:var(--muted);margin-top:2px}
+.mine .meta{color:rgba(3,21,13,.7)}
+.like{display:inline-flex;align-items:center;gap:3px;min-width:34px;min-height:26px;padding:0 6px;border:0;border-radius:9px;background:rgba(255,255,255,.08);color:inherit;font-size:.75rem}
+.like.on{color:#ff5d7a}
+.mine .like{background:rgba(3,21,13,.12)}
+.like:disabled{opacity:.5}
+.like-post.on,.like-c.on{color:#ff5d7a}
+.tick{letter-spacing:-.15em;font-weight:700}
+.tick.read{color:var(--read)}
+.tick.fail{color:var(--danger)}
+.tick.pending{letter-spacing:0}
+.composer{position:relative;display:flex;align-items:center;gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:rgba(255,255,255,.03);min-width:0;overflow:visible}
+.composer .input{flex:1;min-width:0;min-height:46px;padding:0 10px 0 12px}
+.composer .input input{padding:10px 4px}
+.mic{min-width:44px;min-height:44px;padding:0;border:0;border-radius:12px;background:transparent;font-size:1.25rem;flex:none}
+.mic.rec{color:#ff5d6c;background:rgba(255,93,108,.15)}
+.mic:disabled{opacity:.35}
+.rec-bar{position:absolute;inset:0;display:flex;align-items:center;gap:10px;padding:0 12px;background:rgba(10,16,13,.98);z-index:3}
+.rec-dot{width:10px;height:10px;border-radius:50%;background:#ff5d6c;animation:recp 1s infinite;flex:none}
+@keyframes recp{50%{opacity:.2}}
+.rec-x{margin-inline-start:auto;min-height:40px;border:0;background:rgba(255,255,255,.1);border-radius:10px;padding:0 12px}
+#recTime{font-variant-numeric:tabular-nums}
+.send{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:64px;min-height:46px;padding:0 12px;border:0;border-radius:14px;background:linear-gradient(135deg,#5affba,#14c9a2);color:var(--accent-ink);font-weight:800;box-shadow:0 8px 22px rgba(61,255,166,.25);overflow:visible}
+.send:active{transform:scale(.97)}
+.send.hidden{display:none}
+.send .plane{display:inline-grid;place-items:center;width:18px;height:18px;margin-inline-end:6px;position:relative;z-index:2}
+.send .plane svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.send .lbl{display:grid;overflow:hidden;height:1.4em}
+.send .lbl span{grid-area:1/1;transition:transform .35s cubic-bezier(.3,1.4,.5,1),opacity .25s}
+.send .lbl .l2{transform:translateY(110%);opacity:0}
+.send.sent .lbl .l1{transform:translateY(-110%);opacity:0}
+.send.sent .lbl .l2{transform:none;opacity:1}
+.typing-dots{display:flex;gap:4px;padding:10px 12px}
+.typing-dots span{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:dot 1.2s infinite}
+.typing-dots span:nth-child(2){animation-delay:.15s}
+.typing-dots span:nth-child(3){animation-delay:.3s}
+@keyframes dot{0%,60%,100%{opacity:.3}30%{opacity:1}}
+
+/* voice */
+.voice{display:flex;align-items:center;gap:10px;min-width:200px;padding:2px 0}
+.v-play{position:relative;display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:#03150d;color:#5affba;flex:none}
+.mine .v-play{background:#03150d;color:#5affba}
+.v-play .tri{width:0;height:0;border-style:solid;border-width:8px 0 8px 13px;border-color:transparent transparent transparent currentColor;margin-inline-start:3px}
+.v-play.playing .tri{width:12px;height:14px;border:0;margin:0;background:linear-gradient(90deg,currentColor 0 4px,transparent 4px 8px,currentColor 8px 12px)}
+.v-bars{flex:1;min-width:0;height:34px;display:flex;align-items:center;gap:2px;touch-action:none;cursor:pointer;padding:0 2px}
+.v-bars i{flex:1;min-width:2px;max-width:5px;border-radius:3px;background:rgba(3,21,13,.3)}
+.theirs .v-bars i{background:rgba(255,255,255,.22)}
+.v-bars i.on{background:currentColor}
+.theirs .v-bars i.on{background:var(--accent)}
+.v-dur{font-size:.75rem;font-variant-numeric:tabular-nums;min-width:34px;text-align:center;direction:ltr}
+
+/* feed */
+.post-wrap{flex:1;min-height:0;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:12px}
+.compose{border-radius:20px;padding:12px;display:grid;gap:8px;min-width:0}
+.compose textarea{width:100%;min-height:64px;resize:vertical;border-radius:14px;border:1px solid var(--line);background:rgba(0,0,0,.35);padding:10px 12px;outline:0}
+.compose textarea:focus{border-color:rgba(61,255,166,.6)}
+.compose-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.file-pick{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border-radius:12px;border:1px dashed rgba(61,255,166,.5);color:var(--accent);cursor:pointer;font-size:.9rem;max-width:100%}
+.file-pick small{color:var(--muted);margin-inline-start:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px}
+.file-pick input{display:none}
+.mini{min-height:40px;padding:0 14px;border-radius:12px;border:0;background:rgba(61,255,166,.18);color:var(--accent);font-weight:700}
+.mini:disabled{opacity:.5}
+.card{border-radius:20px;padding:12px;min-width:0;overflow:hidden}
+.post-head{display:flex;align-items:center;gap:10px;min-width:0}
+.who{display:flex;flex-direction:column;min-width:0}
+.who small{color:var(--muted);font-size:.8rem}
+.linkish{border:0;background:none;padding:0;color:var(--accent);font-weight:800;text-align:start;min-height:24px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.post-body{margin:10px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.post-img{display:block;width:100%;height:auto;max-height:70vh;object-fit:contain;margin-top:10px;border-radius:14px;background:#000}
+.actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.act{min-height:40px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--ink);font-size:.9rem}
+.act.on{color:#ff5d7a;border-color:rgba(255,93,122,.4)}
+.comments{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.cmt-list{display:grid;gap:8px}
+.cmt-row{display:flex;gap:8px;min-width:0}
+.cmt-body{min-width:0;flex:1}
+.cmt-body b{font-size:.85rem}
+.cmt-body p{margin:2px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.like-c{min-height:28px;border:0;background:none;color:var(--muted);font-size:.8rem;padding:0}
+.cmt-in{display:flex;gap:8px;margin-top:8px;min-width:0}
+.cmt-in input{flex:1;min-width:0;min-height:40px;border-radius:12px;border:1px solid var(--line);background:rgba(0,0,0,.35);padding:0 12px;outline:0}
+#feedMore{margin:4px auto 0}
+
+/* stories */
+.stories{display:flex;gap:12px;overflow-x:auto;padding:4px 2px 8px;min-width:0}
+.story{flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;width:70px;border:0;background:none;padding:0;color:var(--ink)}
+.story small{font-size:.75rem;color:var(--muted);max-width:70px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.story .ring{display:grid;place-items:center;width:62px;height:62px;border-radius:50%;padding:3px;background:linear-gradient(135deg,#5affba,#14c9a2)}
+.story .ring .avatar{width:54px;height:54px;border:2px solid var(--bg)}
+.story.seen .ring{background:rgba(255,255,255,.2)}
+.story.add .ring{background:rgba(255,255,255,.07);border:1px dashed rgba(61,255,166,.6);cursor:pointer}
+.story.add .plus{font-size:1.8rem;color:var(--accent);line-height:1}
+.story.add input{display:none}
+#storyView{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.94);display:grid;place-items:center;padding:12px}
+#storyView.hidden{display:none}
+#storyImg{max-width:100%;max-height:82vh;border-radius:14px;object-fit:contain}
+#storyMeta{position:absolute;bottom:18px;left:0;right:0;text-align:center;color:var(--ink);font-size:.9rem;padding:0 12px}
+#storyClose{position:absolute;top:10px;inset-inline-end:10px;min-width:44px;min-height:44px;border:0;border-radius:12px;background:rgba(255,255,255,.12);color:var(--ink);font-size:1.1rem}
+
+/* profile */
+.prof{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.cover{height:150px;background:linear-gradient(135deg,rgba(61,255,166,.25),rgba(20,201,162,.08)) center/cover no-repeat;position:relative}
+.prof-head{padding:0 14px;margin-top:-40px;display:flex;align-items:flex-end;gap:12px;min-width:0}
+.prof-av{width:84px;height:84px;border-radius:50%;border:3px solid var(--bg);background:linear-gradient(135deg,#5affba,#13c9a2);color:var(--accent-ink);display:grid;place-items:center;font-size:1.8rem;font-weight:800;overflow:hidden;flex:none}
+.prof-av img{width:100%;height:100%;object-fit:cover}
+.prof-txt{min-width:0;padding-bottom:6px}
+.prof-txt b{font-size:1.1rem;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prof-txt small{color:var(--muted)}
+.prof-actions{display:flex;flex-wrap:wrap;gap:8px;padding:12px 14px;min-width:0}
+.prof-actions label,.prof-actions .mini{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 14px;border-radius:12px;background:rgba(255,255,255,.08);border:1px solid var(--line);cursor:pointer;font-size:.9rem;color:var(--ink)}
+.prof-actions input{display:none}
+.prof-items{display:flex;flex-direction:column;gap:12px;padding:0 12px 16px;min-width:0}
+
+/* account sheet */
+#sheet{position:fixed;inset:0;z-index:45;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
+#sheet.hidden{display:none}
+.sheet-card{width:100%;max-width:460px;max-height:90vh;overflow-y:auto;padding:18px;border-radius:24px 24px 0 0;background:#0a1210;border:1px solid var(--line);position:relative}
+.sheet-card h3{margin:0 0 6px;font-size:1.1rem}
+.sheet-x{position:absolute;top:10px;inset-inline-end:10px;min-width:44px;min-height:44px;border:0;background:transparent;color:var(--muted);font-size:1.2rem}
+.acct-list{display:grid;gap:10px;margin-top:12px}
+.warn-box{margin-top:12px;padding:14px;border-radius:16px;border:1px solid rgba(255,111,134,.5);background:rgba(255,111,134,.08)}
+.warn-box p{margin:0 0 10px}
+.warn-row{display:flex;gap:8px;flex-wrap:wrap}
+.warn-row button{flex:1;min-height:46px;border-radius:12px;border:0;font-weight:800;min-width:120px}
+.warn-yes{background:var(--danger);color:#1a0206}
+.warn-no{background:rgba(255,255,255,.1);color:var(--ink)}
+.danger-btn{min-height:46px;border-radius:12px;border:1px solid rgba(255,111,134,.5);background:transparent;color:var(--danger);font-weight:700}
+.linkbox{display:grid;gap:8px;padding:12px;border-radius:14px;border:1px solid var(--line);background:rgba(0,0,0,.25)}
+
+/* motion */
+.pop{animation:pop .25s ease-out both}
+@keyframes pop{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.like.pop svg,.like.pop{animation:heart .4s ease-out}
+@keyframes heart{0%{transform:scale(1)}30%{transform:scale(.8)}60%{transform:scale(1.2)}100%{transform:scale(1)}}
+.skel{display:block;border-radius:8px;background:linear-gradient(90deg,rgba(255,255,255,.05),rgba(255,255,255,.15),rgba(255,255,255,.05)) 0 0/200% 100%;animation:shimmer 1.4s linear infinite;height:12px;margin:8px 0}
+@keyframes shimmer{from{background-position:100% 0}to{background-position:-100% 0}}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
+}
+
+/* small phones (360px and up) */
+@media (max-width:640px){
+  #paneChat{flex-direction:column}
+  .side{width:100%;flex:1;border-inline-end:0}
+  #chatCol{display:none}
+  #chatCol.open{display:flex}
+  #paneChat:has(#chatCol.open) .side{display:none}
+  .back{display:inline-flex;align-items:center;justify-content:center}
+  .bubble{max-width:86%}
+  .topbar #meName{display:none}
+  .prof-av{width:76px;height:76px}
+  .card,.compose{padding:10px}
+}
+@media (min-width:641px){
+  .auth-card{max-width:440px}
+  #app{max-width:1120px;margin:0 auto;width:100%}
+}
+</style>
+</head>
+<body>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="conn" class="conn" role="status" aria-live="polite"></div>
+
+<!-- sign in / sign up -->
+<section id="auth" class="screen hidden" aria-label="دخول">
+  <div class="auth-card glass">
+    <h1 class="brand">و<em>صلة</em></h1>
+    <p class="sub">شات ومنشورات، والشات الخاص متشفر على جهازك</p>
+    <div class="tabs" role="tablist">
+      <button id="tabLogin" type="button" role="tab">دخول</button>
+      <button id="tabSignup" type="button" role="tab">حساب جديد</button>
+    </div>
+    <form id="authForm" novalidate>
+      <div class="field">
+        <label for="aUser">اسم المستخدم</label>
+        <div class="input"><input id="aUser" class="ltr" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required></div>
+      </div>
+      <div class="field">
+        <label for="aPass">الباسورد</label>
+        <div class="input"><input id="aPass" class="ltr" type="password" name="password" autocomplete="current-password" maxlength="64" required></div>
+      </div>
+      <p id="aHint" class="hint-txt"></p>
+      <p id="aErr" class="err" aria-live="polite"></p>
+      <button id="aGo" class="btn" type="submit">دخول</button>
+      <div id="forgot" class="link-row"><button class="link" type="button" id="forgotBtn">نسيت الباسورد؟</button></div>
+    </form>
+    <div id="resetBox" class="step-box hidden">
+      <div id="rStep1">
+        <div class="field">
+          <label for="rUser">اسم المستخدم</label>
+          <div class="input"><input id="rUser" class="ltr" autocapitalize="none" maxlength="20"></div>
+        </div>
+        <button id="rGo1" class="btn" type="button">ابعت الكود على الجيميل</button>
+      </div>
+      <div id="rStep2" class="hidden">
+        <div class="field">
+          <label for="rCode">الكود اللي وصلك (6 أرقام)</label>
+          <div class="input"><input id="rCode" class="ltr" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
+        </div>
+        <div class="field">
+          <label for="rPass">الباسورد الجديد</label>
+          <div class="input"><input id="rPass" class="ltr" type="password" autocomplete="new-password" maxlength="64"></div>
+        </div>
+        <p class="hint-txt">لو غيرت الباسورد، الرسايل المشفرة القديمة مش هتتفتح تاني.</p>
+        <button id="rGo2" class="btn" type="button">غيّر الباسورد</button>
+      </div>
+      <div class="link-row"><button id="rBack" class="link" type="button">رجوع</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- unlock on a new device or after the local key is gone -->
+<section id="unlock" class="screen hidden" aria-label="فتح الشات المشفر">
+  <div class="auth-card glass">
+    <h1 id="unlockTitle" class="brand" style="font-size:1.3rem"></h1>
+    <p id="unlockHint" class="sub"></p>
+    <form id="unlockForm">
+      <div class="field">
+        <label for="unlockPass">الباسورد</label>
+        <div class="input"><input id="unlockPass" class="ltr" type="password" autocomplete="current-password" maxlength="64"></div>
+      </div>
+      <p id="unlockErr" class="err" aria-live="polite"></p>
+      <button id="unlockGo" class="btn" type="submit">افتح</button>
+    </form>
+    <div class="link-row"><button id="unlockOut" class="link" type="button">اخرج</button></div>
+  </div>
+</section>
+
+<!-- signed in -->
+<section id="app" class="screen hidden" aria-label="وصلة">
+  <header class="topbar">
+    <h1 class="brand">و<em>صلة</em></h1>
+    <span id="meName"></span>
+    <button id="acctBtn" class="icon-btn" type="button" aria-label="حسابي">حسابي</button>
+  </header>
+
+  <section id="paneChat" class="pane on" aria-label="الشات">
+    <aside class="side">
+      <div class="find">
+        <label class="sr" for="findInput">ابحث عن حد</label>
+        <input id="findInput" type="search" placeholder="ابحث باسم المستخدم" autocapitalize="none" maxlength="20">
+      </div>
+      <div id="findRes" class="find-res"></div>
+      <div id="contacts" class="contacts"></div>
+      <p id="contactsEmpty" class="empty-list hidden">لسه مفيش جهات اتصال. ابحث عن اسم مستخدم وضيفه.</p>
+    </aside>
+    <div id="chatCol" class="chat-col">
+      <div id="chatEmpty">
+        <h2>اختار حد من الجهات</h2>
+        <p>الرسايل الخاصة متشفرة من طرف لطرف.</p>
+      </div>
+      <div class="chat-in">
+        <div class="chat-head">
+          <button id="backBtn" class="back" type="button" aria-label="رجوع">&rarr;</button>
+          <span id="peerAv" class="avatar sm"></span>
+          <div class="h-text">
+            <b id="peerName"></b>
+            <small id="peerState"></small>
+          </div>
+        </div>
+        <div id="msgs" class="msgs" role="log" aria-live="polite"></div>
+        <div class="composer">
+          <div id="recBar" class="rec-bar hidden">
+            <span class="rec-dot" aria-hidden="true"></span>
+            <span id="recTime">0:00</span>
+            <button id="recCancel" class="rec-x" type="button">إلغاء</button>
+          </div>
+          <button id="micBtn" class="mic" type="button" aria-label="رسالة صوتية" title="سجّل رسالة صوتية">&#127897;</button>
+          <input id="audioFile" type="file" accept="audio/*" capture class="hidden">
+          <div class="input">
+            <label class="sr" for="msgInput">اكتب رسالتك</label>
+            <input id="msgInput" type="text" autocomplete="off" maxlength="2000" placeholder="اكتب رسالة">
+          </div>
+          <button id="sendBtn" class="send" type="button" aria-label="ابعت">
+            <span class="plane" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg></span>
+            <span class="lbl"><span class="l1">ابعت</span><span class="l2">اتبعت</span></span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="paneFeed" class="pane" aria-label="المنشورات">
+    <div class="post-wrap">
+      <div id="stories" class="stories" aria-label="القصص"></div>
+      <div class="compose glass">
+        <label class="sr" for="postText">اكتب منشور</label>
+        <textarea id="postText" maxlength="500" placeholder="إيه اللي في بالك؟"></textarea>
+        <div class="compose-row">
+          <label class="file-pick">
+            <span>صورة</span>
+            <input id="postPhoto" type="file" accept="image/jpeg,image/png,image/gif,image/webp">
+          </label>
+          <small id="postPhotoName" class="muted"></small>
+          <button id="postGo" class="mini" type="button">انشر</button>
+        </div>
+      </div>
+      <div id="feed" class="feed"></div>
+      <p id="feedEmpty" class="muted hidden">لسه مفيش منشورات. كن أول واحد.</p>
+      <button id="feedMore" class="mini hidden" type="button">منشورات أكتر</button>
+    </div>
+  </section>
+
+  <section id="paneMe" class="pane" aria-label="البروفايل">
+    <div class="prof">
+      <div id="profCover" class="cover"></div>
+      <div class="prof-head">
+        <div id="profAv" class="prof-av"></div>
+        <div class="prof-txt">
+          <b id="profName"></b>
+          <small id="profMeta"></small>
+        </div>
+      </div>
+      <div id="profMine" class="prof-actions">
+        <label>غيّر صورتي<input id="avatarFile" type="file" accept="image/jpeg,image/png,image/gif,image/webp"></label>
+        <label>غيّر صورة الغلاف<input id="coverFile" type="file" accept="image/jpeg,image/png,image/gif,image/webp"></label>
+      </div>
+      <div id="profOther" class="prof-actions hidden">
+        <button id="profAdd" class="mini" type="button">ضيفه</button>
+        <button id="profChat" class="mini" type="button">ابعتله رسالة</button>
+      </div>
+      <div id="profItems" class="prof-items"></div>
+    </div>
+  </section>
+
+  <nav class="tabbar" aria-label="التنقل">
+    <button type="button" data-tab="chat" class="on">الشات</button>
+    <button type="button" data-tab="feed">المنشورات</button>
+    <button type="button" data-tab="me">أنا</button>
+  </nav>
+</section>
+
+<!-- account sheet -->
+<div id="sheet" class="hidden" role="dialog" aria-modal="true" aria-label="حسابي">
+  <div class="sheet-card glass">
+    <button id="sheetClose" class="sheet-x" type="button" aria-label="اقفل">&times;</button>
+    <h3 id="acctName"></h3>
+    <p id="acctMail" class="muted"></p>
+    <div class="acct-list">
+      <div id="linkBox" class="linkbox">
+        <p class="muted" style="margin:0">اربط جيميلك عشان حسابك يفضل محفوظ.</p>
+        <label class="sr" for="linkMail">الجيميل</label>
+        <input id="linkMail" class="input ltr" style="padding:10px 14px" type="email" placeholder="name@gmail.com" autocomplete="email">
+        <button id="linkGo1" class="mini" type="button">ابعت كود</button>
+        <div id="linkStep2" class="hidden" style="display:grid;gap:8px">
+          <label class="sr" for="linkCode">الكود</label>
+          <input id="linkCode" class="input ltr" style="padding:10px 14px" inputmode="numeric" maxlength="6" placeholder="6 أرقام">
+          <button id="linkGo2" class="mini" type="button">اربط</button>
+        </div>
+        <p id="linkNote" class="muted" style="margin:0"></p>
+      </div>
+      <button id="logoutBtn" class="danger-btn" type="button">اخرج</button>
+    </div>
+    <div id="warn" class="warn-box hidden" role="alertdialog">
+      <p>انت مش رابط حسابك بجيميل، كل اللي فيه هيتحذف. موافق تحذف؟</p>
+      <div class="warn-row">
+        <button id="warnYes" class="warn-yes" type="button">موافق، احذف</button>
+        <button id="warnNo" class="warn-no" type="button">لأ، خليني داخل</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- story viewer -->
+<div id="storyView" class="hidden" role="dialog" aria-modal="true" aria-label="القصة">
+  <button id="storyClose" type="button" aria-label="اقفل">&times;</button>
+  <img id="storyImg" alt="">
+  <p id="storyMeta"></p>
+</div>
+
+<script src="/app.js" defer></script>
+</body>
+</html>

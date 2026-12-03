@@ -1,0 +1,20 @@
+{
+  "name": "wasla-chat",
+  "version": "1.0.0",
+  "description": "وصلة - شات لحظي بحسابات حقيقية (Express + WebSocket + SQLite)",
+  "main": "server.js",
+  "private": true,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/e2e.mjs"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.2.0",
+    "express": "^5.1.0",
+    "nodemailer": "^7.0.13",
+    "ws": "^8.18.0"
+  }
+}

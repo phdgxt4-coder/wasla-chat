@@ -1,0 +1,29 @@
+# وصلة على Render (الخطة المجانية). الملف ده بيتقري من Render لما تعمل Blueprint
+services:
+  - type: web
+    name: wasla-chat
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: 22.13.0
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: BOT_ENABLED
+        value: "1"
+      - key: SESSION_DAYS
+        value: "30"
+      # رابط الموقع بعد ما Render يديهولك، مثال: https://wasla-chat.onrender.com
+      - key: ALLOWED_ORIGINS
+        sync: false
+      # الجيميل (اختياري). لو فاضيين، أكواد الجيميل بتتطبع في لوج السيرفر بس
+      - key: GMAIL_USER
+        sync: false
+      - key: GMAIL_APP_PASSWORD
+        sync: false

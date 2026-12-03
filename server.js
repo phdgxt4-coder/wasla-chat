@@ -1,0 +1,873 @@
+'use strict';
+// وصلة: HTTP API + WebSocket chat server. Serves the client from ./public.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const express = require('express');
+const { WebSocketServer, WebSocket } = require('ws');
+const { openDatabase } = require('./src/db');
+const { hashPassword, verifyPassword, newToken, tokenHash, makeLimiter } = require('./src/auth');
+const { cleanUsername, validUsername, validPassword, cleanText, cleanBody, cleanCode, cleanEmail, cleanCipher, cleanKeyJson } = require('./src/validate');
+const uploads = require('./src/uploads');
+const mail = require('./src/mail');
+
+// ---------- config (see .env.example) ----------
+const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOST || '0.0.0.0';
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+// Photos live here (gitignored). Free hosts may wipe local disks: see README for a persistent disk.
+const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, 'uploads');
+const SESSION_DAYS = Number(process.env.SESSION_DAYS) || 30;
+const IS_PROD = process.env.NODE_ENV === 'production';
+const COOKIE_SECURE = process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === '1' : IS_PROD;
+const BOT_ENABLED = process.env.BOT_ENABLED !== '0';
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+const COOKIE = 'wasla_sid';
+const BOT_USER = 'wasla_bot';
+const BOT_NAME = 'بوت وصلة';
+const RESERVED = new Set([BOT_USER, 'admin', 'system']);
+
+const db = openDatabase(path.join(DATA_DIR, 'wasla.db'));
+const log = (...a) => console.log(new Date().toISOString(), ...a);
+
+// Expired sessions are dropped at boot.
+db.run('DELETE FROM sessions WHERE expires_at < ?', Date.now());
+
+// ---------- rate limits ----------
+const loginByUser = makeLimiter({ limit: 5, windowMs: 15 * 60 * 1000 });
+const loginByIp = makeLimiter({ limit: 40, windowMs: 15 * 60 * 1000 });
+const signupByIp = makeLimiter({ limit: 20, windowMs: 60 * 60 * 1000 });
+const codeByUser = makeLimiter({ limit: 5, windowMs: 15 * 60 * 1000 });   // code requests per member
+const codeTryByUser = makeLimiter({ limit: 5, windowMs: 10 * 60 * 1000 }); // wrong code tries
+const resetByIp = makeLimiter({ limit: 10, windowMs: 60 * 60 * 1000 });
+const postByUser = makeLimiter({ limit: 20, windowMs: 10 * 60 * 1000 });
+const uploadByUser = makeLimiter({ limit: 30, windowMs: 60 * 60 * 1000 });
+const commentByUser = makeLimiter({ limit: 40, windowMs: 10 * 60 * 1000 });
+const likeByUser = makeLimiter({ limit: 120, windowMs: 10 * 60 * 1000 });
+const CODE_TTL_MS = 10 * 60 * 1000;
+const CODE_MAX_TRIES = 5;
+const STORY_TTL_MS = 24 * 60 * 60 * 1000;
+const VOICE_MAX = 400 * 1024;       // encrypted voice note (60 s is about 150 KB)
+const VOICE_RE = /^[a-f0-9]{32}\.bin$/;
+const likeMsgByUser = makeLimiter({ limit: 300, windowMs: 10 * 60 * 1000 });
+const voiceByUser = makeLimiter({ limit: 60, windowMs: 60 * 60 * 1000 });
+
+// ---------- bot account ----------
+let botId = null;
+async function ensureBot() {
+  if (!BOT_ENABLED) return;
+  const row = db.get('SELECT id FROM users WHERE username = ?', BOT_USER);
+  if (row) { botId = row.id; return; }
+  // Random password nobody knows: the bot cannot be logged into.
+  const hash = await hashPassword(crypto.randomBytes(24).toString('hex') + 'a1');
+  const info = db.run('INSERT INTO users (username, name, pass_hash, is_bot, created_at) VALUES (?, ?, ?, 1, ?)', BOT_USER, BOT_NAME, hash, Date.now());
+  botId = Number(info.lastInsertRowid);
+  // Everyone already registered gets the bot as a contact.
+  db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) SELECT id, ?, ? FROM users WHERE is_bot = 0', botId, Date.now());
+  db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) SELECT ?, id, ? FROM users WHERE is_bot = 0', botId, Date.now());
+}
+
+// ---------- sessions ----------
+function createSession(userId) {
+  const token = newToken();
+  const now = Date.now();
+  db.run('INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)', tokenHash(token), userId, now + SESSION_DAYS * 86400000, now);
+  return token;
+}
+function userFromToken(token) {
+  if (!token || typeof token !== 'string' || token.length > 100) return null;
+  const row = db.get(
+    'SELECT u.id, u.username, u.name, u.is_bot, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?',
+    tokenHash(token)
+  );
+  if (!row || row.expires_at < Date.now()) return null;
+  return { id: row.id, username: row.username, name: row.name, isBot: !!row.is_bot };
+}
+function parseCookies(header) {
+  const out = {};
+  String(header || '').split(';').forEach(part => {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  });
+  return out;
+}
+function setSessionCookie(res, token) {
+  const parts = [`${COOKIE}=${encodeURIComponent(token)}`, 'HttpOnly', 'Path=/', 'SameSite=Lax', `Max-Age=${SESSION_DAYS * 86400}`];
+  if (COOKIE_SECURE) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+function clearSessionCookie(res) {
+  const parts = [`${COOKIE}=`, 'HttpOnly', 'Path=/', 'SameSite=Lax', 'Max-Age=0'];
+  if (COOKIE_SECURE) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+function currentUser(req) { return userFromToken(parseCookies(req.headers.cookie)[COOKIE]); }
+
+function requireUser(req, res, next) {
+  const me = currentUser(req);
+  if (!me) return res.status(401).json({ error: 'not_signed_in' });
+  req.me = me;
+  next();
+}
+
+// ---------- presence and sockets ----------
+const sockets = new Map(); // userId -> Set<WebSocket>
+const isOnline = id => (botId === id) || (sockets.get(id)?.size > 0);
+function sendTo(userId, payload) {
+  const set = sockets.get(userId);
+  if (!set) return;
+  const data = JSON.stringify(payload);
+  for (const ws of set) if (ws.readyState === WebSocket.OPEN) ws.send(data);
+}
+function contactIds(userId) {
+  return db.all('SELECT contact_id AS id FROM contacts WHERE user_id = ?', userId).map(r => r.id);
+}
+function usernameOf(id) {
+  const r = db.get('SELECT username FROM users WHERE id = ?', id);
+  return r ? r.username : null;
+}
+
+// ---------- messages ----------
+const MSG_SQL = `SELECT m.id, m.cid, m.text, m.ts, m.status, m.kind, m.file, m.enc, m.from_id, m.to_id, f.username AS from_u, t.username AS to_u,
+  (SELECT COUNT(*) FROM message_likes ml WHERE ml.message_id = m.id) AS likes
+  FROM messages m JOIN users f ON f.id = m.from_id JOIN users t ON t.id = m.to_id`;
+// Text is plain for the demo bot and ciphertext (enc = 1) for everyone else. The server cannot read enc messages.
+const viewMsg = r => ({
+  id: r.id, cid: r.cid, from: r.from_u, to: r.to_u, text: r.text, ts: r.ts, status: r.status,
+  kind: r.kind || 'text', voice: r.file ? '/api/voice/' + r.file : null, enc: !!r.enc, likes: r.likes || 0,
+});
+
+// Marks a message delivered when the recipient is online, tells the sender, and returns the new view.
+function deliverIfOnline(msgId) {
+  const row = db.get(`${MSG_SQL} WHERE m.id = ?`, msgId);
+  if (!row || !isOnline(row.to_id)) return null;
+  if (row.status === 'sent') {
+    db.run("UPDATE messages SET status = 'delivered' WHERE id = ? AND status = 'sent'", msgId);
+    sendTo(row.from_id, { type: 'status', ids: [msgId], status: 'delivered' });
+  }
+  const fresh = db.get(`${MSG_SQL} WHERE m.id = ?`, msgId);
+  return viewMsg(fresh);
+}
+
+function markRead(readerId, otherId) {
+  const ids = db.all("SELECT id FROM messages WHERE from_id = ? AND to_id = ? AND status != 'read'", otherId, readerId).map(r => r.id);
+  if (!ids.length) return;
+  db.tx(() => ids.forEach(id => db.run("UPDATE messages SET status = 'read' WHERE id = ?", id)));
+  sendTo(otherId, { type: 'status', ids, status: 'read' });
+}
+
+// Messages waiting for this user (sent while they were offline) become delivered on connect.
+function deliverWaiting(userId) {
+  const rows = db.all("SELECT id, from_id FROM messages WHERE to_id = ? AND status = 'sent'", userId);
+  const byFrom = new Map();
+  rows.forEach(r => { db.run("UPDATE messages SET status = 'delivered' WHERE id = ?", r.id); if (!byFrom.has(r.from_id)) byFrom.set(r.from_id, []); byFrom.get(r.from_id).push(r.id); });
+  for (const [fromId, ids] of byFrom) sendTo(fromId, { type: 'status', ids, status: 'delivered' });
+}
+
+function storeMessage(fromId, toId, text, cid, kind, file, enc) {
+  if (cid) {
+    const dup = db.get('SELECT id FROM messages WHERE from_id = ? AND cid = ?', fromId, cid);
+    if (dup) return { row: db.get(`${MSG_SQL} WHERE m.id = ?`, dup.id), dup: true };
+  }
+  const info = db.run(
+    'INSERT INTO messages (from_id, to_id, text, ts, status, cid, kind, file, enc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    fromId, toId, text, Date.now(), 'sent', cid || null, kind || 'text', file || null, enc ? 1 : 0
+  );
+  return { row: db.get(`${MSG_SQL} WHERE m.id = ?`, Number(info.lastInsertRowid)), dup: false };
+}
+
+function isContact(userId, otherId) {
+  return !!db.get('SELECT 1 AS x FROM contacts WHERE user_id = ? AND contact_id = ?', userId, otherId);
+}
+
+// ---------- demo bot (server side, optional) ----------
+const BOT_REPLIES = {
+  help: 'تقدر تجرب: ابعت رسالة وشوف العلامات ✓✓ بتتغير إزاي، أو سجّل حساب تاني من متصفح تاني وابعتله. 😊',
+  hi: 'أهلاً بيك يا صاحبي! 👋 اكتب "مساعدة" لو عايز تعرف أعمل إيه.',
+  thanks: 'العفو يا باشا! 😊',
+  who: 'أنا بوت وصلة، بوت تجريبي عشان تجرب الشات من غير ما تحتاج حد تاني.',
+};
+const POOL = ['تمام، قولي كمان! 👀', 'حلو الكلام ده 😄', 'مفهوم. أخبارك إيه النهارده؟', 'هههه بجد؟ 😂', 'أنا سامعك كويس 😉', 'ممتاز! جرب تبعت إيموجي 🤩'];
+function botReply(text) {
+  const t = text.trim().toLowerCase();
+  if (/مساعد|ساعد|help|تعمل|اعمل/.test(t)) return BOT_REPLIES.help;
+  if (/اهلا|أهلا|اهلين|ازيك|إزيك|ازيكم|هاي|hi|hello|مرحب|سلام|صباح|مساء/.test(t)) return BOT_REPLIES.hi;
+  if (/شكر|تسلم|يسلم/.test(t)) return BOT_REPLIES.thanks;
+  if (/اسمك|مين انت|انت مين|أنت مين/.test(t)) return BOT_REPLIES.who;
+  return POOL[Math.floor(Math.random() * POOL.length)];
+}
+function botHandle(senderId, row) {
+  setTimeout(() => {
+    deliverIfOnline(row.id);
+  }, 250);
+  setTimeout(() => {
+    db.run("UPDATE messages SET status = 'read' WHERE id = ? AND status != 'read'", row.id);
+    sendTo(senderId, { type: 'status', ids: [row.id], status: 'read' });
+    sendTo(senderId, { type: 'typing', from: BOT_USER });
+  }, 700);
+  setTimeout(() => {
+    const info = db.run('INSERT INTO messages (from_id, to_id, text, ts, status, cid) VALUES (?, ?, ?, ?, ?, NULL)', botId, senderId, botReply(row.text), Date.now(), 'sent');
+    const m = deliverIfOnline(Number(info.lastInsertRowid)) || viewMsg(db.get(`${MSG_SQL} WHERE m.id = ?`, Number(info.lastInsertRowid)));
+    sendTo(senderId, { type: 'message', msg: m });
+  }, 1500 + Math.random() * 900);
+}
+
+// ---------- express app ----------
+const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1); // behind Render / Docker proxy, so req.ip is the client
+app.use((req, res, next) => {
+  res.setHeader('Content-Security-Policy', [
+    "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
+    "font-src 'self' data:", "img-src 'self' data: blob:", "media-src 'self' blob:", "connect-src 'self'",
+    "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
+  ].join('; '));
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  if (COOKIE_SECURE) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
+  next();
+});
+app.use(express.json({ limit: '64kb' }));
+
+app.get('/healthz', (req, res) => res.json({ ok: true }));
+
+app.post('/api/signup', async (req, res) => {
+  if (!req.body || typeof req.body !== 'object') return res.status(400).json({ error: 'bad_request' });
+  if (signupByIp.blocked(req.ip)) return res.status(429).json({ error: 'too_many' });
+  const username = cleanUsername(req.body.username);
+  const name = username; // username and password only; the name shown is the username
+  const password = req.body.password;
+  const pub = cleanKeyJson(req.body.publicKey);
+  const wrapped = cleanKeyJson(req.body.wrappedKey);
+  if (!validUsername(username)) return res.status(400).json({ error: 'bad_username' });
+  if (!validPassword(password)) return res.status(400).json({ error: 'bad_password' });
+  if (RESERVED.has(username)) return res.status(409).json({ error: 'username_taken' });
+  if (db.get('SELECT 1 AS x FROM users WHERE username = ?', username)) return res.status(409).json({ error: 'username_taken' });
+  signupByIp.hit(req.ip);
+  const hash = await hashPassword(password);
+  let id;
+  try {
+    const info = db.run('INSERT INTO users (username, name, pass_hash, is_bot, created_at, pub_key, wrapped_key) VALUES (?, ?, ?, 0, ?, ?, ?)',
+      username, name, hash, Date.now(), pub && wrapped ? pub : null, pub && wrapped ? wrapped : null);
+    id = Number(info.lastInsertRowid);
+  } catch (e) {
+    return res.status(409).json({ error: 'username_taken' });
+  }
+  if (botId) {
+    db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?)', id, botId, Date.now());
+    db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?)', botId, id, Date.now());
+  }
+  setSessionCookie(res, createSession(id));
+  res.status(201).json({ user: meView(id) });
+});
+
+app.post('/api/login', async (req, res) => {
+  if (!req.body || typeof req.body !== 'object') return res.status(400).json({ error: 'bad_request' });
+  const username = cleanUsername(req.body.username);
+  const password = typeof req.body.password === 'string' ? req.body.password : '';
+  const userKey = 'u:' + username, ipKey = 'ip:' + req.ip;
+  if (loginByUser.blocked(userKey) || loginByIp.blocked(ipKey)) {
+    res.setHeader('Retry-After', String(Math.max(loginByUser.retryAfterSec(userKey), loginByIp.retryAfterSec(ipKey))));
+    return res.status(429).json({ error: 'too_many' });
+  }
+  const row = db.get('SELECT id, username, name, pass_hash FROM users WHERE username = ? AND is_bot = 0', username);
+  // Always run one hash check so unknown usernames take as long as wrong passwords.
+  const ok = password.length > 0 && password.length <= 128 && await verifyPassword(password, row ? row.pass_hash : 'scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAA');
+  if (!row || !ok) {
+    loginByUser.hit(userKey); loginByIp.hit(ipKey);
+    return res.status(401).json({ error: 'invalid_credentials' });
+  }
+  loginByUser.reset(userKey);
+  setSessionCookie(res, createSession(row.id));
+  res.json({ user: meView(row.id) });
+});
+
+app.post('/api/logout', (req, res) => {
+  const token = parseCookies(req.headers.cookie)[COOKIE];
+  if (token) db.run('DELETE FROM sessions WHERE token_hash = ?', tokenHash(token));
+  clearSessionCookie(res);
+  res.json({ ok: true });
+});
+
+// What the browser needs after sign-in: name, Gmail state and the end-to-end key blobs (still locked by the password).
+function meView(id) {
+  const r = db.get('SELECT username, name, email, pub_key, wrapped_key FROM users WHERE id = ?', id);
+  return {
+    username: r.username, name: r.name, emailLinked: !!r.email,
+    keys: r.pub_key && r.wrapped_key ? { publicKey: JSON.parse(r.pub_key), wrapped: JSON.parse(r.wrapped_key) } : null,
+  };
+}
+app.get('/api/me', requireUser, (req, res) => res.json({ user: meView(req.me.id) }));
+
+// End-to-end keys. The server stores the public key and the password-wrapped private key, never the private key.
+app.put('/api/keys', requireUser, (req, res) => {
+  const pub = cleanKeyJson(req.body && req.body.publicKey);
+  const wrapped = cleanKeyJson(req.body && req.body.wrappedKey);
+  if (!pub || !wrapped) return res.status(400).json({ error: 'bad_keys' });
+  const r = db.run('UPDATE users SET pub_key = ?, wrapped_key = ? WHERE id = ? AND pub_key IS NULL', pub, wrapped, req.me.id);
+  if (!r.changes) return res.status(409).json({ error: 'keys_exist' });
+  res.json({ ok: true });
+});
+app.get('/api/keys/:username', requireUser, (req, res) => {
+  const r = db.get('SELECT pub_key FROM users WHERE username = ? AND is_bot = 0', cleanUsername(req.params.username));
+  if (!r) return res.status(404).json({ error: 'user_not_found' });
+  res.json({ publicKey: r.pub_key ? JSON.parse(r.pub_key) : null });
+});
+
+app.get('/api/users', requireUser, (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 40);
+  if ([...q].length < 2) return res.json({ users: [] });
+  const like = '%' + q.replace(/[\\%_]/g, c => '\\' + c) + '%';
+  const rows = db.all(
+    `SELECT u.id, u.username, u.name FROM users u WHERE u.is_bot = 0 AND u.id != ?
+     AND (u.username LIKE ? ESCAPE '\\' OR u.name LIKE ? ESCAPE '\\') ORDER BY u.username LIMIT 20`,
+    req.me.id, like, like
+  );
+  res.json({ users: rows.map(r => ({ username: r.username, name: r.name, isContact: isContact(req.me.id, r.id) })) });
+});
+
+app.get('/api/contacts', requireUser, (req, res) => {
+  const rows = db.all(
+    `SELECT u.id, u.username, u.name, u.is_bot FROM contacts c JOIN users u ON u.id = c.contact_id WHERE c.user_id = ? ORDER BY u.is_bot DESC, u.username`,
+    req.me.id
+  );
+  const out = rows.map(c => {
+    const last = db.get(`${MSG_SQL} WHERE (m.from_id = ? AND m.to_id = ?) OR (m.from_id = ? AND m.to_id = ?) ORDER BY m.id DESC LIMIT 1`, req.me.id, c.id, c.id, req.me.id);
+    const unread = db.get("SELECT COUNT(*) AS n FROM messages WHERE from_id = ? AND to_id = ? AND status != 'read'", c.id, req.me.id).n;
+    return {
+      username: c.username, name: c.name, isBot: !!c.is_bot, online: isOnline(c.id), unread,
+      last: last ? { text: last.text, ts: last.ts, mine: last.from_id === req.me.id, status: last.status, enc: !!last.enc, kind: last.kind || 'text' } : null,
+    };
+  });
+  res.json({ contacts: out });
+});
+
+app.post('/api/contacts', requireUser, (req, res) => {
+  const username = cleanUsername(req.body && req.body.username);
+  if (!validUsername(username) && username !== BOT_USER) return res.status(400).json({ error: 'bad_username' });
+  if (username === req.me.username) return res.status(400).json({ error: 'self' });
+  const other = db.get('SELECT id, username, name, is_bot FROM users WHERE username = ?', username);
+  if (!other) return res.status(404).json({ error: 'user_not_found' });
+  const now = Date.now();
+  db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?)', req.me.id, other.id, now);
+  db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?)', other.id, req.me.id, now);
+  res.json({ contact: { username: other.username, name: other.name, isBot: !!other.is_bot, online: isOnline(other.id) } });
+});
+
+app.get('/api/messages', requireUser, (req, res) => {
+  const withU = cleanUsername(req.query.with);
+  const other = db.get('SELECT id FROM users WHERE username = ?', withU);
+  if (!other) return res.status(404).json({ error: 'user_not_found' });
+  const before = Number(req.query.before) || Number.MAX_SAFE_INTEGER;
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
+  const rows = db.all(
+    `${MSG_SQL} WHERE ((m.from_id = ? AND m.to_id = ?) OR (m.from_id = ? AND m.to_id = ?)) AND m.id < ? ORDER BY m.id DESC LIMIT ?`,
+    req.me.id, other.id, other.id, req.me.id, before, limit
+  );
+  const liked = new Set(rows.length ? db.all(`SELECT message_id FROM message_likes WHERE user_id = ? AND message_id IN (${rows.map(() => '?').join(',')})`, req.me.id, ...rows.map(r => r.id)).map(r => r.message_id) : []);
+  res.json({ messages: rows.reverse().map(r => ({ ...viewMsg(r), liked: liked.has(r.id) })) });
+});
+
+// ---------- uploads, profile, stories, feed, Gmail link and password reset ----------
+// Every route below needs a signed-in member, except the two password-reset steps.
+const rawImage = express.raw({ type: () => true, limit: uploads.MAX_BYTES });
+const UPLOAD_ABS = path.resolve(UPLOAD_DIR);
+const photoUrl = f => (f ? '/uploads/' + f : null);
+const maskEmail = e => e.split('@')[0].slice(0, 2) + '***@' + e.split('@')[1];
+const newCode = () => String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+const hashCode = (userId, purpose, code) => tokenHash(`${userId}|${purpose}|${code}`);
+const validId = v => { const n = Number(v); return Number.isSafeInteger(n) && n > 0 ? n : 0; };
+const userBrief = r => ({ username: r.username, name: r.name, avatar: photoUrl(r.avatar) });
+
+function uploadError(res, e) {
+  const map = { empty_file: [400, 'empty_file'], too_large: [413, 'too_large'], not_image: [415, 'not_image'] };
+  const m = map[e.code];
+  if (m) return res.status(m[0]).json({ error: m[1] });
+  log('upload failed', e.message);
+  return res.status(500).json({ error: 'server_error' });
+}
+
+// Checks a typed code against the newest unused code of that purpose. Wrong tries are counted;
+// after CODE_MAX_TRIES the code is void and a new one must be requested.
+function checkCode(userId, purpose, code) {
+  const key = 'try:' + purpose + ':' + userId;
+  if (codeTryByUser.blocked(key)) return { err: 429, error: 'too_many', retryAfterSec: codeTryByUser.retryAfterSec(key) };
+  const r = db.get(
+    'SELECT id, code_hash, target, attempts FROM email_codes WHERE user_id = ? AND purpose = ? AND used = 0 AND expires_at > ? ORDER BY id DESC LIMIT 1',
+    userId, purpose, Date.now()
+  );
+  if (!r || r.attempts >= CODE_MAX_TRIES) {
+    if (r) db.run('UPDATE email_codes SET used = 1 WHERE id = ?', r.id);
+    return { err: 400, error: 'code_expired' };
+  }
+  if (r.code_hash === hashCode(userId, purpose, code)) return { ok: true, row: r };
+  codeTryByUser.hit(key);
+  const attempts = r.attempts + 1;
+  db.run('UPDATE email_codes SET attempts = ?, used = ? WHERE id = ?', attempts, attempts >= CODE_MAX_TRIES ? 1 : 0, r.id);
+  const left = Math.max(0, CODE_MAX_TRIES - attempts);
+  return { err: 400, error: left ? 'bad_code' : 'code_expired', left };
+}
+function storeCode(userId, purpose, code, target) {
+  db.tx(() => {
+    db.run("UPDATE email_codes SET used = 1 WHERE user_id = ? AND purpose = ? AND used = 0", userId, purpose);
+    db.run(
+      'INSERT INTO email_codes (user_id, purpose, code_hash, target, attempts, expires_at, used, created_at) VALUES (?, ?, ?, ?, 0, ?, 0, ?)',
+      userId, purpose, hashCode(userId, purpose, code), target, Date.now() + CODE_TTL_MS, Date.now()
+    );
+  });
+}
+
+app.get('/uploads/:name', requireUser, (req, res) => {
+  const p = uploads.filePath(UPLOAD_ABS, req.params.name);
+  if (!p || !fs.existsSync(p)) return res.status(404).json({ error: 'not_found' });
+  res.setHeader('Content-Type', uploads.MIME[path.extname(p).slice(1)]);
+  res.setHeader('Cache-Control', 'private, max-age=3600');
+  res.sendFile(p);
+});
+
+// Account: Gmail link (optional) and password reset by emailed code.
+app.get('/api/account', requireUser, (req, res) => {
+  const r = db.get('SELECT email FROM users WHERE id = ?', req.me.id);
+  res.json({ username: req.me.username, name: req.me.name, emailLinked: !!(r && r.email), email: r && r.email ? maskEmail(r.email) : null, mailReady: mail.configured() });
+});
+
+app.post('/api/account/email/start', requireUser, async (req, res) => {
+  const email = cleanEmail(req.body && req.body.email);
+  if (!email) return res.status(400).json({ error: 'bad_email' });
+  const key = 'link:' + req.me.id;
+  if (codeByUser.blocked(key)) return res.status(429).json({ error: 'too_many', retryAfterSec: codeByUser.retryAfterSec(key) });
+  if (db.get('SELECT 1 AS x FROM users WHERE email = ? AND id != ?', email, req.me.id)) return res.status(409).json({ error: 'email_taken' });
+  codeByUser.hit(key);
+  const code = newCode();
+  storeCode(req.me.id, 'link', code, email);
+  try {
+    await mail.sendCode({ to: email, code, purpose: 'link', log });
+  } catch (e) {
+    log('mail failed', e.code || 'unknown');
+    return res.status(502).json({ error: 'mail_failed' });
+  }
+  res.json({ sent: true, expiresInSec: CODE_TTL_MS / 1000 });
+});
+
+app.post('/api/account/email/confirm', requireUser, (req, res) => {
+  const code = cleanCode(req.body && req.body.code);
+  if (!code) return res.status(400).json({ error: 'bad_code' });
+  const r = checkCode(req.me.id, 'link', code);
+  if (!r.ok) return res.status(r.err).json({ error: r.error, left: r.left, retryAfterSec: r.retryAfterSec });
+  try {
+    db.tx(() => {
+      db.run('UPDATE users SET email = ?, email_at = ? WHERE id = ?', r.row.target, Date.now(), req.me.id);
+      db.run('UPDATE email_codes SET used = 1 WHERE id = ?', r.row.id);
+    });
+  } catch (e) {
+    return res.status(409).json({ error: 'email_taken' });
+  }
+  res.json({ emailLinked: true, email: maskEmail(r.row.target) });
+});
+
+app.post('/api/password/reset/start', async (req, res) => {
+  if (resetByIp.blocked(req.ip)) return res.status(429).json({ error: 'too_many' });
+  resetByIp.hit(req.ip);
+  const username = cleanUsername(req.body && req.body.username);
+  const u = username ? db.get('SELECT id, email FROM users WHERE username = ? AND is_bot = 0 AND email IS NOT NULL', username) : null;
+  if (u) {
+    const key = 'reset:' + u.id;
+    if (!codeByUser.blocked(key)) {
+      codeByUser.hit(key);
+      const code = newCode();
+      storeCode(u.id, 'reset', code, u.email);
+      try { await mail.sendCode({ to: u.email, code, purpose: 'reset', log }); }
+      catch (e) { log('mail failed', e.code || 'unknown'); }
+    }
+  }
+  // Same answer whether or not the account exists or has a Gmail linked.
+  res.json({ sent: true, expiresInSec: CODE_TTL_MS / 1000 });
+});
+
+app.post('/api/password/reset/confirm', async (req, res) => {
+  if (resetByIp.blocked(req.ip)) return res.status(429).json({ error: 'too_many' });
+  const username = cleanUsername(req.body && req.body.username);
+  const code = cleanCode(req.body && req.body.code);
+  const password = req.body && req.body.password;
+  if (!validPassword(password)) return res.status(400).json({ error: 'bad_password' });
+  const u = username && code ? db.get('SELECT id FROM users WHERE username = ? AND is_bot = 0 AND email IS NOT NULL', username) : null;
+  if (!u) return res.status(400).json({ error: 'bad_code' });
+  const r = checkCode(u.id, 'reset', code);
+  if (!r.ok) return res.status(r.err).json({ error: r.error, left: r.left, retryAfterSec: r.retryAfterSec });
+  const hash = await hashPassword(password);
+  db.tx(() => {
+    db.run('UPDATE users SET pass_hash = ?, pub_key = NULL, wrapped_key = NULL WHERE id = ?', hash, u.id); // old private key is lost with the old password
+    db.run('UPDATE email_codes SET used = 1 WHERE id = ?', r.row.id);
+    db.run('DELETE FROM sessions WHERE user_id = ?', u.id); // signed-in devices must log in again
+  });
+  res.json({ ok: true });
+});
+
+// Profile: name, profile photo and cover photo.
+app.get('/api/profile/:username', requireUser, (req, res) => {
+  const u = db.get('SELECT id, username, name, avatar, cover, created_at FROM users WHERE username = ? AND is_bot = 0', cleanUsername(req.params.username));
+  if (!u) return res.status(404).json({ error: 'user_not_found' });
+  const posts = db.get('SELECT COUNT(*) AS n FROM posts WHERE user_id = ?', u.id).n;
+  const items = db.all(`${FEED_SQL} WHERE p.user_id = ? ORDER BY p.id DESC LIMIT 30`, req.me.id, u.id).map(r => viewPost(r, req.me.id));
+  res.json({ profile: { username: u.username, name: u.name, avatar: photoUrl(u.avatar), cover: photoUrl(u.cover), posts, isMe: u.id === req.me.id, joined: u.created_at }, items });
+});
+
+function photoRoute(column) {
+  return (req, res) => {
+    const key = 'up:' + req.me.id;
+    if (uploadByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+    let saved;
+    try { saved = uploads.saveImage(UPLOAD_ABS, req.body); } catch (e) { return uploadError(res, e); }
+    uploadByUser.hit(key);
+    db.run(`UPDATE users SET ${column} = ? WHERE id = ?`, saved.name, req.me.id);
+    res.json({ url: photoUrl(saved.name) });
+  };
+}
+app.post('/api/me/avatar', requireUser, rawImage, photoRoute('avatar'));
+app.post('/api/me/cover', requireUser, rawImage, photoRoute('cover'));
+
+// Stories: photo only, visible to every member, gone after 24 hours (rows are kept, just not shown).
+app.post('/api/stories', requireUser, rawImage, (req, res) => {
+  const key = 'up:' + req.me.id;
+  if (uploadByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  let saved;
+  try { saved = uploads.saveImage(UPLOAD_ABS, req.body); } catch (e) { return uploadError(res, e); }
+  uploadByUser.hit(key);
+  const now = Date.now();
+  const info = db.run('INSERT INTO stories (user_id, file, created_at, expires_at) VALUES (?, ?, ?, ?)', req.me.id, saved.name, now, now + STORY_TTL_MS);
+  res.status(201).json({ story: { id: Number(info.lastInsertRowid), url: photoUrl(saved.name), ts: now, expiresAt: now + STORY_TTL_MS } });
+});
+
+app.get('/api/stories', requireUser, (req, res) => {
+  const rows = db.all(
+    `SELECT s.id, s.file, s.created_at, s.expires_at, u.username, u.name, u.avatar FROM stories s
+     JOIN users u ON u.id = s.user_id WHERE s.expires_at > ? AND u.is_bot = 0 ORDER BY s.created_at DESC LIMIT 300`,
+    Date.now()
+  );
+  const groups = new Map();
+  for (const r of rows) {
+    if (!groups.has(r.username)) groups.set(r.username, { ...userBrief(r), mine: r.username === req.me.username, items: [] });
+    groups.get(r.username).items.push({ id: r.id, url: photoUrl(r.file), ts: r.created_at, expiresAt: r.expires_at });
+  }
+  const list = [...groups.values()].sort((a, b) => Number(b.mine) - Number(a.mine));
+  res.json({ stories: list });
+});
+
+// Feed: public text posts and photo posts. Likes and comments on both.
+const FEED_SQL = `SELECT p.id, p.user_id, p.kind, p.body, p.file, p.created_at, u.username, u.name, u.avatar,
+  (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id) AS likes,
+  (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id AND l.user_id = ?) AS liked,
+  (SELECT COUNT(*) FROM post_comments c WHERE c.post_id = p.id) AS comments
+  FROM posts p JOIN users u ON u.id = p.user_id`;
+const viewPost = (r, meId) => ({
+  id: r.id, kind: r.kind, body: r.body, photo: photoUrl(r.file), ts: r.created_at, author: userBrief(r),
+  likes: r.likes, liked: r.liked > 0, comments: r.comments, mine: r.user_id === meId,
+});
+const postExists = id => db.get('SELECT id FROM posts WHERE id = ?', id);
+
+app.get('/api/feed', requireUser, (req, res) => {
+  const before = validId(req.query.before) || Number.MAX_SAFE_INTEGER;
+  const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 15));
+  const rows = db.all(`${FEED_SQL} WHERE p.id < ? AND u.is_bot = 0 ORDER BY p.id DESC LIMIT ?`, req.me.id, before, limit);
+  res.json({ posts: rows.map(r => viewPost(r, req.me.id)) });
+});
+
+app.post('/api/posts', requireUser, (req, res) => {
+  const key = 'post:' + req.me.id;
+  if (postByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const body = cleanBody(req.body && req.body.body);
+  if (!body) return res.status(400).json({ error: 'bad_text' });
+  postByUser.hit(key);
+  const info = db.run("INSERT INTO posts (user_id, kind, body, file, created_at) VALUES (?, 'text', ?, NULL, ?)", req.me.id, body, Date.now());
+  res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
+});
+
+app.post('/api/posts/photo', requireUser, rawImage, (req, res) => {
+  const key = 'up:' + req.me.id;
+  if (uploadByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const caption = cleanBody(typeof req.query.caption === 'string' ? req.query.caption : '', 200);
+  if (caption === null) return res.status(400).json({ error: 'bad_text' });
+  let saved;
+  try { saved = uploads.saveImage(UPLOAD_ABS, req.body); } catch (e) { return uploadError(res, e); }
+  uploadByUser.hit(key);
+  const info = db.run("INSERT INTO posts (user_id, kind, body, file, created_at) VALUES (?, 'photo', ?, ?, ?)", req.me.id, caption, saved.name, Date.now());
+  res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
+});
+
+app.post('/api/posts/:id/like', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  if (!id || !postExists(id)) return res.status(404).json({ error: 'not_found' });
+  const key = 'like:' + req.me.id;
+  if (likeByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  likeByUser.hit(key);
+  let liked = false;
+  db.tx(() => {
+    const had = db.get('SELECT 1 AS x FROM post_likes WHERE post_id = ? AND user_id = ?', id, req.me.id);
+    if (had) db.run('DELETE FROM post_likes WHERE post_id = ? AND user_id = ?', id, req.me.id);
+    else db.run('INSERT INTO post_likes (post_id, user_id, created_at) VALUES (?, ?, ?)', id, req.me.id, Date.now());
+    liked = !had;
+  });
+  res.json({ liked, likes: db.get('SELECT COUNT(*) AS n FROM post_likes WHERE post_id = ?', id).n });
+});
+
+app.get('/api/posts/:id/comments', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  if (!id || !postExists(id)) return res.status(404).json({ error: 'not_found' });
+  const rows = db.all(
+    `SELECT c.id, c.user_id, c.body, c.created_at, u.username, u.name, u.avatar,
+      (SELECT COUNT(*) FROM comment_likes cl WHERE cl.comment_id = c.id) AS likes,
+      (SELECT COUNT(*) FROM comment_likes cl WHERE cl.comment_id = c.id AND cl.user_id = ?) AS liked
+     FROM post_comments c JOIN users u ON u.id = c.user_id WHERE c.post_id = ? ORDER BY c.id ASC LIMIT 200`, req.me.id, id
+  );
+  res.json({ comments: rows.map(r => ({ id: r.id, body: r.body, ts: r.created_at, author: userBrief(r), mine: r.user_id === req.me.id, likes: r.likes, liked: r.liked > 0 })) });
+});
+
+// Like toggle on a comment: click once to like, again to remove.
+app.post('/api/comments/:id/like', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  if (!id || !db.get('SELECT 1 AS x FROM post_comments WHERE id = ?', id)) return res.status(404).json({ error: 'not_found' });
+  const key = 'like:' + req.me.id;
+  if (likeByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  likeByUser.hit(key);
+  let liked = false;
+  db.tx(() => {
+    const had = db.get('SELECT 1 AS x FROM comment_likes WHERE comment_id = ? AND user_id = ?', id, req.me.id);
+    if (had) db.run('DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?', id, req.me.id);
+    else db.run('INSERT INTO comment_likes (comment_id, user_id, created_at) VALUES (?, ?, ?)', id, req.me.id, Date.now());
+    liked = !had;
+  });
+  res.json({ liked, likes: db.get('SELECT COUNT(*) AS n FROM comment_likes WHERE comment_id = ?', id).n });
+});
+
+// Like toggle on a private message (only the two people in the chat can like it).
+app.post('/api/messages/:id/like', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  const m = id ? db.get('SELECT id, from_id, to_id FROM messages WHERE id = ?', id) : null;
+  if (!m || (m.from_id !== req.me.id && m.to_id !== req.me.id)) return res.status(404).json({ error: 'not_found' });
+  const key = 'mlike:' + req.me.id;
+  if (likeMsgByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  likeMsgByUser.hit(key);
+  let liked = false;
+  db.tx(() => {
+    const had = db.get('SELECT 1 AS x FROM message_likes WHERE message_id = ? AND user_id = ?', id, req.me.id);
+    if (had) db.run('DELETE FROM message_likes WHERE message_id = ? AND user_id = ?', id, req.me.id);
+    else db.run('INSERT INTO message_likes (message_id, user_id, created_at) VALUES (?, ?, ?)', id, req.me.id, Date.now());
+    liked = !had;
+  });
+  const likes = db.get('SELECT COUNT(*) AS n FROM message_likes WHERE message_id = ?', id).n;
+  const other = m.from_id === req.me.id ? m.to_id : m.from_id;
+  sendTo(other, { type: 'mlike', id, likes });
+  sendTo(req.me.id, { type: 'mlike', id, likes });
+  res.json({ liked, likes });
+});
+
+// Encrypted voice note: the browser encrypts the audio, the server stores opaque bytes.
+const rawVoice = express.raw({ type: () => true, limit: VOICE_MAX });
+app.post('/api/voice', requireUser, rawVoice, (req, res) => {
+  const key = 'voice:' + req.me.id;
+  if (voiceByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const buf = req.body;
+  if (!Buffer.isBuffer(buf) || buf.length < 16) return res.status(400).json({ error: 'empty_file' });
+  const name = crypto.randomBytes(16).toString('hex') + '.bin';
+  fs.mkdirSync(UPLOAD_ABS, { recursive: true });
+  fs.writeFileSync(path.join(UPLOAD_ABS, name), buf, { flag: 'wx', mode: 0o640 });
+  voiceByUser.hit(key);
+  db.run('INSERT INTO blobs (name, user_id, attached, created_at) VALUES (?, ?, 0, ?)', name, req.me.id, Date.now());
+  res.status(201).json({ name });
+});
+app.get('/api/voice/:name', requireUser, (req, res) => {
+  const name = req.params.name;
+  if (!VOICE_RE.test(name)) return res.status(404).json({ error: 'not_found' });
+  const ok = db.get('SELECT 1 AS x FROM messages WHERE file = ? AND (from_id = ? OR to_id = ?) LIMIT 1', name, req.me.id, req.me.id);
+  const p = path.join(UPLOAD_ABS, name);
+  if (!ok || !fs.existsSync(p)) return res.status(404).json({ error: 'not_found' });
+  res.setHeader('Content-Type', 'application/octet-stream');
+  res.setHeader('Cache-Control', 'private, max-age=3600');
+  res.sendFile(p);
+});
+
+// Account delete. Only for accounts with no Gmail linked; linked accounts are kept.
+function accountFiles(userId) {
+  const names = [];
+  const u = db.get('SELECT avatar, cover FROM users WHERE id = ?', userId);
+  if (u) names.push(u.avatar, u.cover);
+  db.all('SELECT file FROM posts WHERE user_id = ? AND file IS NOT NULL', userId).forEach(r => names.push(r.file));
+  db.all('SELECT file FROM stories WHERE user_id = ?', userId).forEach(r => names.push(r.file));
+  db.all('SELECT name FROM blobs WHERE user_id = ?', userId).forEach(r => names.push(r.name));
+  db.all('SELECT file FROM messages WHERE (from_id = ? OR to_id = ?) AND file IS NOT NULL', userId, userId).forEach(r => names.push(r.file));
+  return names.filter(Boolean);
+}
+app.delete('/api/account', requireUser, (req, res) => {
+  const u = db.get('SELECT email, is_bot FROM users WHERE id = ?', req.me.id);
+  if (!u || u.is_bot) return res.status(404).json({ error: 'not_found' });
+  if (u.email) return res.status(403).json({ error: 'email_linked' });
+  const files = accountFiles(req.me.id);
+  db.run('DELETE FROM users WHERE id = ?', req.me.id); // cascades: sessions, contacts, messages, posts, likes, comments, stories
+  for (const f of files) {
+    const p = f.endsWith('.bin') ? (VOICE_RE.test(f) ? path.join(UPLOAD_ABS, f) : null) : uploads.filePath(UPLOAD_ABS, f);
+    if (p) fs.rm(p, { force: true }, () => {});
+  }
+  for (const ws of sockets.get(req.me.id) || []) ws.close();
+  clearSessionCookie(res);
+  res.json({ ok: true });
+});
+
+app.post('/api/posts/:id/comments', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  if (!id || !postExists(id)) return res.status(404).json({ error: 'not_found' });
+  const key = 'comment:' + req.me.id;
+  if (commentByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const body = cleanBody(req.body && req.body.body, 300);
+  if (!body) return res.status(400).json({ error: 'bad_text' });
+  commentByUser.hit(key);
+  const now = Date.now();
+  const info = db.run('INSERT INTO post_comments (post_id, user_id, body, created_at) VALUES (?, ?, ?, ?)', id, req.me.id, body, now);
+  const me = db.get('SELECT username, name, avatar FROM users WHERE id = ?', req.me.id);
+  res.status(201).json({ comment: { id: Number(info.lastInsertRowid), body, ts: now, author: userBrief(me), mine: true } });
+});
+
+// Static client. Unknown API paths get JSON, not the page.
+app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
+app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html', dotfiles: 'ignore', maxAge: 0 }));
+app.use((req, res) => res.status(404).type('text/plain; charset=utf-8').send('غير موجود'));
+app.use((err, req, res, next) => {
+  if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'bad_json' });
+  if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'too_large' });
+  log('error', err && err.message);
+  res.status(500).json({ error: 'server_error' });
+});
+
+// ---------- WebSocket ----------
+const server = http.createServer(app);
+const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+
+function originAllowed(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true; // non-browser clients (tests, scripts); the session cookie still must match
+  try {
+    const host = new URL(origin).host;
+    return host === req.headers.host || ALLOWED_ORIGINS.includes(origin);
+  } catch (e) { return false; }
+}
+
+server.on('upgrade', (req, socket, head) => {
+  if (req.url.split('?')[0] !== '/ws') return socket.destroy();
+  if (!originAllowed(req)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); return socket.destroy(); }
+  const me = userFromToken(parseCookies(req.headers.cookie)[COOKIE]);
+  if (!me) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); return socket.destroy(); }
+  wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req, me));
+});
+
+wss.on('connection', (ws, req, me) => {
+  ws.userId = me.id; ws.username = me.username; ws.alive = true;
+  ws.msgTimes = [];
+  let set = sockets.get(me.id);
+  const firstSocket = !set || set.size === 0;
+  if (!set) { set = new Set(); sockets.set(me.id, set); }
+  set.add(ws);
+
+  const onlineContacts = contactIds(me.id).filter(id => isOnline(id)).map(usernameOf).filter(Boolean);
+  ws.send(JSON.stringify({ type: 'hello', me: { username: me.username, name: me.name }, online: onlineContacts }));
+  deliverWaiting(me.id);
+  if (firstSocket) {
+    contactIds(me.id).forEach(cid => sendTo(cid, { type: 'presence', user: me.username, online: true }));
+  }
+
+  ws.on('pong', () => { ws.alive = true; });
+  ws.on('message', raw => {
+    const now = Date.now();
+    ws.msgTimes = ws.msgTimes.filter(t => now - t < 10000);
+    ws.msgTimes.push(now);
+    if (ws.msgTimes.length > 40) return ws.send(JSON.stringify({ type: 'error', code: 'rate_limited' }));
+    let data;
+    try { data = JSON.parse(String(raw)); } catch (e) { return ws.send(JSON.stringify({ type: 'error', code: 'bad_json' })); }
+    if (!data || typeof data !== 'object') return;
+
+    if (data.type === 'message') {
+      const toU = cleanUsername(data.to);
+      const cid = typeof data.cid === 'string' && data.cid.length <= 64 ? data.cid : null;
+      const target = db.get('SELECT id FROM users WHERE username = ?', toU);
+      if (!target || !isContact(me.id, target.id)) return ws.send(JSON.stringify({ type: 'error', code: 'not_contact', cid }));
+      const isBot = target.id === botId;
+      const enc = data.enc === 1 || data.enc === true;
+      // Humans only receive ciphertext. The demo bot has no key, so it gets plain text.
+      if (isBot === enc) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
+      const voice = data.kind === 'voice';
+      if (voice && (isBot || !enc)) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
+      const text = enc ? cleanCipher(data.text) : cleanText(data.text);
+      if (!text) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
+      let file = null;
+      if (voice) {
+        file = typeof data.file === 'string' && VOICE_RE.test(data.file) ? data.file : null;
+        const blob = file ? db.get('SELECT attached FROM blobs WHERE name = ? AND user_id = ?', file, me.id) : null;
+        if (!blob || blob.attached) return ws.send(JSON.stringify({ type: 'error', code: 'bad_voice', cid }));
+      }
+      const { row, dup } = storeMessage(me.id, target.id, text, cid, voice ? 'voice' : 'text', file, enc);
+      if (voice && !dup) db.run('UPDATE blobs SET attached = 1 WHERE name = ?', file);
+      sendTo(me.id, { type: 'ack', cid, msg: viewMsg(row) });
+      if (dup) return;
+      if (isBot) return botHandle(me.id, row);
+      const delivered = deliverIfOnline(row.id);
+      if (delivered) sendTo(target.id, { type: 'message', msg: delivered });
+      return;
+    }
+    if (data.type === 'typing') {
+      const target = db.get('SELECT id FROM users WHERE username = ?', cleanUsername(data.to));
+      if (target && target.id !== botId && isContact(me.id, target.id)) sendTo(target.id, { type: 'typing', from: me.username });
+      return;
+    }
+    if (data.type === 'read') {
+      const other = db.get('SELECT id FROM users WHERE username = ?', cleanUsername(data.with));
+      if (other) markRead(me.id, other.id);
+      return;
+    }
+    if (data.type === 'ping') ws.send(JSON.stringify({ type: 'pong' }));
+  });
+
+  ws.on('close', () => {
+    const s = sockets.get(me.id);
+    if (s) {
+      s.delete(ws);
+      if (s.size === 0) {
+        sockets.delete(me.id);
+        contactIds(me.id).forEach(cid => sendTo(cid, { type: 'presence', user: me.username, online: false }));
+      }
+    }
+  });
+  ws.on('error', () => { /* closed by client; close handler does cleanup */ });
+});
+
+// Drop dead connections (phones going to sleep, lost networks).
+const heartbeat = setInterval(() => {
+  for (const set of sockets.values()) for (const ws of set) {
+    if (!ws.alive) { ws.terminate(); continue; }
+    ws.alive = false;
+    ws.ping();
+  }
+}, 25000);
+
+// ---------- start ----------
+const ready = ensureBot().catch(e => log('bot setup failed', e.message));
+
+function start() {
+  server.listen(PORT, HOST, () => {
+    log(`وصلة شغالة على http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT} (db: ${db.engine}, bot: ${BOT_ENABLED ? 'on' : 'off'})`);
+  });
+}
+function shutdown() {
+  log('shutting down');
+  clearInterval(heartbeat);
+  for (const set of sockets.values()) for (const ws of set) ws.terminate();
+  wss.close();
+  server.close(() => { db.close(); process.exit(0); });
+  setTimeout(() => process.exit(0), 3000).unref();
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
+
+if (require.main === module) ready.then(start);
+module.exports = { app, server, start, db };
