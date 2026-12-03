@@ -224,8 +224,44 @@ function setMode(mode) {
   $('#aHint').textContent = mode === 'login' ? '' : 'اسم المستخدم من 3 لـ 20 حرف (إنجليزي صغير، أرقام أو _). الباسورد 8 حروف على الأقل فيه حروف وأرقام.';
   $('#aErr').textContent = '';
   $('#resetBox').classList.add('hidden');
+  $('#mailStep').classList.add('hidden');
+  $('#authTabs').classList.remove('hidden');
   $('#authForm').classList.remove('hidden');
+  $('#aEmailField').classList.toggle('hidden', mode !== 'signup');
+  $('#aExplain').classList.toggle('hidden', mode !== 'signup');
+  $('#aEmail').value = mode === 'signup' ? $('#aEmail').value : '';
   $('#forgot').classList.toggle('hidden', mode !== 'login');
+}
+
+// After sign-up: the account exists and the session is open. Offer the optional email code step.
+function showMailStep(email) {
+  S.mailEmail = email;
+  $('#authForm').classList.add('hidden');
+  $('#authTabs').classList.add('hidden');
+  $('#authSub').textContent = 'حسابك اتعمل. خطوة واحدة بس.';
+  $('#mailTo').textContent = email;
+  $('#mailCode').value = '';
+  $('#mailErr').textContent = '';
+  $('#mailStep').classList.remove('hidden');
+  setTimeout(() => $('#mailCode').focus(), 50);
+}
+async function mailResend() {
+  $('#mailErr').textContent = '';
+  try {
+    await api('POST', '/api/account/email/start', { email: S.mailEmail });
+    toast('الكود اتبعت تاني');
+  } catch (e) { $('#mailErr').textContent = errText(e); }
+}
+async function mailConfirm() {
+  const code = $('#mailCode').value.trim();
+  $('#mailErr').textContent = '';
+  if (!/^\d{6}$/.test(code)) return ($('#mailErr').textContent = 'الكود 6 أرقام');
+  try {
+    await api('POST', '/api/account/email/confirm', { code });
+    S.meEmail = true;
+    S.mailEmail = null;
+    enterApp();
+  } catch (e) { $('#mailErr').textContent = errText(e); }
 }
 
 function showAuth() {
@@ -237,6 +273,7 @@ function showAuth() {
 async function afterSignIn(user, password) {
   S.me = user.username;
   S.meKeys = user.keys;
+  if (typeof user.emailLinked === 'boolean') S.meEmail = user.emailLinked;
   if (!user.keys) {
     if (!password) return showUnlock('create');
     const k = await makeKeys(password);
@@ -294,6 +331,8 @@ async function forgetKey() {
 function askLogout() {
   if (S.meEmail) return logoutNow();
   $('#warn').classList.remove('hidden');
+  // The warning sits below the buttons in the sheet; bring it into view so the member sees it.
+  $('#warn').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 async function confirmDelete() {
   $('#warn').classList.add('hidden');
@@ -320,6 +359,7 @@ async function submitAuth(ev) {
   if (!checkUser(username)) return (err.textContent = ERR.bad_username);
   if (S.mode === 'signup' && !checkPass(password)) return (err.textContent = ERR.bad_password);
   if (S.mode === 'login' && !password) return (err.textContent = ERR.invalid_credentials);
+  const email = S.mode === 'signup' ? $('#aEmail').value.trim() : '';
   const btn = $('#aGo');
   btn.disabled = true;
   try {
@@ -330,6 +370,14 @@ async function submitAuth(ev) {
       S.priv = k.priv;
       await saveLocalKey(k.priv);
       S.meKeys = r.user.keys;
+      S.meEmail = false;
+      if (email) {
+        // Optional: send the code now. If it fails, the member can retry or skip.
+        showMailStep(email);
+        try { await api('POST', '/api/account/email/start', { email }); toast('الكود اتبعت على الجيميل'); }
+        catch (e) { $('#mailErr').textContent = errText(e); }
+        return;
+      }
       enterApp();
     } else {
       const r = await api('POST', '/api/login', { username, password });
@@ -710,7 +758,7 @@ function buildMsg(m) {
     else bubble.append(el('p', { class: 'txt', text: m.dec ? (m.dec.t || '') : '...' }));
   }
   const tk = ticksFor(m);
-  if (!m.deleted) bubble.append(reactionBar(m));
+  if (!m.deleted) { const rx = reactionBar(m); if (rx) bubble.append(rx); }
   bubble.append(el('div', { class: 'meta' }, [
     m.edited && !m.deleted ? el('span', { class: 'edited', text: 'اتعدّلت' }) : null,
     m.expiresAt ? el('span', { class: 'timer-dot', text: '⏱', 'aria-label': 'الرسالة دي هتتمسح', title: 'الرسالة دي هتتمسح' }) : null,
@@ -764,10 +812,12 @@ function sendTextNow() {
     S.ctx = null;
     $('#ctxBar').classList.add('hidden');
     input.value = '';
+    $('#sendBtn').classList.remove('ready');
     editMessage(target, text);
     return;
   }
   input.value = '';
+  $('#sendBtn').classList.remove('ready');
   flyPlane();
   queueMessage(sending, text, takeReplyId());
 }
@@ -1321,7 +1371,7 @@ function clearCtx() {
   S.ctx = null;
   const bar = $('#ctxBar');
   if (bar) bar.classList.add('hidden');
-  if (was && was.mode === 'edit') $('#msgInput').value = '';
+  if (was && was.mode === 'edit') { $('#msgInput').value = ''; $('#sendBtn').classList.remove('ready'); }
 }
 function takeReplyId() {
   const id = S.ctx && S.ctx.mode === 'reply' && S.ctx.m.id ? S.ctx.m.id : null;
@@ -1599,6 +1649,9 @@ function wire() {
   $('#warnYes').onclick = confirmDelete;
   $('#warnNo').onclick = () => $('#warn').classList.add('hidden');
   $('#linkGo1').onclick = linkStart;
+  $('#mailGo').onclick = mailConfirm;
+  $('#mailResend').onclick = mailResend;
+  $('#mailSkip').onclick = () => { $('#mailStep').classList.add('hidden'); enterApp(); };
   $('#linkGo2').onclick = linkConfirm;
 
   $('#findInput').addEventListener('input', onFind);
@@ -1608,6 +1661,7 @@ function wire() {
   $('#sendBtn').addEventListener('click', () => sendTextNow());
   $('#micBtn').addEventListener('click', () => (S.recording ? stopRec(false) : startRec()));
   $('#recCancel').addEventListener('click', () => stopRec(true));
+  $('#recSend').addEventListener('click', () => stopRec(false));
   $('#audioFile').addEventListener('change', async e => {
     const f = e.target.files && e.target.files[0];
     e.target.value = '';
