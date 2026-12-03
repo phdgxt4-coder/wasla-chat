@@ -181,6 +181,22 @@ function isContact(userId, otherId) {
   return !!db.get('SELECT 1 AS x FROM contacts WHERE user_id = ? AND contact_id = ?', userId, otherId);
 }
 
+// Block works both ways: neither side sees or messages the other.
+function isBlockedEither(a, b) {
+  return !!db.get('SELECT 1 AS x FROM blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)', a, b, b, a);
+}
+
+// In-app notifications. Unread message notifications are merged per sender so a busy chat does not flood the list.
+function notify(userId, actorId, kind, refId) {
+  if (!userId || !actorId || userId === actorId) return;
+  if (kind === 'message') {
+    const open = db.get("SELECT id FROM notifications WHERE user_id = ? AND actor_id = ? AND kind = 'message' AND read = 0", userId, actorId);
+    if (open) return db.run('UPDATE notifications SET created_at = ? WHERE id = ?', Date.now(), open.id);
+  }
+  db.run('INSERT INTO notifications (user_id, actor_id, kind, ref_id, read, created_at) VALUES (?, ?, ?, ?, 0, ?)', userId, actorId, kind, refId || null, Date.now());
+  sendTo(userId, { type: 'notification' });
+}
+
 // ---------- demo bot (server side, optional) ----------
 const BOT_REPLIES = {
   help: 'تقدر تجرب: ابعت رسالة وشوف العلامات ✓✓ بتتغير إزاي، أو سجّل حساب تاني من متصفح تاني وابعتله. 😊',
@@ -324,10 +340,12 @@ app.get('/api/users', requireUser, (req, res) => {
   const like = '%' + q.replace(/[\\%_]/g, c => '\\' + c) + '%';
   const rows = db.all(
     `SELECT u.id, u.username, u.name FROM users u WHERE u.is_bot = 0 AND u.id != ?
-     AND (u.username LIKE ? ESCAPE '\\' OR u.name LIKE ? ESCAPE '\\') ORDER BY u.username LIMIT 20`,
-    req.me.id, like, like
+     AND (u.username LIKE ? ESCAPE '\\' OR u.name LIKE ? ESCAPE '\\')
+     AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
+     ORDER BY u.username LIMIT 20`,
+    req.me.id, like, like, req.me.id, req.me.id
   );
-  res.json({ users: rows.map(r => ({ username: r.username, name: r.name, isContact: isContact(req.me.id, r.id) })) });
+  res.json({ users: rows.map(r => ({ username: r.username, name: r.name, isContact: isContact(req.me.id, r.id), following: isFollowing(req.me.id, r.id) })) });
 });
 
 app.get('/api/contacts', requireUser, (req, res) => {
@@ -513,7 +531,14 @@ app.get('/api/profile/:username', requireUser, (req, res) => {
   if (!u) return res.status(404).json({ error: 'user_not_found' });
   const posts = db.get('SELECT COUNT(*) AS n FROM posts WHERE user_id = ?', u.id).n;
   const items = db.all(`${FEED_SQL} WHERE p.user_id = ? ORDER BY p.id DESC LIMIT 30`, req.me.id, u.id).map(r => viewPost(r, req.me.id));
-  res.json({ profile: { username: u.username, name: u.name, avatar: photoUrl(u.avatar), cover: photoUrl(u.cover), posts, isMe: u.id === req.me.id, joined: u.created_at }, items });
+  const isMe = u.id === req.me.id;
+  const followers = db.get('SELECT COUNT(*) AS n FROM follows WHERE followee_id = ?', u.id).n;
+  const following = db.get('SELECT COUNT(*) AS n FROM follows WHERE follower_id = ?', u.id).n;
+  const blockedByMe = !isMe && !!db.get('SELECT 1 AS x FROM blocks WHERE blocker_id = ? AND blocked_id = ?', req.me.id, u.id);
+  const blockedMe = !isMe && !blockedByMe && isBlockedEither(req.me.id, u.id);
+  const visibleItems = blockedByMe || blockedMe ? [] : items;
+  res.json({ profile: { username: u.username, name: u.name, avatar: photoUrl(u.avatar), cover: photoUrl(u.cover), posts, isMe, joined: u.created_at,
+    followers, following, followed: !isMe && isFollowing(req.me.id, u.id), blocked: blockedByMe }, items: visibleItems });
 });
 
 function photoRoute(column) {
@@ -572,7 +597,7 @@ const postExists = id => db.get('SELECT id FROM posts WHERE id = ?', id);
 app.get('/api/feed', requireUser, (req, res) => {
   const before = validId(req.query.before) || Number.MAX_SAFE_INTEGER;
   const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 15));
-  const rows = db.all(`${FEED_SQL} WHERE p.id < ? AND u.is_bot = 0 ORDER BY p.id DESC LIMIT ?`, req.me.id, before, limit);
+  const rows = db.all(`${FEED_SQL} WHERE p.id < ? AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) ORDER BY p.id DESC LIMIT ?`, req.me.id, before, req.me.id, req.me.id, limit);
   res.json({ posts: rows.map(r => viewPost(r, req.me.id)) });
 });
 
@@ -610,6 +635,7 @@ app.post('/api/posts/:id/like', requireUser, (req, res) => {
     if (had) db.run('DELETE FROM post_likes WHERE post_id = ? AND user_id = ?', id, req.me.id);
     else db.run('INSERT INTO post_likes (post_id, user_id, created_at) VALUES (?, ?, ?)', id, req.me.id, Date.now());
     liked = !had;
+    if (liked) { const owner = db.get('SELECT user_id FROM posts WHERE id = ?', id); if (owner) notify(owner.user_id, req.me.id, 'like', id); }
   });
   res.json({ liked, likes: db.get('SELECT COUNT(*) AS n FROM post_likes WHERE post_id = ?', id).n });
 });
@@ -726,8 +752,93 @@ app.post('/api/posts/:id/comments', requireUser, (req, res) => {
   commentByUser.hit(key);
   const now = Date.now();
   const info = db.run('INSERT INTO post_comments (post_id, user_id, body, created_at) VALUES (?, ?, ?, ?)', id, req.me.id, body, now);
+  const postOwner = db.get('SELECT user_id FROM posts WHERE id = ?', id);
+  if (postOwner) notify(postOwner.user_id, req.me.id, 'comment', id);
   const me = db.get('SELECT username, name, avatar FROM users WHERE id = ?', req.me.id);
   res.status(201).json({ comment: { id: Number(info.lastInsertRowid), body, ts: now, author: userBrief(me), mine: true } });
+});
+
+// ---------- follow, block, report, notifications, delete own content ----------
+function isFollowing(followerId, followeeId) {
+  return !!db.get('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?', followerId, followeeId);
+}
+function targetUser(req) {
+  return db.get('SELECT id, username, is_bot FROM users WHERE username = ?', cleanUsername(req.params.username));
+}
+
+app.post('/api/follow/:username', requireUser, (req, res) => {
+  const u = targetUser(req);
+  if (!u || u.is_bot) return res.status(404).json({ error: 'user_not_found' });
+  if (u.id === req.me.id) return res.status(400).json({ error: 'bad_target' });
+  if (isBlockedEither(req.me.id, u.id)) return res.status(403).json({ error: 'blocked' });
+  let followed = false;
+  db.tx(() => {
+    if (isFollowing(req.me.id, u.id)) db.run('DELETE FROM follows WHERE follower_id = ? AND followee_id = ?', req.me.id, u.id);
+    else { db.run('INSERT INTO follows (follower_id, followee_id, created_at) VALUES (?, ?, ?)', req.me.id, u.id, Date.now()); followed = true; }
+  });
+  if (followed) notify(u.id, req.me.id, 'follow', null);
+  const followers = db.get('SELECT COUNT(*) AS n FROM follows WHERE followee_id = ?', u.id).n;
+  res.json({ followed, followers });
+});
+
+app.post('/api/block/:username', requireUser, (req, res) => {
+  const u = targetUser(req);
+  if (!u || u.is_bot) return res.status(404).json({ error: 'user_not_found' });
+  if (u.id === req.me.id) return res.status(400).json({ error: 'bad_target' });
+  let blocked = false;
+  db.tx(() => {
+    const had = db.get('SELECT 1 AS x FROM blocks WHERE blocker_id = ? AND blocked_id = ?', req.me.id, u.id);
+    if (had) db.run('DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ?', req.me.id, u.id);
+    else {
+      db.run('INSERT INTO blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, ?)', req.me.id, u.id, Date.now());
+      db.run('DELETE FROM follows WHERE (follower_id = ? AND followee_id = ?) OR (follower_id = ? AND followee_id = ?)', req.me.id, u.id, u.id, req.me.id);
+      blocked = true;
+    }
+  });
+  res.json({ blocked });
+});
+
+app.post('/api/report/:username', requireUser, (req, res) => {
+  const u = targetUser(req);
+  if (!u || u.is_bot) return res.status(404).json({ error: 'user_not_found' });
+  if (u.id === req.me.id) return res.status(400).json({ error: 'bad_target' });
+  const reason = cleanBody(req.body && req.body.reason, 300);
+  if (!reason) return res.status(400).json({ error: 'bad_text' });
+  db.run('INSERT INTO reports (reporter_id, target_id, reason, created_at) VALUES (?, ?, ?, ?)', req.me.id, u.id, reason, Date.now());
+  res.status(201).json({ ok: true });
+});
+
+app.get('/api/notifications', requireUser, (req, res) => {
+  const rows = db.all(
+    `SELECT n.id, n.kind, n.ref_id, n.read, n.created_at, u.username, u.name, u.avatar FROM notifications n
+     JOIN users u ON u.id = n.actor_id WHERE n.user_id = ? ORDER BY n.id DESC LIMIT 50`, req.me.id);
+  const unread = db.get('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read = 0', req.me.id).n;
+  res.json({ unread, items: rows.map(r => ({ id: r.id, kind: r.kind, refId: r.ref_id, read: !!r.read, ts: r.created_at, actor: userBrief(r) })) });
+});
+
+app.post('/api/notifications/read', requireUser, (req, res) => {
+  db.run('UPDATE notifications SET read = 1 WHERE user_id = ? AND read = 0', req.me.id);
+  res.json({ ok: true });
+});
+
+app.delete('/api/posts/:id', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  const p = id ? db.get('SELECT user_id, file FROM posts WHERE id = ?', id) : null;
+  if (!p) return res.status(404).json({ error: 'not_found' });
+  if (p.user_id !== req.me.id) return res.status(403).json({ error: 'not_yours' });
+  db.run('DELETE FROM posts WHERE id = ?', id); // cascades likes and comments
+  const filePath = p.file ? uploads.filePath(UPLOAD_ABS, p.file) : null;
+  if (filePath) fs.rm(filePath, { force: true }, () => {});
+  res.json({ ok: true });
+});
+
+app.delete('/api/comments/:id', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  const c = id ? db.get('SELECT user_id FROM post_comments WHERE id = ?', id) : null;
+  if (!c) return res.status(404).json({ error: 'not_found' });
+  if (c.user_id !== req.me.id) return res.status(403).json({ error: 'not_yours' });
+  db.run('DELETE FROM post_comments WHERE id = ?', id);
+  res.json({ ok: true });
 });
 
 // Static client. Unknown API paths get JSON, not the page.
@@ -792,6 +903,7 @@ wss.on('connection', (ws, req, me) => {
       const cid = typeof data.cid === 'string' && data.cid.length <= 64 ? data.cid : null;
       const target = db.get('SELECT id FROM users WHERE username = ?', toU);
       if (!target || !isContact(me.id, target.id)) return ws.send(JSON.stringify({ type: 'error', code: 'not_contact', cid }));
+      if (isBlockedEither(me.id, target.id)) return ws.send(JSON.stringify({ type: 'error', code: 'blocked', cid }));
       const isBot = target.id === botId;
       const enc = data.enc === 1 || data.enc === true;
       // Humans only receive ciphertext. The demo bot has no key, so it gets plain text.
@@ -811,13 +923,14 @@ wss.on('connection', (ws, req, me) => {
       sendTo(me.id, { type: 'ack', cid, msg: viewMsg(row) });
       if (dup) return;
       if (isBot) return botHandle(me.id, row);
+      notify(target.id, me.id, 'message', row.id);
       const delivered = deliverIfOnline(row.id);
       if (delivered) sendTo(target.id, { type: 'message', msg: delivered });
       return;
     }
     if (data.type === 'typing') {
       const target = db.get('SELECT id FROM users WHERE username = ?', cleanUsername(data.to));
-      if (target && target.id !== botId && isContact(me.id, target.id)) sendTo(target.id, { type: 'typing', from: me.username });
+      if (target && target.id !== botId && isContact(me.id, target.id) && !isBlockedEither(me.id, target.id)) sendTo(target.id, { type: 'typing', from: me.username });
       return;
     }
     if (data.type === 'read') {

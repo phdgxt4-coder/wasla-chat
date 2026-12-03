@@ -389,7 +389,76 @@ async function extraChecks(linkedCookie) {
   ok(keep.status === 403 && keep.data.error === 'email_linked', 'an account with Gmail linked is kept');
   const still = await call('GET', '/api/me', undefined, linkedCookie);
   ok(still.status === 200, 'the linked account stays signed in after the refused delete');
+  await socialChecks(m.cookie, n.cookie, M, N);
   M.ws.close(); N.ws.close();
+}
+
+// Follow and notifications, own-post and own-comment delete, report, block (both ways), privacy page.
+async function socialChecks(mc, nc, M, N) {
+  const f1 = await call('POST', '/api/follow/nour_e2e', undefined, mc);
+  ok(f1.status === 200 && f1.data.followed === true && f1.data.followers === 1, 'a member can follow another member');
+  const nn = await call('GET', '/api/notifications', undefined, nc);
+  ok(nn.status === 200 && nn.data.unread >= 1 && nn.data.items.some(i => i.kind === 'follow' && i.actor.username === 'mona_e2e'), 'the followed member gets a follow notification');
+  const prof = await call('GET', '/api/profile/nour_e2e', undefined, mc);
+  ok(prof.data.profile.followed === true && prof.data.profile.followers === 1, 'the profile shows the follow state and count');
+  const f2 = await call('POST', '/api/follow/nour_e2e', undefined, mc);
+  ok(f2.status === 200 && f2.data.followed === false, 'a second tap unfollows');
+  await call('POST', '/api/follow/nour_e2e', undefined, mc);
+  const self = await call('POST', '/api/follow/mona_e2e', undefined, mc);
+  ok(self.status === 400, 'a member cannot follow themselves');
+  const found = await call('GET', '/api/users?q=nour_e2e', undefined, mc);
+  ok(found.status === 200 && found.data.users.some(u => u.username === 'nour_e2e'), 'user search finds a member');
+
+  const post = await call('POST', '/api/posts', { body: 'بوست للتجربة' }, mc);
+  const pid = post.data.post.id;
+  await call('POST', `/api/posts/${pid}/like`, undefined, nc);
+  const mn = await call('GET', '/api/notifications', undefined, mc);
+  ok(mn.data.items.some(i => i.kind === 'like' && i.refId === pid), 'a like on a post notifies its owner');
+  const cm = await call('POST', `/api/posts/${pid}/comments`, { body: 'تعليق' }, nc);
+  const cid = cm.data.comment.id;
+  const mn2 = await call('GET', '/api/notifications', undefined, mc);
+  ok(mn2.data.items.some(i => i.kind === 'comment' && i.refId === pid), 'a comment on a post notifies its owner');
+  const rd = await call('POST', '/api/notifications/read', undefined, mc);
+  const mn3 = await call('GET', '/api/notifications', undefined, mc);
+  ok(rd.status === 200 && mn3.data.unread === 0, 'reading notifications clears the badge count');
+
+  const stranger = await call('DELETE', `/api/posts/${pid}`, undefined, nc);
+  ok(stranger.status === 403, 'a member cannot delete someone else post');
+  const strangerC = await call('DELETE', `/api/comments/${cid}`, undefined, mc);
+  ok(strangerC.status === 403, 'a member cannot delete someone else comment');
+  const delC = await call('DELETE', `/api/comments/${cid}`, undefined, nc);
+  ok(delC.status === 200, 'a member can delete their own comment');
+  const delP = await call('DELETE', `/api/posts/${pid}`, undefined, mc);
+  ok(delP.status === 200, 'a member can delete their own post');
+  const gonePost = await call('GET', `/api/posts/${pid}/comments`, undefined, mc);
+  ok(gonePost.status === 404, 'a deleted post is gone');
+
+  const noReason = await call('POST', '/api/report/nour_e2e', { reason: '  ' }, mc);
+  ok(noReason.status === 400, 'a report needs a reason');
+  const rep = await call('POST', '/api/report/nour_e2e', { reason: 'رسايل مزعجة' }, mc);
+  ok(rep.status === 201, 'a member can report another member');
+
+  const b1 = await call('POST', '/api/block/nour_e2e', undefined, mc);
+  ok(b1.status === 200 && b1.data.blocked === true, 'a member can block another member');
+  const hidden = await call('GET', '/api/users?q=mona_e2e', undefined, nc);
+  ok(hidden.status === 200 && !hidden.data.users.some(u => u.username === 'mona_e2e'), 'a blocked member is hidden from search both ways');
+  const followBlocked = await call('POST', '/api/follow/mona_e2e', undefined, nc);
+  ok(followBlocked.status === 403, 'a blocked member cannot be followed by the other side');
+  const seen = await call('GET', '/api/profile/mona_e2e', undefined, nc);
+  ok(seen.status === 200 && seen.data.items.length === 0, 'a blocked member profile shows no posts');
+  M.send({ type: 'message', to: 'nour_e2e', text: 'QUJD', enc: 1, cid: 'blk-1' });
+  const blkErr = await M.next(e => e.type === 'error' && e.cid === 'blk-1');
+  ok(blkErr.code === 'blocked', 'a blocked member cannot send a message');
+  const b2 = await call('POST', '/api/block/nour_e2e', undefined, mc);
+  ok(b2.status === 200 && b2.data.blocked === false, 'a second tap unblocks');
+  const back = await call('GET', '/api/users?q=mona_e2e', undefined, nc);
+  ok(back.data.users.some(u => u.username === 'mona_e2e'), 'an unblocked member shows in search again');
+
+  const privacy = await fetch(BASE + '/privacy.html');
+  const ptxt = await privacy.text();
+  ok(privacy.status === 200 && ptxt.includes('الخصوصية'), 'the privacy policy page is served');
+  const feedNow = await call('GET', '/api/feed', undefined, nc);
+  ok(feedNow.status === 200, 'the feed still loads after the social changes');
 }
 
 main()

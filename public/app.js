@@ -32,6 +32,10 @@ const ERR = {
   bad_code: 'الكود مش صح',
   code_expired: 'الكود خلص، اطلب كود جديد',
   server_error: 'حصلت مشكلة في السيرفر، جرب تاني',
+  blocked: 'الحظر مانع الإجراء ده',
+  not_yours: 'ده مش بتاعك',
+  bad_target: 'مينفعش تعمل كده على حسابك',
+  user_not_found: 'الحساب ده مش موجود',
 };
 const errText = e => (e && e.network) ? 'مفيش اتصال بالإنترنت' : (ERR[e && e.data && e.data.error] || ERR.server_error);
 
@@ -269,6 +273,7 @@ function enterApp() {
   loadStories();
   if (!S.feed.length) loadFeed(true);
   if (!S.chat) renderContacts();
+  refreshBell();
 }
 
 async function logoutNow() {
@@ -451,6 +456,7 @@ function onEvent(d) {
     case 'error': onSendError(d); break;
     case 'message': onIncoming(d.msg); break;
     case 'status': onStatus(d); break;
+    case 'notification': refreshBell(); break;
     case 'mlike': {
       const m = S.byId.get(d.id);
       if (m) { m.likes = d.likes; patchMsgById(d.id); }
@@ -509,7 +515,7 @@ function onSendError(d) {
     const m = arr.find(x => x.cid === d.cid);
     if (m) { m.status = 'failed'; m.failReason = d.code; renderMessages(false); }
   }
-  toast(d.code === 'not_contact' ? 'الشخص ده مش في جهات اتصالك' : 'الرسالة ما اتبعتتش، جرب تاني');
+  toast(d.code === 'not_contact' ? 'الشخص ده مش في جهات اتصالك' : d.code === 'blocked' ? 'الحظر مانع الرسالة دي' : 'الرسالة ما اتبعتتش، جرب تاني');
 }
 const RANK = { pending: 0, failed: 0, sent: 1, delivered: 2, read: 3 };
 function onStatus(d) {
@@ -951,6 +957,7 @@ function buildPost(p) {
   card.append(el('div', { class: 'actions' }, [
     el('button', { class: 'act like-post', type: 'button', onclick: () => togglePostLike(card) }, [el('span', { text: '♥ ' }), el('span', { class: 'n', text: String(p.likes) })]),
     el('button', { class: 'act cmt', type: 'button', onclick: () => toggleComments(card) }, [el('span', { text: 'تعليق ' }), el('span', { class: 'n', text: String(p.comments) })]),
+    ...(p.mine ? [el('button', { class: 'act del', type: 'button', text: 'امسح', onclick: () => deletePost(card) })] : []),
   ]));
   card.append(el('div', { class: 'comments hidden' }));
   return card;
@@ -1026,6 +1033,15 @@ async function drawComments(card) {
       await drawComments(card);
     } catch (e) { toast(errText(e)); }
   } });
+  const delComment = c => el('button', { class: 'linkish danger', type: 'button', text: 'امسح', onclick: async () => {
+    if (!confirm('تمسح التعليق ده؟')) return;
+    try {
+      await api('DELETE', `/api/comments/${c.id}`);
+      p.comments = Math.max(0, p.comments - 1);
+      patchPost(card, p);
+      await drawComments(card);
+    } catch (e) { toast(errText(e)); }
+  } });
   const items = list.map(c => el('div', { class: 'cmt-row' }, [
     avatarNode(c.author, 'xs'),
     el('div', { class: 'cmt-body' }, [
@@ -1038,6 +1054,7 @@ async function drawComments(card) {
           await drawComments(card);
         } catch (e) { toast(errText(e)); }
       } }, [el('span', { text: '♥ ' }), el('span', { text: String(c.likes) })]),
+      ...(c.mine ? [delComment(c)] : []),
     ]),
   ]));
   box.replaceChildren(el('div', { class: 'cmt-list' }, items.length ? items : [el('p', { class: 'muted', text: 'مفيش تعليقات لسه' })]), el('div', { class: 'cmt-in' }, [input, send]));
@@ -1134,7 +1151,10 @@ async function openProfile(username) {
     $('#profAv').replaceChildren();
     $('#profAv').append(p.avatar ? el('img', { src: p.avatar, alt: '' }) : el('span', { text: initial(p.username) }));
     $('#profName').textContent = '@' + p.username;
-    $('#profMeta').textContent = p.posts + ' منشور · عضو من ' + fmtDay(p.joined);
+    $('#profMeta').textContent = p.posts + ' منشور · ' + p.followers + ' متابع · بيتابع ' + p.following + ' · عضو من ' + fmtDay(p.joined);
+    $('#profFollow').textContent = p.followed ? 'شيل المتابعة' : 'تابع';
+    $('#profFollow').classList.toggle('on', !!p.followed);
+    $('#profBlock').textContent = p.blocked ? 'فك الحظر' : 'احظره';
     $('#profMine').classList.toggle('hidden', !p.isMe);
     $('#profOther').classList.toggle('hidden', p.isMe);
     $('#profAdd').onclick = async () => { await addContact(p.username); showTab('chat'); };
@@ -1145,6 +1165,76 @@ async function openProfile(username) {
     }) : [el('p', { class: 'muted', text: 'مفيش منشورات لسه' })]));
   } catch (e) { toast(errText(e)); }
 }
+async function deletePost(card) {
+  const p = card._p;
+  if (!confirm('تمسح البوست ده؟')) return;
+  try {
+    await api('DELETE', `/api/posts/${p.id}`);
+    S.feed = S.feed.filter(x => x.id !== p.id);
+    S.openComments.delete(p.id);
+    card.remove();
+    renderFeed();
+    toast('البوست اتمسح');
+  } catch (e) { toast(errText(e)); }
+}
+async function followToggle() {
+  const u = S.profileUser;
+  try { await api('POST', '/api/follow/' + encodeURIComponent(u)); openProfile(u); }
+  catch (e) { toast(errText(e)); }
+}
+async function blockToggle() {
+  const u = S.profileUser;
+  const unblock = $('#profBlock').textContent === 'فك الحظر';
+  if (!unblock && !confirm('تحظر @' + u + '؟ مش هيقدر يبعتلك رسايل ولا يشوف بروفايلك.')) return;
+  try {
+    const r = await api('POST', '/api/block/' + encodeURIComponent(u));
+    toast(r.blocked ? 'اتحظر' : 'اتفك الحظر');
+    openProfile(u);
+  } catch (e) { toast(errText(e)); }
+}
+async function reportUser() {
+  const u = S.profileUser;
+  const reason = (prompt('اكتب سبب البلاغ عن @' + u) || '').trim();
+  if (!reason) return;
+  try { await api('POST', '/api/report/' + encodeURIComponent(u), { reason }); toast('البلاغ اتسجل'); }
+  catch (e) { toast(errText(e)); }
+}
+
+// Bell: unread count from the server, refreshed on new events and every 30 seconds.
+const NOTI_TEXT = { like: 'عمل لايك على بوستك', comment: 'علّق على بوستك', follow: 'بدأ يتابعك', message: 'بعتلك رسالة' };
+async function refreshBell() {
+  try {
+    const r = await api('GET', '/api/notifications');
+    const dot = $('#bellDot');
+    dot.textContent = r.unread > 9 ? '9+' : String(r.unread);
+    dot.classList.toggle('hidden', !r.unread);
+  } catch (e) { /* offline or signed out: try again later */ }
+}
+async function openNoti() {
+  $('#notiSheet').classList.remove('hidden');
+  let r;
+  try { r = await api('GET', '/api/notifications'); } catch (e) { toast(errText(e)); return; }
+  const rows = r.items.map(n => el('button', { class: 'noti-item' + (n.read ? '' : ' new'), type: 'button', onclick: () => {
+    $('#notiSheet').classList.add('hidden');
+    if (n.kind === 'message') { showTab('chat'); openChat(n.actor.username); }
+    else openProfile(n.actor.username);
+  } }, [avatarNode(n.actor, 'xs'), el('span', { text: '@' + n.actor.username + ' ' + (NOTI_TEXT[n.kind] || '') }), el('small', { text: fmtDay(n.ts) + ' ' + fmtTime(n.ts) })]));
+  $('#notiList').replaceChildren(...(rows.length ? rows : [el('p', { class: 'muted', text: 'مفيش إشعارات لسه' })]));
+  try { await api('POST', '/api/notifications/read'); } catch (e) { /* badge stays until next refresh */ }
+  $('#bellDot').classList.add('hidden');
+}
+
+// Theme: dark is the default. The choice is kept on this device only.
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t === 'light' ? 'light' : 'dark';
+  $('#themeBtn').textContent = t === 'light' ? 'الوضع الداكن' : 'الوضع الفاتح';
+}
+function toggleTheme() {
+  const t = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  try { localStorage.setItem('wasla-theme', t); } catch (e) { /* private mode: keep it for this visit only */ }
+  applyTheme(t);
+}
+
 async function uploadPhoto(kind, input) {
   const file = input.files && input.files[0];
   if (!file) return;
@@ -1246,6 +1336,16 @@ function wire() {
   $('#avatarFile').addEventListener('change', e => uploadPhoto('avatar', e.target));
   $('#coverFile').addEventListener('change', e => uploadPhoto('cover', e.target));
   $('#profChat').onclick = () => showTab('chat');
+  $('#profFollow').onclick = followToggle;
+  $('#profBlock').onclick = blockToggle;
+  $('#profReport').onclick = reportUser;
+  $('#bellBtn').onclick = openNoti;
+  $('#notiClose').onclick = () => $('#notiSheet').classList.add('hidden');
+  $('#themeBtn').onclick = toggleTheme;
+  let savedTheme = 'dark';
+  try { savedTheme = localStorage.getItem('wasla-theme') || 'dark'; } catch (e) { /* keep default */ }
+  applyTheme(savedTheme);
+  setInterval(() => { if (S.me) refreshBell(); }, 30000);
   $('#storyClose').addEventListener('click', closeStories);
 
   addEventListener('resize', setVh);
