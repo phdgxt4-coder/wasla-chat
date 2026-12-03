@@ -1,19 +1,31 @@
-# وصلة - صورة Docker للسيرفر
+# وصلة - صورة Docker. بتشتغل على Hugging Face Spaces (Docker SDK) وأي مكان بيشغّل Docker
+# Node 22 لأن السيرفر محتاج 22.13 أو أحدث (node:sqlite احتياطي لو better-sqlite3 ما اتحملش)
 FROM node:22-bookworm-slim
 
-WORKDIR /app
 ENV NODE_ENV=production \
-    PORT=3000 \
     HOST=0.0.0.0 \
-    DATA_DIR=/data
+    PORT=7860 \
+    DATA_DIR=/app/data \
+    UPLOAD_DIR=/app/uploads
 
+WORKDIR /app
+
+# المكتبات بتيجي جاهزة في الغالب. أدوات البناء (python3, make, g++) بتتركب مؤقت لو احتاجها
+# better-sqlite3 وبتتشال في نفس الخطوة عشان الصورة تفضل صغيرة
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 make g++ \
+ && npm ci --omit=dev \
+ && npm cache clean --force \
+ && apt-get purge -y --auto-remove python3 make g++ \
+ && rm -rf /var/lib/apt/lists/*
 
 COPY . .
-RUN mkdir -p /data && chown -R node:node /data
+
+# قاعدة البيانات والصور لازم تكون مكتوبة للمستخدم node (uid 1000). الكود نفسه للقراءة بس
+RUN mkdir -p /app/data /app/uploads \
+ && chown -R node:node /app/data /app/uploads
 
 USER node
-VOLUME ["/data"]
-EXPOSE 3000
-CMD ["node", "server.js"]
+EXPOSE 7860
+CMD ["npm", "start"]

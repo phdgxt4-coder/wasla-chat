@@ -1,7 +1,15 @@
 node_modules
+npm-debug.log
+.git
+.github
 data
 uploads
+*.db
+*.db-*
 .env
-.git
+.env.*
+!.env.example
 *.zip
 test
+render.yaml
+start.sh

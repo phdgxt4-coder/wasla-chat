@@ -861,7 +861,10 @@ function originAllowed(req) {
   if (!origin) return true; // non-browser clients (tests, scripts); the session cookie still must match
   try {
     const host = new URL(origin).host;
-    return host === req.headers.host || ALLOWED_ORIGINS.includes(origin);
+    // Behind a proxy (Render, Hugging Face) the public host may arrive in X-Forwarded-Host.
+    const seen = [req.headers.host, req.headers['x-forwarded-host']]
+      .filter(Boolean).map(h => String(h).split(',')[0].trim());
+    return seen.includes(host) || ALLOWED_ORIGINS.includes(origin);
   } catch (e) { return false; }
 }
 
