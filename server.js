@@ -310,6 +310,17 @@ app.use(express.json({ limit: '64kb' }));
 
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 
+// Name check before sign-up: answers 200 either way, so a taken name is not an error in the browser console.
+const checkByIp = makeLimiter({ limit: 60, windowMs: 10 * 60 * 1000 });
+app.get('/api/signup/check', (req, res) => {
+  if (checkByIp.blocked(req.ip)) return res.status(429).json({ error: 'too_many' });
+  checkByIp.hit(req.ip);
+  const username = cleanUsername(req.query.username);
+  if (!validUsername(username)) return res.status(400).json({ error: 'bad_username' });
+  const taken = RESERVED.has(username) || !!db.get('SELECT 1 AS x FROM users WHERE username = ?', username);
+  res.json({ available: !taken });
+});
+
 app.post('/api/signup', async (req, res) => {
   if (!req.body || typeof req.body !== 'object') return res.status(400).json({ error: 'bad_request' });
   if (signupByIp.blocked(req.ip)) return res.status(429).json({ error: 'too_many' });

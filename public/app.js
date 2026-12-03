@@ -364,6 +364,9 @@ async function submitAuth(ev) {
   btn.disabled = true;
   try {
     if (S.mode === 'signup') {
+      // Ask first: a taken name shows a message without a failed request in the console.
+      const free = await api('GET', '/api/signup/check?username=' + encodeURIComponent(username));
+      if (!free.available) { err.textContent = ERR.username_taken; return; }
       const k = await makeKeys(password);
       const r = await api('POST', '/api/signup', { username, password, publicKey: JSON.stringify(k.pubJwk), wrappedKey: JSON.stringify(k.wrapped) });
       S.me = r.user.username;
@@ -1443,15 +1446,24 @@ function onGone(d) {
   renderMessages(false);
 }
 function setTimerUi() {
-  const sel = $('#timerSel');
-  if (!sel || !S.chat) return;
-  sel.value = String(S.timers.get(S.chat) || 0);
+  const btn = $('#timerBtn');
+  if (!btn || !S.chat) return;
+  const cur = String(S.timers.get(S.chat) || 0);
+  for (const it of $$('#timerMenu [data-sec]')) it.setAttribute('aria-checked', String(it.dataset.sec === cur));
+  btn.classList.toggle('on', cur !== '0');
 }
-async function changeTimer(sel) {
+function toggleTimerMenu(open) {
+  const menu = $('#timerMenu');
+  const show = open === undefined ? menu.classList.contains('hidden') : open;
+  menu.classList.toggle('hidden', !show);
+  $('#timerBtn').setAttribute('aria-expanded', String(show));
+}
+async function changeTimer(seconds) {
+  toggleTimerMenu(false);
   const peer = S.chat;
   if (!peer) return;
   try {
-    const r = await api('PUT', '/api/chats/' + encodeURIComponent(peer) + '/timer', { seconds: Number(sel.value) });
+    const r = await api('PUT', '/api/chats/' + encodeURIComponent(peer) + '/timer', { seconds: Number(seconds) });
     S.timers.set(peer, r.seconds);
     toast('اتحفظ');
   } catch (e) { toast(errText(e)); }
@@ -1643,6 +1655,8 @@ function wire() {
   $('#unlockOut').onclick = async () => { await forgetKey(); S.me = null; try { await api('POST', '/api/logout'); } catch (e) { /* ignore */ } showAuth(); };
 
   for (const b of $$('[data-tab]')) b.addEventListener('click', () => { S.profileUser = b.dataset.tab === 'me' ? S.profileUser : null; showTab(b.dataset.tab); });
+  $('#newPostBtn').onclick = () => { S.profileUser = null; showTab('feed'); $('#postText').focus(); };
+  $('#searchTab').onclick = () => { S.profileUser = null; showTab('chat'); $('#findInput').focus(); };
   $('#acctBtn').onclick = openSheet;
   $('#sheetClose').onclick = () => $('#sheet').classList.add('hidden');
   $('#logoutBtn').onclick = askLogout;
@@ -1694,7 +1708,10 @@ function wire() {
   applyTheme(savedTheme);
   setInterval(() => { if (S.me) refreshBell(); }, 30000);
   $('#storyClose').addEventListener('click', closeStories);
-  $('#timerSel').addEventListener('change', e => changeTimer(e.target));
+  $('#timerBtn').addEventListener('click', e => { e.stopPropagation(); toggleTimerMenu(); });
+  for (const it of $$('#timerMenu [data-sec]')) it.addEventListener('click', () => changeTimer(it.dataset.sec));
+  document.addEventListener('click', e => { if (!e.target.closest('.timer-wrap')) toggleTimerMenu(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleTimerMenu(false); });
   $('#photoBtn').addEventListener('click', () => $('#chatPhoto').click());
   $('#chatPhoto').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) sendPhoto(f); });
   $('#ctxX').addEventListener('click', clearCtx);

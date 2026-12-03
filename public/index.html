@@ -115,7 +115,10 @@ img{max-width:100%}
 .icon-btn .badge{top:-5px;inset-inline-end:-5px}
 .pane{display:none;flex:1;min-height:0;overflow:hidden}
 .pane.on{display:flex;flex-direction:column}
-.tabbar{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg2)}
+.tabbar{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;align-items:center;padding:8px 10px calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg2)}
+.tabbar .plus-btn{justify-self:center;align-self:center;width:56px;height:56px;min-height:56px;padding:0;border-radius:50%;background:var(--accent);color:var(--accent-ink);box-shadow:0 8px 22px var(--glow);transform:translateY(-14px)}
+.tabbar .plus-btn svg{width:26px;height:26px;stroke-width:2.4}
+.tabbar .plus-btn:active{transform:translateY(-12px) scale(.96)}
 .tabbar button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:54px;border:0;border-radius:16px;background:transparent;color:var(--muted);font-weight:700;font-size:.82rem}
 .tabbar button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .tabbar button.on{color:var(--accent)}
@@ -158,7 +161,12 @@ img.avatar{display:block;object-fit:cover}
 #peerState{color:var(--accent);font-size:.82rem}
 #peerState.typing{color:var(--accent)}
 #peerState:not(.typing){color:var(--accent)}
-.timer-sel{font:inherit;font-size:.78rem;background:var(--card);color:var(--muted);border:1px solid var(--line);border-radius:12px;padding:4px 6px;max-width:132px;margin-inline-start:auto}
+.timer-wrap{position:relative;margin-inline-start:auto;flex:none}
+.timer-btn.on{color:var(--accent);border-color:rgba(45,212,191,.55)}
+.timer-menu{position:absolute;top:calc(100% + 6px);inset-inline-end:0;z-index:30;width:220px;padding:6px;border-radius:16px;background:var(--card);border:1px solid var(--line);box-shadow:0 12px 30px rgba(0,0,0,.35)}
+.timer-title{margin:4px 10px 6px;font-size:.78rem;color:var(--muted)}
+.timer-menu button{display:flex;align-items:center;width:100%;min-height:44px;padding:0 12px;border:0;border-radius:12px;background:transparent;color:var(--ink);font:inherit;font-size:.92rem;text-align:start}
+.timer-menu button[aria-checked="true"]{background:var(--av);color:var(--accent);font-weight:700}
 .msgs{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:8px;padding:14px 14px 8px;background:var(--bg);overscroll-behavior:contain}
 .row{display:flex;min-width:0}
 .row.mine{justify-content:flex-start}
@@ -497,8 +505,15 @@ img.avatar{display:block;object-fit:cover}
             <b id="peerName"></b>
             <small id="peerState"></small>
           </div>
-          <label class="sr" for="timerSel">المسح التلقائي للرسايل</label>
-          <select id="timerSel" class="timer-sel"><option value="0">الرسايل ما بتتمسحش</option><option value="86400">بتتمسح بعد 24 ساعة</option><option value="604800">بتتمسح بعد 7 أيام</option></select>
+          <div class="timer-wrap">
+            <button id="timerBtn" class="icon-btn timer-btn" type="button" aria-label="المسح التلقائي للرسايل" title="المسح التلقائي للرسايل" aria-haspopup="menu" aria-expanded="false" aria-controls="timerMenu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 2.5h5M12 2.5V5"/></svg></button>
+            <div id="timerMenu" class="timer-menu hidden" role="menu" aria-label="المسح التلقائي للرسايل">
+              <p class="timer-title">المسح التلقائي للرسايل</p>
+              <button type="button" role="menuitemradio" aria-checked="true" data-sec="0">ما بتتمسحش</button>
+              <button type="button" role="menuitemradio" aria-checked="false" data-sec="86400">بتتمسح بعد 24 ساعة</button>
+              <button type="button" role="menuitemradio" aria-checked="false" data-sec="604800">بتتمسح بعد 7 أيام</button>
+            </div>
+          </div>
         </div>
         <div id="msgs" class="msgs" role="log" aria-live="polite"></div>
         <div id="ctxBar" class="ctx-bar hidden"><span id="ctxText"></span><button id="ctxX" class="rec-x" type="button" aria-label="الغي">&times;</button></div>
@@ -573,9 +588,11 @@ img.avatar{display:block;object-fit:cover}
   </section>
 
   <nav class="tabbar" aria-label="التنقل">
-    <button type="button" data-tab="chat" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>الشات</button>
-    <button type="button" data-tab="feed"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>المنشورات</button>
-    <button type="button" data-tab="me"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>أنا</button>
+    <button type="button" data-tab="feed" title="المنشورات"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v8a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2z"/></svg><span class="sr">المنشورات</span></button>
+    <button type="button" data-tab="chat" class="on" title="الشات"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span class="sr">الشات</span></button>
+    <button type="button" id="newPostBtn" class="plus-btn" title="منشور جديد"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="sr">منشور جديد</span></button>
+    <button type="button" id="searchTab" title="ابحث عن حد"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.5-4.5"/></svg><span class="sr">ابحث عن حد</span></button>
+    <button type="button" data-tab="me" title="أنا"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="sr">أنا</span></button>
   </nav>
 </section>
 
