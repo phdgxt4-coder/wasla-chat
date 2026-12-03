@@ -1,3 +1,13 @@
+---
+title: Wasla
+emoji: 💬
+colorFrom: blue
+colorTo: green
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # وصلة
 
 شات خاص زي الواتساب، ومنشورات زي الفيسبوك، في تطبيق واحد. بيشتغل من المتصفح على الموبايل والكمبيوتر.

@@ -171,7 +171,7 @@ const idb = {
 const S = {
   me: null, meKeys: null, priv: null, online: new Set(), contacts: [], contactInfo: new Map(),
   chat: null, msgs: new Map(), loaded: new Set(), byId: new Map(), peerPub: new Map(), shared: new Map(),
-  typingUntil: 0, typingFrom: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, queue: [],
+  typingUntil: 0, typingFrom: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], historyBusy: new Set(),
   feed: [], feedMore: true, feedBusy: false, openComments: new Set(), profileUser: null,
   storyGroups: [], storyTimer: null, mode: 'login', resetStep: 1, recording: false, pendingDelete: false,
 };
@@ -279,7 +279,7 @@ function enterApp() {
 async function logoutNow() {
   try { await api('POST', '/api/logout'); } catch (e) { /* signed out anyway */ }
   await forgetKey();
-  S.me = null; S.priv = null; S.contacts = []; S.msgs.clear(); S.loaded.clear(); S.byId.clear();
+  S.me = null; S.priv = null; S.contacts = []; S.msgs.clear(); S.loaded.clear(); S.byId.clear(); S.queue = [];
   S.shared.clear(); S.peerPub.clear(); S.chat = null; S.feed = []; S.openComments.clear();
   $('#contacts').replaceChildren(); $('#feed').replaceChildren(); $('#msgs').replaceChildren();
   $('#sheet').classList.add('hidden');
@@ -401,6 +401,7 @@ async function submitUnlock(ev) {
 // ---------- realtime socket ----------
 function connect() {
   if (S.ws && (S.ws.readyState === 0 || S.ws.readyState === 1)) return;
+  clearTimeout(S.wsReconnectTimer);
   const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
   S.ws = ws;
   ws.onopen = () => {
@@ -417,11 +418,13 @@ function connect() {
     S.ws = null;
     if (!S.me) return;
     const wait = Math.min(15000, 500 * 2 ** S.wsRetry++);
-    setTimeout(connect, wait);
+    clearTimeout(S.wsReconnectTimer);
+    S.wsReconnectTimer = setTimeout(connect, wait);
   };
 }
 function stopSocket() {
   clearInterval(S.wsTimer);
+  clearTimeout(S.wsReconnectTimer);
   const ws = S.ws;
   S.ws = null;
   if (ws) { ws.onclose = null; try { ws.close(); } catch (e) { /* closed */ } }
@@ -645,6 +648,8 @@ function closeChat() {
 }
 
 async function loadHistory(peer) {
+  if (S.historyBusy.has(peer)) return;
+  S.historyBusy.add(peer);
   try {
     const r = await api('GET', '/api/messages?with=' + encodeURIComponent(peer) + '&limit=50');
     const list = [];
@@ -659,6 +664,7 @@ async function loadHistory(peer) {
     for (const x of list) S.byId.set(x.id, x);
     if (S.chat === peer) renderMessages(true);
   } catch (e) { toast(errText(e)); }
+  finally { S.historyBusy.delete(peer); }
 }
 
 function renderChatHead() {
@@ -1350,7 +1356,18 @@ function wire() {
 
   addEventListener('resize', setVh);
   if (window.visualViewport) visualViewport.addEventListener('resize', setVh);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.chat) wsSend({ type: 'read', with: S.chat }); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !S.me) return;
+    connect();
+    loadContacts();
+    loadStories();
+    if (S.chat) {
+      wsSend({ type: 'read', with: S.chat });
+      if (S.loaded.has(S.chat)) loadHistory(S.chat);
+    }
+    if ($('#paneFeed').classList.contains('on')) loadFeed(true);
+    refreshBell();
+  });
 }
 
 async function boot() {

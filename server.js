@@ -88,7 +88,11 @@ function parseCookies(header) {
   const out = {};
   String(header || '').split(';').forEach(part => {
     const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0) {
+      const key = part.slice(0, i).trim();
+      const value = part.slice(i + 1).trim();
+      try { out[key] = decodeURIComponent(value); } catch (_) { /* ignore malformed cookies */ }
+    }
   });
   return out;
 }
@@ -244,6 +248,8 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  // Sessions, public keys and ciphertext must never be served from a browser/proxy cache.
+  if (req.path.startsWith('/api')) res.setHeader('Cache-Control', 'no-store');
   if (COOKIE_SECURE) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
   next();
 });
@@ -843,7 +849,12 @@ app.delete('/api/comments/:id', requireUser, (req, res) => {
 
 // Static client. Unknown API paths get JSON, not the page.
 app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
-app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html', dotfiles: 'ignore', maxAge: 0 }));
+app.use(express.static(path.join(__dirname, 'public'), {
+  index: 'index.html', dotfiles: 'ignore', maxAge: 0,
+  setHeaders: (res, file) => {
+    if (file.endsWith('.html') || file.endsWith('/app.js')) res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+  },
+}));
 app.use((req, res) => res.status(404).type('text/plain; charset=utf-8').send('غير موجود'));
 app.use((err, req, res, next) => {
   if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'bad_json' });
