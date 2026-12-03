@@ -12,6 +12,7 @@ const USER_COLUMNS = {
   email_at: 'INTEGER',   // when the Gmail address was linked
   pub_key: 'TEXT',       // end-to-end public key (JSON JWK). The server never sees the private key.
   wrapped_key: 'TEXT',   // private key wrapped with a key derived from the password (JSON: salt, iv, ct)
+  is_private: 'INTEGER NOT NULL DEFAULT 0', // private account: posts and photos only for followers
 };
 
 // Message columns added later: kind (text or voice), file (voice blob name), enc (1 = end-to-end ciphertext).
@@ -19,6 +20,10 @@ const MESSAGE_COLUMNS = {
   kind: "TEXT NOT NULL DEFAULT 'text'",
   file: 'TEXT',
   enc: 'INTEGER NOT NULL DEFAULT 0',
+  reply_to: 'INTEGER',   // id of the message this one answers (same chat)
+  edited_at: 'INTEGER',  // last edit time (text messages only)
+  deleted_at: 'INTEGER', // set when the sender deletes it; text and file are cleared
+  expires_at: 'INTEGER', // disappearing messages: removed by the sweep after this time
 };
 
 function openDatabase(file) {
@@ -164,6 +169,30 @@ function openDatabase(file) {
       created_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, read, id);
+  `);
+
+  // Reactions, disappearing-message timers, follow requests. Added on boot if missing.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS reactions (
+      message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      emoji TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (message_id, user_id)
+    );
+    CREATE TABLE IF NOT EXISTS chat_timers (
+      lo_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      hi_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      seconds INTEGER NOT NULL DEFAULT 0,  -- 0 = off, 86400 = 24 h, 604800 = 7 days
+      PRIMARY KEY (lo_id, hi_id)
+    );
+    CREATE TABLE IF NOT EXISTS follow_requests (
+      requester_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      target_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (requester_id, target_id)
+    );
+    CREATE INDEX IF NOT EXISTS follow_requests_target ON follow_requests(target_id);
   `);
 
   // Add missing user columns (older databases). Never drops anything.

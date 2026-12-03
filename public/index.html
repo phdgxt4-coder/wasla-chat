@@ -6,15 +6,21 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0B1220">
 <title>وصلة</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='24' cy='32' r='15' fill='none' stroke='%232DD4BF' stroke-width='6'/%3E%3Ccircle cx='40' cy='32' r='15' fill='none' stroke='%23E9C46A' stroke-width='6'/%3E%3C/svg%3E">
 <style>
+@font-face{font-family:"Cairo";font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/cairo-arabic-400-normal.woff2) format("woff2");unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF}
+@font-face{font-family:"Cairo";font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/cairo-latin-400-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Cairo";font-style:normal;font-weight:600;font-display:swap;src:url(/fonts/cairo-arabic-600-normal.woff2) format("woff2");unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF}
+@font-face{font-family:"Cairo";font-style:normal;font-weight:600;font-display:swap;src:url(/fonts/cairo-latin-600-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Cairo";font-style:normal;font-weight:700;font-display:swap;src:url(/fonts/cairo-arabic-700-normal.woff2) format("woff2");unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF}
+@font-face{font-family:"Cairo";font-style:normal;font-weight:700;font-display:swap;src:url(/fonts/cairo-latin-700-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 /* Some motion and style ideas come from Moments (guanmo-ai, MIT). Rewritten here in our own code. */
 :root{
   --bg:#0B1220; --ink:#F1F5F9; --muted:#94A3B8; --faint:#64748B; --gold:#E9C46A;
   --line:rgba(255,255,255,.1); --glass:rgba(255,255,255,.065);
   --accent:#2DD4BF; --accent-2:#14B8A6; --accent-ink:#06231F; --glow:rgba(45,212,191,.42);
   --danger:#ff6f86; --read:#4fc3ff; --vh:100dvh;
-  --font:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;
+  --font:"Cairo",system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;
 }
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);line-height:1.5;overflow-x:hidden;max-width:100%}
@@ -281,6 +287,31 @@ img.avatar{display:block}
   .auth-card{max-width:440px}
   #app{max-width:1120px;margin:0 auto;width:100%}
 }
+
+.logo{display:flex;justify-content:center;margin-bottom:4px}
+.quote{border-inline-start:3px solid var(--gold);background:rgba(233,196,106,.1);padding:4px 8px;border-radius:8px;font-size:.85rem;color:var(--muted);margin-bottom:4px}
+.gone-txt{color:var(--muted);font-style:italic}
+.edited{font-size:.75rem;color:var(--muted);margin-inline-end:4px}
+.timer-dot{font-size:.75rem;margin-inline-end:4px}
+.rx{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+.rx-chip{font-size:.8rem;padding:1px 7px;border-radius:999px;background:var(--glass);border:1px solid var(--line)}
+.rx-chip.on{border-color:var(--accent)}
+.msg-acts{display:none;margin-top:6px}
+.row.show-acts .msg-acts{display:block}
+.palette{display:flex;gap:4px;flex-wrap:wrap}
+.emo{font-size:1.1rem;background:transparent;border:0;padding:2px 4px;border-radius:8px}
+.act-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.act{font-size:.8rem;padding:3px 9px;border-radius:999px;border:1px solid var(--line);background:transparent}
+.act.danger{color:var(--danger)}
+.photo{display:block;max-width:min(260px,70vw);border-radius:12px;min-height:120px;background:var(--glass)}
+.photo.broken{min-height:0}
+.ctx-bar{display:flex;align-items:center;gap:8px;padding:6px 10px;margin:0 8px;border-radius:12px;background:var(--glass);border:1px solid var(--line);font-size:.9rem}
+.ctx-bar span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.timer-sel{font:inherit;font-size:.8rem;background:var(--glass);color:inherit;border:1px solid var(--line);border-radius:10px;padding:3px 6px;margin-inline-start:auto}
+.priv-box,.pw-box{display:grid;gap:8px;margin-top:10px}
+.sec-h{margin:8px 0 0;font-size:.95rem}
+.fr-row{display:flex;align-items:center;gap:8px}
+.fr-name{flex:1}
 </style>
 </head>
 <body>
@@ -290,6 +321,7 @@ img.avatar{display:block}
 <!-- sign in / sign up -->
 <section id="auth" class="screen hidden" aria-label="دخول">
   <div class="auth-card glass">
+  <div class="logo" aria-hidden="true"><svg viewBox="0 0 120 70" width="120" height="70"><circle cx="42" cy="35" r="24" fill="none" stroke="#2DD4BF" stroke-width="7"/><circle cx="78" cy="35" r="24" fill="none" stroke="#E9C46A" stroke-width="7"/></svg></div>
     <h1 class="brand">و<em>صلة</em></h1>
     <p class="sub">شات ومنشورات، والشات الخاص متشفر على جهازك</p>
     <div class="tabs" role="tablist">
@@ -384,14 +416,19 @@ img.avatar{display:block}
             <b id="peerName"></b>
             <small id="peerState"></small>
           </div>
+          <label class="sr" for="timerSel">المسح التلقائي للرسايل</label>
+          <select id="timerSel" class="timer-sel"><option value="0">الرسايل ما بتتمسحش</option><option value="86400">بتتمسح بعد 24 ساعة</option><option value="604800">بتتمسح بعد 7 أيام</option></select>
         </div>
         <div id="msgs" class="msgs" role="log" aria-live="polite"></div>
+        <div id="ctxBar" class="ctx-bar hidden"><span id="ctxText"></span><button id="ctxX" class="rec-x" type="button" aria-label="الغي">&times;</button></div>
         <div class="composer">
           <div id="recBar" class="rec-bar hidden">
             <span class="rec-dot" aria-hidden="true"></span>
             <span id="recTime">0:00</span>
             <button id="recCancel" class="rec-x" type="button">إلغاء</button>
           </div>
+          <button id="photoBtn" class="mic" type="button" aria-label="صورة" title="ابعت صورة">&#128247;</button>
+          <input id="chatPhoto" type="file" accept="image/*" class="hidden">
           <button id="micBtn" class="mic" type="button" aria-label="رسالة صوتية" title="سجّل رسالة صوتية">&#127897;</button>
           <input id="audioFile" type="file" accept="audio/*" capture class="hidden">
           <div class="input">
@@ -479,6 +516,21 @@ img.avatar{display:block}
         </div>
         <p id="linkNote" class="muted" style="margin:0"></p>
       </div>
+      <div class="priv-box">
+        <button id="privBtn" class="mini" type="button" data-on="0">اقفل الحساب</button>
+        <p id="privNote" class="muted" style="margin:0"></p>
+        <h4 class="sec-h">طلبات المتابعة</h4>
+        <div id="frList"></div>
+      </div>
+      <div class="pw-box">
+        <h4 class="sec-h">غيّر الباسورد</h4>
+        <label class="sr" for="pwOld">الباسورد القديم</label>
+        <input id="pwOld" class="input ltr" style="padding:10px 14px" type="password" placeholder="الباسورد القديم" autocomplete="current-password">
+        <label class="sr" for="pwNew">الباسورد الجديد</label>
+        <input id="pwNew" class="input ltr" style="padding:10px 14px" type="password" placeholder="الباسورد الجديد" autocomplete="new-password">
+        <button id="pwGo" class="mini" type="button">غيّر</button>
+        <p id="pwNote" class="muted" style="margin:0"></p>
+      </div>
       <button id="themeBtn" class="mini" type="button">الوضع الفاتح</button>
       <p class="muted" style="margin:0"><a href="/privacy.html">سياسة الخصوصية</a></p>
       <button id="logoutBtn" class="danger-btn" type="button">اخرج</button>
@@ -509,6 +561,7 @@ img.avatar{display:block}
   <p id="storyMeta"></p>
 </div>
 
+<script src="/keywrap.js"></script>
 <script src="/app.js" defer></script>
 </body>
 </html>

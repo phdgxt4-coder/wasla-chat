@@ -169,7 +169,7 @@ const idb = {
 };
 
 const S = {
-  me: null, meKeys: null, priv: null, online: new Set(), contacts: [], contactInfo: new Map(),
+  me: null, meKeys: null, timers: new Map(), ctx: null, priv: null, online: new Set(), contacts: [], contactInfo: new Map(),
   chat: null, msgs: new Map(), loaded: new Set(), byId: new Map(), peerPub: new Map(), shared: new Map(),
   typingUntil: 0, typingFrom: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], historyBusy: new Set(),
   feed: [], feedMore: true, feedBusy: false, openComments: new Set(), profileUser: null,
@@ -456,6 +456,11 @@ function onEvent(d) {
       if (d.from === S.chat) { S.typingUntil = Date.now() + 2500; renderChatHead(); setTimeout(renderChatHead, 2600); }
       break;
     case 'ack': onAck(d); break;
+    case 'edit': onEditEvent(d.msg); break;
+    case 'deleted': onDeletedEvent(d.msg); break;
+    case 'reaction': onReactionEvent(d); break;
+    case 'timer': onTimerEvent(d); break;
+    case 'gone': onGone(d); break;
     case 'error': onSendError(d); break;
     case 'message': onIncoming(d.msg); break;
     case 'status': onStatus(d); break;
@@ -623,6 +628,7 @@ async function addContact(username) {
 
 // ---------- chat ----------
 function openChat(peer) {
+  clearCtx();
   S.chat = peer;
   S.typingUntil = 0;
   const info = S.contactInfo.get(peer);
@@ -635,6 +641,7 @@ function openChat(peer) {
   $('#micBtn').title = bot ? 'البوت مش بيسمع الصوت' : 'سجّل رسالة صوتية';
   $('#msgs').replaceChildren();
   renderChatHead();
+  setTimerUi();
   if (!S.loaded.has(peer)) loadHistory(peer);
   else renderMessages(true);
   if (info) wsSend({ type: 'read', with: peer });
@@ -661,6 +668,8 @@ async function loadHistory(peer) {
     const local = (S.msgs.get(peer) || []).filter(x => !x.id);
     S.msgs.set(peer, list.concat(local));
     S.loaded.add(peer);
+    if (r.timer !== undefined) S.timers.set(peer, r.timer);
+    if (S.chat === peer) setTimerUi();
     for (const x of list) S.byId.set(x.id, x);
     if (S.chat === peer) renderMessages(true);
   } catch (e) { toast(errText(e)); }
@@ -686,19 +695,33 @@ function ticksFor(m) {
   return { t: '✓', c: 'sent' };
 }
 
+function msgSig(m) {
+  return [m.dec ? 'd' : 'p', m.failed ? 'f' : '', m.deleted ? 'x' : '', m.edited ? 'e' : '', m.photoUrl ? 'i' : '', m.replyTo ? 'r' + m.replyTo : '', (m.reactions || []).map(r => r.emoji + r.count + (r.mine ? 'y' : '')).join(',')].join('|');
+}
 function buildMsg(m) {
   const mine = m.from === S.me;
   const bubble = el('div', { class: 'bubble' });
-  if (m.kind === 'voice' && m.dec && m.dec.a) bubble.append(voicePlayer(m));
-  else bubble.append(el('p', { class: 'txt', text: m.dec ? (m.dec.t || '') : '...' }));
+  if (m.deleted) {
+    bubble.append(el('p', { class: 'txt gone-txt', text: mine ? 'مسحت الرسالة دي' : 'الرسالة دي اتمسحت' }));
+  } else {
+    if (m.replyTo) bubble.append(el('div', { class: 'quote', text: snippetOf(S.byId.get(m.replyTo)) }));
+    if (m.kind === 'voice' && m.dec && m.dec.a) bubble.append(voicePlayer(m));
+    else if (m.kind === 'photo' && m.dec && m.dec.p) bubble.append(photoView(m));
+    else bubble.append(el('p', { class: 'txt', text: m.dec ? (m.dec.t || '') : '...' }));
+  }
   const tk = ticksFor(m);
-  const meta = el('div', { class: 'meta' }, [
+  if (!m.deleted) bubble.append(reactionBar(m));
+  bubble.append(el('div', { class: 'meta' }, [
+    m.edited && !m.deleted ? el('span', { class: 'edited', text: 'اتعدّلت' }) : null,
+    m.expiresAt ? el('span', { class: 'timer-dot', text: '⏱', 'aria-label': 'الرسالة دي هتتمسح', title: 'الرسالة دي هتتمسح' }) : null,
     el('span', { class: 'time', text: fmtTime(m.ts) }),
     mine ? el('span', { class: 'tick ' + tk.c, text: tk.t, 'aria-label': 'حالة الرسالة' }) : null,
-    el('button', { class: 'like', type: 'button', onclick: () => toggleMsgLike(m) }, [el('span', { text: '♥' }), el('span', { class: 'n', text: String(m.likes || 0) })]),
-  ]);
-  bubble.append(meta);
-  return el('div', { class: 'row ' + (mine ? 'mine' : 'theirs') }, [bubble]);
+    m.deleted ? null : el('button', { class: 'like', type: 'button', onclick: () => toggleMsgLike(m) }, [el('span', { text: '♥' }), el('span', { class: 'n', text: String(m.likes || 0) })]),
+  ]));
+  if (m.id && !m.deleted) bubble.append(msgActions(m, mine));
+  const row = el('div', { class: 'row ' + (mine ? 'mine' : 'theirs') }, [bubble]);
+  if (m.id && !m.deleted) bubble.addEventListener('click', e => { if (!e.target.closest('button')) row.classList.toggle('show-acts'); });
+  return row;
 }
 function patchMsg(node, m) {
   const tick = node.querySelector('.tick');
@@ -723,7 +746,7 @@ function renderMessages(scrollEnd) {
   if (!S.chat) return;
   const list = S.msgs.get(S.chat) || [];
   const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
-  syncList(box, list, m => m.key || ('m' + m.id), m => (m.dec ? 'd' : 'p') + (m.failed ? 'f' : ''), buildMsg);
+  syncList(box, list, m => m.key || ('m' + m.id), msgSig, buildMsg);
   for (const m of list) {
     const node = box.querySelector(`[data-key="${m.key || ('m' + m.id)}"]`);
     if (node) patchMsg(node, m);
@@ -736,22 +759,30 @@ function sendTextNow() {
   const text = input.value.replace(/\s+$/, '').replace(/^\s+/, '');
   if (!text || !S.chat) return;
   const sending = S.chat;
+  if (S.ctx && S.ctx.mode === 'edit') {
+    const target = S.ctx.m;
+    S.ctx = null;
+    $('#ctxBar').classList.add('hidden');
+    input.value = '';
+    editMessage(target, text);
+    return;
+  }
   input.value = '';
   flyPlane();
-  queueMessage(sending, text);
+  queueMessage(sending, text, takeReplyId());
 }
 
-async function queueMessage(peer, text) {
+async function queueMessage(peer, text, replyTo = null) {
   const info = S.contactInfo.get(peer);
   const cid = uid();
-  const m = { key: 'c' + cid, cid, from: S.me, to: peer, text: '', ts: Date.now(), status: 'pending', kind: 'text', enc: !(info && info.isBot), dec: { t: text }, likes: 0, liked: false, mine: true };
+  const m = { key: 'c' + cid, cid, from: S.me, to: peer, text: '', ts: Date.now(), status: 'pending', kind: 'text', enc: !(info && info.isBot), dec: { t: text }, likes: 0, liked: false, mine: true, replyTo };
   addMsg(peer, m);
   setLast(peer, m);
   renderMessages(true);
   try {
-    if (!m.enc) { wsSend({ type: 'message', to: peer, text, cid }); return; }
+    if (!m.enc) { wsSend({ type: 'message', to: peer, text, cid, replyTo }); return; }
     m.text = await seal(peer, { t: text });
-    wsSend({ type: 'message', to: peer, text: m.text, enc: 1, cid });
+    wsSend({ type: 'message', to: peer, text: m.text, enc: 1, cid, replyTo });
   } catch (e) {
     m.status = 'failed';
     renderMessages(false);
@@ -1207,7 +1238,7 @@ async function reportUser() {
 }
 
 // Bell: unread count from the server, refreshed on new events and every 30 seconds.
-const NOTI_TEXT = { like: 'عمل لايك على بوستك', comment: 'علّق على بوستك', follow: 'بدأ يتابعك', message: 'بعتلك رسالة' };
+const NOTI_TEXT = { like: 'عمل لايك على بوستك', comment: 'علّق على بوستك', follow: 'بدأ يتابعك', message: 'بعتلك رسالة', follow_request: 'طلب متابعة من حساب مقفول' };
 async function refreshBell() {
   try {
     const r = await api('GET', '/api/notifications');
@@ -1252,8 +1283,264 @@ async function uploadPhoto(kind, input) {
   input.value = '';
 }
 
+// ---------- chat extras: reply, edit, delete, reactions, photos, disappearing messages ----------
+const REACTION_SET = ['\u{1F44D}', '❤️', '\u{1F602}', '\u{1F62E}', '\u{1F622}', '\u{1F64F}'];
+const PHOTO_SAFE_BYTES = 1400 * 1024;   // the server takes up to 1536 KB, encryption adds a little
+const TIMER_TEXT = { 0: 'الرسايل ما بتتمسحش', 86400: 'بعد 24 ساعة', 604800: 'بعد 7 أيام' };
+
+function snippetOf(m) {
+  if (!m) return 'رسالة';
+  if (m.deleted) return 'رسالة اتمسحت';
+  if (m.kind === 'photo') return 'صورة';
+  if (m.kind === 'voice') return 'رسالة صوتية';
+  const t = (m.dec && m.dec.t) || '';
+  return t.length > 60 ? t.slice(0, 60) + '…' : t;
+}
+function reactionBar(m) {
+  const list = (m.reactions || []).filter(r => r.count > 0);
+  if (!list.length) return null;
+  return el('div', { class: 'rx' }, list.map(r => el('span', { class: 'rx-chip' + (r.mine ? ' on' : ''), text: r.emoji + (r.count > 1 ? ' ' + r.count : '') })));
+}
+function msgActions(m, mine) {
+  const kids = [el('button', { type: 'button', class: 'act', text: 'رد', onclick: () => setCtx('reply', m) })];
+  if (mine && m.kind === 'text') kids.push(el('button', { type: 'button', class: 'act', text: 'تعديل', onclick: () => setCtx('edit', m) }));
+  if (mine) kids.push(el('button', { type: 'button', class: 'act danger', text: 'امسح', onclick: () => deleteMessage(m) }));
+  const palette = el('div', { class: 'palette' }, REACTION_SET.map(e => el('button', { type: 'button', class: 'emo', text: e, 'aria-label': 'تفاعل ' + e, onclick: () => reactTo(m, e) })));
+  return el('div', { class: 'msg-acts' }, [palette, el('div', { class: 'act-row' }, kids)]);
+}
+function setCtx(mode, m) {
+  S.ctx = { mode, m };
+  $('#ctxText').textContent = mode === 'reply' ? 'رد على: ' + snippetOf(m) : 'بتعدّل الرسالة';
+  $('#ctxBar').classList.remove('hidden');
+  const input = $('#msgInput');
+  if (mode === 'edit') input.value = (m.dec && m.dec.t) || '';
+  input.focus();
+}
+function clearCtx() {
+  const was = S.ctx;
+  S.ctx = null;
+  const bar = $('#ctxBar');
+  if (bar) bar.classList.add('hidden');
+  if (was && was.mode === 'edit') $('#msgInput').value = '';
+}
+function takeReplyId() {
+  const id = S.ctx && S.ctx.mode === 'reply' && S.ctx.m.id ? S.ctx.m.id : null;
+  if (S.ctx && S.ctx.mode === 'reply') clearCtx();
+  return id;
+}
+function markDeleted(m) {
+  m.deleted = true; m.text = ''; m.dec = { t: '' }; m.voice = null; m.edited = false; m.reactions = [];
+}
+async function editMessage(m, text) {
+  if (!m.id || m.deleted || m.kind !== 'text') return;
+  try {
+    const wire = m.enc ? await seal(peerOf(m), { t: text }) : text;
+    await api('PATCH', '/api/messages/' + m.id, { text: wire });
+    m.text = wire; m.dec = { t: text }; m.edited = true; m.failed = false;
+    renderMessages(false);
+  } catch (e) { toast(errText(e)); }
+}
+async function deleteMessage(m) {
+  if (!m.id || m.deleted) return;
+  if (!window.confirm('تمسح الرسالة دي؟')) return;
+  try {
+    await api('DELETE', '/api/messages/' + m.id);
+    markDeleted(m);
+    renderMessages(false);
+  } catch (e) { toast(errText(e)); }
+}
+async function reactTo(m, emoji) {
+  if (!m.id || m.deleted) return;
+  try {
+    const r = await api('POST', '/api/messages/' + m.id + '/react', { emoji });
+    m.reactions = r.reactions || [];
+    renderMessages(false);
+  } catch (e) { toast(errText(e)); }
+}
+function onEditEvent(msg) {
+  const m = S.byId.get(msg.id);
+  if (!m) return;
+  m.text = msg.text; m.edited = true; m.dec = null;
+  ensureDec(m).then(() => renderMessages(false));
+}
+function onDeletedEvent(msg) {
+  const m = S.byId.get(msg.id);
+  if (!m) return;
+  markDeleted(m);
+  renderMessages(false);
+}
+function onReactionEvent(d) {
+  const m = S.byId.get(d.id);
+  if (!m) return;
+  m.reactions = d.reactions || [];
+  renderMessages(false);
+}
+function onTimerEvent(d) {
+  S.timers.set(d.with, d.seconds);
+  if (S.chat !== d.with) return;
+  setTimerUi();
+  toast(d.seconds ? 'الرسايل هتتمسح ' + TIMER_TEXT[d.seconds] : 'الرسايل ما بتتمسحش تاني');
+}
+function onGone(d) {
+  for (const id of d.ids || []) {
+    const m = S.byId.get(id);
+    if (!m) continue;
+    const list = S.msgs.get(peerOf(m)) || [];
+    const at = list.indexOf(m);
+    if (at >= 0) list.splice(at, 1);
+    S.byId.delete(id);
+  }
+  renderMessages(false);
+}
+function setTimerUi() {
+  const sel = $('#timerSel');
+  if (!sel || !S.chat) return;
+  sel.value = String(S.timers.get(S.chat) || 0);
+}
+async function changeTimer(sel) {
+  const peer = S.chat;
+  if (!peer) return;
+  try {
+    const r = await api('PUT', '/api/chats/' + encodeURIComponent(peer) + '/timer', { seconds: Number(sel.value) });
+    S.timers.set(peer, r.seconds);
+    toast('اتحفظ');
+  } catch (e) { toast(errText(e)); }
+  setTimerUi();
+}
+function photoView(m) {
+  const img = el('img', { class: 'photo', alt: 'صورة' });
+  if (m.photoUrl) img.src = m.photoUrl; else loadPhoto(m, img);
+  return img;
+}
+async function loadPhoto(m, img) {
+  try {
+    const r = await fetch(m.voice, { credentials: 'same-origin' });
+    if (!r.ok) throw new Error('http');
+    const raw = new Uint8Array(await r.arrayBuffer());
+    const key = await crypto.subtle.importKey('raw', unb64(m.dec.p.k), { name: 'AES-GCM' }, false, ['decrypt']);
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12) }, key, raw.slice(12));
+    m.photoUrl = URL.createObjectURL(new Blob([pt], { type: m.dec.p.m || 'image/jpeg' }));
+    img.src = m.photoUrl;
+  } catch (e) { img.alt = 'الصورة مش بتفتح'; img.classList.add('broken'); }
+}
+async function shrinkPhoto(file) {
+  const bmp = await createImageBitmap(file);
+  let max = 1600;
+  for (let pass = 0; pass < 4; pass++) {
+    const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(bmp.width * scale));
+    c.height = Math.max(1, Math.round(bmp.height * scale));
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    for (const q of [0.85, 0.7, 0.55]) {
+      const b = await new Promise(res => c.toBlob(res, 'image/jpeg', q));
+      if (b && b.size <= PHOTO_SAFE_BYTES) return b;
+    }
+    max = Math.round(max * 0.7);
+  }
+  return null;
+}
+async function sendPhoto(file) {
+  if (!S.chat || !S.priv) return;
+  const peer = S.chat;
+  const info = S.contactInfo.get(peer);
+  if (info && info.isBot) return toast('البوت مش بيشوف الصور');
+  let blob = null;
+  try { blob = await shrinkPhoto(file); } catch (e) { return toast('الصورة دي مش مقروءة، جرب صورة تانية'); }
+  if (!blob) return toast('الصورة كبيرة قوي، جرب صورة أصغر');
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const cid = uid();
+  const replyTo = takeReplyId();
+  const local = { key: 'c' + cid, cid, from: S.me, to: peer, text: '', ts: Date.now(), status: 'pending', kind: 'photo', enc: true, likes: 0, liked: false, mine: true, replyTo };
+  addMsg(peer, local);
+  renderMessages(true);
+  try {
+    // Same idea as voice: the photo gets its own random AES key, and that key travels inside the encrypted message.
+    const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes));
+    const raw = new Uint8Array(await crypto.subtle.exportKey('raw', key));
+    const up = await api('POST', '/api/photo', new Blob([concat(iv, ct)]));
+    const p = { k: b64(raw), m: 'image/jpeg' };
+    local.dec = { t: '', p };
+    local.text = await seal(peer, { t: '', p });
+    local.voice = '/api/voice/' + up.name;
+    wsSend({ type: 'message', to: peer, text: local.text, enc: 1, kind: 'photo', file: up.name, cid, replyTo });
+  } catch (e) {
+    local.status = 'failed';
+    renderMessages(false);
+    toast(e.nokey ? 'الشخص ده لسه مش جاهز للشات المشفر' : errText(e));
+  }
+}
+
 // ---------- account sheet ----------
+function setPrivacyUi(on) {
+  const b = $('#privBtn');
+  b.dataset.on = on ? '1' : '0';
+  b.textContent = on ? 'الحساب مقفول، اضغط تفتحه' : 'اقفل الحساب';
+  $('#privNote').textContent = on ? 'اللي مش متابعك مش هيشوف منشوراتك، والطلبات بتستنى موافقتك.' : 'أي حد يقدر يشوف منشوراتك.';
+}
+async function loadPrivacy() {
+  if (!$('#privBtn') || !S.me) return;
+  try { const r = await api('GET', '/api/profile/' + encodeURIComponent(S.me)); setPrivacyUi(!!(r.profile && r.profile.private)); }
+  catch (e) { /* keep the default text */ }
+}
+async function togglePrivacy() {
+  const next = $('#privBtn').dataset.on !== '1';
+  try { const r = await api('PUT', '/api/me/privacy', { private: next }); setPrivacyUi(!!r.private); toast('اتحفظ'); loadRequests(); }
+  catch (e) { toast(errText(e)); }
+}
+async function loadRequests() {
+  const box = $('#frList');
+  if (!box || !S.me) return;
+  try {
+    const r = await api('GET', '/api/follow-requests');
+    const rows = (r.requests || []).map(q => el('div', { class: 'fr-row' }, [
+      el('span', { class: 'fr-name', text: '@' + q.username }),
+      el('button', { type: 'button', class: 'mini', text: 'اقبل', onclick: () => decideRequest(q.username, 'approve') }),
+      el('button', { type: 'button', class: 'mini', text: 'ارفض', onclick: () => decideRequest(q.username, 'deny') }),
+    ]));
+    box.replaceChildren(...(rows.length ? rows : [el('p', { class: 'muted', text: 'مفيش طلبات متابعة دلوقتي', style: 'margin:0' })]));
+  } catch (e) { box.replaceChildren(); }
+}
+async function decideRequest(username, action) {
+  try { await api('POST', '/api/follow-requests/' + encodeURIComponent(username) + '/' + action); toast(action === 'approve' ? 'اتقبل الطلب' : 'اترفض الطلب'); }
+  catch (e) { toast(errText(e)); }
+  loadRequests();
+}
+async function changePassword() {
+  const oldP = $('#pwOld').value;
+  const newP = $('#pwNew').value;
+  const note = $('#pwNote');
+  note.textContent = '';
+  if (!oldP) { note.textContent = 'اكتب الباسورد القديم'; return; }
+  if (!checkPass(newP)) { note.textContent = 'الباسورد الجديد لازم يبقى 8 حروف على الأقل، وفيه حروف وأرقام'; return; }
+  if (oldP === newP) { note.textContent = 'الباسورد الجديد لازم يكون غير القديم'; return; }
+  const btn = $('#pwGo');
+  btn.disabled = true;
+  const body = { oldPassword: oldP, newPassword: newP };
+  try {
+    // The private key is re-wrapped with the new password on this device, so the same key still opens every chat.
+    if (S.meKeys && S.meKeys.wrapped) {
+      const cur = typeof S.meKeys.wrapped === 'string' ? JSON.parse(S.meKeys.wrapped) : S.meKeys.wrapped;
+      let next = null;
+      try { next = await WaslaWrap.rewrap(oldP, newP, cur); }
+      catch (e) { note.textContent = 'الباسورد القديم غلط'; return; }
+      body.wrappedKey = JSON.stringify(next);
+    }
+    await api('POST', '/api/password/change', body);
+    if (body.wrappedKey) S.meKeys = { ...S.meKeys, wrapped: JSON.parse(body.wrappedKey) };
+    $('#pwOld').value = '';
+    $('#pwNew').value = '';
+    note.textContent = 'الباسورد اتغير. الأجهزة التانية اتفصلت.';
+  } catch (e) {
+    note.textContent = e.data && e.data.error === 'wrong_password' ? 'الباسورد القديم غلط' : errText(e);
+  } finally { btn.disabled = false; }
+}
+
 async function openSheet() {
+  loadPrivacy();
+  loadRequests();
   $('#sheet').classList.remove('hidden');
   $('#warn').classList.add('hidden');
   $('#acctName').textContent = '@' + S.me;
@@ -1353,6 +1640,12 @@ function wire() {
   applyTheme(savedTheme);
   setInterval(() => { if (S.me) refreshBell(); }, 30000);
   $('#storyClose').addEventListener('click', closeStories);
+  $('#timerSel').addEventListener('change', e => changeTimer(e.target));
+  $('#photoBtn').addEventListener('click', () => $('#chatPhoto').click());
+  $('#chatPhoto').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) sendPhoto(f); });
+  $('#ctxX').addEventListener('click', clearCtx);
+  $('#privBtn').addEventListener('click', togglePrivacy);
+  $('#pwGo').addEventListener('click', changePassword);
 
   addEventListener('resize', setVh);
   if (window.visualViewport) visualViewport.addEventListener('resize', setVh);

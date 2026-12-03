@@ -52,6 +52,12 @@ const VOICE_MAX = 400 * 1024;       // encrypted voice note (60 s is about 150 K
 const VOICE_RE = /^[a-f0-9]{32}\.bin$/;
 const likeMsgByUser = makeLimiter({ limit: 300, windowMs: 10 * 60 * 1000 });
 const voiceByUser = makeLimiter({ limit: 60, windowMs: 60 * 60 * 1000 });
+const PHOTO_MAX = 1536 * 1024;      // encrypted chat photo (the phone shrinks it to about 1 MB first)
+const photoByUser = makeLimiter({ limit: 40, windowMs: 60 * 60 * 1000 });
+const pwChangeByUser = makeLimiter({ limit: 5, windowMs: 15 * 60 * 1000 });
+const REACTIONS = ['\u{1F44D}', '\u2764\uFE0F', '\u{1F602}', '\u{1F62E}', '\u{1F622}', '\u{1F64F}'];
+const TIMERS = new Set([0, 86400, 604800]);   // disappearing messages: off, 24 h, 7 days
+const SWEEP_MS = Number(process.env.SWEEP_MS) || 60 * 1000;
 
 // ---------- bot account ----------
 let botId = null;
@@ -133,14 +139,60 @@ function usernameOf(id) {
 }
 
 // ---------- messages ----------
-const MSG_SQL = `SELECT m.id, m.cid, m.text, m.ts, m.status, m.kind, m.file, m.enc, m.from_id, m.to_id, f.username AS from_u, t.username AS to_u,
+const MSG_SQL = `SELECT m.id, m.cid, m.text, m.ts, m.status, m.kind, m.file, m.enc, m.from_id, m.to_id, m.reply_to, m.edited_at, m.deleted_at, m.expires_at, f.username AS from_u, t.username AS to_u,
   (SELECT COUNT(*) FROM message_likes ml WHERE ml.message_id = m.id) AS likes
   FROM messages m JOIN users f ON f.id = m.from_id JOIN users t ON t.id = m.to_id`;
 // Text is plain for the demo bot and ciphertext (enc = 1) for everyone else. The server cannot read enc messages.
+// A deleted message keeps its place in the chat as an empty tombstone (no text, no file, no reactions).
 const viewMsg = r => ({
-  id: r.id, cid: r.cid, from: r.from_u, to: r.to_u, text: r.text, ts: r.ts, status: r.status,
-  kind: r.kind || 'text', voice: r.file ? '/api/voice/' + r.file : null, enc: !!r.enc, likes: r.likes || 0,
+  id: r.id, cid: r.cid, from: r.from_u, to: r.to_u, text: r.deleted_at ? '' : r.text, ts: r.ts, status: r.status,
+  kind: r.kind || 'text', voice: r.file && !r.deleted_at ? '/api/voice/' + r.file : null, enc: !!r.enc, likes: r.likes || 0,
+  replyTo: r.reply_to || null, edited: !!r.edited_at, deleted: !!r.deleted_at, expiresAt: r.expires_at || null, reactions: [],
 });
+// Reaction counts per message, plus which ones the viewer added (mine).
+function reactionsFor(ids, viewerId) {
+  const out = new Map(ids.map(id => [id, []]));
+  if (!ids.length) return out;
+  const rows = db.all(`SELECT message_id, emoji, user_id FROM reactions WHERE message_id IN (${ids.map(() => '?').join(',')})`, ...ids);
+  const agg = new Map();
+  for (const r of rows) {
+    if (!agg.has(r.message_id)) agg.set(r.message_id, new Map());
+    const m = agg.get(r.message_id);
+    const e = m.get(r.emoji) || { emoji: r.emoji, count: 0, mine: false };
+    e.count++; if (r.user_id === viewerId) e.mine = true;
+    m.set(r.emoji, e);
+  }
+  for (const [id, m] of agg) out.set(id, [...m.values()]);
+  return out;
+}
+// The view one member gets of a message row (reactions are per viewer).
+function viewFor(row, viewerId) {
+  const v = viewMsg(row);
+  v.reactions = row.deleted_at ? [] : reactionsFor([row.id], viewerId).get(row.id);
+  return v;
+}
+function timerFor(a, b) {
+  const lo = Math.min(a, b), hi = Math.max(a, b);
+  const r = db.get('SELECT seconds FROM chat_timers WHERE lo_id = ? AND hi_id = ?', lo, hi);
+  return r ? r.seconds : 0;
+}
+function removeBlob(name) {
+  if (!name || !VOICE_RE.test(name)) return;
+  db.run('DELETE FROM blobs WHERE name = ?', name);
+  fs.rm(path.join(UPLOAD_ABS, name), { force: true }, () => {});
+}
+// Disappearing messages: rows past their expiry are removed (with their file) and both members are told.
+function sweepExpired() {
+  const rows = db.all('SELECT id, from_id, to_id, file FROM messages WHERE expires_at IS NOT NULL AND expires_at <= ?', Date.now());
+  if (!rows.length) return;
+  db.tx(() => rows.forEach(r => db.run('DELETE FROM messages WHERE id = ?', r.id)));
+  rows.forEach(r => removeBlob(r.file));
+  const byUser = new Map();
+  for (const r of rows) for (const u of [r.from_id, r.to_id]) { if (!byUser.has(u)) byUser.set(u, []); byUser.get(u).push(r.id); }
+  for (const [u, ids] of byUser) sendTo(u, { type: 'gone', ids });
+}
+setInterval(sweepExpired, SWEEP_MS).unref();
+
 
 // Marks a message delivered when the recipient is online, tells the sender, and returns the new view.
 function deliverIfOnline(msgId) {
@@ -151,7 +203,7 @@ function deliverIfOnline(msgId) {
     sendTo(row.from_id, { type: 'status', ids: [msgId], status: 'delivered' });
   }
   const fresh = db.get(`${MSG_SQL} WHERE m.id = ?`, msgId);
-  return viewMsg(fresh);
+  return viewFor(fresh, fresh.to_id);
 }
 
 function markRead(readerId, otherId) {
@@ -169,14 +221,15 @@ function deliverWaiting(userId) {
   for (const [fromId, ids] of byFrom) sendTo(fromId, { type: 'status', ids, status: 'delivered' });
 }
 
-function storeMessage(fromId, toId, text, cid, kind, file, enc) {
+function storeMessage(fromId, toId, text, cid, kind, file, enc, extra = {}) {
   if (cid) {
     const dup = db.get('SELECT id FROM messages WHERE from_id = ? AND cid = ?', fromId, cid);
     if (dup) return { row: db.get(`${MSG_SQL} WHERE m.id = ?`, dup.id), dup: true };
   }
+  const ts = Date.now();
   const info = db.run(
-    'INSERT INTO messages (from_id, to_id, text, ts, status, cid, kind, file, enc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    fromId, toId, text, Date.now(), 'sent', cid || null, kind || 'text', file || null, enc ? 1 : 0
+    'INSERT INTO messages (from_id, to_id, text, ts, status, cid, kind, file, enc, reply_to, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    fromId, toId, text, ts, 'sent', cid || null, kind || 'text', file || null, enc ? 1 : 0, extra.replyTo || null, extra.expiresAt || null
   );
   return { row: db.get(`${MSG_SQL} WHERE m.id = ?`, Number(info.lastInsertRowid)), dup: false };
 }
@@ -389,11 +442,11 @@ app.get('/api/messages', requireUser, (req, res) => {
   const before = Number(req.query.before) || Number.MAX_SAFE_INTEGER;
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
   const rows = db.all(
-    `${MSG_SQL} WHERE ((m.from_id = ? AND m.to_id = ?) OR (m.from_id = ? AND m.to_id = ?)) AND m.id < ? ORDER BY m.id DESC LIMIT ?`,
-    req.me.id, other.id, other.id, req.me.id, before, limit
+    `${MSG_SQL} WHERE ((m.from_id = ? AND m.to_id = ?) OR (m.from_id = ? AND m.to_id = ?)) AND m.id < ? AND (m.expires_at IS NULL OR m.expires_at > ?) ORDER BY m.id DESC LIMIT ?`,
+    req.me.id, other.id, other.id, req.me.id, before, Date.now(), limit
   );
   const liked = new Set(rows.length ? db.all(`SELECT message_id FROM message_likes WHERE user_id = ? AND message_id IN (${rows.map(() => '?').join(',')})`, req.me.id, ...rows.map(r => r.id)).map(r => r.message_id) : []);
-  res.json({ messages: rows.reverse().map(r => ({ ...viewMsg(r), liked: liked.has(r.id) })) });
+  res.json({ messages: rows.reverse().map(r => ({ ...viewFor(r, req.me.id), liked: liked.has(r.id) })), timer: timerFor(req.me.id, other.id) });
 });
 
 // ---------- uploads, profile, stories, feed, Gmail link and password reset ----------
@@ -533,7 +586,7 @@ app.post('/api/password/reset/confirm', async (req, res) => {
 
 // Profile: name, profile photo and cover photo.
 app.get('/api/profile/:username', requireUser, (req, res) => {
-  const u = db.get('SELECT id, username, name, avatar, cover, created_at FROM users WHERE username = ? AND is_bot = 0', cleanUsername(req.params.username));
+  const u = db.get('SELECT id, username, name, avatar, cover, created_at, is_private FROM users WHERE username = ? AND is_bot = 0', cleanUsername(req.params.username));
   if (!u) return res.status(404).json({ error: 'user_not_found' });
   const posts = db.get('SELECT COUNT(*) AS n FROM posts WHERE user_id = ?', u.id).n;
   const items = db.all(`${FEED_SQL} WHERE p.user_id = ? ORDER BY p.id DESC LIMIT 30`, req.me.id, u.id).map(r => viewPost(r, req.me.id));
@@ -542,9 +595,12 @@ app.get('/api/profile/:username', requireUser, (req, res) => {
   const following = db.get('SELECT COUNT(*) AS n FROM follows WHERE follower_id = ?', u.id).n;
   const blockedByMe = !isMe && !!db.get('SELECT 1 AS x FROM blocks WHERE blocker_id = ? AND blocked_id = ?', req.me.id, u.id);
   const blockedMe = !isMe && !blockedByMe && isBlockedEither(req.me.id, u.id);
-  const visibleItems = blockedByMe || blockedMe ? [] : items;
+  const followed = !isMe && isFollowing(req.me.id, u.id);
+  const locked = !isMe && !!u.is_private && !followed;
+  const requested = !isMe && !followed && !!db.get('SELECT 1 AS x FROM follow_requests WHERE requester_id = ? AND target_id = ?', req.me.id, u.id);
+  const visibleItems = blockedByMe || blockedMe || locked ? [] : items;
   res.json({ profile: { username: u.username, name: u.name, avatar: photoUrl(u.avatar), cover: photoUrl(u.cover), posts, isMe, joined: u.created_at,
-    followers, following, followed: !isMe && isFollowing(req.me.id, u.id), blocked: blockedByMe }, items: visibleItems });
+    followers, following, followed, blocked: blockedByMe, private: !!u.is_private, locked, requested }, items: visibleItems });
 });
 
 function photoRoute(column) {
@@ -576,8 +632,8 @@ app.post('/api/stories', requireUser, rawImage, (req, res) => {
 app.get('/api/stories', requireUser, (req, res) => {
   const rows = db.all(
     `SELECT s.id, s.file, s.created_at, s.expires_at, u.username, u.name, u.avatar FROM stories s
-     JOIN users u ON u.id = s.user_id WHERE s.expires_at > ? AND u.is_bot = 0 ORDER BY s.created_at DESC LIMIT 300`,
-    Date.now()
+     JOIN users u ON u.id = s.user_id WHERE s.expires_at > ? AND u.is_bot = 0 AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id)) ORDER BY s.created_at DESC LIMIT 300`,
+    Date.now(), req.me.id, req.me.id
   );
   const groups = new Map();
   for (const r of rows) {
@@ -603,7 +659,7 @@ const postExists = id => db.get('SELECT id FROM posts WHERE id = ?', id);
 app.get('/api/feed', requireUser, (req, res) => {
   const before = validId(req.query.before) || Number.MAX_SAFE_INTEGER;
   const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 15));
-  const rows = db.all(`${FEED_SQL} WHERE p.id < ? AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) ORDER BY p.id DESC LIMIT ?`, req.me.id, before, req.me.id, req.me.id, limit);
+  const rows = db.all(`${FEED_SQL} WHERE p.id < ? AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id)) ORDER BY p.id DESC LIMIT ?`, req.me.id, before, req.me.id, req.me.id, req.me.id, req.me.id, limit);
   res.json({ posts: rows.map(r => viewPost(r, req.me.id)) });
 });
 
@@ -711,6 +767,149 @@ app.post('/api/voice', requireUser, rawVoice, (req, res) => {
   db.run('INSERT INTO blobs (name, user_id, attached, created_at) VALUES (?, ?, 0, ?)', name, req.me.id, Date.now());
   res.status(201).json({ name });
 });
+// ---------- photos, edit, delete, reactions, disappearing messages, privacy, password change ----------
+const rawPhoto = express.raw({ type: () => true, limit: PHOTO_MAX });
+// Chat photos arrive already encrypted by the browser, so the server stores opaque bytes and only checks size and count.
+app.post('/api/photo', requireUser, rawPhoto, (req, res) => {
+  const key = 'photo:' + req.me.id;
+  if (photoByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const buf = req.body;
+  if (!Buffer.isBuffer(buf) || buf.length < 16) return res.status(400).json({ error: 'empty_file' });
+  const name = crypto.randomBytes(16).toString('hex') + '.bin';
+  fs.mkdirSync(UPLOAD_ABS, { recursive: true });
+  fs.writeFileSync(path.join(UPLOAD_ABS, name), buf, { flag: 'wx', mode: 0o640 });
+  photoByUser.hit(key);
+  db.run('INSERT INTO blobs (name, user_id, attached, created_at) VALUES (?, ?, 0, ?)', name, req.me.id, Date.now());
+  res.status(201).json({ name });
+});
+
+// Only the sender may edit or delete. Edit is for encrypted text messages only.
+function ownMessage(req, res) {
+  const id = validId(req.params.id);
+  const m = id ? db.get(`${MSG_SQL} WHERE m.id = ?`, id) : null;
+  if (!m || m.from_id !== req.me.id) { res.status(404).json({ error: 'not_found' }); return null; }
+  return m;
+}
+app.patch('/api/messages/:id', requireUser, (req, res) => {
+  const m = ownMessage(req, res);
+  if (!m) return;
+  if (m.deleted_at) return res.status(409).json({ error: 'deleted' });
+  if ((m.kind || 'text') !== 'text' || !m.enc) return res.status(400).json({ error: 'not_editable' });
+  const text = cleanCipher(req.body && req.body.text);
+  if (!text) return res.status(400).json({ error: 'bad_text' });
+  db.run('UPDATE messages SET text = ?, edited_at = ? WHERE id = ?', text, Date.now(), m.id);
+  const row = db.get(`${MSG_SQL} WHERE m.id = ?`, m.id);
+  sendTo(row.from_id, { type: 'edit', msg: viewFor(row, row.from_id) });
+  sendTo(row.to_id, { type: 'edit', msg: viewFor(row, row.to_id) });
+  res.json({ msg: viewFor(row, req.me.id) });
+});
+app.delete('/api/messages/:id', requireUser, (req, res) => {
+  const m = ownMessage(req, res);
+  if (!m) return;
+  if (m.deleted_at) return res.json({ ok: true });
+  db.tx(() => {
+    db.run('UPDATE messages SET text = ?, file = NULL, deleted_at = ?, edited_at = NULL WHERE id = ?', '', Date.now(), m.id);
+    db.run('DELETE FROM reactions WHERE message_id = ?', m.id);
+    db.run('DELETE FROM message_likes WHERE message_id = ?', m.id);
+  });
+  removeBlob(m.file);
+  const row = db.get(`${MSG_SQL} WHERE m.id = ?`, m.id);
+  [row.from_id, row.to_id].forEach(u => sendTo(u, { type: 'deleted', msg: viewFor(row, u) }));
+  res.json({ ok: true });
+});
+
+// One reaction per member per message. The same emoji again removes it; a different one replaces it.
+app.post('/api/messages/:id/react', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  const m = id ? db.get('SELECT id, from_id, to_id, deleted_at FROM messages WHERE id = ?', id) : null;
+  if (!m || (m.from_id !== req.me.id && m.to_id !== req.me.id)) return res.status(404).json({ error: 'not_found' });
+  if (m.deleted_at) return res.status(409).json({ error: 'deleted' });
+  const emoji = req.body && req.body.emoji;
+  if (!REACTIONS.includes(emoji)) return res.status(400).json({ error: 'bad_emoji' });
+  db.tx(() => {
+    const mine = db.get('SELECT emoji FROM reactions WHERE message_id = ? AND user_id = ?', m.id, req.me.id);
+    if (mine && mine.emoji === emoji) db.run('DELETE FROM reactions WHERE message_id = ? AND user_id = ?', m.id, req.me.id);
+    else db.run('INSERT OR REPLACE INTO reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)', m.id, req.me.id, emoji, Date.now());
+  });
+  for (const u of [m.from_id, m.to_id]) sendTo(u, { type: 'reaction', id: m.id, reactions: reactionsFor([m.id], u).get(m.id) });
+  res.json({ id: m.id, reactions: reactionsFor([m.id], req.me.id).get(m.id) });
+});
+
+// Disappearing messages for one chat: off, 24 hours or 7 days. Applies to messages sent from now on.
+app.put('/api/chats/:username/timer', requireUser, (req, res) => {
+  const other = db.get('SELECT id, username FROM users WHERE username = ? AND is_bot = 0', cleanUsername(req.params.username));
+  if (!other || !isContact(req.me.id, other.id)) return res.status(404).json({ error: 'user_not_found' });
+  const seconds = req.body && req.body.seconds;
+  if (!TIMERS.has(seconds)) return res.status(400).json({ error: 'bad_timer' });
+  const lo = Math.min(req.me.id, other.id), hi = Math.max(req.me.id, other.id);
+  db.run('INSERT INTO chat_timers (lo_id, hi_id, seconds) VALUES (?, ?, ?) ON CONFLICT(lo_id, hi_id) DO UPDATE SET seconds = excluded.seconds', lo, hi, seconds);
+  sendTo(req.me.id, { type: 'timer', with: other.username, seconds });
+  sendTo(other.id, { type: 'timer', with: req.me.username, seconds });
+  res.json({ seconds });
+});
+
+// Private account. Turning it off accepts every waiting request.
+app.put('/api/me/privacy', requireUser, (req, res) => {
+  const priv = req.body && req.body.private;
+  if (typeof priv !== 'boolean') return res.status(400).json({ error: 'bad_value' });
+  db.tx(() => {
+    db.run('UPDATE users SET is_private = ? WHERE id = ?', priv ? 1 : 0, req.me.id);
+    if (!priv) {
+      const waiting = db.all('SELECT requester_id FROM follow_requests WHERE target_id = ?', req.me.id);
+      for (const r of waiting) db.run('INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at) VALUES (?, ?, ?)', r.requester_id, req.me.id, Date.now());
+      db.run('DELETE FROM follow_requests WHERE target_id = ?', req.me.id);
+    }
+  });
+  res.json({ private: priv });
+});
+app.get('/api/follow-requests', requireUser, (req, res) => {
+  const rows = db.all('SELECT u.username, u.name, u.avatar, r.created_at FROM follow_requests r JOIN users u ON u.id = r.requester_id WHERE r.target_id = ? ORDER BY r.created_at DESC LIMIT 200', req.me.id);
+  res.json({ requests: rows.map(r => ({ ...userBrief(r), ts: r.created_at })) });
+});
+function waitingFrom(req) {
+  const u = targetUser(req);
+  if (!u) return null;
+  return db.get('SELECT 1 AS x FROM follow_requests WHERE requester_id = ? AND target_id = ?', u.id, req.me.id) ? u : null;
+}
+app.post('/api/follow-requests/:username/approve', requireUser, (req, res) => {
+  const u = waitingFrom(req);
+  if (!u) return res.status(404).json({ error: 'not_found' });
+  db.tx(() => {
+    db.run('DELETE FROM follow_requests WHERE requester_id = ? AND target_id = ?', u.id, req.me.id);
+    db.run('INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at) VALUES (?, ?, ?)', u.id, req.me.id, Date.now());
+  });
+  res.json({ ok: true });
+});
+app.post('/api/follow-requests/:username/deny', requireUser, (req, res) => {
+  const u = waitingFrom(req);
+  if (!u) return res.status(404).json({ error: 'not_found' });
+  db.run('DELETE FROM follow_requests WHERE requester_id = ? AND target_id = ?', u.id, req.me.id);
+  res.json({ ok: true });
+});
+
+// Change password. The browser sends the private key re-wrapped with the new password; the server stores it and
+// signs out every other device. The old password must match.
+app.post('/api/password/change', requireUser, async (req, res) => {
+  const key = 'pw:' + req.me.id;
+  if (pwChangeByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const body = req.body || {};
+  if (!validPassword(body.newPassword)) return res.status(400).json({ error: 'bad_password' });
+  if (typeof body.oldPassword !== 'string' || !body.oldPassword) return res.status(400).json({ error: 'bad_password' });
+  const row = db.get('SELECT pass_hash, pub_key FROM users WHERE id = ?', req.me.id);
+  const wrapped = body.wrappedKey ? cleanKeyJson(body.wrappedKey) : '';
+  if (row && row.pub_key && !wrapped) return res.status(400).json({ error: 'bad_keys' });
+  pwChangeByUser.hit(key);
+  if (!row || !(await verifyPassword(body.oldPassword, row.pass_hash))) return res.status(403).json({ error: 'wrong_password' });
+  const hash = await hashPassword(body.newPassword);
+  const tok = parseCookies(req.headers.cookie)[COOKIE];
+  db.tx(() => {
+    if (row.pub_key) db.run('UPDATE users SET pass_hash = ?, wrapped_key = ? WHERE id = ?', hash, wrapped, req.me.id);
+    else db.run('UPDATE users SET pass_hash = ? WHERE id = ?', hash, req.me.id);
+    db.run('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?', req.me.id, tok ? tokenHash(tok) : '');
+  });
+  res.json({ ok: true });
+});
+
 app.get('/api/voice/:name', requireUser, (req, res) => {
   const name = req.params.name;
   if (!VOICE_RE.test(name)) return res.status(404).json({ error: 'not_found' });
@@ -769,7 +968,7 @@ function isFollowing(followerId, followeeId) {
   return !!db.get('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?', followerId, followeeId);
 }
 function targetUser(req) {
-  return db.get('SELECT id, username, is_bot FROM users WHERE username = ?', cleanUsername(req.params.username));
+  return db.get('SELECT id, username, is_bot, is_private FROM users WHERE username = ?', cleanUsername(req.params.username));
 }
 
 app.post('/api/follow/:username', requireUser, (req, res) => {
@@ -777,14 +976,18 @@ app.post('/api/follow/:username', requireUser, (req, res) => {
   if (!u || u.is_bot) return res.status(404).json({ error: 'user_not_found' });
   if (u.id === req.me.id) return res.status(400).json({ error: 'bad_target' });
   if (isBlockedEither(req.me.id, u.id)) return res.status(403).json({ error: 'blocked' });
-  let followed = false;
+  let state = 'none'; // followed | requested | none
   db.tx(() => {
-    if (isFollowing(req.me.id, u.id)) db.run('DELETE FROM follows WHERE follower_id = ? AND followee_id = ?', req.me.id, u.id);
-    else { db.run('INSERT INTO follows (follower_id, followee_id, created_at) VALUES (?, ?, ?)', req.me.id, u.id, Date.now()); followed = true; }
+    if (isFollowing(req.me.id, u.id)) { db.run('DELETE FROM follows WHERE follower_id = ? AND followee_id = ?', req.me.id, u.id); return; }
+    const pending = db.get('SELECT 1 AS x FROM follow_requests WHERE requester_id = ? AND target_id = ?', req.me.id, u.id);
+    if (pending) { db.run('DELETE FROM follow_requests WHERE requester_id = ? AND target_id = ?', req.me.id, u.id); return; }
+    if (u.is_private) { db.run('INSERT INTO follow_requests (requester_id, target_id, created_at) VALUES (?, ?, ?)', req.me.id, u.id, Date.now()); state = 'requested'; }
+    else { db.run('INSERT INTO follows (follower_id, followee_id, created_at) VALUES (?, ?, ?)', req.me.id, u.id, Date.now()); state = 'followed'; }
   });
-  if (followed) notify(u.id, req.me.id, 'follow', null);
+  if (state === 'followed') notify(u.id, req.me.id, 'follow', null);
+  if (state === 'requested') notify(u.id, req.me.id, 'follow_request', null);
   const followers = db.get('SELECT COUNT(*) AS n FROM follows WHERE followee_id = ?', u.id).n;
-  res.json({ followed, followers });
+  res.json({ followed: state === 'followed', requested: state === 'requested', followers });
 });
 
 app.post('/api/block/:username', requireUser, (req, res) => {
@@ -798,6 +1001,7 @@ app.post('/api/block/:username', requireUser, (req, res) => {
     else {
       db.run('INSERT INTO blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, ?)', req.me.id, u.id, Date.now());
       db.run('DELETE FROM follows WHERE (follower_id = ? AND followee_id = ?) OR (follower_id = ? AND followee_id = ?)', req.me.id, u.id, u.id, req.me.id);
+    db.run('DELETE FROM follow_requests WHERE (requester_id = ? AND target_id = ?) OR (requester_id = ? AND target_id = ?)', req.me.id, u.id, u.id, req.me.id);
       blocked = true;
     }
   });
@@ -923,18 +1127,28 @@ wss.on('connection', (ws, req, me) => {
       // Humans only receive ciphertext. The demo bot has no key, so it gets plain text.
       if (isBot === enc) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
       const voice = data.kind === 'voice';
-      if (voice && (isBot || !enc)) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
+      const photo = data.kind === 'photo';
+      const blobKind = voice || photo;
+      if (blobKind && (isBot || !enc)) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
       const text = enc ? cleanCipher(data.text) : cleanText(data.text);
       if (!text) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
       let file = null;
-      if (voice) {
+      if (blobKind) {
         file = typeof data.file === 'string' && VOICE_RE.test(data.file) ? data.file : null;
         const blob = file ? db.get('SELECT attached FROM blobs WHERE name = ? AND user_id = ?', file, me.id) : null;
         if (!blob || blob.attached) return ws.send(JSON.stringify({ type: 'error', code: 'bad_voice', cid }));
       }
-      const { row, dup } = storeMessage(me.id, target.id, text, cid, voice ? 'voice' : 'text', file, enc);
-      if (voice && !dup) db.run('UPDATE blobs SET attached = 1 WHERE name = ?', file);
-      sendTo(me.id, { type: 'ack', cid, msg: viewMsg(row) });
+      let replyTo = null;
+      if (data.replyTo != null) {
+        replyTo = validId(data.replyTo);
+        const parent = replyTo ? db.get('SELECT id FROM messages WHERE id = ? AND deleted_at IS NULL AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?))', replyTo, me.id, target.id, target.id, me.id) : null;
+        if (!parent) return ws.send(JSON.stringify({ type: 'error', code: 'bad_reply', cid }));
+      }
+      const timerSec = timerFor(me.id, target.id);
+      const expiresAt = timerSec ? Date.now() + timerSec * 1000 : null;
+      const { row, dup } = storeMessage(me.id, target.id, text, cid, photo ? 'photo' : voice ? 'voice' : 'text', file, enc, { replyTo, expiresAt });
+      if (blobKind && !dup) db.run('UPDATE blobs SET attached = 1 WHERE name = ?', file);
+      sendTo(me.id, { type: 'ack', cid, msg: viewFor(row, me.id) });
       if (dup) return;
       if (isBot) return botHandle(me.id, row);
       notify(target.id, me.id, 'message', row.id);
