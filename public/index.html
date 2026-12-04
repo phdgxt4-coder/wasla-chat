@@ -43,32 +43,35 @@ img{max-width:100%}
 .err{min-height:1.3em;margin:8px 0 0;font-size:.9rem;color:var(--danger)}
 .hint-txt{font-size:.85rem;color:var(--muted);margin:8px 0 0}
 
-/* ---------- sign in / sign up with the intro animation ---------- */
-#intro{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#070d0c;transition:opacity .8s ease}
+/* ---------- entrance (intro): rain on glass, lamp card, robot, Welcome Back ---------- */
+#intro{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#0a0c0e;transition:opacity .8s ease}
 #intro.leaving{opacity:0;pointer-events:none}
-.drops-bg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.skip-intro{position:absolute;top:calc(10px + env(safe-area-inset-top));inset-inline-end:12px;z-index:2;border:0;background:none;color:var(--muted);font-size:.95rem;padding:8px 10px;min-height:44px}
+.rain-bg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.skip-intro{position:absolute;top:calc(10px + env(safe-area-inset-top));inset-inline-end:12px;z-index:2;border:0;background:none;color:#8b949e;font:inherit;font-size:.95rem;padding:8px 10px;min-height:44px;cursor:pointer}
 #auth{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:var(--vh);padding:calc(28px + env(safe-area-inset-top)) 22px calc(20px + env(safe-area-inset-bottom));position:relative;overflow:hidden;animation:authin .6s ease-out both}
 @keyframes authin{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
 .rings-bg{position:absolute;top:-150px;left:50%;width:620px;height:420px;margin-left:-310px;pointer-events:none}
 .rings-bg circle{fill:none;stroke:rgba(45,212,191,.16);stroke-width:1}
 .auth-main{position:relative;width:100%;max-width:400px;display:flex;flex-direction:column}
-.ic-card{position:relative;z-index:1;width:min(330px,86vw);height:232px;border-radius:38px;overflow:hidden;background:radial-gradient(ellipse at 22% 0%,rgba(45,212,191,.22),transparent 55%),linear-gradient(170deg,#0e2a25 0%,#081a17 55%,#050e0d 100%);border:1px solid rgba(45,212,191,.22);box-shadow:0 24px 60px rgba(0,0,0,.65),inset 0 0 40px rgba(0,0,0,.45);animation:cardin .9s .1s ease-out both}
-@keyframes cardin{from{opacity:0;transform:translateY(18px) scale(.95)}to{opacity:1;transform:none}}
-.ic-grid{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(45,212,191,.05) 0 1px,transparent 1px 14px),repeating-linear-gradient(90deg,rgba(45,212,191,.05) 0 1px,transparent 1px 14px);opacity:.6}
-.ic-cord{position:absolute;left:86px;top:0;width:2px;height:44px;background:#3b4a48}
-.ic-shade{position:absolute;left:46px;top:40px;width:80px;height:34px;background:linear-gradient(180deg,#34474a,#16201f);clip-path:polygon(30% 0,70% 0,100% 100%,0 100%)}
-.ic-bulb{position:absolute;left:80px;top:72px;width:14px;height:14px;border-radius:50%;background:#e9fff9;box-shadow:0 0 16px 6px rgba(94,255,220,.7);animation:bulbon .6s .5s ease-out both}
-@keyframes bulbon{from{opacity:.2;box-shadow:none}to{opacity:1}}
-.ic-cone{position:absolute;left:-53px;top:79px;width:280px;height:170px;transform-origin:50% 0;background:linear-gradient(180deg,rgba(94,255,220,.5),rgba(45,212,191,.18) 55%,rgba(45,212,191,0));clip-path:polygon(40% 0,60% 0,100% 100%,0 100%);animation:coneon 1s .6s ease-out both}
-.ic-floor{position:absolute;left:8%;right:8%;bottom:-44px;height:92px;border-radius:50%;background:radial-gradient(ellipse at center,rgba(45,212,191,.35),transparent 70%);animation:coneon 1s 1s ease-out both}
-@keyframes coneon{from{opacity:0;transform:scaleY(.2)}to{opacity:1;transform:none}}
-.ic-robot{position:absolute;left:24px;bottom:12px;width:104px;height:104px;overflow:visible;animation:robotin .9s 1.3s cubic-bezier(.2,.8,.3,1) both}
-@keyframes robotin{from{opacity:0;transform:translateY(16px) scale(.92)}to{opacity:1;transform:none}}
-.ic-smile{fill:none;stroke:#34e0c0;stroke-width:4;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:smileon .7s 2.1s ease-out forwards}
-@keyframes smileon{to{stroke-dashoffset:0}}
-.ic-eye{transform-box:fill-box;transform-origin:center;animation:icblink 4.5s 2.6s infinite}
-@keyframes icblink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+.login-container{position:relative;z-index:1;box-sizing:border-box;width:320px;max-width:calc(100vw - 32px);padding:40px;border-radius:15px;background:#0d1117;box-shadow:0 10px 40px rgba(0,0,0,.5);overflow:hidden;text-align:center;color:#fff;animation:fadeIn 1s ease both}
+@keyframes fadeIn{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:translateY(0)}}
+.lamp{position:absolute;top:0;left:50%;width:0;height:0;z-index:0;pointer-events:none}
+.lamp-cord{position:absolute;left:-1px;top:0;width:2px;height:26px;background:#3a3f47}
+.lamp-shade{position:absolute;left:-30px;top:24px;width:60px;height:22px;background:linear-gradient(180deg,#4a5059,#23272e);clip-path:polygon(28% 0,72% 0,100% 100%,0 100%)}
+.lamp-bulb{position:absolute;left:-7px;top:40px;width:14px;height:10px;border-radius:0 0 14px 14px;background:#fff6c2;animation:lampPulse 2s infinite}
+@keyframes lampPulse{0%,100%{box-shadow:0 0 8px 2px #ffd369,0 0 18px 4px rgba(255,211,105,.35)}50%{box-shadow:0 0 16px 6px #ffd369,0 0 34px 12px rgba(255,211,105,.55)}}
+.lamp-beam{position:absolute;left:-90px;top:50px;width:180px;height:170px;background:linear-gradient(180deg,rgba(0,255,204,.38),rgba(0,255,204,.12) 60%,rgba(0,255,204,0));clip-path:polygon(42% 0,58% 0,100% 100%,0 100%)}
+.robot{position:relative;z-index:1;display:block;width:96px;height:96px;margin:20px auto 16px;overflow:visible;filter:drop-shadow(0 0 8px rgba(0,255,204,.45))}
+.robot-eye{transform-box:fill-box;transform-origin:center;animation:robotBlink 4.5s infinite}
+@keyframes robotBlink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+.login-container h2{margin:0 0 14px;font-size:1.5rem;font-weight:700;color:#fff;text-align:center}
+.login-container input{display:block;box-sizing:border-box;width:90%;margin:10px auto;padding:12px;border:0;border-radius:8px;background:#161b22;color:#fff;font:inherit;font-size:1rem;direction:ltr;text-align:left;outline:none}
+.login-container input::placeholder{color:#6e7681}
+.login-container input:focus-visible{box-shadow:0 0 0 2px #00aaff}
+.login-btn{display:block;box-sizing:border-box;width:95%;margin:10px auto 0;padding:12px;border:0;border-radius:8px;background:linear-gradient(45deg,#00aaff,#007bff);color:#fff;font:inherit;font-weight:700;font-size:1rem;cursor:pointer;transition:transform .2s ease,box-shadow .2s ease}
+.login-btn:hover{transform:scale(1.05);box-shadow:0 0 20px #00aaff}
+.login-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.login-container,.lamp-bulb,.robot-eye{animation:none!important}}
 
 .auth-card{position:relative;width:100%;max-width:420px;margin-top:-6px;padding:clamp(20px,5vw,30px);border-radius:26px;background:rgba(20,28,46,.78);-webkit-backdrop-filter:blur(16px) saturate(140%);backdrop-filter:blur(16px) saturate(140%);border:1px solid rgba(148,163,184,.22);box-shadow:0 24px 60px rgba(0,0,0,.45)}
 .logo{display:flex;justify-content:center;margin:0 0 10px}
@@ -439,27 +442,115 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 
 <!-- sign in / sign up -->
 <section id="intro" class="screen hidden" aria-label="مقدمة">
-  <svg class="drops-bg" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <defs><radialGradient id="dropG" cx="50%" cy="50%" r="50%" fx="32%" fy="28%"><stop offset="0" stop-color="#e6eeee" stop-opacity=".85"/><stop offset=".35" stop-color="#6d7a7e" stop-opacity=".55"/><stop offset="1" stop-color="#0b0f10" stop-opacity=".2"/></radialGradient>
-    <radialGradient id="bgG" cx="50%" cy="40%" r="75%"><stop offset="0" stop-color="#2a3034"/><stop offset="1" stop-color="#080b0c"/></radialGradient></defs>
-    <rect width="390" height="844" fill="url(#bgG)"/>
-    <circle cx="40" cy="60" r="18" fill="url(#dropG)" opacity="0.45"/><circle cx="120" cy="30" r="9" fill="url(#dropG)" opacity="0.82"/><circle cx="190" cy="70" r="26" fill="url(#dropG)" opacity="0.69"/><circle cx="300" cy="40" r="14" fill="url(#dropG)" opacity="0.56"/><circle cx="350" cy="120" r="20" fill="url(#dropG)" opacity="0.93"/><circle cx="80" cy="160" r="12" fill="url(#dropG)" opacity="0.80"/><circle cx="250" cy="170" r="10" fill="url(#dropG)" opacity="0.67"/><circle cx="20" cy="250" r="22" fill="url(#dropG)" opacity="0.54"/><circle cx="360" cy="260" r="16" fill="url(#dropG)" opacity="0.91"/><circle cx="150" cy="300" r="8" fill="url(#dropG)" opacity="0.78"/><circle cx="300" cy="330" r="12" fill="url(#dropG)" opacity="0.65"/><circle cx="60" cy="400" r="14" fill="url(#dropG)" opacity="0.52"/><circle cx="200" cy="420" r="9" fill="url(#dropG)" opacity="0.89"/><circle cx="370" cy="470" r="22" fill="url(#dropG)" opacity="0.76"/><circle cx="110" cy="520" r="11" fill="url(#dropG)" opacity="0.63"/><circle cx="260" cy="560" r="15" fill="url(#dropG)" opacity="0.50"/><circle cx="30" cy="620" r="18" fill="url(#dropG)" opacity="0.87"/><circle cx="330" cy="650" r="10" fill="url(#dropG)" opacity="0.74"/><circle cx="170" cy="700" r="20" fill="url(#dropG)" opacity="0.61"/><circle cx="70" cy="760" r="12" fill="url(#dropG)" opacity="0.48"/><circle cx="300" cy="800" r="24" fill="url(#dropG)" opacity="0.85"/><circle cx="200" cy="800" r="9" fill="url(#dropG)" opacity="0.72"/><circle cx="10" cy="800" r="14" fill="url(#dropG)" opacity="0.59"/><circle cx="380" cy="740" r="8" fill="url(#dropG)" opacity="0.46"/>
+  <svg class="rain-bg" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <radialGradient id="rainDrop" cx="50%" cy="50%" r="50%" fx="30%" fy="28%"><stop offset="0" stop-color="#e9eef0" stop-opacity=".9"/><stop offset=".4" stop-color="#7d878c" stop-opacity=".5"/><stop offset="1" stop-color="#0b0e10" stop-opacity=".25"/></radialGradient>
+      <linearGradient id="rainTrail" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#aeb8bc" stop-opacity=".6"/><stop offset="1" stop-color="#aeb8bc" stop-opacity="0"/></linearGradient>
+      <linearGradient id="rainBg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b3035"/><stop offset=".55" stop-color="#121518"/><stop offset="1" stop-color="#050607"/></linearGradient>
+    </defs>
+    <rect width="390" height="844" fill="url(#rainBg)"/>
+    <circle cx="13" cy="346" r="13.8" fill="url(#rainDrop)" opacity="0.45"/>
+    <path d="M5.8 346 Q13.4 362 13.4 387 Q13.4 362 21.0 346Z" fill="url(#rainTrail)" opacity="0.23"/>
+    <circle cx="253" cy="71" r="4.9" fill="url(#rainDrop)" opacity="0.57"/>
+    <circle cx="154" cy="354" r="5.4" fill="url(#rainDrop)" opacity="0.81"/>
+    <circle cx="285" cy="444" r="15.6" fill="url(#rainDrop)" opacity="0.56"/>
+    <path d="M275.9 444 Q284.5 456 284.5 474 Q284.5 456 293.1 444Z" fill="url(#rainTrail)" opacity="0.28"/>
+    <circle cx="232" cy="16" r="15.7" fill="url(#rainDrop)" opacity="0.69"/>
+    <circle cx="178" cy="66" r="4.1" fill="url(#rainDrop)" opacity="0.63"/>
+    <circle cx="306" cy="89" r="12.3" fill="url(#rainDrop)" opacity="0.68"/>
+    <circle cx="91" cy="714" r="10.5" fill="url(#rainDrop)" opacity="0.45"/>
+    <path d="M85.7 714 Q91.5 729 91.5 752 Q91.5 729 97.2 714Z" fill="url(#rainTrail)" opacity="0.23"/>
+    <circle cx="323" cy="190" r="4.0" fill="url(#rainDrop)" opacity="0.72"/>
+    <circle cx="113" cy="272" r="3.3" fill="url(#rainDrop)" opacity="0.78"/>
+    <circle cx="94" cy="446" r="9.6" fill="url(#rainDrop)" opacity="0.74"/>
+    <circle cx="98" cy="601" r="4.6" fill="url(#rainDrop)" opacity="0.47"/>
+    <circle cx="183" cy="776" r="10.1" fill="url(#rainDrop)" opacity="0.79"/>
+    <circle cx="125" cy="81" r="7.4" fill="url(#rainDrop)" opacity="0.57"/>
+    <circle cx="8" cy="201" r="5.5" fill="url(#rainDrop)" opacity="0.62"/>
+    <circle cx="358" cy="702" r="6.5" fill="url(#rainDrop)" opacity="0.37"/>
+    <circle cx="136" cy="372" r="7.6" fill="url(#rainDrop)" opacity="0.85"/>
+    <circle cx="301" cy="174" r="3.4" fill="url(#rainDrop)" opacity="0.62"/>
+    <circle cx="200" cy="402" r="17.5" fill="url(#rainDrop)" opacity="0.65"/>
+    <circle cx="13" cy="257" r="3.0" fill="url(#rainDrop)" opacity="0.63"/>
+    <circle cx="190" cy="365" r="14.7" fill="url(#rainDrop)" opacity="0.61"/>
+    <path d="M182.0 365 Q190.1 373 190.1 385 Q190.1 373 198.2 365Z" fill="url(#rainTrail)" opacity="0.30"/>
+    <circle cx="312" cy="34" r="3.9" fill="url(#rainDrop)" opacity="0.44"/>
+    <circle cx="170" cy="642" r="9.1" fill="url(#rainDrop)" opacity="0.73"/>
+    <circle cx="181" cy="691" r="4.9" fill="url(#rainDrop)" opacity="0.52"/>
+    <circle cx="207" cy="766" r="11.0" fill="url(#rainDrop)" opacity="0.85"/>
+    <circle cx="166" cy="535" r="17.7" fill="url(#rainDrop)" opacity="0.87"/>
+    <circle cx="245" cy="414" r="5.3" fill="url(#rainDrop)" opacity="0.85"/>
+    <circle cx="21" cy="720" r="12.6" fill="url(#rainDrop)" opacity="0.68"/>
+    <path d="M13.8 720 Q20.7 736 20.7 760 Q20.7 736 27.7 720Z" fill="url(#rainTrail)" opacity="0.34"/>
+    <circle cx="96" cy="313" r="16.8" fill="url(#rainDrop)" opacity="0.62"/>
+    <circle cx="133" cy="708" r="9.4" fill="url(#rainDrop)" opacity="0.37"/>
+    <path d="M127.8 708 Q133.0 718 133.0 734 Q133.0 718 138.2 708Z" fill="url(#rainTrail)" opacity="0.18"/>
+    <circle cx="316" cy="532" r="5.3" fill="url(#rainDrop)" opacity="0.62"/>
+    <circle cx="354" cy="349" r="16.8" fill="url(#rainDrop)" opacity="0.36"/>
+    <path d="M345.1 349 Q354.3 365 354.3 390 Q354.3 365 363.6 349Z" fill="url(#rainTrail)" opacity="0.18"/>
+    <circle cx="368" cy="651" r="8.7" fill="url(#rainDrop)" opacity="0.45"/>
+    <circle cx="197" cy="578" r="10.4" fill="url(#rainDrop)" opacity="0.46"/>
+    <path d="M191.5 578 Q197.2 596 197.2 623 Q197.2 596 202.9 578Z" fill="url(#rainTrail)" opacity="0.23"/>
+    <circle cx="10" cy="624" r="7.3" fill="url(#rainDrop)" opacity="0.48"/>
+    <circle cx="262" cy="380" r="17.1" fill="url(#rainDrop)" opacity="0.5"/>
+    <path d="M253.0 380 Q262.4 398 262.4 426 Q262.4 398 271.8 380Z" fill="url(#rainTrail)" opacity="0.25"/>
+    <circle cx="118" cy="387" r="14.2" fill="url(#rainDrop)" opacity="0.8"/>
+    <circle cx="355" cy="160" r="13.6" fill="url(#rainDrop)" opacity="0.4"/>
+    <path d="M347.5 160 Q355.0 174 355.0 195 Q355.0 174 362.5 160Z" fill="url(#rainTrail)" opacity="0.20"/>
+    <circle cx="346" cy="502" r="8.0" fill="url(#rainDrop)" opacity="0.47"/>
+    <circle cx="157" cy="246" r="15.9" fill="url(#rainDrop)" opacity="0.84"/>
+    <path d="M148.5 246 Q157.3 256 157.3 270 Q157.3 256 166.0 246Z" fill="url(#rainTrail)" opacity="0.42"/>
+    <circle cx="294" cy="91" r="13.1" fill="url(#rainDrop)" opacity="0.56"/>
+    <path d="M286.3 91 Q293.5 101 293.5 117 Q293.5 101 300.7 91Z" fill="url(#rainTrail)" opacity="0.28"/>
+    <circle cx="305" cy="219" r="8.8" fill="url(#rainDrop)" opacity="0.73"/>
+    <circle cx="234" cy="467" r="8.5" fill="url(#rainDrop)" opacity="0.38"/>
+    <circle cx="277" cy="749" r="4.1" fill="url(#rainDrop)" opacity="0.72"/>
+    <circle cx="329" cy="406" r="15.3" fill="url(#rainDrop)" opacity="0.39"/>
+    <circle cx="269" cy="567" r="5.1" fill="url(#rainDrop)" opacity="0.73"/>
+    <circle cx="174" cy="266" r="9.4" fill="url(#rainDrop)" opacity="0.67"/>
+    <circle cx="332" cy="621" r="10.9" fill="url(#rainDrop)" opacity="0.5"/>
+    <path d="M326.0 621 Q331.9 632 331.9 648 Q331.9 632 337.9 621Z" fill="url(#rainTrail)" opacity="0.25"/>
+    <circle cx="81" cy="18" r="5.4" fill="url(#rainDrop)" opacity="0.45"/>
+    <circle cx="213" cy="410" r="11.4" fill="url(#rainDrop)" opacity="0.76"/>
+    <circle cx="172" cy="510" r="7.5" fill="url(#rainDrop)" opacity="0.65"/>
+    <circle cx="223" cy="122" r="14.3" fill="url(#rainDrop)" opacity="0.76"/>
+    <path d="M215.3 122 Q223.2 136 223.2 157 Q223.2 136 231.0 122Z" fill="url(#rainTrail)" opacity="0.38"/>
+    <circle cx="191" cy="563" r="5.4" fill="url(#rainDrop)" opacity="0.67"/>
+    <circle cx="145" cy="574" r="15.4" fill="url(#rainDrop)" opacity="0.41"/>
+    <circle cx="155" cy="656" r="3.8" fill="url(#rainDrop)" opacity="0.53"/>
+    <circle cx="118" cy="370" r="12.0" fill="url(#rainDrop)" opacity="0.47"/>
+    <path d="M110.9 370 Q117.5 379 117.5 391 Q117.5 379 124.1 370Z" fill="url(#rainTrail)" opacity="0.23"/>
+    <circle cx="369" cy="468" r="14.9" fill="url(#rainDrop)" opacity="0.57"/>
+    <path d="M360.7 468 Q368.9 484 368.9 507 Q368.9 484 377.1 468Z" fill="url(#rainTrail)" opacity="0.28"/>
+    <circle cx="122" cy="487" r="7.7" fill="url(#rainDrop)" opacity="0.81"/>
+    <circle cx="259" cy="258" r="14.0" fill="url(#rainDrop)" opacity="0.76"/>
+    <circle cx="339" cy="296" r="5.5" fill="url(#rainDrop)" opacity="0.38"/>
+    <circle cx="171" cy="598" r="17.2" fill="url(#rainDrop)" opacity="0.87"/>
+    <path d="M161.1 598 Q170.6 612 170.6 632 Q170.6 612 180.0 598Z" fill="url(#rainTrail)" opacity="0.43"/>
+    <circle cx="122" cy="346" r="15.8" fill="url(#rainDrop)" opacity="0.69"/>
+    <path d="M113.3 346 Q122.0 358 122.0 376 Q122.0 358 130.6 346Z" fill="url(#rainTrail)" opacity="0.34"/>
+    <circle cx="153" cy="139" r="14.3" fill="url(#rainDrop)" opacity="0.38"/>
+    <circle cx="19" cy="343" r="8.1" fill="url(#rainDrop)" opacity="0.89"/>
   </svg>
   <button id="skipIntro" class="skip-intro" type="button">تخطي</button>
-  <div class="ic-card" aria-hidden="true">
-    <div class="ic-grid"></div>
-    <span class="ic-cord"></span><span class="ic-shade"></span><span class="ic-bulb"></span>
-    <span class="ic-cone"></span>
-    <span class="ic-floor"></span>
-    <svg class="ic-robot" viewBox="0 0 120 120">
-      <circle cx="60" cy="60" r="44" fill="#0b2f2a" stroke="#34e0c0" stroke-width="3"/>
-      <circle cx="60" cy="60" r="36" fill="none" stroke="#34e0c0" stroke-opacity=".22" stroke-width="2"/>
-      <ellipse class="ic-eye" cx="45" cy="54" rx="8" ry="9" fill="#eafff9"/>
-      <ellipse class="ic-eye" cx="75" cy="54" rx="8" ry="9" fill="#eafff9"/>
-      <circle cx="47" cy="56" r="3.5" fill="#06302a"/>
-      <circle cx="77" cy="56" r="3.5" fill="#06302a"/>
-      <path class="ic-smile" pathLength="1" d="M42 74 Q60 92 78 74"/>
+  <div class="login-container">
+    <div class="lamp" aria-hidden="true">
+      <span class="lamp-beam"></span>
+      <span class="lamp-cord"></span>
+      <span class="lamp-shade"></span>
+      <span class="lamp-bulb"></span>
+    </div>
+    <svg class="robot" viewBox="0 0 120 120" aria-hidden="true">
+      <circle cx="60" cy="60" r="52" fill="#0b1a22" stroke="#00aaff" stroke-width="4"/>
+      <circle cx="60" cy="60" r="44" fill="none" stroke="#00ffcc" stroke-width="2" stroke-opacity=".6"/>
+      <ellipse class="robot-eye" cx="44" cy="54" rx="7" ry="9" fill="#00ffcc"/>
+      <ellipse class="robot-eye" cx="76" cy="54" rx="7" ry="9" fill="#00ffcc"/>
+      <path d="M40 76 Q60 94 80 76" fill="none" stroke="#00ffcc" stroke-width="4" stroke-linecap="round"/>
     </svg>
+    <h2>Welcome Back</h2>
+    <input id="introUser" type="text" placeholder="Username" aria-label="Username" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <input id="introPass" type="password" placeholder="Password" aria-label="Password" autocomplete="off">
+    <button id="introLogin" class="login-btn" type="button">Login</button>
   </div>
 </section>
 

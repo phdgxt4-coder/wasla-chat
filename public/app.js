@@ -282,7 +282,6 @@ function playIntro() {
   $('#intro').classList.remove('leaving');
   showOnly('intro');
   clearTimeout(introTimer);
-  introTimer = setTimeout(endIntro, 4800);
 }
 function endIntro() {
   const intro = $('#intro');
@@ -1704,7 +1703,7 @@ function showTab(name) {
 // ---------- wire up ----------
 function wire() {
   $('#switchBtn').onclick = () => setMode(S.mode === 'login' ? 'signup' : 'login');
-  $('#intro').onclick = endIntro;
+  $('#introLogin').onclick = endIntro;
   $('#replayIntro').onclick = () => { setMode('login'); playIntro(); };
   $('#skipIntro').onclick = endIntro;
   $('#authForm').addEventListener('submit', submitAuth);
