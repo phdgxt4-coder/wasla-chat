@@ -1716,10 +1716,8 @@ function wire() {
 
   for (const b of $$('[data-tab]')) b.addEventListener('click', () => { S.profileUser = b.dataset.tab === 'me' ? S.profileUser : null; showTab(b.dataset.tab); });
   $('#newPostBtn').onclick = () => { S.profileUser = null; showTab('feed'); $('#postText').focus(); };
-  $('#searchTab').onclick = () => { S.profileUser = null; showTab('chat'); $('#findInput').focus(); };
   $('#acctBtn').onclick = openSettings;
   $('#settingsBack').onclick = () => showTab(S.tab || 'chat');
-  $('#notiRow').onclick = openNoti;
   $('#logoutBtn').onclick = askLogout;
   $('#warnYes').onclick = confirmDelete;
   $('#warnNo').onclick = () => $('#warn').classList.add('hidden');
@@ -1759,7 +1757,7 @@ function wire() {
 
   $('#avatarFile').addEventListener('change', e => uploadPhoto('avatar', e.target));
   $('#coverFile').addEventListener('change', e => uploadPhoto('cover', e.target));
-  $('#profChat').onclick = () => showTab('chat');
+  $('#profChat').onclick = () => { const u = S.profileUser; if (!u) return; S.profileUser = null; showTab('chat'); openChat(u); };
   $('#profFollow').onclick = followToggle;
   $('#profBlock').onclick = blockToggle;
   $('#profReport').onclick = reportUser;
