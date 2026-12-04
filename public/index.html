@@ -357,6 +357,10 @@ img.avatar{display:block;object-fit:cover}
   #app{max-width:1120px;margin:0 auto;width:100%}
   .stage{height:260px}
 }
+/* shorter phones: a little less stage so the sign-in button is on screen without scrolling; lamp and robot stay in it */
+@media (max-width:640px) and (max-height:820px){
+  .stage{height:176px}
+}
 /* composer: the mic shows while the box is empty, the plane once there is text */
 #sendBtn:not(.ready){display:none}
 .composer:has(#sendBtn.ready) #micBtn{display:none}
