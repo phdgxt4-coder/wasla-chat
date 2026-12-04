@@ -22,7 +22,18 @@ services:
       # رابط الموقع بعد ما Render يديهولك، مثال: https://wasla-chat.onrender.com
       - key: ALLOWED_ORIGINS
         sync: false
-      # الجيميل (اختياري). لو فاضيين، أكواد الجيميل بتتطبع في لوج السيرفر بس
+      # إرسال الإيميل عن طريق Brevo (الأفضل). المفتاح من Brevo > SMTP & API، والإيميل المتأكد منه في Brevo
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      # بديل: أي سيرفر SMTP، أو Gmail قديم. لو كل دول فاضيين، أكواد الإيميل بتتقفل على الموقع المنشور
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
       - key: GMAIL_USER
         sync: false
       - key: GMAIL_APP_PASSWORD
