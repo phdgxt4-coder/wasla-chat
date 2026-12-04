@@ -217,27 +217,26 @@ function showOnly(id) {
 
 function setMode(mode) {
   S.mode = mode;
-  $('#tabLogin').classList.toggle('on', mode === 'login');
-  $('#tabSignup').classList.toggle('on', mode === 'signup');
+  $('#switchQ').textContent = mode === 'login' ? 'معندكش حساب؟' : 'عندك حساب؟';
+  $('#switchBtn').textContent = mode === 'login' ? 'سجّل دلوقتي' : 'ادخل';
+  $('#authSub').textContent = 'خصوصيتك أولاً.. وكل ناسك في مكان واحد';
   $('#aGo').textContent = mode === 'login' ? 'دخول' : 'اعمل حسابي';
   $('#aPass').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
   $('#aHint').textContent = mode === 'login' ? '' : 'اسم المستخدم من 3 لـ 20 حرف (إنجليزي صغير، أرقام أو _). الباسورد 8 حروف على الأقل فيه حروف وأرقام.';
   $('#aErr').textContent = '';
   $('#resetBox').classList.add('hidden');
   $('#mailStep').classList.add('hidden');
-  $('#authTabs').classList.remove('hidden');
   $('#authForm').classList.remove('hidden');
   $('#aEmailField').classList.toggle('hidden', mode !== 'signup');
   $('#aExplain').classList.toggle('hidden', mode !== 'signup');
   $('#aEmail').value = mode === 'signup' ? $('#aEmail').value : '';
-  $('#forgot').classList.toggle('hidden', mode !== 'login');
+  $('#forgotBtn').style.visibility = mode === 'login' ? '' : 'hidden';
 }
 
 // After sign-up: the account exists and the session is open. Offer the optional email code step.
 function showMailStep(email) {
   S.mailEmail = email;
   $('#authForm').classList.add('hidden');
-  $('#authTabs').classList.add('hidden');
   $('#authSub').textContent = 'حسابك اتعمل. خطوة واحدة بس.';
   $('#mailTo').textContent = email;
   $('#mailCode').value = '';
@@ -266,8 +265,32 @@ async function mailConfirm() {
 
 function showAuth() {
   stopSocket();
-  showOnly('auth');
   setMode('login');
+  if (!introSeen()) {
+    if (reducedMotion()) markIntroSeen();
+    else return playIntro();
+  }
+  showOnly('auth');
+}
+
+// The intro plays once on the first open (flag in localStorage). Reduced motion skips it.
+let introTimer = null;
+function introSeen() { try { return localStorage.getItem('wasla-intro-seen') === '1'; } catch (e) { return false; } }
+function markIntroSeen() { try { localStorage.setItem('wasla-intro-seen', '1'); } catch (e) { /* private mode: fine */ } }
+function reducedMotion() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+function playIntro() {
+  $('#intro').classList.remove('leaving');
+  showOnly('intro');
+  clearTimeout(introTimer);
+  introTimer = setTimeout(endIntro, 4800);
+}
+function endIntro() {
+  const intro = $('#intro');
+  if (intro.classList.contains('hidden') || intro.classList.contains('leaving')) return;
+  clearTimeout(introTimer);
+  markIntroSeen();
+  intro.classList.add('leaving');
+  setTimeout(() => { intro.classList.remove('leaving'); showOnly('auth'); }, 600);
 }
 
 async function afterSignIn(user, password) {
@@ -1644,13 +1667,14 @@ function showTab(name) {
 
 // ---------- wire up ----------
 function wire() {
-  $('#tabLogin').onclick = () => setMode('login');
-  $('#tabSignup').onclick = () => setMode('signup');
+  $('#switchBtn').onclick = () => setMode(S.mode === 'login' ? 'signup' : 'login');
+  $('#intro').onclick = endIntro;
+  $('#replayIntro').onclick = () => { setMode('login'); playIntro(); };
   $('#authForm').addEventListener('submit', submitAuth);
-  $('#forgot').onclick = () => { $('#resetBox').classList.remove('hidden'); $('#authForm').classList.add('hidden'); $('#forgot').classList.add('hidden'); $('#rUser').value = $('#aUser').value.trim(); };
+  $('#forgotBtn').onclick = () => { $('#resetBox').classList.remove('hidden'); $('#authForm').classList.add('hidden'); $('#forgot').classList.add('hidden'); $('#rUser').value = $('#aUser').value.trim(); };
   $('#rGo1').onclick = resetStart;
   $('#rGo2').onclick = resetConfirm;
-  $('#rBack').onclick = () => { $('#resetBox').classList.add('hidden'); $('#authForm').classList.remove('hidden'); $('#forgot').classList.remove('hidden'); };
+  $('#rBack').onclick = () => { $('#resetBox').classList.add('hidden'); $('#authForm').classList.remove('hidden'); };
   $('#unlockForm').addEventListener('submit', submitUnlock);
   $('#unlockOut').onclick = async () => { await forgetKey(); S.me = null; try { await api('POST', '/api/logout'); } catch (e) { /* ignore */ } showAuth(); };
 

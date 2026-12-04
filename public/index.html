@@ -46,7 +46,14 @@ img{max-width:100%}
 .hint-txt{font-size:.85rem;color:var(--muted);margin:8px 0 0}
 
 /* ---------- sign in / sign up with the intro animation ---------- */
-#auth{display:flex;flex-direction:column;align-items:center;min-height:var(--vh);padding:0 16px 28px;position:relative;overflow:hidden}
+#intro{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:var(--vh);padding:0 16px;position:relative;overflow:hidden;transition:opacity .6s ease,transform .6s ease}
+#intro.leaving{opacity:0;transform:translateY(-18px)}
+.skip-intro{position:absolute;top:calc(10px + env(safe-area-inset-top));inset-inline-end:12px;z-index:2;border:0;background:none;color:var(--muted);font-size:.95rem;padding:8px 10px;min-height:44px}
+#auth{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:var(--vh);padding:calc(28px + env(safe-area-inset-top)) 22px calc(20px + env(safe-area-inset-bottom));position:relative;overflow:hidden;animation:authin .6s ease-out both}
+@keyframes authin{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.rings-bg{position:absolute;top:-150px;left:50%;width:620px;height:420px;margin-left:-310px;pointer-events:none}
+.rings-bg circle{fill:none;stroke:rgba(45,212,191,.16);stroke-width:1}
+.auth-main{position:relative;width:100%;max-width:400px;display:flex;flex-direction:column}
 .stage{position:relative;width:100%;max-width:420px;height:230px;flex:none;overflow:hidden;pointer-events:none}
 .drops{position:absolute;inset:0}
 .drops i{position:absolute;top:-12px;width:8px;height:12px;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;background:radial-gradient(circle at 35% 30%,#bff7ee,rgba(45,212,191,.35) 60%,rgba(45,212,191,.05));opacity:0;animation:drop 4.8s linear infinite,dropin .8s ease-out both}
@@ -75,34 +82,33 @@ img{max-width:100%}
 .robot .lit{opacity:.28;animation:lit .6s 2.9s ease-out forwards}
 @keyframes lit{to{opacity:.9}}
 
-.auth-card{position:relative;width:100%;max-width:420px;margin-top:-6px;padding:clamp(20px,5vw,30px);border-radius:26px;background:rgba(20,28,46,.78);-webkit-backdrop-filter:blur(16px) saturate(140%);backdrop-filter:blur(16px) saturate(140%);border:1px solid rgba(148,163,184,.22);box-shadow:0 0 0 0 rgba(45,212,191,0),0 24px 60px rgba(0,0,0,.45);animation:cardin .9s 3.6s cubic-bezier(.2,.8,.2,1) both,glow 1.2s 4.5s ease-out both}
-@keyframes cardin{from{opacity:0;transform:translateY(70px)}to{opacity:1;transform:none}}
-@keyframes glow{to{box-shadow:0 0 42px rgba(45,212,191,.22),0 24px 60px rgba(0,0,0,.45)}}
+.auth-card{position:relative;width:100%;max-width:420px;margin-top:-6px;padding:clamp(20px,5vw,30px);border-radius:26px;background:rgba(20,28,46,.78);-webkit-backdrop-filter:blur(16px) saturate(140%);backdrop-filter:blur(16px) saturate(140%);border:1px solid rgba(148,163,184,.22);box-shadow:0 24px 60px rgba(0,0,0,.45)}
 .logo{display:flex;justify-content:center;margin:0 0 10px}
-.logo-tile{width:72px;height:72px;border-radius:20px;background:var(--card);border:1px solid var(--field);display:grid;place-items:center}
-.logo-tile svg{width:52px;height:32px}
-.brand{font-size:1.9rem;font-weight:800;margin:0;text-align:center;letter-spacing:.01em}
+.logo-tile{width:110px;height:110px;border-radius:28px;background:#161F33;border:1px solid #243049;display:grid;place-items:center;margin:0 auto}
+.logo-tile svg{width:80px;height:50px}
+.brand{font-size:3rem;font-weight:800;margin:20px 0 0;text-align:center;letter-spacing:.01em;line-height:1.1}
 .brand em{font-style:normal;color:var(--accent);text-shadow:0 0 20px var(--glow)}
-.sub{margin:6px 0 16px;color:var(--muted);font-size:.95rem;text-align:center}
+.sub{margin:12px 0 0;color:var(--muted);font-size:1rem;text-align:center}
 .auth-title{margin:0 0 4px;text-align:center;font-size:1.3rem;font-weight:800}
-.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:var(--bg);border:1px solid var(--line)}
-.tabs button{min-height:44px;border:0;border-radius:11px;background:transparent;color:var(--muted);font-weight:700}
-.tabs button.on{background:var(--accent);color:var(--accent-ink)}
-.field{display:grid;gap:6px;margin-top:12px;min-width:0}
+.field{display:grid;gap:8px;margin-top:16px;min-width:0}
 .field>label{font-size:.9rem;color:var(--muted)}
 .input{display:flex;align-items:center;min-height:52px;padding:0 14px;border-radius:14px;background:var(--av);border:1px solid var(--field);min-width:0;transition:border-color .2s,box-shadow .2s}
 .input:focus-within{border-color:var(--accent);box-shadow:0 0 0 4px rgba(45,212,191,.14)}
 .input input,.input textarea{flex:1;min-width:0;width:100%;border:0;outline:0;background:transparent;padding:12px 0;font-size:1rem}
 .input input::placeholder,textarea::placeholder{color:var(--faint)}
-.btn{display:block;width:100%;min-height:52px;margin-top:14px;border:0;border-radius:16px;background:var(--accent);color:var(--accent-ink);font-weight:800;font-size:1.05rem;box-shadow:0 8px 24px rgba(45,212,191,.22)}
+.btn{display:block;width:100%;min-height:54px;margin-top:24px;border:0;border-radius:16px;background:var(--accent);color:var(--accent-ink);font-weight:800;font-size:1.05rem;box-shadow:0 8px 24px rgba(45,212,191,.22)}
 .btn:active{transform:scale(.98)}
 .btn:disabled{opacity:.6;cursor:progress}
 .link{border:0;background:none;color:var(--accent);font-weight:700;padding:8px 4px;min-height:44px}
 .link-row{display:flex;justify-content:center;margin-top:4px}
 .link-row.split{justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.ul-teal{text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--accent);padding:8px 0}
+.ul-gold{color:#E9C46A;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#E9C46A;padding:8px 0}
+.switch-txt{color:var(--muted);font-size:.95rem;display:inline-flex;align-items:center;flex-wrap:wrap}
+.replay{display:block;margin:10px auto 0;font-size:.85rem;color:var(--muted);text-decoration:underline;text-underline-offset:4px;font-weight:500}
 .step-box{margin-top:10px}
 .explain{margin:10px 0 0;padding:10px 12px;border-radius:12px;border:1px solid rgba(233,196,106,.4);background:rgba(233,196,106,.08);color:var(--ink);font-size:.86rem}
-.lock-line{display:flex;align-items:center;justify-content:center;gap:6px;margin:18px 0 0;color:var(--muted);font-size:.85rem}
+.lock-line{display:flex;align-items:center;justify-content:center;gap:6px;margin:28px 0 0;color:var(--muted);font-size:.85rem}
 .lock-line svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2}
 
 /* ---------- app shell ---------- */
@@ -344,6 +350,7 @@ img.avatar{display:block;object-fit:cover}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
   .drops{display:none}
+  #auth{animation:none}
 }
 
 /* ---------- phones (up to 640px) ---------- */
@@ -361,9 +368,25 @@ img.avatar{display:block;object-fit:cover}
   .stage{height:210px}
 }
 @media (min-width:641px){
-  .auth-card{max-width:440px}
+  .auth-main{max-width:420px}
   #app{max-width:1120px;margin:0 auto;width:100%}
-  .stage{height:260px}
+  .stage{height:300px}
+}
+/* shorter screens: tighter spacing so the register form and its button fit without scrolling */
+@media (max-height:800px){
+  #auth{padding-top:calc(16px + env(safe-area-inset-top));padding-bottom:12px}
+  .logo-tile{width:88px;height:88px;border-radius:24px}
+  .logo-tile svg{width:64px;height:40px}
+  .brand{font-size:2.5rem;margin-top:12px}
+  .sub{margin-top:8px}
+  .field{margin-top:12px}
+  .btn{margin-top:16px;min-height:50px}
+  .lock-line{margin-top:16px}
+  .replay{margin-top:4px}
+  .input{min-height:48px}
+  .explain{padding:8px 10px;font-size:.82rem;margin-top:8px}
+  .hint-txt{font-size:.8rem;margin-top:6px}
+  .btn{margin-top:14px}
 }
 /* shorter phones: a little less stage so the sign-in button is on screen without scrolling; lamp and robot stay in it */
 @media (max-width:640px) and (max-height:820px){
@@ -381,7 +404,8 @@ img.avatar{display:block;object-fit:cover}
 <div id="conn" class="conn" role="status" aria-live="polite"></div>
 
 <!-- sign in / sign up -->
-<section id="auth" class="screen hidden" aria-label="دخول">
+<section id="intro" class="screen hidden" aria-label="مقدمة">
+  <button id="skipIntro" class="skip-intro" type="button">تخطي</button>
   <div class="stage" aria-hidden="true">
     <div class="drops"><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <div class="lamp"><span class="bar"></span><span class="dome"></span><span class="cone"></span><span class="bulb"></span></div>
@@ -396,14 +420,14 @@ img.avatar{display:block;object-fit:cover}
       <path class="smile" d="M40 80 Q58 96 76 80"/>
     </svg>
   </div>
-  <div class="auth-card">
-    <div class="logo"><div class="logo-tile" aria-hidden="true"><svg viewBox="0 0 52 32"><circle cx="18" cy="16" r="12" fill="none" stroke="#2DD4BF" stroke-width="4"/><circle cx="34" cy="16" r="12" fill="none" stroke="#E9C46A" stroke-width="4"/></svg></div></div>
-    <h1 class="brand">و<em>صلة</em></h1>
-    <p class="sub" id="authSub">شات ومنشورات، والشات الخاص متشفر على جهازك</p>
-    <div class="tabs" role="tablist" id="authTabs">
-      <button id="tabLogin" type="button" role="tab">دخول</button>
-      <button id="tabSignup" type="button" role="tab">حساب جديد</button>
-    </div>
+</section>
+
+<section id="auth" class="screen hidden" aria-label="دخول">
+  <svg class="rings-bg" viewBox="0 0 620 420" aria-hidden="true"><circle cx="310" cy="60" r="240"/><circle cx="310" cy="60" r="180"/><circle cx="310" cy="60" r="120"/></svg>
+  <div class="auth-main">
+    <div class="logo-tile" aria-hidden="true"><svg viewBox="0 0 80 50"><circle cx="27" cy="25" r="18" fill="none" stroke="#2DD4BF" stroke-width="6"/><circle cx="53" cy="25" r="18" fill="none" stroke="#E9C46A" stroke-width="6"/></svg></div>
+    <h1 class="brand">وصلة</h1>
+    <p class="sub" id="authSub">خصوصيتك أولاً.. وكل ناسك في مكان واحد</p>
     <form id="authForm" novalidate>
       <div class="field">
         <label for="aUser">اسم المستخدم</label>
@@ -421,7 +445,10 @@ img.avatar{display:block;object-fit:cover}
       <p id="aHint" class="hint-txt"></p>
       <p id="aErr" class="err" aria-live="polite"></p>
       <button id="aGo" class="btn" type="submit">دخول</button>
-      <div id="forgot" class="link-row"><button class="link" type="button" id="forgotBtn">نسيت الباسورد؟</button></div>
+      <div id="forgot" class="link-row split">
+        <button class="link ul-teal" type="button" id="forgotBtn">نسيت الباسورد؟</button>
+        <span class="switch-txt"><span id="switchQ">معندكش حساب؟</span> <button class="link ul-gold" type="button" id="switchBtn">سجّل دلوقتي</button></span>
+      </div>
     </form>
     <div id="mailStep" class="step-box hidden">
       <h2 class="auth-title">اتأكد من الجيميل</h2>
@@ -457,6 +484,7 @@ img.avatar{display:block;object-fit:cover}
       <div class="link-row"><button id="rBack" class="link" type="button">رجوع</button></div>
     </div>
     <p class="lock-line"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>رسايلك مشفّرة من طرف لطرف</p>
+    <button id="replayIntro" class="link replay" type="button">شوف المقدمة تاني</button>
   </div>
 </section>
 
