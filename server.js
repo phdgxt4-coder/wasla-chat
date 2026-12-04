@@ -674,7 +674,13 @@ const postExists = id => db.get('SELECT id FROM posts WHERE id = ?', id);
 app.get('/api/feed', requireUser, (req, res) => {
   const before = validId(req.query.before) || Number.MAX_SAFE_INTEGER;
   const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 15));
-  const rows = db.all(`${FEED_SQL} WHERE p.id < ? AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id)) ORDER BY p.id DESC LIMIT ?`, req.me.id, before, req.me.id, req.me.id, req.me.id, req.me.id, limit);
+  // scope=following keeps only my own posts and posts from people I follow; anything else is the For you feed.
+  const following = req.query.scope === 'following';
+  const scopeSql = following ? ' AND (u.id = ? OR EXISTS (SELECT 1 FROM follows f2 WHERE f2.follower_id = ? AND f2.followee_id = u.id))' : '';
+  const args = [req.me.id, before, req.me.id, req.me.id, req.me.id, req.me.id];
+  if (following) args.push(req.me.id, req.me.id);
+  args.push(limit);
+  const rows = db.all(`${FEED_SQL} WHERE p.id < ? AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))${scopeSql} ORDER BY p.id DESC LIMIT ?`, ...args);
   res.json({ posts: rows.map(r => viewPost(r, req.me.id)) });
 });
 

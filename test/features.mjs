@@ -256,6 +256,10 @@ async function main() {
   ok(approve.status === 200, 'the private member can approve a request');
   const feedAfter = await call('GET', '/api/feed', undefined, ann.cookie);
   ok(feedAfter.data.posts.some(p => p.body === 'سر خاص'), 'after approval the post shows in the feed');
+  const followingFeed = await call('GET', '/api/feed?scope=following', undefined, ann.cookie);
+  ok(followingFeed.status === 200 && followingFeed.data.posts.some(p => p.body === 'سر خاص'), 'the Following feed shows posts of people ann follows');
+  const followingNone = await call('GET', '/api/feed?scope=following', undefined, ben.cookie);
+  ok(followingNone.status === 200 && !followingNone.data.posts.some(p => p.body === 'سر خاص'), 'the Following feed hides posts of people the viewer does not follow');
   const profOpen = await call('GET', '/api/profile/cara_f', undefined, ann.cookie);
   ok(profOpen.data.profile.followed === true && profOpen.data.profile.locked === false, 'after approval the profile opens');
   await call('POST', '/api/follow/cara_f', undefined, ann.cookie); // unfollow again, so later checks start clean
