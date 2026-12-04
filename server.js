@@ -569,10 +569,14 @@ app.post('/api/password/reset/start', async (req, res) => {
       const code = newCode();
       storeCode(u.id, 'reset', code, u.email);
       try { await mail.sendCode({ to: u.email, code, purpose: 'reset', log }); }
-      catch (e) { log('mail failed', e.code || 'unknown'); }
+      catch (e) {
+        // Tell the member the code did not go out, so they do not wait for an email that never comes.
+        log('mail failed', e.code || 'unknown');
+        return res.status(502).json({ error: 'mail_failed' });
+      }
     }
   }
-  // Same answer whether or not the account exists or has a Gmail linked.
+  // Unknown usernames and accounts without a linked email get the same answer as a real send.
   res.json({ sent: true, expiresInSec: CODE_TTL_MS / 1000 });
 });
 
