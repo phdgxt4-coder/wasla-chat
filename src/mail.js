@@ -1,38 +1,55 @@
 'use strict';
-// Sends the 6-digit codes. Three ways, first one that is configured wins:
+// Sends the 6-digit codes. Four ways, first one that is configured wins:
 //   1. Brevo (HTTPS API, works on hosts that block SMTP such as Railway): BREVO_API_KEY + MAIL_FROM
-//   2. Gmail SMTP with an app password: GMAIL_USER + GMAIL_APP_PASSWORD
-//   3. Console: the code is written to the server log (local testing only)
-// In production with neither set, sending is refused (see README).
+//   2. Any SMTP server: SMTP_HOST + SMTP_USER + SMTP_PASS (SMTP_PORT default 587, MAIL_FROM optional)
+//   3. Gmail SMTP with an app password: GMAIL_USER + GMAIL_APP_PASSWORD (older setting, kept working)
+//   4. Console: the code is written to the server log (local testing only)
+// In production with none of these set, sending is refused (see README).
 const nodemailer = require('nodemailer');
 
 const BREVO_URL = 'https://api.brevo.com/v3/smtp/email';
 const BREVO_TIMEOUT_MS = 12000;
 
-let transport = null;
+const transports = {};
 function brevoConfigured() {
   return !!(process.env.BREVO_API_KEY && process.env.MAIL_FROM);
+}
+function smtpConfigured() {
+  return !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
 }
 function gmailConfigured() {
   return !!(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD);
 }
 function configured() {
-  return brevoConfigured() || gmailConfigured();
+  return brevoConfigured() || smtpConfigured() || gmailConfigured();
 }
-// Which sender a code would use right now: 'brevo', 'gmail' or 'console'.
+// Which sender a code would use right now: 'brevo', 'smtp', 'gmail' or 'console'.
 function mode() {
   if (brevoConfigured()) return 'brevo';
+  if (smtpConfigured()) return 'smtp';
   if (gmailConfigured()) return 'gmail';
   return 'console';
 }
-function getTransport() {
-  if (!transport) {
-    transport = nodemailer.createTransport({
-      service: 'gmail',
-      auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD },
-    });
+function getTransport(kind) {
+  if (!transports[kind]) {
+    if (kind === 'smtp') {
+      const port = Number(process.env.SMTP_PORT) || 587;
+      transports[kind] = nodemailer.createTransport({
+        host: process.env.SMTP_HOST,
+        port,
+        secure: port === 465,
+        auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+        connectionTimeout: 12000,
+        greetingTimeout: 12000,
+      });
+    } else {
+      transports[kind] = nodemailer.createTransport({
+        service: 'gmail',
+        auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD },
+      });
+    }
   }
-  return transport;
+  return transports[kind];
 }
 
 // Error codes never carry the provider's raw text: the server logs a short code, the browser gets a plain Arabic message.
@@ -77,13 +94,16 @@ async function sendCode({ to, code, purpose, log }) {
     await sendBrevo({ to, subject, text });
     return 'brevo';
   }
-  if (m === 'gmail') {
+  if (m === 'smtp' || m === 'gmail') {
+    const from = m === 'smtp'
+      ? (process.env.MAIL_FROM || process.env.SMTP_USER)
+      : process.env.GMAIL_USER;
     try {
-      await getTransport().sendMail({ from: `وصلة <${process.env.GMAIL_USER}>`, to, subject, text });
+      await getTransport(m).sendMail({ from: `وصلة <${from}>`, to, subject, text });
     } catch (e) {
-      throw mailError('gmail_' + (e && (e.code || e.responseCode) ? String(e.code || e.responseCode) : 'failed'));
+      throw mailError(m + '_' + (e && (e.code || e.responseCode) ? String(e.code || e.responseCode) : 'failed'));
     }
-    return 'gmail';
+    return m;
   }
   // Production without a sender must not pretend a code was sent.
   if (process.env.NODE_ENV === 'production') throw mailError('not_configured');
