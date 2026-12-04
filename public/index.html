@@ -407,6 +407,30 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 .composer:has(#sendBtn.ready) #micBtn{display:none}
 #sendBtn.hidden{display:none}
 .mic.rec{animation:recp 1s infinite}
+/* segmented pills: the feed (For you / Following) and the chat list filters */
+.seg{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:10px 14px;min-width:0}
+.seg::-webkit-scrollbar{display:none}
+.seg button{flex:none;min-height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--muted);font-weight:700;font-size:.9rem;transition:background .2s,color .2s}
+.seg button.on{background:var(--accent);border-color:transparent;color:var(--accent-ink);box-shadow:0 6px 18px var(--glow)}
+.feed-tabs{display:grid;grid-template-columns:1fr 1fr;overflow:visible;background:var(--bg);border-bottom:1px solid var(--line)}
+.feed-tabs button{width:100%}
+.chat-filters{padding:8px 14px 4px}
+/* post cards: teal ring on the author avatar */
+.post-head .avatar{box-shadow:0 0 0 2px var(--card),0 0 0 4px rgba(45,212,191,.7)}
+/* voice bubbles: green glow */
+.bubble:has(.voice){box-shadow:0 0 0 1px rgba(45,212,191,.35),0 0 22px rgba(45,212,191,.32)}
+.mine .bubble:has(.voice){box-shadow:0 0 26px rgba(45,212,191,.55)}
+/* profile: stats row, pill buttons, photo grid */
+.prof-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 16px 0;padding:12px 8px;border-radius:18px;background:var(--card);border:1px solid var(--line)}
+.prof-stats .stat{display:grid;justify-items:center;gap:2px;text-align:center;min-width:0}
+.prof-stats b{font-size:1.25rem;font-weight:800;font-variant-numeric:tabular-nums}
+.prof-stats small{color:var(--muted);font-size:.8rem}
+.prof-actions .mini,.prof-actions label{border-radius:999px}
+.prof-actions .mini.ghost{background:var(--av);border:1px solid var(--field);color:var(--ink)}
+#profFollow,#profChat{flex:1 1 calc(50% - 4px);min-width:0;white-space:nowrap}
+.prof-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin:14px 0 0}
+.prof-tile{display:block;aspect-ratio:1/1;overflow:hidden;background:var(--av)}
+.prof-tile img{display:block;width:100%;height:100%;object-fit:cover}
 </style>
 </head>
 <body>
@@ -537,6 +561,11 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
         <label class="sr" for="findInput">ابحث عن حد</label>
         <input id="findInput" type="search" placeholder="ابحث باسم المستخدم" autocapitalize="none" maxlength="20">
       </div>
+      <div class="seg chat-filters" role="tablist" aria-label="فلتر المحادثات">
+        <button type="button" role="tab" data-filter="all" class="on" aria-selected="true">الكل</button>
+        <button type="button" role="tab" data-filter="unread" aria-selected="false">مش مقروءة</button>
+        <button type="button" role="tab" data-filter="voice" aria-selected="false">صوتية</button>
+      </div>
       <div id="findRes" class="find-res"></div>
       <div id="contacts" class="contacts"></div>
       <p id="contactsEmpty" class="empty-list hidden">لسه مفيش جهات اتصال. ابحث عن اسم مستخدم وضيفه.</p>
@@ -591,6 +620,10 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
   </section>
 
   <section id="paneFeed" class="pane" aria-label="المنشورات">
+    <div class="seg feed-tabs" role="tablist" aria-label="نوع المنشورات">
+      <button type="button" role="tab" data-scope="all" class="on" aria-selected="true">ليك</button>
+      <button type="button" role="tab" data-scope="following" aria-selected="false">اللي بتتابعهم</button>
+    </div>
     <div class="post-wrap">
       <div id="stories" class="stories" aria-label="القصص"></div>
       <div class="compose glass">
@@ -621,17 +654,23 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
           <small id="profMeta"></small>
         </div>
       </div>
+      <div class="prof-stats" aria-label="الأرقام">
+        <div class="stat"><b id="stPosts">0</b><small>منشور</small></div>
+        <div class="stat"><b id="stFollowers">0</b><small>متابع</small></div>
+        <div class="stat"><b id="stFollowing">0</b><small>بيتابع</small></div>
+      </div>
       <div id="profMine" class="prof-actions">
         <label>غيّر صورتي<input id="avatarFile" type="file" accept="image/jpeg,image/png,image/gif,image/webp"></label>
         <label>غيّر صورة الغلاف<input id="coverFile" type="file" accept="image/jpeg,image/png,image/gif,image/webp"></label>
       </div>
       <div id="profOther" class="prof-actions hidden">
         <button id="profFollow" class="mini" type="button">تابع</button>
+        <button id="profChat" class="mini ghost" type="button">ابعتله رسالة</button>
         <button id="profAdd" class="mini" type="button">ضيفه</button>
-        <button id="profChat" class="mini" type="button">ابعتله رسالة</button>
         <button id="profBlock" class="mini" type="button">احظره</button>
         <button id="profReport" class="mini" type="button">بلّغ</button>
       </div>
+      <div id="profGrid" class="prof-grid hidden" aria-label="الصور"></div>
       <div id="profItems" class="prof-items"></div>
     </div>
   </section>

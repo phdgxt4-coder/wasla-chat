@@ -172,7 +172,7 @@ const S = {
   me: null, meKeys: null, timers: new Map(), ctx: null, priv: null, online: new Set(), contacts: [], contactInfo: new Map(),
   chat: null, msgs: new Map(), loaded: new Set(), byId: new Map(), peerPub: new Map(), shared: new Map(),
   typingUntil: 0, typingFrom: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], historyBusy: new Set(),
-  feed: [], feedMore: true, feedBusy: false, openComments: new Set(), profileUser: null,
+  feed: [], feedMore: true, feedBusy: false, feedScope: 'all', feedSeq: 0, chatFilter: 'all', openComments: new Set(), profileUser: null,
   storyGroups: [], storyTimer: null, mode: 'login', resetStep: 1, recording: false, pendingDelete: false,
 };
 
@@ -635,9 +635,14 @@ function setLast(peer, m) {
   info.lastDec = m.kind === 'voice' ? 'رسالة صوتية' : (m.dec ? m.dec.t : null);
 }
 
+function chatFilterOk(c) {
+  if (S.chatFilter === 'unread') return c.unread > 0;
+  if (S.chatFilter === 'voice') return !!c.last && c.last.kind === 'voice';
+  return true;
+}
 function renderContacts() {
   const box = $('#contacts');
-  const items = S.contacts;
+  const items = S.contacts.filter(chatFilterOk);
   syncList(box, items, c => 'c:' + c.username,
     c => [c.online || S.online.has(c.username) ? 1 : 0, c.unread, c.last ? c.last.ts : 0, previewOf(c), S.chat === c.username ? 1 : 0].join('|'),
     c => {
@@ -656,6 +661,7 @@ function renderContacts() {
       return row;
     });
   $('#contactsEmpty').classList.toggle('hidden', items.length > 0);
+  $('#contactsEmpty').textContent = S.contacts.length ? 'مفيش محادثات في الفلتر ده.' : 'لسه مفيش جهات اتصال. ابحث عن اسم مستخدم وضيفه.';
   // Encrypted previews are decrypted once per contact, then cached on the contact row.
   for (const c of items) {
     if (c.last && c.last.enc && c.last.kind !== 'voice' && c.lastDec === undefined && !c.decTried) decryptLast(c);
@@ -1098,18 +1104,47 @@ function renderFeed() {
   }
   $('#feedMore').classList.toggle('hidden', !S.feedMore || S.feed.length === 0);
   $('#feedEmpty').classList.toggle('hidden', S.feed.length > 0);
+  $('#feedEmpty').textContent = S.feedScope === 'following' ? 'لسه مفيش منشورات من الناس اللي بتتابعهم.' : 'لسه مفيش منشورات. كن أول واحد.';
 }
 async function loadFeed(first) {
-  if (S.feedBusy) return;
+  if (S.feedBusy && !first) return;
+  const seq = ++S.feedSeq;
+  const scope = S.feedScope;
   S.feedBusy = true;
   try {
     const before = !first && S.feed.length ? S.feed[S.feed.length - 1].id : '';
-    const r = await api('GET', '/api/feed' + (before ? '?before=' + before : ''));
+    const q = [];
+    if (before) q.push('before=' + before);
+    if (scope === 'following') q.push('scope=following');
+    const r = await api('GET', '/api/feed' + (q.length ? '?' + q.join('&') : ''));
+    if (seq !== S.feedSeq) return;  // the tab changed while this was loading
     if (first) S.feed = r.posts; else S.feed = S.feed.concat(r.posts);
     S.feedMore = r.posts.length === 15;
     renderFeed();
-  } catch (e) { toast(errText(e)); }
-  finally { S.feedBusy = false; }
+  } catch (e) { if (seq === S.feedSeq) toast(errText(e)); }
+  finally { if (seq === S.feedSeq) S.feedBusy = false; }
+}
+function setFeedScope(scope) {
+  if (S.feedScope === scope) return;
+  S.feedScope = scope;
+  for (const b of $$('.feed-tabs [data-scope]')) {
+    const on = b.dataset.scope === scope;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', String(on));
+  }
+  S.feed = [];
+  S.feedMore = true;
+  renderFeed();
+  loadFeed(true);
+}
+function setChatFilter(f) {
+  S.chatFilter = f;
+  for (const b of $$('.chat-filters [data-filter]')) {
+    const on = b.dataset.filter === f;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', String(on));
+  }
+  renderContacts();
 }
 async function togglePostLike(card) {
   const p = card._p;
@@ -1265,13 +1300,21 @@ async function openProfile(username) {
     $('#profAv').replaceChildren();
     $('#profAv').append(p.avatar ? el('img', { src: p.avatar, alt: '' }) : el('span', { text: initial(p.username) }));
     $('#profName').textContent = '@' + p.username;
-    $('#profMeta').textContent = p.posts + ' منشور · ' + p.followers + ' متابع · بيتابع ' + p.following + ' · عضو من ' + fmtDay(p.joined);
+    $('#profMeta').textContent = 'عضو من ' + fmtDay(p.joined);
+    $('#stPosts').textContent = String(p.posts);
+    $('#stFollowers').textContent = String(p.followers);
+    $('#stFollowing').textContent = String(p.following);
     $('#profFollow').textContent = p.followed ? 'شيل المتابعة' : 'تابع';
     $('#profFollow').classList.toggle('on', !!p.followed);
     $('#profBlock').textContent = p.blocked ? 'فك الحظر' : 'احظره';
     $('#profMine').classList.toggle('hidden', !p.isMe);
     $('#profOther').classList.toggle('hidden', p.isMe);
     $('#profAdd').onclick = async () => { await addContact(p.username); showTab('chat'); };
+    const photos = r.items.filter(it => it.photo);
+    $('#profGrid').replaceChildren(...photos.map(it => el('a', { class: 'prof-tile', href: it.photo, target: '_blank', rel: 'noopener' }, [
+      el('img', { src: it.photo, alt: 'صورة من ' + p.username, loading: 'lazy', decoding: 'async' }),
+    ])));
+    $('#profGrid').classList.toggle('hidden', photos.length === 0);
     $('#profItems').replaceChildren(...(r.items.length ? r.items.map(it => {
       const c = buildPost(it);
       patchPost(c, it);
@@ -1712,6 +1755,8 @@ function wire() {
   $('#postGo').onclick = publishPost;
   $('#postPhoto').addEventListener('change', () => { const f = $('#postPhoto').files[0]; $('#postPhotoName').textContent = f ? f.name : ''; });
   $('#feedMore').onclick = () => loadFeed(false);
+  for (const b of $$('.feed-tabs [data-scope]')) b.onclick = () => setFeedScope(b.dataset.scope);
+  for (const b of $$('.chat-filters [data-filter]')) b.onclick = () => setChatFilter(b.dataset.filter);
 
   $('#avatarFile').addEventListener('change', e => uploadPhoto('avatar', e.target));
   $('#coverFile').addEventListener('change', e => uploadPhoto('cover', e.target));
