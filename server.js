@@ -1,6 +1,7 @@
 'use strict';
 // وصلة: HTTP API + WebSocket chat server. Serves the client from ./public.
 const http = require('http');
+const net = require('net');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -14,7 +15,9 @@ const mail = require('./src/mail');
 
 // ---------- config (see .env.example) ----------
 const PORT = Number(process.env.PORT) || 3000;
-const HOST = process.env.HOST || '0.0.0.0';
+// Hosts like "[::]" (brackets included) are accepted; anything that is not a bare IP falls back to Node's default.
+const HOST_IP = (process.env.HOST || '').trim().replace(/^\[(.*)\]$/, '$1');
+const HOST = net.isIP(HOST_IP) ? HOST_IP : '';
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 // Photos live here (gitignored). Free hosts may wipe local disks: see README for a persistent disk.
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, 'uploads');
@@ -1216,9 +1219,12 @@ const heartbeat = setInterval(() => {
 const ready = ensureBot().catch(e => log('bot setup failed', e.message));
 
 function start() {
-  server.listen(PORT, HOST, () => {
-    log(`وصلة شغالة على http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT} (db: ${db.engine}, bot: ${BOT_ENABLED ? 'on' : 'off'})`);
-  });
+  const started = () => {
+    const shownHost = !HOST || HOST === '0.0.0.0' ? 'localhost' : net.isIP(HOST) === 6 ? `[${HOST}]` : HOST;
+    log(`وصلة شغالة على http://${shownHost}:${PORT} (db: ${db.engine}, bot: ${BOT_ENABLED ? 'on' : 'off'})`);
+  };
+  if (HOST) server.listen(PORT, HOST, started);
+  else server.listen(PORT, started);
 }
 function shutdown() {
   log('shutting down');
