@@ -69,7 +69,7 @@ async function sendBrevo({ to, subject, text }) {
 
 // Sends a 6-digit code. Resolves with the mode used; rejects with an Error whose .code says why.
 async function sendCode({ to, code, purpose, log }) {
-  const what = purpose === 'link' ? 'ربط الجيميل بحسابك' : 'استعادة كلمة السر';
+  const what = purpose === 'link' ? 'ربط الإيميل بحسابك' : 'استعادة كلمة السر';
   const subject = `وصلة: كود ${what}`;
   const text = `كود التأكيد: ${code}\nالكود صالح لمدة 10 دقايق. لو مش انت اللي طلبته، اتجاهل الرسالة.`;
   const m = mode();

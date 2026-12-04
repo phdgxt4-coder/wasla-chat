@@ -280,7 +280,7 @@ async function main() {
   // Gmail link (console mode): code is printed to the server log
   const ms = await call('POST', '/api/account/email/start', { email: 'Layla.Test@Example.com' }, AC);
   ok(ms.status === 200 && ms.data.sent === true, 'alice asks for a Gmail link code');
-  const linkCode = lastCode('ربط الجيميل بحسابك');
+  const linkCode = lastCode('ربط الإيميل بحسابك');
   ok(!!linkCode, 'without Gmail settings the code is printed in the server log');
   const bad = await call('POST', '/api/account/email/confirm', { code: linkCode === '000000' ? '111111' : '000000' }, AC);
   ok(bad.status >= 400 && bad.data.error, 'a wrong link code is refused');

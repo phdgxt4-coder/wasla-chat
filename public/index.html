@@ -25,8 +25,6 @@
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);line-height:1.5;overflow-x:hidden;max-width:100%}
 body{min-height:100%;background:radial-gradient(ellipse at 50% -10%,rgba(45,212,191,.10),transparent 55%),linear-gradient(180deg,var(--bg2),var(--bg))}
-:root[data-theme=light]{--bg:#F4F7FB;--bg2:#F4F7FB;--card:#FFFFFF;--line:#D9E1EC;--field:#C7D2E0;--av:#E2E8F0;--ink:#0F172A;--muted:#475569;--faint:#64748B;--accent:#0D9488;--accent-2:#0F766E;--accent-ink:#FFFFFF;--glow:rgba(13,148,136,.3)}
-:root[data-theme=light] body{background:#F4F7FB}
 *{-webkit-tap-highlight-color:transparent}
 [hidden],.hidden{display:none!important}
 button,input,textarea,select{font:inherit;color:inherit}
@@ -46,41 +44,31 @@ img{max-width:100%}
 .hint-txt{font-size:.85rem;color:var(--muted);margin:8px 0 0}
 
 /* ---------- sign in / sign up with the intro animation ---------- */
-#intro{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:var(--vh);padding:0 16px;position:relative;overflow:hidden;transition:opacity .6s ease,transform .6s ease}
-#intro.leaving{opacity:0;transform:translateY(-18px)}
+#intro{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#070d0c;transition:opacity .8s ease}
+#intro.leaving{opacity:0;pointer-events:none}
+.drops-bg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .skip-intro{position:absolute;top:calc(10px + env(safe-area-inset-top));inset-inline-end:12px;z-index:2;border:0;background:none;color:var(--muted);font-size:.95rem;padding:8px 10px;min-height:44px}
 #auth{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:var(--vh);padding:calc(28px + env(safe-area-inset-top)) 22px calc(20px + env(safe-area-inset-bottom));position:relative;overflow:hidden;animation:authin .6s ease-out both}
 @keyframes authin{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
 .rings-bg{position:absolute;top:-150px;left:50%;width:620px;height:420px;margin-left:-310px;pointer-events:none}
 .rings-bg circle{fill:none;stroke:rgba(45,212,191,.16);stroke-width:1}
 .auth-main{position:relative;width:100%;max-width:400px;display:flex;flex-direction:column}
-.stage{position:relative;width:100%;max-width:420px;height:230px;flex:none;overflow:hidden;pointer-events:none}
-.drops{position:absolute;inset:0}
-.drops i{position:absolute;top:-12px;width:8px;height:12px;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;background:radial-gradient(circle at 35% 30%,#bff7ee,rgba(45,212,191,.35) 60%,rgba(45,212,191,.05));opacity:0;animation:drop 4.8s linear infinite,dropin .8s ease-out both}
-.drops i:nth-child(1){left:8%;animation-delay:.2s,.2s}
-.drops i:nth-child(2){left:22%;width:5px;height:8px;animation-delay:1.1s,.3s}
-.drops i:nth-child(3){left:38%;animation-delay:2.3s,.4s}
-.drops i:nth-child(4){left:55%;width:6px;height:9px;animation-delay:.7s,.5s}
-.drops i:nth-child(5){left:70%;animation-delay:3.1s,.6s}
-.drops i:nth-child(6){left:86%;width:5px;height:8px;animation-delay:1.8s,.7s}
-@keyframes drop{from{transform:translateY(-20px)}to{transform:translateY(260px)}}
-@keyframes dropin{to{opacity:.8}}
-.lamp{position:absolute;top:0;left:50%;width:0;height:0;transform:translateX(-50%)}
-.lamp .bar{position:absolute;top:0;left:-46px;width:92px;height:4px;border-radius:4px;background:#334155}
-.lamp .dome{position:absolute;top:4px;left:-30px;width:60px;height:22px;border-radius:60px 60px 6px 6px/60px 60px 6px 6px;background:#1E2A44;border:1px solid #2B3A57;border-bottom:0}
-.lamp .bulb{position:absolute;top:24px;left:-7px;width:14px;height:14px;border-radius:50%;background:#2a3a52;opacity:.35;animation:bulbon .8s .9s ease-out both}
-.lamp .cone{position:absolute;top:34px;left:-120px;width:240px;height:210px;transform-origin:50% 0;clip-path:polygon(42% 0,58% 0,100% 100%,0 100%);background:linear-gradient(180deg,rgba(45,212,191,.55),rgba(45,212,191,.12) 70%,rgba(45,212,191,0));animation:cone 1.2s 1.2s ease-out both}
-@keyframes bulbon{to{opacity:1;background:#C8FFF4;box-shadow:0 0 18px 6px rgba(45,212,191,.7)}}
-@keyframes cone{from{opacity:0;transform:scaleY(.15)}to{opacity:1;transform:none}}
-.robot{position:absolute;left:50%;bottom:6px;width:116px;height:118px;margin-left:-58px;overflow:visible;animation:robotin .9s 2.2s ease-out both}
-@keyframes robotin{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
-.robot .smile{fill:none;stroke:var(--accent);stroke-width:4;stroke-linecap:round;stroke-dasharray:40;stroke-dashoffset:40;animation:smile .8s 2.9s ease-out forwards}
-@keyframes smile{to{stroke-dashoffset:0}}
-.robot .eye{fill:var(--accent);transform-box:fill-box;transform-origin:center;animation:blink 4.5s 3.8s infinite}
-.robot .eye.r{animation-delay:3.8s}
-@keyframes blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
-.robot .lit{opacity:.28;animation:lit .6s 2.9s ease-out forwards}
-@keyframes lit{to{opacity:.9}}
+.ic-card{position:relative;z-index:1;width:min(330px,86vw);height:232px;border-radius:38px;overflow:hidden;background:radial-gradient(ellipse at 22% 0%,rgba(45,212,191,.22),transparent 55%),linear-gradient(170deg,#0e2a25 0%,#081a17 55%,#050e0d 100%);border:1px solid rgba(45,212,191,.22);box-shadow:0 24px 60px rgba(0,0,0,.65),inset 0 0 40px rgba(0,0,0,.45);animation:cardin .9s .1s ease-out both}
+@keyframes cardin{from{opacity:0;transform:translateY(18px) scale(.95)}to{opacity:1;transform:none}}
+.ic-grid{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(45,212,191,.05) 0 1px,transparent 1px 14px),repeating-linear-gradient(90deg,rgba(45,212,191,.05) 0 1px,transparent 1px 14px);opacity:.6}
+.ic-cord{position:absolute;left:86px;top:0;width:2px;height:44px;background:#3b4a48}
+.ic-shade{position:absolute;left:46px;top:40px;width:80px;height:34px;background:linear-gradient(180deg,#34474a,#16201f);clip-path:polygon(30% 0,70% 0,100% 100%,0 100%)}
+.ic-bulb{position:absolute;left:80px;top:72px;width:14px;height:14px;border-radius:50%;background:#e9fff9;box-shadow:0 0 16px 6px rgba(94,255,220,.7);animation:bulbon .6s .5s ease-out both}
+@keyframes bulbon{from{opacity:.2;box-shadow:none}to{opacity:1}}
+.ic-cone{position:absolute;left:-53px;top:79px;width:280px;height:170px;transform-origin:50% 0;background:linear-gradient(180deg,rgba(94,255,220,.5),rgba(45,212,191,.18) 55%,rgba(45,212,191,0));clip-path:polygon(40% 0,60% 0,100% 100%,0 100%);animation:coneon 1s .6s ease-out both}
+.ic-floor{position:absolute;left:8%;right:8%;bottom:-44px;height:92px;border-radius:50%;background:radial-gradient(ellipse at center,rgba(45,212,191,.35),transparent 70%);animation:coneon 1s 1s ease-out both}
+@keyframes coneon{from{opacity:0;transform:scaleY(.2)}to{opacity:1;transform:none}}
+.ic-robot{position:absolute;left:24px;bottom:12px;width:104px;height:104px;overflow:visible;animation:robotin .9s 1.3s cubic-bezier(.2,.8,.3,1) both}
+@keyframes robotin{from{opacity:0;transform:translateY(16px) scale(.92)}to{opacity:1;transform:none}}
+.ic-smile{fill:none;stroke:#34e0c0;stroke-width:4;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:smileon .7s 2.1s ease-out forwards}
+@keyframes smileon{to{stroke-dashoffset:0}}
+.ic-eye{transform-box:fill-box;transform-origin:center;animation:icblink 4.5s 2.6s infinite}
+@keyframes icblink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
 
 .auth-card{position:relative;width:100%;max-width:420px;margin-top:-6px;padding:clamp(20px,5vw,30px);border-radius:26px;background:rgba(20,28,46,.78);-webkit-backdrop-filter:blur(16px) saturate(140%);backdrop-filter:blur(16px) saturate(140%);border:1px solid rgba(148,163,184,.22);box-shadow:0 24px 60px rgba(0,0,0,.45)}
 .logo{display:flex;justify-content:center;margin:0 0 10px}
@@ -317,8 +305,8 @@ img.avatar{display:block;object-fit:cover}
 .prof-items>p{margin:0}
 
 /* ---------- sheets ---------- */
-#sheet,#notiSheet{position:fixed;inset:0;z-index:45;background:rgba(4,8,16,.65);display:flex;align-items:flex-end;justify-content:center}
-#sheet.hidden,#notiSheet.hidden{display:none}
+#notiSheet{position:fixed;inset:0;z-index:45;background:rgba(4,8,16,.65);display:flex;align-items:flex-end;justify-content:center}
+#notiSheet.hidden{display:none}
 .sheet-card{width:100%;max-width:460px;max-height:90vh;overflow-y:auto;padding:20px 18px 24px;border-radius:24px 24px 0 0;background:var(--card);border:1px solid var(--line);position:relative}
 .sheet-card h3{margin:0 0 6px;font-size:1.1rem}
 .sheet-x{position:absolute;top:10px;inset-inline-end:10px;min-width:44px;min-height:44px;border:0;background:transparent;color:var(--muted);font-size:1.2rem}
@@ -332,6 +320,28 @@ img.avatar{display:block;object-fit:cover}
 .danger-btn{min-height:48px;border-radius:14px;border:1px solid rgba(248,113,113,.5);background:transparent;color:var(--danger);font-weight:700}
 .linkbox,.priv-box,.pw-box{display:grid;gap:8px;padding:12px;border-radius:16px;border:1px solid var(--line);background:var(--bg)}
 .priv-box,.pw-box{margin-top:0}
+.set{flex:1;min-height:0;overflow-y:auto;padding:12px 14px 18px;display:grid;gap:12px;align-content:start}
+.set-head{display:flex;align-items:center;gap:10px}
+.set-head h2{margin:0;font-size:1.25rem}
+.set-back{min-width:44px;min-height:44px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);display:grid;place-items:center;padding:0}
+.set-back svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.set-user{display:flex;align-items:center;gap:12px;padding:14px;border-radius:18px;border:1px solid var(--line);background:var(--card)}
+.set-av{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:var(--av);font-weight:800;font-size:1.2rem;flex:none}
+.set-who{display:grid;gap:2px;min-width:0}
+.set-who b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.set-list{border:1px solid var(--line);border-radius:18px;background:var(--card);overflow:hidden}
+.set-row{display:block;border-bottom:1px solid var(--line)}
+.set-row:last-child{border-bottom:0}
+.set-sum{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:10px 14px;margin:0;border:0;background:transparent;color:var(--ink);font:inherit;font-weight:700;text-align:start;text-decoration:none;cursor:pointer;list-style:none}
+.set-sum::-webkit-details-marker{display:none}
+.set-ico{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--bg);border:1px solid var(--line);color:var(--accent);flex:none}
+.set-ico svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.set-t{flex:1;min-width:0}
+.set-chev{width:18px;height:18px;fill:none;stroke:var(--muted);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none;transition:transform .2s}
+details[open].set-row .set-chev{transform:rotate(-90deg)}
+.set-body{display:grid;gap:8px;padding:0 14px 14px}
+.set-out{margin-top:4px}
+
 .sec-h{margin:8px 0 0;font-size:.95rem}
 .fr-row{display:flex;align-items:center;gap:8px}
 .fr-name{flex:1}
@@ -405,19 +415,26 @@ img.avatar{display:block;object-fit:cover}
 
 <!-- sign in / sign up -->
 <section id="intro" class="screen hidden" aria-label="مقدمة">
+  <svg class="drops-bg" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs><radialGradient id="dropG" cx="50%" cy="50%" r="50%" fx="32%" fy="28%"><stop offset="0" stop-color="#e6eeee" stop-opacity=".85"/><stop offset=".35" stop-color="#6d7a7e" stop-opacity=".55"/><stop offset="1" stop-color="#0b0f10" stop-opacity=".2"/></radialGradient>
+    <radialGradient id="bgG" cx="50%" cy="40%" r="75%"><stop offset="0" stop-color="#2a3034"/><stop offset="1" stop-color="#080b0c"/></radialGradient></defs>
+    <rect width="390" height="844" fill="url(#bgG)"/>
+    <circle cx="40" cy="60" r="18" fill="url(#dropG)" opacity="0.45"/><circle cx="120" cy="30" r="9" fill="url(#dropG)" opacity="0.82"/><circle cx="190" cy="70" r="26" fill="url(#dropG)" opacity="0.69"/><circle cx="300" cy="40" r="14" fill="url(#dropG)" opacity="0.56"/><circle cx="350" cy="120" r="20" fill="url(#dropG)" opacity="0.93"/><circle cx="80" cy="160" r="12" fill="url(#dropG)" opacity="0.80"/><circle cx="250" cy="170" r="10" fill="url(#dropG)" opacity="0.67"/><circle cx="20" cy="250" r="22" fill="url(#dropG)" opacity="0.54"/><circle cx="360" cy="260" r="16" fill="url(#dropG)" opacity="0.91"/><circle cx="150" cy="300" r="8" fill="url(#dropG)" opacity="0.78"/><circle cx="300" cy="330" r="12" fill="url(#dropG)" opacity="0.65"/><circle cx="60" cy="400" r="14" fill="url(#dropG)" opacity="0.52"/><circle cx="200" cy="420" r="9" fill="url(#dropG)" opacity="0.89"/><circle cx="370" cy="470" r="22" fill="url(#dropG)" opacity="0.76"/><circle cx="110" cy="520" r="11" fill="url(#dropG)" opacity="0.63"/><circle cx="260" cy="560" r="15" fill="url(#dropG)" opacity="0.50"/><circle cx="30" cy="620" r="18" fill="url(#dropG)" opacity="0.87"/><circle cx="330" cy="650" r="10" fill="url(#dropG)" opacity="0.74"/><circle cx="170" cy="700" r="20" fill="url(#dropG)" opacity="0.61"/><circle cx="70" cy="760" r="12" fill="url(#dropG)" opacity="0.48"/><circle cx="300" cy="800" r="24" fill="url(#dropG)" opacity="0.85"/><circle cx="200" cy="800" r="9" fill="url(#dropG)" opacity="0.72"/><circle cx="10" cy="800" r="14" fill="url(#dropG)" opacity="0.59"/><circle cx="380" cy="740" r="8" fill="url(#dropG)" opacity="0.46"/>
+  </svg>
   <button id="skipIntro" class="skip-intro" type="button">تخطي</button>
-  <div class="stage" aria-hidden="true">
-    <div class="drops"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-    <div class="lamp"><span class="bar"></span><span class="dome"></span><span class="cone"></span><span class="bulb"></span></div>
-    <svg class="robot" viewBox="0 0 116 118">
-      <line x1="58" y1="20" x2="58" y2="8" stroke="#94A3B8" stroke-width="3" stroke-linecap="round"/>
-      <circle cx="58" cy="6" r="5" fill="#E9C46A"/>
-      <rect x="10" y="20" width="96" height="82" rx="24" fill="#1E2A44" stroke="#2DD4BF" stroke-width="3"/>
-      <circle class="eye" cx="40" cy="58" r="6.5"/>
-      <circle class="eye r" cx="76" cy="58" r="6.5"/>
-      <circle class="lit" cx="26" cy="78" r="6" fill="#E9C46A"/>
-      <circle class="lit" cx="90" cy="78" r="6" fill="#E9C46A"/>
-      <path class="smile" d="M40 80 Q58 96 76 80"/>
+  <div class="ic-card" aria-hidden="true">
+    <div class="ic-grid"></div>
+    <span class="ic-cord"></span><span class="ic-shade"></span><span class="ic-bulb"></span>
+    <span class="ic-cone"></span>
+    <span class="ic-floor"></span>
+    <svg class="ic-robot" viewBox="0 0 120 120">
+      <circle cx="60" cy="60" r="44" fill="#0b2f2a" stroke="#34e0c0" stroke-width="3"/>
+      <circle cx="60" cy="60" r="36" fill="none" stroke="#34e0c0" stroke-opacity=".22" stroke-width="2"/>
+      <ellipse class="ic-eye" cx="45" cy="54" rx="8" ry="9" fill="#eafff9"/>
+      <ellipse class="ic-eye" cx="75" cy="54" rx="8" ry="9" fill="#eafff9"/>
+      <circle cx="47" cy="56" r="3.5" fill="#06302a"/>
+      <circle cx="77" cy="56" r="3.5" fill="#06302a"/>
+      <path class="ic-smile" pathLength="1" d="M42 74 Q60 92 78 74"/>
     </svg>
   </div>
 </section>
@@ -438,10 +455,10 @@ img.avatar{display:block;object-fit:cover}
         <div class="input"><input id="aPass" class="ltr" type="password" name="password" placeholder="••••••••" autocomplete="current-password" maxlength="64" required></div>
       </div>
       <div id="aEmailField" class="field hidden">
-        <label for="aEmail">الجيميل (اختياري)</label>
+        <label for="aEmail">الإيميل (اختياري)</label>
         <div class="input"><input id="aEmail" class="ltr" type="email" name="email" placeholder="name@gmail.com" autocomplete="email" maxlength="120"></div>
       </div>
-      <p id="aExplain" class="explain hidden">الجيميل اختياري. لو ملربوطش جيميل، ولو خرجت من الحساب، كل اللي فيه هيتحذف ومفيش رجوع. لو ربطته، الحساب بيفضل محفوظ.</p>
+      <p id="aExplain" class="explain hidden">الإيميل اختياري. لو ملربوطش إيميل، ولو خرجت من الحساب، كل اللي فيه هيتحذف ومفيش رجوع. لو ربطته، الحساب بيفضل محفوظ.</p>
       <p id="aHint" class="hint-txt"></p>
       <p id="aErr" class="err" aria-live="polite"></p>
       <button id="aGo" class="btn" type="submit">دخول</button>
@@ -451,14 +468,14 @@ img.avatar{display:block;object-fit:cover}
       </div>
     </form>
     <div id="mailStep" class="step-box hidden">
-      <h2 class="auth-title">اتأكد من الجيميل</h2>
+      <h2 class="auth-title">اتأكد من الإيميل</h2>
       <p class="hint-txt" style="text-align:center">بعتنالك كود على <span id="mailTo" class="ltr"></span></p>
       <div class="field">
         <label for="mailCode">الكود (6 أرقام)</label>
         <div class="input"><input id="mailCode" class="ltr" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
       </div>
       <p id="mailErr" class="err" aria-live="polite"></p>
-      <button id="mailGo" class="btn" type="button">اربط الجيميل</button>
+      <button id="mailGo" class="btn" type="button">اربط الإيميل</button>
       <div class="link-row split"><button id="mailResend" class="link" type="button">ابعت الكود تاني</button><button id="mailSkip" class="link" type="button">اتخطى دلوقتي</button></div>
     </div>
     <div id="resetBox" class="step-box hidden">
@@ -467,7 +484,7 @@ img.avatar{display:block;object-fit:cover}
           <label for="rUser">اسم المستخدم</label>
           <div class="input"><input id="rUser" class="ltr" autocapitalize="none" maxlength="20"></div>
         </div>
-        <button id="rGo1" class="btn" type="button">ابعت الكود على الجيميل</button>
+        <button id="rGo1" class="btn" type="button">ابعت الكود على الإيميل</button>
       </div>
       <div id="rStep2" class="hidden">
         <div class="field">
@@ -619,6 +636,76 @@ img.avatar{display:block;object-fit:cover}
     </div>
   </section>
 
+  <section id="paneSettings" class="pane" aria-label="الإعدادات">
+    <div class="set">
+      <header class="set-head">
+        <button id="settingsBack" class="set-back" type="button" aria-label="ارجع"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+        <h2>الإعدادات</h2>
+      </header>
+      <div class="set-user">
+        <div id="setAv" class="set-av" aria-hidden="true"></div>
+        <div class="set-who">
+          <b id="acctName"></b>
+          <small id="acctMail" class="muted"></small>
+        </div>
+      </div>
+      <div class="set-list">
+        <details class="set-row">
+          <summary class="set-sum"><span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span><span class="set-t">الحساب</span><svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></summary>
+          <div class="set-body">
+            <div id="linkBox" class="linkbox">
+              <p class="muted" style="margin:0">اربط إيميلك عشان حسابك يفضل محفوظ.</p>
+              <label class="sr" for="linkMail">الإيميل</label>
+              <input id="linkMail" class="input ltr" style="padding:10px 14px" type="email" placeholder="name@gmail.com" autocomplete="email">
+              <button id="linkGo1" class="mini" type="button">ابعت كود</button>
+              <div id="linkStep2" class="hidden" style="display:grid;gap:8px">
+                <label class="sr" for="linkCode">الكود</label>
+                <input id="linkCode" class="input ltr" style="padding:10px 14px" inputmode="numeric" maxlength="6" placeholder="6 أرقام">
+                <button id="linkGo2" class="mini" type="button">اربط</button>
+              </div>
+              <p id="linkNote" class="muted" style="margin:0"></p>
+            </div>
+          </div>
+        </details>
+        <details class="set-row">
+          <summary class="set-sum"><span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><span class="set-t">الخصوصية</span><svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></summary>
+          <div class="set-body">
+            <div class="priv-box">
+              <button id="privBtn" class="mini" type="button" data-on="0">اقفل الحساب</button>
+              <p id="privNote" class="muted" style="margin:0"></p>
+              <h4 class="sec-h">طلبات المتابعة</h4>
+              <div id="frList"></div>
+            </div>
+          </div>
+        </details>
+        <button id="notiRow" class="set-row set-sum" type="button"><span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 20a2 2 0 0 0 3.4 0"/></svg></span><span class="set-t">الإشعارات</span><svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <details class="set-row">
+          <summary class="set-sum"><span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></span><span class="set-t">الأمان</span><svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></summary>
+          <div class="set-body">
+            <div class="pw-box">
+              <h4 class="sec-h">غيّر الباسورد</h4>
+              <label class="sr" for="pwOld">الباسورد القديم</label>
+              <input id="pwOld" class="input ltr" style="padding:10px 14px" type="password" placeholder="الباسورد القديم" autocomplete="current-password">
+              <label class="sr" for="pwNew">الباسورد الجديد</label>
+              <input id="pwNew" class="input ltr" style="padding:10px 14px" type="password" placeholder="الباسورد الجديد" autocomplete="new-password">
+              <button id="pwGo" class="mini" type="button">غيّر</button>
+              <p id="pwNote" class="muted" style="margin:0"></p>
+            </div>
+          </div>
+        </details>
+        <a class="set-row set-sum" href="/privacy.html"><span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></span><span class="set-t">عن وصلة وسياسة الخصوصية</span><svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
+      </div>
+      <button id="logoutBtn" class="danger-btn set-out" type="button">تسجيل الخروج</button>
+      <div id="warn" class="warn-box hidden" role="alertdialog">
+        <p>انت مش رابط حسابك بإيميل، كل اللي فيه هيتحذف. موافق تحذف؟</p>
+        <div class="warn-row">
+          <button id="warnYes" class="warn-yes" type="button">موافق، احذف</button>
+          <button id="warnNo" class="warn-no" type="button">لأ، خليني داخل</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <nav class="tabbar" aria-label="التنقل">
     <button type="button" data-tab="feed" title="المنشورات"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v8a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2z"/></svg><span class="sr">المنشورات</span></button>
     <button type="button" data-tab="chat" class="on" title="الشات"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span class="sr">الشات</span></button>
@@ -627,54 +714,6 @@ img.avatar{display:block;object-fit:cover}
     <button type="button" data-tab="me" title="أنا"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="sr">أنا</span></button>
   </nav>
 </section>
-
-<!-- account sheet -->
-<div id="sheet" class="hidden" role="dialog" aria-modal="true" aria-label="حسابي">
-  <div class="sheet-card glass">
-    <button id="sheetClose" class="sheet-x" type="button" aria-label="اقفل">&times;</button>
-    <h3 id="acctName"></h3>
-    <p id="acctMail" class="muted"></p>
-    <div class="acct-list">
-      <div id="linkBox" class="linkbox">
-        <p class="muted" style="margin:0">اربط جيميلك عشان حسابك يفضل محفوظ.</p>
-        <label class="sr" for="linkMail">الجيميل</label>
-        <input id="linkMail" class="input ltr" style="padding:10px 14px" type="email" placeholder="name@gmail.com" autocomplete="email">
-        <button id="linkGo1" class="mini" type="button">ابعت كود</button>
-        <div id="linkStep2" class="hidden" style="display:grid;gap:8px">
-          <label class="sr" for="linkCode">الكود</label>
-          <input id="linkCode" class="input ltr" style="padding:10px 14px" inputmode="numeric" maxlength="6" placeholder="6 أرقام">
-          <button id="linkGo2" class="mini" type="button">اربط</button>
-        </div>
-        <p id="linkNote" class="muted" style="margin:0"></p>
-      </div>
-      <div class="priv-box">
-        <button id="privBtn" class="mini" type="button" data-on="0">اقفل الحساب</button>
-        <p id="privNote" class="muted" style="margin:0"></p>
-        <h4 class="sec-h">طلبات المتابعة</h4>
-        <div id="frList"></div>
-      </div>
-      <div class="pw-box">
-        <h4 class="sec-h">غيّر الباسورد</h4>
-        <label class="sr" for="pwOld">الباسورد القديم</label>
-        <input id="pwOld" class="input ltr" style="padding:10px 14px" type="password" placeholder="الباسورد القديم" autocomplete="current-password">
-        <label class="sr" for="pwNew">الباسورد الجديد</label>
-        <input id="pwNew" class="input ltr" style="padding:10px 14px" type="password" placeholder="الباسورد الجديد" autocomplete="new-password">
-        <button id="pwGo" class="mini" type="button">غيّر</button>
-        <p id="pwNote" class="muted" style="margin:0"></p>
-      </div>
-      <button id="themeBtn" class="mini" type="button">الوضع الفاتح</button>
-      <p class="muted" style="margin:0"><a href="/privacy.html">سياسة الخصوصية</a></p>
-      <button id="logoutBtn" class="danger-btn" type="button">اخرج</button>
-    </div>
-    <div id="warn" class="warn-box hidden" role="alertdialog">
-      <p>انت مش رابط حسابك بجيميل، كل اللي فيه هيتحذف. موافق تحذف؟</p>
-      <div class="warn-row">
-        <button id="warnYes" class="warn-yes" type="button">موافق، احذف</button>
-        <button id="warnNo" class="warn-no" type="button">لأ، خليني داخل</button>
-      </div>
-    </div>
-  </div>
-</div>
 
 <!-- notifications -->
 <div id="notiSheet" class="hidden" role="dialog" aria-modal="true" aria-label="الإشعارات">

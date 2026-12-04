@@ -25,9 +25,9 @@ const ERR = {
   too_large: 'الملف كبير أوي',
   empty_file: 'الملف فاضي',
   not_image: 'لازم تختار صورة (JPG أو PNG أو GIF أو WEBP)',
-  bad_email: 'الجيميل مش صح',
-  email_taken: 'الجيميل ده متربط بحساب تاني',
-  email_linked: 'الحساب ده متربط بجيميل، فمش هيتحذف',
+  bad_email: 'الإيميل مش صح',
+  email_taken: 'الإيميل ده متربط بحساب تاني',
+  email_linked: 'الحساب ده متربط بإيميل، فمش هيتحذف',
   mail_failed: 'مقدرناش نبعت الكود دلوقتي، جرب بعد شوية',
   bad_code: 'الكود مش صح',
   code_expired: 'الكود خلص، اطلب كود جديد',
@@ -289,8 +289,11 @@ function endIntro() {
   if (intro.classList.contains('hidden') || intro.classList.contains('leaving')) return;
   clearTimeout(introTimer);
   markIntroSeen();
+  // Smooth handoff: the login screen is shown underneath, and the intro fades out over it.
+  for (const s of $$('.screen')) s.classList.toggle('hidden', s.id !== 'auth' && s.id !== 'intro');
+  setMode('login');
   intro.classList.add('leaving');
-  setTimeout(() => { intro.classList.remove('leaving'); showOnly('auth'); }, 600);
+  setTimeout(() => { intro.classList.remove('leaving'); intro.classList.add('hidden'); }, 850);
 }
 
 async function afterSignIn(user, password) {
@@ -342,7 +345,6 @@ async function logoutNow() {
   S.me = null; S.priv = null; S.contacts = []; S.msgs.clear(); S.loaded.clear(); S.byId.clear(); S.queue = [];
   S.shared.clear(); S.peerPub.clear(); S.chat = null; S.feed = []; S.openComments.clear();
   $('#contacts').replaceChildren(); $('#feed').replaceChildren(); $('#msgs').replaceChildren();
-  $('#sheet').classList.add('hidden');
   showAuth();
 }
 async function forgetKey() {
@@ -354,7 +356,7 @@ async function forgetKey() {
 function askLogout() {
   if (S.meEmail) return logoutNow();
   $('#warn').classList.remove('hidden');
-  // The warning sits below the buttons in the sheet; bring it into view so the member sees it.
+  // The warning sits below the buttons on the settings page; bring it into view so the member sees it.
   $('#warn').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 async function confirmDelete() {
@@ -364,7 +366,6 @@ async function confirmDelete() {
     toast('الحساب اتحذف');
     await forgetKey();
     S.me = null; S.priv = null;
-    $('#sheet').classList.add('hidden');
     showAuth();
   } catch (e) { toast(errText(e)); }
 }
@@ -400,7 +401,7 @@ async function submitAuth(ev) {
       if (email) {
         // Optional: send the code now. If it fails, the member can retry or skip.
         showMailStep(email);
-        try { await api('POST', '/api/account/email/start', { email }); toast('الكود اتبعت على الجيميل'); }
+        try { await api('POST', '/api/account/email/start', { email }); toast('الكود اتبعت على الإيميل'); }
         catch (e) { $('#mailErr').textContent = errText(e); }
         return;
       }
@@ -425,7 +426,7 @@ async function resetStart() {
     S.resetUser = username;
     $('#rStep1').classList.add('hidden');
     $('#rStep2').classList.remove('hidden');
-    toast('لو الحساب متربط بجيميل، الكود هيوصل عليه');
+    toast('لو الحساب متربط بإيميل، الكود هيوصل عليه');
   } catch (e) { $('#aErr').textContent = errText(e); }
 }
 async function resetConfirm() {
@@ -1337,16 +1338,6 @@ async function openNoti() {
   $('#bellDot').classList.add('hidden');
 }
 
-// Theme: dark is the default. The choice is kept on this device only.
-function applyTheme(t) {
-  document.documentElement.dataset.theme = t === 'light' ? 'light' : 'dark';
-  $('#themeBtn').textContent = t === 'light' ? 'الوضع الداكن' : 'الوضع الفاتح';
-}
-function toggleTheme() {
-  const t = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
-  try { localStorage.setItem('wasla-theme', t); } catch (e) { /* private mode: keep it for this visit only */ }
-  applyTheme(t);
-}
 
 async function uploadPhoto(kind, input) {
   const file = input.files && input.files[0];
@@ -1623,18 +1614,19 @@ async function changePassword() {
   } finally { btn.disabled = false; }
 }
 
-async function openSheet() {
+async function openSettings() {
   loadPrivacy();
   loadRequests();
-  $('#sheet').classList.remove('hidden');
+  showTab('settings');
   $('#warn').classList.add('hidden');
   $('#acctName').textContent = '@' + S.me;
+  $('#setAv').textContent = (S.me || '?').slice(0, 1).toUpperCase();
   try {
     const a = await api('GET', '/api/account');
     S.meEmail = a.emailLinked;
-    $('#acctMail').textContent = a.emailLinked ? 'متربط بجيميل: ' + a.email : 'مش متربط بجيميل';
+    $('#acctMail').textContent = a.emailLinked ? 'متربط بإيميل: ' + a.email : 'مش متربط بإيميل';
     $('#linkBox').classList.toggle('hidden', a.emailLinked);
-    $('#linkNote').textContent = a.mailReady ? '' : 'مفيش إعداد جيميل على السيرفر، الكود هيظهر في اللوج عند الإدارة.';
+    $('#linkNote').textContent = a.mailReady ? '' : 'مفيش إعداد إيميل على السيرفر، الكود هيظهر في اللوج عند الإدارة.';
   } catch (e) { toast(errText(e)); }
 }
 async function linkStart() {
@@ -1642,15 +1634,15 @@ async function linkStart() {
   try {
     await api('POST', '/api/account/email/start', { email });
     $('#linkStep2').classList.remove('hidden');
-    toast('الكود اتبعت على الجيميل');
+    toast('الكود اتبعت على الإيميل');
   } catch (e) { toast(errText(e)); }
 }
 async function linkConfirm() {
   try {
     const r = await api('POST', '/api/account/email/confirm', { code: $('#linkCode').value.trim() });
     S.meEmail = true;
-    toast('الجيميل اتربط. حسابك هيفضل محفوظ');
-    openSheet();
+    toast('الإيميل اتربط. حسابك هيفضل محفوظ');
+    openSettings();
     $('#linkCode').value = '';
     $('#linkStep2').classList.add('hidden');
     return r;
@@ -1659,6 +1651,7 @@ async function linkConfirm() {
 
 // ---------- navigation ----------
 function showTab(name) {
+  if (name !== 'settings') S.tab = name;
   for (const b of $$('[data-tab]')) b.classList.toggle('on', b.dataset.tab === name);
   for (const p of $$('.pane')) p.classList.toggle('on', p.id === 'pane' + name[0].toUpperCase() + name.slice(1));
   if (name === 'feed') renderFeed();
@@ -1670,6 +1663,7 @@ function wire() {
   $('#switchBtn').onclick = () => setMode(S.mode === 'login' ? 'signup' : 'login');
   $('#intro').onclick = endIntro;
   $('#replayIntro').onclick = () => { setMode('login'); playIntro(); };
+  $('#skipIntro').onclick = endIntro;
   $('#authForm').addEventListener('submit', submitAuth);
   $('#forgotBtn').onclick = () => { $('#resetBox').classList.remove('hidden'); $('#authForm').classList.add('hidden'); $('#forgot').classList.add('hidden'); $('#rUser').value = $('#aUser').value.trim(); };
   $('#rGo1').onclick = resetStart;
@@ -1681,8 +1675,9 @@ function wire() {
   for (const b of $$('[data-tab]')) b.addEventListener('click', () => { S.profileUser = b.dataset.tab === 'me' ? S.profileUser : null; showTab(b.dataset.tab); });
   $('#newPostBtn').onclick = () => { S.profileUser = null; showTab('feed'); $('#postText').focus(); };
   $('#searchTab').onclick = () => { S.profileUser = null; showTab('chat'); $('#findInput').focus(); };
-  $('#acctBtn').onclick = openSheet;
-  $('#sheetClose').onclick = () => $('#sheet').classList.add('hidden');
+  $('#acctBtn').onclick = openSettings;
+  $('#settingsBack').onclick = () => showTab(S.tab || 'chat');
+  $('#notiRow').onclick = openNoti;
   $('#logoutBtn').onclick = askLogout;
   $('#warnYes').onclick = confirmDelete;
   $('#warnNo').onclick = () => $('#warn').classList.add('hidden');
@@ -1726,10 +1721,6 @@ function wire() {
   $('#profReport').onclick = reportUser;
   $('#bellBtn').onclick = openNoti;
   $('#notiClose').onclick = () => $('#notiSheet').classList.add('hidden');
-  $('#themeBtn').onclick = toggleTheme;
-  let savedTheme = 'dark';
-  try { savedTheme = localStorage.getItem('wasla-theme') || 'dark'; } catch (e) { /* keep default */ }
-  applyTheme(savedTheme);
   setInterval(() => { if (S.me) refreshBell(); }, 30000);
   $('#storyClose').addEventListener('click', closeStories);
   $('#timerBtn').addEventListener('click', e => { e.stopPropagation(); toggleTimerMenu(); });
