@@ -12,6 +12,7 @@ const { hashPassword, verifyPassword, newToken, tokenHash, makeLimiter } = requi
 const { cleanUsername, validUsername, validPassword, cleanText, cleanBody, cleanCode, cleanEmail, cleanCipher, cleanKeyJson } = require('./src/validate');
 const uploads = require('./src/uploads');
 const mail = require('./src/mail');
+const { botAnswer } = require('./src/bot');
 
 // ---------- config (see .env.example) ----------
 const PORT = Number(process.env.PORT) || 3000;
@@ -258,22 +259,15 @@ function notify(userId, actorId, kind, refId) {
 }
 
 // ---------- demo bot (server side, optional) ----------
-const BOT_REPLIES = {
-  help: 'تقدر تجرب: ابعت رسالة وشوف العلامات ✓✓ بتتغير إزاي، أو سجّل حساب تاني من متصفح تاني وابعتله. 😊',
-  hi: 'أهلاً بيك يا صاحبي! 👋 اكتب "مساعدة" لو عايز تعرف أعمل إيه.',
-  thanks: 'العفو يا باشا! 😊',
-  who: 'أنا بوت وصلة، بوت تجريبي عشان تجرب الشات من غير ما تحتاج حد تاني.',
-};
-const POOL = ['تمام، قولي كمان! 👀', 'حلو الكلام ده 😄', 'مفهوم. أخبارك إيه النهارده؟', 'هههه بجد؟ 😂', 'أنا سامعك كويس 😉', 'ممتاز! جرب تبعت إيموجي 🤩'];
+// Replies come from src/bot.js (rule-based, no outside service).
 function botReply(text) {
-  const t = text.trim().toLowerCase();
-  if (/مساعد|ساعد|help|تعمل|اعمل/.test(t)) return BOT_REPLIES.help;
-  if (/اهلا|أهلا|اهلين|ازيك|إزيك|ازيكم|هاي|hi|hello|مرحب|سلام|صباح|مساء/.test(t)) return BOT_REPLIES.hi;
-  if (/شكر|تسلم|يسلم/.test(t)) return BOT_REPLIES.thanks;
-  if (/اسمك|مين انت|انت مين|أنت مين/.test(t)) return BOT_REPLIES.who;
-  return POOL[Math.floor(Math.random() * POOL.length)];
+  return botAnswer(text);
 }
 function botHandle(senderId, row) {
+  // Never answer the bot itself or another bot account.
+  if (senderId === botId) return;
+  const sender = db.get('SELECT is_bot FROM users WHERE id = ?', senderId);
+  if (!sender || sender.is_bot) return;
   setTimeout(() => {
     deliverIfOnline(row.id);
   }, 250);

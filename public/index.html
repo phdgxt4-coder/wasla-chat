@@ -93,10 +93,10 @@ img{max-width:100%}
 .link{border:0;background:none;color:var(--accent);font-weight:700;padding:8px 4px;min-height:44px}
 .link-row{display:flex;justify-content:center;margin-top:4px}
 .link-row.split{justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.link-stack{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;margin-top:4px;text-align:center}
 .ul-teal{text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--accent);padding:8px 0}
 .ul-gold{color:#E9C46A;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#E9C46A;padding:8px 0}
 .switch-txt{color:var(--muted);font-size:.95rem;display:inline-flex;align-items:center;flex-wrap:wrap}
-.replay{display:block;margin:10px auto 0;font-size:.85rem;color:var(--muted);text-decoration:underline;text-underline-offset:4px;font-weight:500}
 .step-box{margin-top:10px}
 .explain{margin:10px 0 0;padding:10px 12px;border-radius:12px;border:1px solid rgba(233,196,106,.4);background:rgba(233,196,106,.08);color:var(--ink);font-size:.86rem}
 .lock-line{display:flex;align-items:center;justify-content:center;gap:6px;margin:28px 0 0;color:var(--muted);font-size:.85rem}
@@ -396,7 +396,6 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
   .field{margin-top:12px}
   .btn{margin-top:16px;min-height:50px}
   .lock-line{margin-top:16px}
-  .replay{margin-top:4px}
   .input{min-height:48px}
   .explain{padding:8px 10px;font-size:.82rem;margin-top:8px}
   .hint-txt{font-size:.8rem;margin-top:6px}
@@ -578,7 +577,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
       <p id="aHint" class="hint-txt"></p>
       <p id="aErr" class="err" aria-live="polite"></p>
       <button id="aGo" class="btn" type="submit">دخول</button>
-      <div id="forgot" class="link-row split">
+      <div id="forgot" class="link-stack">
         <button class="link ul-teal" type="button" id="forgotBtn">نسيت الباسورد؟</button>
         <span class="switch-txt"><span id="switchQ">معندكش حساب؟</span> <button class="link ul-gold" type="button" id="switchBtn">سجّل دلوقتي</button></span>
       </div>
@@ -617,7 +616,6 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
       <div class="link-row"><button id="rBack" class="link" type="button">رجوع</button></div>
     </div>
     <p class="lock-line"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>رسايلك مشفّرة من طرف لطرف</p>
-    <button id="replayIntro" class="link replay" type="button">شوف المقدمة تاني</button>
   </div>
 </section>
 
@@ -794,7 +792,6 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
                 <input id="linkCode" class="input ltr" style="padding:10px 14px" inputmode="numeric" maxlength="6" placeholder="6 أرقام">
                 <button id="linkGo2" class="mini" type="button">اربط</button>
               </div>
-              <p id="linkNote" class="muted" style="margin:0"></p>
             </div>
           </div>
         </details>

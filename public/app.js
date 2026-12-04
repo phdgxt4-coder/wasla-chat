@@ -1668,7 +1668,6 @@ async function openSettings() {
     S.meEmail = a.emailLinked;
     $('#acctMail').textContent = a.emailLinked ? 'متربط بإيميل: ' + a.email : 'مش متربط بإيميل';
     $('#linkBox').classList.toggle('hidden', a.emailLinked);
-    $('#linkNote').textContent = a.mailReady ? '' : 'مفيش إعداد إيميل على السيرفر، الكود هيظهر في اللوج عند الإدارة.';
   } catch (e) { toast(errText(e)); }
 }
 async function linkStart() {
@@ -1704,7 +1703,6 @@ function showTab(name) {
 function wire() {
   $('#switchBtn').onclick = () => setMode(S.mode === 'login' ? 'signup' : 'login');
   $('#introLogin').onclick = endIntro;
-  $('#replayIntro').onclick = () => { setMode('login'); playIntro(); };
   $('#skipIntro').onclick = endIntro;
   $('#authForm').addEventListener('submit', submitAuth);
   $('#forgotBtn').onclick = () => { $('#resetBox').classList.remove('hidden'); $('#authForm').classList.add('hidden'); $('#forgot').classList.add('hidden'); $('#rUser').value = $('#aUser').value.trim(); };
