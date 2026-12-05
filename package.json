@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node test/e2e.mjs && node test/features.mjs && node test/sessions.mjs && node test/mail.mjs && node test/migrations.mjs && node test/account-rules.mjs && node test/groups.mjs && node test/music-seed.mjs && node test/msg-actions.mjs && node test/group-username.mjs && node test/tags.mjs && node test/watched.mjs && node test/video-hosts.mjs && node test/reels-order.mjs && node test/reels-watched.mjs && node test/reel-notify.mjs && node test/import-repair.mjs && node test/hidden-audio.mjs && node test/publish-page.mjs"
+    "test": "node test/e2e.mjs && node test/features.mjs && node test/sessions.mjs && node test/mail.mjs && node test/migrations.mjs && node test/account-rules.mjs && node test/groups.mjs && node test/music-seed.mjs && node test/msg-actions.mjs && node test/group-username.mjs && node test/tags.mjs && node test/watched.mjs && node test/video-hosts.mjs && node test/reels-order.mjs && node test/reels-watched.mjs && node test/reel-notify.mjs && node test/import-repair.mjs && node test/hidden-audio.mjs && node test/publish-page.mjs && node test/posters.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^12.2.0",

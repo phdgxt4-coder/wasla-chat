@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { titleOf: TITLE_OF } = require('./src/titles');
 const videoHosts = require('./src/video-hosts');
+const cloudinaryHost = require('./src/video-hosts/cloudinary');
 const crypto = require('crypto');
 const express = require('express');
 const { WebSocketServer, WebSocket } = require('ws');
@@ -1006,6 +1007,24 @@ app.get('/api/music/:id', requireUser, (req, res) => {
   if (!file || !fs.existsSync(file)) return res.status(404).json({ error: 'not_found' });
   res.set({ 'Content-Type': row.mime || 'audio/mpeg', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
   res.sendFile(file);
+});
+
+// ---------- بوستر الفيديو ----------
+// صورة كارت الفيديو: بنجيب أول فريم من كلاوديناري من السيرفر (المتصفح بيترفض عندهم بسبب referrers)
+// وبنكاشه على الديسك، وبيرجّع بلاسهولدر لو حصل أي خطأ — عشان الكارت مايفضلش أسود أبدًا.
+const POSTER_DIR = path.join(UPLOAD_ABS, '.posters');
+app.get('/api/poster/:id', requireUser, async (req, res) => {
+  const id = validId(req.params.id);
+  const row = id ? db.get('SELECT video_url FROM posts WHERE id = ?', id) : null;
+  const out = await cloudinaryHost.fetchPoster(row && row.video_url, { dir: POSTER_DIR });
+  const immutable = out.type === 'image/jpeg';
+  res.set({
+    'Content-Type': out.type,
+    'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=3600',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  if (out.key) res.set('ETag', '"' + out.key + '"');
+  res.send(out.body);
 });
 
 app.post('/api/stories/music', requireUser, (req, res) => {

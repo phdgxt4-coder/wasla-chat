@@ -1251,7 +1251,8 @@ function buildPost(p) {
   if (p.photo) card.append(el('img', { class: 'post-img', src: p.photo, alt: 'صورة من ' + name, loading: 'lazy', decoding: 'async' }));
   if (p.video) {
     // الكارت صورة مش مشغّل: صورة أول فريم فوق، والفيديو نفسه مستخبي لحد ما المستخدم يدوس.
-    const poster = reelPoster(p.video);
+    // البوستر بييجي من عندنا (سيرفرنا بيجيبه من كلاوديناري ويكاشه) عشان يتحمّل same-origin.
+    const poster = p.video && reelPoster(p.video) ? '/api/poster/' + p.id : '';
     const wrap = el('div', { class: 'post-video-wrap' });
     const v = el('video', { class: 'post-video hidden', src: p.video, controls: '', playsinline: '', preload: 'none' });
     // أول ما الفيديو يشتغل فعلاً بنسجله متفرج عليه، عشان يختفي في الجلسة الجديدة.
