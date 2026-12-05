@@ -1922,6 +1922,11 @@ app.get('/app/wasla.apk', (req, res) => {
     if (err && !res.headersSent) res.status(404).type('text/plain; charset=utf-8').send('غير موجود');
   });
 });
+// صفحة تحميل التطبيق (صفحة مستقلة بلينك ثابت) + لينك مباشر للريلز.
+const PUBLIC_DIR = path.join(__dirname, 'public');
+app.get('/app', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'app.html')));
+app.get('/download', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'app.html')));
+app.get('/reels', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
 app.use(express.static(path.join(__dirname, 'public'), {
   index: 'index.html', dotfiles: 'ignore', maxAge: 0,
   setHeaders: (res, file) => {

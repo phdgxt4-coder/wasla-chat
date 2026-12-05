@@ -160,4 +160,14 @@
   }
   var btn = document.getElementById('reelsBtn');
   if (btn) btn.addEventListener('click', open);
+  // لينك مباشر للريلز: /reels بيفتح التطبيق وبعدين يفتح فيد الفيديوهات لوحده.
+  if (/^\/reels\/?$/.test(location.pathname)) {
+    var tries = 0;
+    var iv = setInterval(function () {
+      tries++;
+      var app = document.getElementById('app');
+      if (app && !app.classList.contains('hidden')) { clearInterval(iv); open(); }
+      else if (tries > 240) clearInterval(iv);
+    }, 500);
+  }
 })();
