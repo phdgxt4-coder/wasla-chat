@@ -18,10 +18,6 @@
   }
 
 
-  // the splash is a splash, not a landing page: fade it out early
-  var sp = document.getElementById('splash');
-  if (sp) setTimeout(function () { sp.classList.add('out'); }, 1700);
-
   function apply() {
     var btn = document.getElementById('getAppBtn');
     if (!btn) return;
