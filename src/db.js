@@ -6,6 +6,7 @@ const path = require('path');
 
 // Columns added after the first release. Existing databases are migrated on boot.
 const USER_COLUMNS = {
+  bio: 'TEXT',          // نبذة قصيرة يكتبها صاحب الحساب
   avatar: 'TEXT',        // uploaded file name of the profile photo (in the uploads folder)
   cover: 'TEXT',         // uploaded file name of the cover photo
   email: 'TEXT',         // linked Gmail address (optional)

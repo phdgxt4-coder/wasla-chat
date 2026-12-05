@@ -639,6 +639,15 @@ app.get('/uploads/:name', requireUser, (req, res) => {
   res.sendFile(p);
 });
 
+// اسم العرض والنبذة: بيتعدلوا من الإعدادات وبيظهروا في البروفايل وفي أي مكان بيظهر فيه الاسم.
+app.patch('/api/me/profile', requireUser, (req, res) => {
+  const name = cleanBody(req.body && req.body.name, 40);
+  const bio = cleanBody(req.body && req.body.bio, 160);
+  if (!name) return res.status(400).json({ error: 'bad_name' });
+  db.run('UPDATE users SET name = ?, bio = ? WHERE id = ?', name, bio || null, req.me.id);
+  res.json({ name, bio: bio || '' });
+});
+
 // Account: Gmail link (optional) and password reset by emailed code.
 app.get('/api/account', requireUser, (req, res) => {
   const r = db.get('SELECT email FROM users WHERE id = ?', req.me.id);
@@ -744,7 +753,7 @@ app.post('/api/password/reset/confirm', async (req, res) => {
 
 // Profile: name, profile photo and cover photo.
 app.get('/api/profile/:username', requireUser, (req, res) => {
-  const u = db.get('SELECT id, username, name, avatar, cover, created_at, is_private FROM users WHERE username = ? AND is_bot = 0 AND username <> \'deleted-account\'', cleanUsername(req.params.username));
+  const u = db.get('SELECT id, username, name, bio, avatar, cover, created_at, is_private FROM users WHERE username = ? AND is_bot = 0 AND username <> \'deleted-account\'', cleanUsername(req.params.username));
   if (!u) return res.status(404).json({ error: 'user_not_found' });
   const posts = db.get('SELECT COUNT(*) AS n FROM posts WHERE user_id = ?', u.id).n;
   const items = db.all(`${FEED_SQL} WHERE p.user_id = ? ORDER BY p.id DESC LIMIT 30`, req.me.id, u.id).map(r => viewPost(r, req.me.id));
@@ -760,6 +769,7 @@ app.get('/api/profile/:username', requireUser, (req, res) => {
   // A member who was blocked by the viewer sees only the name: no photos and no counts.
   const hide = blockedMe;
   res.json({ profile: { username: u.username, name: u.name, avatar: hide ? null : photoUrl(u.avatar), cover: hide ? null : photoUrl(u.cover),
+    name: u.name || u.username, bio: u.bio || '',
     posts: hide ? 0 : posts, isMe, joined: hide ? null : u.created_at,
     followers: hide ? 0 : followers, following: hide ? 0 : following, followed, blocked: blockedByMe, private: !!u.is_private, locked, requested }, items: visibleItems });
 });

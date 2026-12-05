@@ -732,8 +732,10 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
       <div class="prof-head">
         <div id="profAv" class="prof-av"></div>
         <div class="prof-txt">
+          <b id="profDisplay" class="prof-display hidden"></b>
           <b id="profName"></b>
           <small id="profMeta"></small>
+          <p id="profBio" class="prof-bio muted hidden"></p>
         </div>
       </div>
       <div class="prof-stats" aria-label="الأرقام">
@@ -806,6 +808,17 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
                 <span>داكن</span>
               </button>
             </div>
+          </div>
+        </details>
+        <details class="set-row">
+          <summary class="set-sum"><span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span><span class="set-t">الملف الشخصي</span><svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></summary>
+          <div class="set-body">
+            <label class="sr" for="dnInput">اسم العرض</label>
+            <input id="dnInput" class="input" style="padding:10px 14px" type="text" maxlength="40" placeholder="اسمك اللي هيظهر للناس">
+            <label class="sr" for="bioInput">نبذة</label>
+            <textarea id="bioInput" class="input" style="padding:10px 14px;min-height:70px" maxlength="160" placeholder="نبذة عنك في سطرين"></textarea>
+            <button id="dnSave" class="mini" type="button">حفظ</button>
+            <p id="dnNote" class="muted" style="margin:0"></p>
           </div>
         </details>
         <details class="set-row">

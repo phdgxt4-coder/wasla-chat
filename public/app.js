@@ -1455,6 +1455,12 @@ async function openProfile(username) {
     $('#profAv').append(p.avatar ? el('img', { src: p.avatar, alt: '' }) : el('span', { text: initial(p.username) }));
     $('#profName').textContent = atUser(p.username);
     $('#profMeta').textContent = 'عضو من ' + fmtDay(p.joined);
+    const dn = $('#profDisplay');
+    dn.textContent = p.name || p.username;
+    dn.classList.toggle('hidden', !p.name || p.name === p.username);
+    const bioEl = $('#profBio');
+    bioEl.textContent = p.bio || '';
+    bioEl.classList.toggle('hidden', !p.bio);
     $('#stPosts').textContent = String(p.posts);
     $('#stFollowers').textContent = String(p.followers);
     $('#stFollowing').textContent = String(p.following);
@@ -2074,10 +2080,23 @@ async function loadBlocked() {
   } catch (e) { box.replaceChildren(el('p', { class: 'muted', text: 'تعذر تحميل القائمة', style: 'margin:0' })); }
 }
 
+async function loadProfEdit() {
+  const n = $('#dnInput'), b = $('#bioInput'), note = $('#dnNote');
+  if (!n || !S.me) return;
+  note.textContent = '';
+  try {
+    const r = await api('GET', '/api/profile/' + encodeURIComponent(S.me));
+    const p = r.profile || {};
+    n.value = p.name || '';
+    b.value = p.bio || '';
+  } catch (e) { /* keep empty */ }
+}
+
 async function openSettings() {
   loadPrivacy();
   loadRequests();
   loadBlocked();
+  loadProfEdit();
   loadDevices();
   refreshRecoveryUi();
   showTab('settings');
@@ -2167,6 +2186,18 @@ function wire() {
   $('#recDown').onclick = recDownload;
   $('#recDone').onclick = recDone;
   $('#recGo').onclick = createRecovery;
+  $('#dnSave').onclick = async () => {
+    const note = $('#dnNote');
+    note.textContent = '';
+    try {
+      const r = await api('PATCH', '/api/me/profile', { name: $('#dnInput').value.trim(), bio: $('#bioInput').value.trim() });
+      note.textContent = 'اتحفظ';
+      const dn = $('#profDisplay');
+      if (dn) { dn.textContent = r.name; dn.classList.toggle('hidden', r.name === S.me); }
+      const b = $('#profBio');
+      if (b) { b.textContent = r.bio || ''; b.classList.toggle('hidden', !r.bio); }
+    } catch (e) { note.textContent = errText(e); }
+  };
   $('#fwdClose').onclick = closeForward;
 
   $('#backBtn').onclick = closeChat;
