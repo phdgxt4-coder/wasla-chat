@@ -1271,8 +1271,13 @@ function patchPost(card, p) {
 }
 function avatarNode(author, size) {
   const cls = 'avatar ' + (size || '');
-  if (author.avatar) return el('img', { class: cls, src: author.avatar, alt: '', loading: 'lazy', decoding: 'async' });
-  return el('span', { class: cls, text: initial(author.username) });
+  // أي صورة حساب بتودّي على بروفايل صاحبها.
+  const go = author && author.username ? (ev) => { if (ev) ev.stopPropagation(); openProfile(author.username); } : null;
+  const node = author && author.avatar
+    ? el('img', { class: cls, src: author.avatar, alt: '', loading: 'lazy', decoding: 'async' })
+    : el('span', { class: cls, text: initial((author && author.username) || '?') });
+  if (go) { node.classList.add('tap-prof'); node.setAttribute('role', 'button'); node.setAttribute('tabindex', '0'); node.onclick = go; node.onkeydown = (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(ev); } }; }
+  return node;
 }
 
 // فلتر تبويب استكشاف: نفس قايمة المنشورات، بس مقصوصة أو مرتبة حسب الشريحة المختارة.
