@@ -277,7 +277,8 @@ api('/api/me').then(function(d){
 },function(){location.replace('/')});
 
 /* فيديو طولي (9:16) يملا الشاشة، والمربع/العرضي يتعرض كامل بخلفية متدرجة */
-feed.addEventListener("loadedmetadata",function(e){var v=e.target;if(v&&v.tagName==="VIDEO"&&v.videoWidth)v.style.objectFit=v.videoHeight/v.videoWidth>=1.5?"cover":"contain"},true);
+// كل ريل بيملا الشل بالكامل مهما كانت نسبة الفيديو: مفيش أي شريط فاضي فوق أو تحت.
+feed.addEventListener("loadedmetadata",function(e){var v=e.target;if(v&&v.tagName==="VIDEO"&&v.videoWidth)v.style.objectFit="cover"},true);
 
 /* حالة صوت الريل الحالي (للفحص): الأغنية شغالة ولا لأ ومن أنهي بوست. */
 window.WaslaReelAudio=function(){
