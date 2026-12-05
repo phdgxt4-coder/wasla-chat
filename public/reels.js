@@ -41,6 +41,26 @@
     return true;
   }
 
+  // الصوت بيفضل مفتوح زي ما المستخدم سيبه: بيتفتح لوحده مع أول فيديو، ولو المتصفح منع الصوت
+  // قبل أي لمسة بنبدأ مكتوم وبنفتحه مع أول لمسة، وبعد كده بيفضل مفتوح بين الإيقاف والتشغيل.
+  var soundOn = true;
+  function playWithSound(v) {
+    v.muted = !soundOn;
+    var q = v.play();
+    if (q && q.catch) q.catch(function () {
+      // المتصفح رفض الصوت قبل لمسة: نشغّل مكتوم ونفتح الصوت عند أول لمسة.
+      v.muted = true;
+      soundOn = false;
+      var q2 = v.play();
+      if (q2 && q2.catch) q2.catch(function () {});
+      updateAudioButton();
+    });
+  }
+  function togglePlay(v) {
+    if (!v) return;
+    if (v.paused) playWithSound(v);
+    else v.pause();
+  }
   function videos() { return list ? Array.prototype.slice.call(list.querySelectorAll('video')) : []; }
   function activate() {
     var vs = videos();
@@ -48,11 +68,8 @@
       var near = Math.abs(i - cur) <= 1;
       v.preload = near ? 'auto' : 'none';
       if (near && !v.src) v.src = v.dataset.src;
-      if (i === cur) {
-        v.muted = true;
-        var p = v.play();
-        if (p && p.catch) p.catch(function () {});
-      } else v.pause();
+      if (i === cur) playWithSound(v);
+      else v.pause();
       var bar = v.closest('.reel') && v.closest('.reel').querySelector('.reel-progress i');
       if (bar && i !== cur) bar.style.width = '0%';
     });
@@ -130,11 +147,27 @@
     v.className = 'reel-video'; v.dataset.src = p.video; v.loop = true; v.muted = true;
     v.setAttribute('playsinline', ''); v.setAttribute('aria-label', 'فيديو ريلز'); v.preload = i < 2 ? 'auto' : 'none';
     if (i < 2) v.src = p.video;
-    v.onclick = function () { if (v.paused) { v.muted = true; var q = v.play(); if (q && q.catch) q.catch(function () {}); } else v.pause(); };
+    v.onclick = function () {
+      // لو الفيديو شغال مكتوم لأن المتصفح منع الصوت، أول لمسة بتفتح الصوت بدل ما توقف الفيديو.
+      if (!v.paused && v.muted && !soundOn) { v.muted = false; soundOn = true; updateAudioButton(); return; }
+      togglePlay(v);
+    };
     s.appendChild(v); bindVideo(v, s);
+    // زرار تشغيل واضح بيظهر وقت الإيقاف، وبيختفي وقت التشغيل.
+    var ov = h('button', 'reel-play', '');
+    ov.type = 'button'; ov.setAttribute('aria-label', 'تشغيل');
+    ov.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>';
+    ov.onclick = function (e) { e.stopPropagation(); togglePlay(v); };
+    s.appendChild(ov);
+    v.addEventListener('play', function () {
+      s.classList.remove('paused');
+      // صوت واحد بس في التطبيق: أي فيديو أو قصة أو أغنية تانية بتقف.
+      if (window.WaslaAudio) window.WaslaAudio.own(v);
+    });
+    v.addEventListener('pause', function () { s.classList.add('paused'); });
 
     var top = h('div', 'reel-top');
-    var sound = h('button', 'reel-control reel-sound', ''); sound.type = 'button'; sound.onclick = function (e) { e.stopPropagation(); var active = videos()[cur]; if (!active) return; active.muted = !active.muted; if (!active.muted) { var q = active.play(); if (q && q.catch) q.catch(function () {}); } updateAudioButton(); };
+    var sound = h('button', 'reel-control reel-sound', ''); sound.type = 'button'; sound.onclick = function (e) { e.stopPropagation(); var active = videos()[cur]; if (!active) return; active.muted = !active.muted; soundOn = !active.muted; if (!active.muted) { var q = active.play(); if (q && q.catch) q.catch(function () {}); } updateAudioButton(); };
     top.appendChild(sound); s.appendChild(top);
 
     var author = p.author || {};
