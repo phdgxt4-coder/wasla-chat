@@ -922,7 +922,7 @@ html[data-theme="dark"] .theme-mode[aria-pressed="true"] { border-color: rgba(82
   isolation: isolate;
 }
 .stories-shell::before {
-  content: "لحظات وصلة";
+  content: "لحظات واصلة";
   display: block;
   padding: 0 6px 4px;
   color: var(--ink);

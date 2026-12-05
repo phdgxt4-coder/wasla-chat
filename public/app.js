@@ -1252,20 +1252,6 @@ function markWatched(postId) {
     if (r && typeof r.watched === 'number') { S.watchedCount = r.watched; renderFeed(); }
   }).catch(() => { watchedSent.delete(postId); });
 }
-// لما الجديد يخلص: بنعرض رسالة النهاية وزر إعادة اللي اتفرج عليه.
-async function loadWatched() {
-  const box = $('#feed');
-  if (!box) return;
-  try {
-    const r = await api('GET', '/api/watched');
-    S.watchedView = true;
-    S.feed = r.posts;
-    S.feedMore = false;
-    S.watchedCount = r.watched || r.posts.length;
-    renderFeed();
-    toast(r.posts.length ? 'دي الفيديوهات اللي اتفرجت عليها' : 'لسه ماتفرجتش على حاجة');
-  } catch (e) { toast(errText(e)); }
-}
 function renderFeed() {
   const box = $('#feed');
   if (!box) return;
@@ -1279,15 +1265,13 @@ function renderFeed() {
   }
   $('#feedMore').classList.toggle('hidden', !S.feedMore || view.length === 0);
   const end = $('#feedEnd');
-  const reBox = $('#feedRewatchBox');
   const empty = view.length === 0;
-  // خلص الجديد وعنده حاجات اتفرج عليها: بنعرضله الاقتراح بدل ما الفيد يبان فاضي.
-  const allWatched = !S.feedMore && !S.watchedView && (S.watchedCount || 0) > 0;
+  // خلص الجديد اللي لسه ماتفرجش عليه: رسالة النهاية بتقول كده، والفيد مابيبانش فاضي.
+  const allWatched = !S.feedMore && (S.watchedCount || 0) > 0;
   if (end) {
-    end.textContent = S.watchedView ? 'دي كل الفيديوهات اللي اتفرجت عليها.' : 'وصلت لآخر المنشورات هنا.';
-    end.classList.toggle('hidden', S.feedMore || empty || allWatched);
+    end.textContent = allWatched ? 'خلصت الفيديوهات الجديدة اللي لسه ماتفرجتش عليها.' : 'وصلت لآخر المنشورات هنا.';
+    end.classList.toggle('hidden', S.feedMore || (empty && !allWatched));
   }
-  if (reBox) reBox.classList.toggle('hidden', !allWatched);
   $('#feedEmpty').classList.toggle('hidden', view.length > 0);
   $('#feedEmpty').textContent = S.feed.length && !view.length
     ? 'مفيش منشورات بالفلتر ده.'
@@ -1309,7 +1293,6 @@ async function loadFeed(first) {
     if (scope === 'following') q.push('scope=following');
     const r = await api('GET', '/api/feed' + (q.length ? '?' + q.join('&') : ''));
     if (seq !== S.feedSeq) return;  // the tab changed while this was loading
-    S.watchedView = false;
     if (first) S.feed = r.posts; else S.feed = S.feed.concat(r.posts);
     S.feedMore = r.posts.length === 15;
     if (typeof r.watched === 'number') S.watchedCount = r.watched;
@@ -2574,8 +2557,6 @@ function wire() {
     document.querySelectorAll('.side-tabs button').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', String(on)); });
   });
   $('#newPostBtn').onclick = () => { closeOverlays(); openComposer(); };
-  const rewatchBtn = $('#feedRewatch');
-  if (rewatchBtn) rewatchBtn.onclick = () => { loadWatched(); };
   $('#cpClose').onclick = () => { if (publishAbort) { publishAbort.abort(); return; } closeComposer(); };
   $('#cpCancel').onclick = () => { if (publishAbort) publishAbort.abort(); };
   for (const b of $$('.cp-type')) b.onclick = async () => {
