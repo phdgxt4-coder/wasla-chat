@@ -31,14 +31,14 @@ function backfillActivity(db, releaseMs) {
   db.run('UPDATE users SET last_active = ? WHERE last_active IS NULL AND is_bot = 0', releaseMs);
 }
 
-// File names (in the uploads folder) that belong to the account: avatar, cover, post photos, stories, key blobs
-// and message files.
+// File names (in the uploads folder) that belong to the account: avatar, cover, post photos, story photos and
+// story music, key blobs and message files.
 function accountFiles(db, userId) {
   const names = [];
   const u = db.get('SELECT avatar, cover FROM users WHERE id = ?', userId);
   if (u) names.push(u.avatar, u.cover);
   db.all('SELECT file FROM posts WHERE user_id = ? AND file IS NOT NULL', userId).forEach(r => names.push(r.file));
-  db.all('SELECT file FROM stories WHERE user_id = ?', userId).forEach(r => names.push(r.file));
+  db.all('SELECT file, audio_file FROM stories WHERE user_id = ?', userId).forEach(r => names.push(r.file, r.audio_file));
   db.all('SELECT name FROM blobs WHERE user_id = ?', userId).forEach(r => names.push(r.name));
   db.all('SELECT file FROM messages WHERE (from_id = ? OR to_id = ?) AND file IS NOT NULL', userId, userId).forEach(r => names.push(r.file));
   return names.filter(Boolean);

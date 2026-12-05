@@ -30,6 +30,19 @@ const MESSAGE_COLUMNS = {
   expires_at: 'INTEGER', // disappearing messages: removed by the sweep after this time
 };
 
+// Story columns added after the original photo-only release. Existing rows remain valid
+// photo stories and receive the conservative defaults below during boot.
+const STORY_COLUMNS = {
+  kind: "TEXT NOT NULL DEFAULT 'photo'",
+  bg_idx: 'INTEGER NOT NULL DEFAULT 0',
+  text: 'TEXT',
+  caption: 'TEXT',
+  audience: "TEXT NOT NULL DEFAULT 'all'",
+  audio_file: 'TEXT',
+  audio_type: 'TEXT',
+  music_name: 'TEXT',
+};
+
 function openDatabase(file) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   let db, engine;
@@ -220,6 +233,19 @@ function openDatabase(file) {
   if (mHave.has('status')) {
     db.exec('DROP INDEX IF EXISTS messages_to_status; ALTER TABLE messages DROP COLUMN status;');
   }
+  const sHave = new Set(all0(db, 'PRAGMA table_info(stories)').map(r => r.name));
+  for (const [col, type] of Object.entries(STORY_COLUMNS)) {
+    if (!sHave.has(col)) db.exec(`ALTER TABLE stories ADD COLUMN ${col} ${type}`);
+  }
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS story_views (
+      story_id INTEGER NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
+      viewer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      viewed_at INTEGER NOT NULL,
+      PRIMARY KEY (story_id, viewer_id)
+    );
+    CREATE INDEX IF NOT EXISTS story_views_story ON story_views(story_id, viewed_at);
+  `);
 
   // Small helper: prepared statements are cached per SQL string.
   const cache = new Map();

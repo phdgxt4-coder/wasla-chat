@@ -911,3 +911,90 @@ html[data-theme="dark"] .theme-mode[aria-pressed="true"] { border-color: rgba(82
   .theme-choice { gap: 6px; }
   .theme-mode { min-height: 48px; padding-inline: 8px; font-size: .84rem; }
 }
+
+/* ---------- Wasla Moments: original story identity ---------- */
+.stories-shell {
+  position: relative;
+  margin: -4px -2px 2px;
+  padding: 9px 0 4px;
+  border-bottom: 1px solid rgba(75, 215, 196, .15);
+  isolation: isolate;
+}
+.stories-shell::before {
+  content: "لحظات وصلة";
+  display: block;
+  padding: 0 6px 4px;
+  color: var(--ink);
+  font-size: .96rem;
+  font-weight: 800;
+  letter-spacing: .01em;
+}
+.stories-shell::after {
+  content: "مشاركة صغيرة، أثر كبير";
+  position: absolute;
+  top: 10px;
+  inset-inline-end: 6px;
+  color: var(--muted);
+  font-size: .69rem;
+  font-weight: 600;
+}
+.stories-shell .ws-sr {
+  gap: 12px;
+  padding: 6px 2px 13px;
+  scroll-padding-inline: 2px;
+}
+.stories-shell .ws-c {
+  width: 124px;
+  height: 188px;
+  border-radius: 28px 12px 28px 12px;
+  border-color: rgba(255,255,255,.28);
+  background-color: #142b35;
+  box-shadow: 0 15px 32px rgba(3, 12, 23, .28), inset 0 1px 0 rgba(255,255,255,.42), inset 0 -30px 40px rgba(9, 24, 31, .18);
+  transition: transform .22s ease, box-shadow .22s ease;
+}
+.stories-shell .ws-c:hover {
+  transform: translateY(-3px) rotate(-.4deg);
+  box-shadow: 0 20px 38px rgba(3, 12, 23, .36), inset 0 1px 0 rgba(255,255,255,.52), 0 0 0 1px rgba(75,215,196,.25);
+}
+.stories-shell .ws-c:active { transform: scale(.965); }
+.stories-shell .ws-c::after { background: linear-gradient(180deg, rgba(4,14,25,.16) 0%, rgba(4,14,25,.02) 38%, rgba(4,14,25,.76) 100%); }
+.stories-shell .ws-rg {
+  top: 10px;
+  left: calc(50% - 22px);
+  width: 44px;
+  height: 44px;
+  padding: 3px;
+  background: conic-gradient(from 24deg, var(--accent), var(--gold), #7de0d0, var(--accent));
+  box-shadow: 0 0 0 3px rgba(75,215,196,.16), 0 8px 18px rgba(0,0,0,.22);
+}
+.stories-shell .ws-rg.sn { background: rgba(176,193,204,.62); box-shadow: none; }
+.stories-shell .ws-av { border-color: rgba(8, 22, 32, .86); }
+.stories-shell .ws-c b {
+  bottom: 9px;
+  inset-inline: 9px;
+  padding: 7px 8px;
+  border-radius: 14px 8px 14px 8px;
+  background: rgba(7, 24, 31, .45);
+  border-color: rgba(255,255,255,.24);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.18);
+  font-size: .78rem;
+}
+.stories-shell .ws-add { background: linear-gradient(145deg, rgba(29,91,87,.78), rgba(15,37,51,.95)); }
+.stories-shell .ws-add i { color: var(--gold); }
+.stories-shell .ws-add u { background: var(--accent); border-color: rgba(255,255,255,.6); color: var(--accent-ink); box-shadow: 0 5px 14px rgba(45,212,191,.3); }
+.stories-shell .ws-mi { background: rgba(7,24,31,.56); border: 1px solid rgba(255,255,255,.2); }
+.stories-shell .ws-n { background: rgba(7,24,31,.55); border: 1px solid rgba(255,255,255,.16); }
+.ws-L { max-width: 640px; background: #07141a; }
+.ws-L::before { filter: blur(52px) saturate(1.45) brightness(.62); }
+.ws-stg { border-radius: 36px 14px 36px 14px; border-color: rgba(255,255,255,.3); box-shadow: 0 26px 76px rgba(0,0,0,.72), inset 0 1px 0 rgba(255,255,255,.5); }
+.ws-vh { background: rgba(7,24,31,.38); border-color: rgba(255,255,255,.28); }
+.ws-send { background: linear-gradient(135deg, var(--accent), #168f87); color: var(--accent-ink); box-shadow: 0 10px 24px rgba(45,212,191,.28); }
+.ws-fl button.on { background: rgba(45,212,191,.78); color: var(--accent-ink); }
+.ws-sheet { background: rgba(17,42,50,.82); border-color: rgba(255,255,255,.25); }
+.ws-toast { background: rgba(17,42,50,.84); border-color: rgba(75,215,196,.35); }
+@media (max-width: 520px) {
+  .stories-shell .ws-c { width: 116px; height: 178px; }
+  .stories-shell::after { display: none; }
+}
+html[data-theme="light"] .stories-shell { border-bottom-color: rgba(23,111,99,.16); }
+html[data-theme="light"] .stories-shell .ws-c { box-shadow: 0 15px 32px rgba(23,53,56,.18), inset 0 1px 0 rgba(255,255,255,.6); }

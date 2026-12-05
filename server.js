@@ -59,6 +59,10 @@ const likeByUser = makeLimiter({ limit: 120, windowMs: 10 * 60 * 1000 });
 const CODE_TTL_MS = 10 * 60 * 1000;
 const CODE_MAX_TRIES = 5;
 const STORY_TTL_MS = 24 * 60 * 60 * 1000;
+const STORY_MAX_ACTIVE = 30;
+const STORY_IMAGE_MAX = 3 * 1024 * 1024;
+const STORY_AUDIO_MAX = 5 * 1024 * 1024;
+const STORY_AUDIO_RE = /^[a-f0-9]{32}\.aud$/;
 const VOICE_MAX = 400 * 1024;       // encrypted voice note (60 s is about 150 KB)
 const VOICE_RE = /^[a-f0-9]{32}\.bin$/;
 const likeMsgByUser = makeLimiter({ limit: 300, windowMs: 10 * 60 * 1000 });
@@ -282,7 +286,9 @@ app.use((req, res, next) => {
   if (COOKIE_SECURE) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
   next();
 });
-app.use(express.json({ limit: '64kb' }));
+// Story photos/audio arrive as compressed data URLs. The story route still validates
+// the decoded payloads and keeps the regular API bodies small in practice.
+app.use(express.json({ limit: '14mb' }));
 app.use('/api', (req, res, next) => {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
   const origin = req.get('origin');
@@ -382,7 +388,7 @@ app.post('/api/logout', (req, res) => {
 function meView(id) {
   const r = db.get('SELECT username, name, email, pub_key, wrapped_key FROM users WHERE id = ?', id);
   return {
-    username: r.username, name: r.name, emailLinked: !!r.email,
+    id, username: r.username, name: r.name, emailLinked: !!r.email,
     keys: r.pub_key && r.wrapped_key ? { publicKey: JSON.parse(r.pub_key), wrapped: JSON.parse(r.wrapped_key) } : null,
   };
 }
@@ -537,8 +543,8 @@ app.get('/uploads/:name', requireUser, (req, res) => {
     if (post) allowed = canViewPost(post.id, req.me.id);
   }
   if (!allowed) {
-    const story = db.get('SELECT s.user_id, u.is_private FROM stories s JOIN users u ON u.id = s.user_id WHERE s.file = ? AND s.expires_at > ? LIMIT 1', name, Date.now());
-    if (story) allowed = story.user_id === req.me.id || (!isBlockedEither(req.me.id, story.user_id) && (!story.is_private || isFollowing(req.me.id, story.user_id)));
+    const story = db.get('SELECT s.user_id, s.audience, u.is_private FROM stories s JOIN users u ON u.id = s.user_id WHERE s.file = ? AND s.expires_at > ? LIMIT 1', name, Date.now());
+    if (story) allowed = storyAudienceAllows(story.user_id, req.me.id, story.audience);
   }
   if (!allowed) return res.status(404).json({ error: 'not_found' });
   res.setHeader('Content-Type', uploads.MIME[path.extname(p).slice(1)]);
@@ -668,32 +674,143 @@ function photoRoute(column) {
 app.post('/api/me/avatar', requireUser, rawImage, photoRoute('avatar'));
 app.post('/api/me/cover', requireUser, rawImage, photoRoute('cover'));
 
-// Stories: photo only, visible to every member, gone after 24 hours (rows are kept, just not shown).
+// Stories: a first-class Wasla moment can be a photo or a short text card. The
+// original photo-only rows remain readable, while new rows carry audience and view state.
+function storyAudioPath(name) {
+  return typeof name === 'string' && STORY_AUDIO_RE.test(name) ? path.join(UPLOAD_ABS, name) : null;
+}
+function saveStoryAudio(buf, mime) {
+  if (!Buffer.isBuffer(buf) || !buf.length) throw Object.assign(new Error('empty audio'), { code: 'empty_file' });
+  if (buf.length > STORY_AUDIO_MAX) throw Object.assign(new Error('large audio'), { code: 'too_large' });
+  if (!/^audio\/[a-z0-9.+-]+$/i.test(String(mime || ''))) throw Object.assign(new Error('bad audio'), { code: 'bad_audio' });
+  fs.mkdirSync(UPLOAD_ABS, { recursive: true });
+  const name = crypto.randomBytes(16).toString('hex') + '.aud';
+  fs.writeFileSync(path.join(UPLOAD_ABS, name), buf, { flag: 'wx', mode: 0o640 });
+  return { name, type: String(mime).slice(0, 80) };
+}
+function storyDataUrl(value, maxBytes, pattern) {
+  if (typeof value !== 'string') return null;
+  const m = value.match(pattern);
+  if (!m) return null;
+  const buf = Buffer.from(value.slice(m[0].length), 'base64');
+  return buf.length && buf.length <= maxBytes ? { type: m[1], buf } : null;
+}
+function storyAudienceAllows(ownerId, viewerId, audience = 'all') {
+  if (ownerId === viewerId) return true;
+  if (isBlockedEither(ownerId, viewerId)) return false;
+  const owner = db.get('SELECT is_private FROM users WHERE id = ?', ownerId);
+  return !!owner && !owner.is_private && audience !== 'followers' || !!owner && isFollowing(viewerId, ownerId);
+}
+function removeStoryFiles(row) {
+  if (row && row.file) fs.rm(path.join(UPLOAD_ABS, row.file), { force: true }, () => {});
+  const audio = row && storyAudioPath(row.audio_file);
+  if (audio) fs.rm(audio, { force: true }, () => {});
+}
+function storyView(row, viewerId) {
+  const media = row.file ? photoUrl(row.file) : null;
+  const musicUrl = row.audio_file ? '/api/stories/' + row.id + '/audio' : null;
+  return {
+    id: String(row.id), kind: row.kind || (row.file ? 'photo' : 'text'), bg: Math.max(0, Math.min(5, Number(row.bg_idx) || 0)),
+    text: row.text || null, caption: row.caption || null, audience: row.audience === 'followers' ? 'followers' : 'all',
+    media, music_name: row.music_name || null, music_url: musicUrl, created_at: row.created_at,
+    viewed: row.user_id === viewerId || !!row.viewed, view_count: row.user_id === viewerId ? Number(row.view_count || 0) : undefined,
+  };
+}
+
+app.get('/api/stories/music', requireUser, (req, res) => res.json({ tracks: [] }));
+
 app.post('/api/stories', requireUser, rawImage, (req, res) => {
   const key = 'up:' + req.me.id;
   if (uploadByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
-  let saved;
-  try { saved = uploads.saveImage(UPLOAD_ABS, req.body); } catch (e) { return uploadError(res, e); }
+  const legacyImage = Buffer.isBuffer(req.body);
+  const b = legacyImage ? { kind: 'photo' } : (req.body || {});
+  const kind = b.kind === 'text' ? 'text' : 'photo';
+  const audience = b.audience === 'followers' ? 'followers' : 'all';
+  const active = db.get('SELECT COUNT(*) AS n FROM stories WHERE user_id = ? AND expires_at > ?', req.me.id, Date.now());
+  if (active.n >= STORY_MAX_ACTIVE) return res.status(429).json({ error: 'story_limit' });
+  let saved = null, text = null, caption = null, bg = 0, audio = null, musicName = null;
+  if (kind === 'text') {
+    text = String(b.text || '').trim().slice(0, 300);
+    if (!text) return res.status(400).json({ error: 'bad_text' });
+    bg = Math.max(0, Math.min(5, Number(b.bg) || 0));
+  } else {
+    const image = legacyImage ? { buf: req.body } : storyDataUrl(b.image, STORY_IMAGE_MAX, /^data:(image\/(?:jpeg|png|webp));base64,/i);
+    if (!image) return res.status(400).json({ error: 'not_image' });
+    try { saved = uploads.saveImage(UPLOAD_ABS, image.buf); } catch (e) { return uploadError(res, e); }
+    caption = String(b.caption || '').trim().slice(0, 200) || null;
+  }
+  if (b.audio) {
+    const a = storyDataUrl(b.audio, STORY_AUDIO_MAX, /^data:(audio\/[a-z0-9.+-]+)(?:;[^,]*)?;base64,/i);
+    if (!a) return res.status(400).json({ error: 'bad_audio' });
+    try { audio = saveStoryAudio(a.buf, a.type); } catch (e) { return res.status(e.code === 'too_large' ? 413 : 400).json({ error: e.code || 'bad_audio' }); }
+    musicName = String(b.music_name || 'موسيقى').trim().slice(0, 80) || 'موسيقى';
+  }
   uploadByUser.hit(key);
   const now = Date.now();
-  const info = db.run('INSERT INTO stories (user_id, file, created_at, expires_at) VALUES (?, ?, ?, ?)', req.me.id, saved.name, now, now + STORY_TTL_MS);
-  res.status(201).json({ story: { id: Number(info.lastInsertRowid), url: photoUrl(saved.name), ts: now, expiresAt: now + STORY_TTL_MS } });
+  const info = db.run(`INSERT INTO stories (user_id, file, kind, bg_idx, text, caption, audience, audio_file, audio_type, music_name, created_at, expires_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    req.me.id, saved ? saved.name : '', kind, bg, text, caption, audience, audio && audio.name, audio && audio.type, musicName, now, now + STORY_TTL_MS);
+  const id = Number(info.lastInsertRowid);
+  const story = { id, url: saved ? photoUrl(saved.name) : null, ts: now, expiresAt: now + STORY_TTL_MS };
+  res.status(201).json(legacyImage ? { story } : { id: String(id) });
 });
 
 app.get('/api/stories', requireUser, (req, res) => {
-  const rows = db.all(
-    `SELECT s.id, s.file, s.created_at, s.expires_at, u.username, u.name, u.avatar FROM stories s
-     JOIN users u ON u.id = s.user_id WHERE s.expires_at > ? AND u.is_bot = 0 AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))
-     AND (u.id = ? OR NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))) ORDER BY s.created_at DESC LIMIT 300`,
-    Date.now(), req.me.id, req.me.id, req.me.id, req.me.id, req.me.id
-  );
-  const groups = new Map();
-  for (const r of rows) {
-    if (!groups.has(r.username)) groups.set(r.username, { ...userBrief(r), mine: r.username === req.me.username, items: [] });
-    groups.get(r.username).items.push({ id: r.id, url: photoUrl(r.file), ts: r.created_at, expiresAt: r.expires_at });
+  const rows = db.all(`
+    SELECT s.id, s.user_id, s.file, s.kind, s.bg_idx, s.text, s.caption, s.audience, s.audio_file, s.music_name, s.created_at, s.expires_at,
+      u.username, u.name, u.avatar, u.is_private,
+      (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id) AS view_count,
+      EXISTS(SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.viewer_id = ?) AS viewed
+    FROM stories s JOIN users u ON u.id = s.user_id
+    WHERE s.expires_at > ? AND u.is_bot = 0 ORDER BY s.created_at ASC LIMIT 300`, req.me.id, Date.now());
+  const visible = rows.filter(r => storyAudienceAllows(r.user_id, req.me.id, r.audience));
+  const grouped = new Map();
+  for (const r of visible) {
+    const uid = String(r.user_id);
+    if (!grouped.has(uid)) grouped.set(uid, { user: { id: uid, ...userBrief(r) }, stories: [] });
+    grouped.get(uid).stories.push(storyView(r, req.me.id));
   }
-  const list = [...groups.values()].sort((a, b) => Number(b.mine) - Number(a.mine));
-  res.json({ stories: list });
+  const groups = [...grouped.values()].sort((a, b) => {
+    const am = String(a.user.id) === String(req.me.id), bm = String(b.user.id) === String(req.me.id);
+    return Number(bm) - Number(am) || new Date(b.stories[b.stories.length - 1].created_at) - new Date(a.stories[a.stories.length - 1].created_at);
+  });
+  // Keep the old response shape for existing clients and tests while the new glass UI uses groups.
+  const stories = groups.map(g => ({ ...g.user, mine: String(g.user.id) === String(req.me.id), items: g.stories.map(s => ({ id: Number(s.id), url: s.media, ts: s.created_at, expiresAt: Date.parse(s.created_at) || s.created_at })) }));
+  res.json({ me: String(req.me.id), groups, stories });
+});
+
+app.get('/api/stories/:id/audio', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  const row = id ? db.get('SELECT s.*, u.is_private FROM stories s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND s.expires_at > ?', id, Date.now()) : null;
+  const file = row && storyAudienceAllows(row.user_id, req.me.id, row.audience) ? storyAudioPath(row.audio_file) : null;
+  if (!file || !fs.existsSync(file)) return res.status(404).json({ error: 'not_found' });
+  res.set({ 'Content-Type': row.audio_type || 'audio/mpeg', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+  res.sendFile(file);
+});
+
+app.post('/api/stories/:id/view', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  const row = id ? db.get('SELECT * FROM stories WHERE id = ? AND expires_at > ?', id, Date.now()) : null;
+  if (!row || !storyAudienceAllows(row.user_id, req.me.id, row.audience)) return res.sendStatus(404);
+  if (row.user_id !== req.me.id) db.run('INSERT OR IGNORE INTO story_views (story_id, viewer_id, viewed_at) VALUES (?, ?, ?)', id, req.me.id, Date.now());
+  res.sendStatus(204);
+});
+
+app.get('/api/stories/:id/viewers', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  const own = id ? db.get('SELECT user_id FROM stories WHERE id = ?', id) : null;
+  if (!own || own.user_id !== req.me.id) return res.sendStatus(403);
+  const rows = db.all(`SELECT v.viewed_at, u.id, u.username, u.name, u.avatar FROM story_views v JOIN users u ON u.id = v.viewer_id WHERE v.story_id = ? ORDER BY v.viewed_at DESC LIMIT 200`, id);
+  res.json({ viewers: rows.map(r => ({ user: { id: String(r.id), ...userBrief(r) }, viewed_at: r.viewed_at })) });
+});
+
+app.delete('/api/stories/:id', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  const row = id ? db.get('SELECT file, audio_file FROM stories WHERE id = ? AND user_id = ?', id, req.me.id) : null;
+  if (!row) return res.sendStatus(404);
+  db.run('DELETE FROM stories WHERE id = ?', id);
+  removeStoryFiles(row);
+  res.sendStatus(204);
 });
 
 // Feed: public text posts and photo posts. Likes and comments on both.
@@ -988,7 +1105,7 @@ app.get('/api/voice/:name', requireUser, (req, res) => {
 // Files removed from disk after a deletion (the database rows are already gone).
 function removeFiles(files) {
   for (const f of files) {
-    const p = f.endsWith('.bin') ? (VOICE_RE.test(f) ? path.join(UPLOAD_ABS, f) : null) : uploads.filePath(UPLOAD_ABS, f);
+    const p = f.endsWith('.bin') ? (VOICE_RE.test(f) ? path.join(UPLOAD_ABS, f) : null) : f.endsWith('.aud') ? storyAudioPath(f) : uploads.filePath(UPLOAD_ABS, f);
     if (p) fs.rm(p, { force: true }, () => {});
   }
 }
