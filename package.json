@@ -9,12 +9,12 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node test/e2e.mjs && node test/features.mjs"
+    "test": "node test/e2e.mjs && node test/features.mjs && node test/mail.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^12.2.0",
     "express": "^5.1.0",
-    "nodemailer": "^7.0.13",
+    "nodemailer": "^10.6.3",
     "ws": "^8.18.0"
   }
 }
