@@ -799,13 +799,16 @@ function musicAdmin(req) { return req.me && req.me.username === MUSIC_ADMIN_USER
 // this repository (see music/README.md). Every deploy imports them into the
 // shared library automatically: no admin login or upload from the site needed.
 const MUSIC_SEED_DIR = process.env.MUSIC_SEED_DIR || path.join(__dirname, 'music');
-const MUSIC_SEED_MIME = { '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.wav': 'audio/wav', '.aac': 'audio/aac', '.flac': 'audio/flac', '.opus': 'audio/ogg' };
+const MUSIC_SEED_MIME = { '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.wav': 'audio/wav', '.aac': 'audio/aac', '.flac': 'audio/flac', '.opus': 'audio/ogg', '.weba': 'audio/webm', '.webm': 'audio/webm', '.mka': 'audio/x-matroska', '.mp2': 'audio/mpeg', '.mpga': 'audio/mpeg', '.3gp': 'audio/3gpp', '.amr': 'audio/amr', '.aif': 'audio/aiff', '.aiff': 'audio/aiff', '.wma': 'audio/x-ms-wma', '.caf': 'audio/x-caf', '.ac3': 'audio/ac3' };
 function seedGitMusic() {
   try {
     if (!fs.existsSync(MUSIC_SEED_DIR)) return;
     const manifestPath = path.join(MUSIC_SEED_DIR, 'tracks.json');
     let entries = null;
-    if (fs.existsSync(manifestPath)) {
+    let manifestList = null;
+    try { if (fs.existsSync(manifestPath)) { const pj = JSON.parse(fs.readFileSync(manifestPath, 'utf8')); manifestList = Array.isArray(pj) ? pj : (pj && Array.isArray(pj.tracks) ? pj.tracks : []); } } catch (_) { manifestList = null; }
+    // An empty manifest ([]) means "no manual list": import every audio file.
+    if (manifestList && manifestList.length) {
       const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
       const list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.tracks) ? parsed.tracks : []);
       entries = list.map(t => ({
@@ -825,14 +828,14 @@ function seedGitMusic() {
     for (const e of entries) {
       const base = e.file.replace(/\.[^.]+$/, '');
       if (!e.title) {
-        const m = base.split(/\s+-\s+/);
+        const m = base.split(/\s+[-\u2013\u2014]\s+/);
         if (m.length >= 2) { if (!e.artist) e.artist = m[0].trim().slice(0, 120); e.title = m.slice(1).join(' - ').trim().slice(0, 120); }
         else e.title = base.replace(/[_]+/g, ' ').trim().slice(0, 120);
       }
       if (!e.artist) e.artist = 'وصلة';
       if (!e.lyrics) {
         for (const ext of ['.lrc', '.txt']) {
-          try { const lp = path.join(MUSIC_SEED_DIR, base + ext); if (fs.existsSync(lp)) { e.lyrics = fs.readFileSync(lp, 'utf8').replace(/^\uFEFF/, '').trim().slice(0, 10000); break; } } catch (_) {}
+          try { const hit = fs.readdirSync(MUSIC_SEED_DIR).find(n => n.toLowerCase() === (base + ext).toLowerCase()); const lp = hit ? path.join(MUSIC_SEED_DIR, hit) : null; if (lp && fs.existsSync(lp)) { e.lyrics = fs.readFileSync(lp, 'utf8').replace(/^\uFEFF/, '').trim().slice(0, 10000); break; } } catch (_) {}
         }
       }
     }
