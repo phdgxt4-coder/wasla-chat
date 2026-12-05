@@ -172,7 +172,8 @@ img.avatar{display:block;object-fit:cover}
 .h-text b{font-size:1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #peerState{color:var(--accent);font-size:.82rem}
 #peerState.typing{color:var(--accent)}
-#peerState:not(.typing){color:var(--accent)}
+#peerState.online{color:var(--accent)}
+#peerState.offline{color:var(--muted)}
 .timer-wrap{position:relative;margin-inline-start:auto;flex:none}
 .timer-btn.on{color:var(--accent);border-color:rgba(45,212,191,.55)}
 .timer-menu{position:absolute;top:calc(100% + 6px);inset-inline-end:0;z-index:30;width:220px;padding:6px;border-radius:16px;background:var(--card);border:1px solid var(--line);box-shadow:0 12px 30px rgba(0,0,0,.35)}

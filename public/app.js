@@ -236,7 +236,7 @@ const S = {
   me: null, meKeys: null, timers: new Map(), ctx: null, priv: null, contacts: [], contactInfo: new Map(),
   chat: null, msgs: new Map(), loaded: new Set(), byId: new Map(), peerPub: new Map(), shared: new Map(),
   pinnedByPeer: new Map(), pinnedMsgByPeer: new Map(),
-  typingUntil: 0, typingFrom: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], historyBusy: new Set(),
+  typingUntil: 0, typingFrom: null, typingActive: false, typingStopTimer: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], online: new Set(), connection: 'offline', historyBusy: new Set(),
   feed: [], feedMore: true, feedBusy: false, feedScope: 'all', feedSeq: 0, chatFilter: 'all', openComments: new Set(), profileUser: null,
   storyGroups: [], storyTimer: null, storyUi: null, mode: 'login', resetStep: 1, recording: false, pendingDelete: false,
 };
@@ -629,7 +629,7 @@ function connect() {
   S.ws = ws;
   ws.onopen = () => {
     S.wsRetry = 0;
-    setConn(true);
+    setConn('online');
     while (S.queue.length && ws.readyState === 1) ws.send(S.queue.shift());
     clearInterval(S.wsTimer);
     S.wsTimer = setInterval(() => wsSend({ type: 'ping' }), 25000);
@@ -637,7 +637,9 @@ function connect() {
   ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch (err) { return; } onEvent(d); };
   ws.onclose = () => {
     clearInterval(S.wsTimer);
-    setConn(false);
+    setConn(S.me ? 'reconnecting' : 'offline');
+    stopTyping(true);
+    S.online.clear();
     S.ws = null;
     if (!S.me) return;
     const wait = Math.min(15000, 500 * 2 ** S.wsRetry++);
@@ -647,6 +649,8 @@ function connect() {
 }
 function stopSocket() {
   clearInterval(S.wsTimer);
+  stopTyping(true);
+  S.online.clear();
   clearTimeout(S.wsReconnectTimer);
   const ws = S.ws;
   S.ws = null;
@@ -657,19 +661,32 @@ function wsSend(obj) {
   if (S.ws && S.ws.readyState === 1) S.ws.send(data);
   else if (obj.type === 'message') S.queue.push(data);
 }
-function setConn(up) {
+function setConn(state) {
+  S.connection = state;
   const s = $('#conn');
-  s.textContent = up ? '' : 'بنتصل...';
-  s.classList.toggle('show', !up);
+  s.textContent = state === 'online' ? '' : state === 'reconnecting' ? 'بنعيد الاتصال…' : 'بنتصل…';
+  s.classList.toggle('show', state !== 'online');
+  if (S.chat) renderChatHead();
 }
 
 function onEvent(d) {
   switch (d.type) {
     case 'hello':
+      S.online = new Set(Array.isArray(d.online) ? d.online : []);
       renderContacts();
+      if (S.chat) renderChatHead();
       break;
+    case 'presence':
+      if (d.user) { d.online ? S.online.add(d.user) : S.online.delete(d.user); }
+      renderContacts();
+      if (S.chat === d.user) renderChatHead();
+      break;
+    case 'typing_start':
     case 'typing':
-      if (d.from === S.chat) { S.typingUntil = Date.now() + 2500; renderChatHead(); setTimeout(renderChatHead, 2600); }
+      if (d.from === S.chat) { S.typingUntil = Date.now() + 2800; renderChatHead(); setTimeout(renderChatHead, 2900); }
+      break;
+    case 'typing_stop':
+      if (d.from === S.chat) { S.typingUntil = 0; renderChatHead(); }
       break;
     case 'ack': onAck(d); break;
     case 'edit': onEditEvent(d.msg); break;
@@ -823,6 +840,7 @@ async function addContact(username) {
 // ---------- chat ----------
 function openChat(peer) {
   clearCtx();
+  stopTyping(true);
   S.chat = peer;
   S.typingUntil = 0;
   const info = S.contactInfo.get(peer);
@@ -850,6 +868,7 @@ function openChat(peer) {
   setTimeout(() => $('#msgInput').focus({ preventScroll: true }), 60);
 }
 function closeChat() {
+  stopTyping(true);
   S.chat = null;
   $('#chatCol').classList.remove('open');
   renderContacts();
@@ -893,8 +912,11 @@ function renderChatHead() {
   const info = S.contactInfo.get(S.chat);
   const typing = Date.now() < S.typingUntil;
   const st = $('#peerState');
-  st.textContent = typing ? 'بيكتب...' : (info && info.isBot ? 'بوت وصلة' : '');
+  const online = !!(info && info.isBot) || S.online.has(S.chat);
+  st.textContent = typing ? 'بيكتب...' : (info && info.isBot ? 'بوت وصلة' : online ? 'متصل دلوقتي' : 'غير متصل');
   st.classList.toggle('typing', typing);
+  st.classList.toggle('online', !typing && online);
+  st.classList.toggle('offline', !typing && !online && !(info && info.isBot));
 }
 
 function ticksFor(m) {
@@ -969,6 +991,7 @@ function sendTextNow() {
   const input = $('#msgInput');
   const text = input.value.replace(/\s+$/, '').replace(/^\s+/, '');
   if (!text || !S.chat) return;
+  stopTyping(false);
   const sending = S.chat;
   if (S.ctx && S.ctx.mode === 'edit') {
     const target = S.ctx.m;
@@ -1034,11 +1057,23 @@ function flyPlane() {
   ], { duration: 720, easing: 'cubic-bezier(.2,.7,.3,1)' });
 }
 
-// Typing: send at most one "typing" signal every 2.5 seconds.
+// Typing presence is transient and never persisted or included in encrypted messages.
+function stopTyping(force = false) {
+  clearTimeout(S.typingStopTimer);
+  if (S.typingActive && S.chat) wsSend({ type: 'typing_stop', to: S.chat });
+  S.typingActive = false;
+  if (force) S.lastTypingSent = 0;
+}
 function onTyping() {
-  const now = Date.now();
-  if (S.chat && now - S.lastTypingSent > 2500) { S.lastTypingSent = now; wsSend({ type: 'typing', to: S.chat }); }
-  $('#sendBtn').classList.toggle('ready', !!$('#msgInput').value.trim());
+  const value = $('#msgInput').value.trim();
+  if (S.chat && value) {
+    if (!S.typingActive || Date.now() - S.lastTypingSent > 2200) {
+      S.lastTypingSent = Date.now(); S.typingActive = true; wsSend({ type: 'typing_start', to: S.chat });
+    }
+    clearTimeout(S.typingStopTimer);
+    S.typingStopTimer = setTimeout(() => stopTyping(false), 2600);
+  } else stopTyping(false);
+  $('#sendBtn').classList.toggle('ready', !!value);
 }
 
 // ---------- voice notes ----------
