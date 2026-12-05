@@ -1970,7 +1970,6 @@ function wire() {
   $('#bellBtn').onclick = openNoti;
   $('#notiClose').onclick = () => $('#notiSheet').classList.add('hidden');
   setInterval(() => { if (S.me) refreshBell(); }, 30000);
-  $('#storyClose').addEventListener('click', closeStories);
   $('#timerBtn').addEventListener('click', e => { e.stopPropagation(); toggleTimerMenu(); });
   for (const it of $$('#timerMenu [data-sec]')) it.addEventListener('click', () => changeTimer(it.dataset.sec));
   document.addEventListener('click', e => { if (!e.target.closest('.timer-wrap')) toggleTimerMenu(false); });
