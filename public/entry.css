@@ -41,3 +41,28 @@
 #auth .err, #unlock .err { color: #ff9aa8; }
 #auth .rec-key { color: #fff; background: #0b1f6a88; border-color: #ffffff33; }
 @media (prefers-reduced-motion: reduce) { .auth-hero .emb-s, #auth .btn::after, #unlock .btn::after { animation: none !important; } }
+
+/* رسالة الخطأ في شاشة الدخول لازم تبان: حركة خفيفة + مساحة مضمونة على الشاشات القصيرة والكيبورد مفتوح. */
+#auth .err.flash, #unlock .err.flash { animation: errFlash 1.6s ease-out 1; }
+@keyframes errFlash {
+  0%, 100% { transform: translateX(0); }
+  12% { transform: translateX(-5px); }
+  26% { transform: translateX(5px); }
+  40% { transform: translateX(-3px); }
+  56% { transform: translateX(3px); }
+  72% { transform: translateX(-2px); }
+}
+/* شاشة قصيرة (موبايل بكيبورد أو جهاز صغير): الشعار والشرح يختفوا، الكارت يقرب من أول الشاشة والزرار يبان. */
+@media (max-height: 780px) {
+  #auth { padding-top: 12px; padding-bottom: 12px; }
+  #auth .auth-hero, #auth .auth-hero-sub { display: none; }
+  #auth .auth-card { padding: 18px 18px 16px; border-radius: 24px; }
+  #auth .field { margin-top: 9px; }
+  #auth .input { min-height: 46px; }
+  #auth .btn { min-height: 48px; }
+}
+@media (max-height: 620px) {
+  #auth .auth-title { font-size: 19px; }
+  #auth .explain, #auth .remember-row { display: none; }
+  #auth .auth-card { padding: 14px 14px 12px; }
+}

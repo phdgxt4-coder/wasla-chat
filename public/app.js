@@ -76,6 +76,17 @@ function toast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
 }
+
+// رسالة خطأ في شاشة الدخول: تظهر جوه الكارت وبرضه في التوست، والكيبورد بيتقفل والكارت بيتظبط في الشاشة،
+// عشان الرسالة متطلعش تحت الكيبورد ويبان إن مفيش حاجة حصلت.
+function authErr(msg) {
+  const err = $('#aErr');
+  if (err) { err.textContent = msg; err.classList.remove('flash'); void err.offsetWidth; err.classList.add('flash'); }
+  const card = document.querySelector('#auth .auth-card') || document.querySelector('#unlock .auth-card');
+  if (card) { try { card.scrollIntoView({ block: 'center', behavior: reduceMotion() ? 'auto' : 'smooth' }); } catch (_) { card.scrollIntoView(); } }
+  toast(msg);
+  return msg;
+}
 function setVh() {
   document.documentElement.style.setProperty('--vh', (window.visualViewport ? window.visualViewport.height : innerHeight) + 'px');
 }
@@ -426,13 +437,16 @@ function checkPass(p) { return p.length >= 8 && p.length <= 64 && /[A-Za-z]/.tes
 async function submitAuth(ev) {
   ev.preventDefault();
   if ($('#aGo').disabled) return;
+  // اقفل الكيبورد الأول: الرسالة والزرار بيبقوا تحته على الموبايل.
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   const username = $('#aUser').value.trim().toLowerCase();
   const password = $('#aPass').value;
   const err = $('#aErr');
   err.textContent = '';
-  if (!checkUser(username)) return (err.textContent = ERR.bad_username);
-  if (S.mode === 'signup' && !checkPass(password)) return (err.textContent = ERR.bad_password);
-  if (S.mode === 'login' && !password) return (err.textContent = ERR.invalid_credentials);
+  err.classList.remove('flash');
+  if (!checkUser(username)) return authErr(ERR.bad_username);
+  if (S.mode === 'signup' && !checkPass(password)) return authErr(ERR.bad_password);
+  if (S.mode === 'login' && !password) return authErr(ERR.invalid_credentials);
   const email = S.mode === 'signup' ? $('#aEmail').value.trim() : '';
   const btn = $('#aGo');
   btn.disabled = true;
@@ -442,7 +456,7 @@ async function submitAuth(ev) {
     if (S.mode === 'signup') {
       // Ask first: a taken name shows a message without a failed request in the console.
       const free = await api('GET', '/api/signup/check?username=' + encodeURIComponent(username));
-      if (!free.available) { err.textContent = ERR.username_taken; return; }
+      if (!free.available) { authErr(ERR.username_taken); return; }
       const k = await makeKeys(password);
       // Recovery key: generated here, shown once, stored wrapped on the server. Old messages stay readable after a password reset.
       const recKey = WaslaWrap.generateRecoveryKey();
@@ -470,7 +484,7 @@ async function submitAuth(ev) {
       await afterSignIn(r.user, password);
     }
   } catch (e) {
-    err.textContent = errText(e);
+    authErr(errText(e));
   } finally {
     btn.disabled = false;
     btn.textContent = originalText;
@@ -479,20 +493,20 @@ async function submitAuth(ev) {
 
 async function resetStart() {
   const username = $('#rUser').value.trim().toLowerCase();
-  if (!checkUser(username)) return ($('#aErr').textContent = ERR.bad_username);
+  if (!checkUser(username)) return authErr(ERR.bad_username);
   try {
     await api('POST', '/api/password/reset/start', { username });
     S.resetUser = username;
     $('#rStep1').classList.add('hidden');
     $('#rStep2').classList.remove('hidden');
     toast('لو الحساب متربط بإيميل، الكود هيوصل عليه');
-  } catch (e) { $('#aErr').textContent = errText(e); }
+  } catch (e) { authErr(errText(e)); }
 }
 async function resetConfirm() {
   const code = $('#rCode').value.trim();
   const password = $('#rPass').value;
   const recoveryKey = ($('#rRec').value || '').trim().toUpperCase();
-  if (!checkPass(password)) return ($('#aErr').textContent = ERR.bad_password);
+  if (!checkPass(password)) return authErr(ERR.bad_password);
   try {
     const r = await api('POST', '/api/password/reset/confirm', { username: S.resetUser, code, password, recoveryKey: recoveryKey || undefined });
     if (recoveryKey && r.keys_kept) toast('الباسورد اتغير والرسايل القديمة فاضلة مفتوحة');
@@ -504,7 +518,7 @@ async function resetConfirm() {
     $('#aErr').textContent = '';
     $('#rStep1').classList.remove('hidden');
     $('#rStep2').classList.add('hidden');
-  } catch (e) { $('#aErr').textContent = errText(e); }
+  } catch (e) { authErr(errText(e)); }
 }
 
 async function submitUnlock(ev) {
