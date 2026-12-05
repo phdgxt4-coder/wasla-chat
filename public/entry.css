@@ -1,0 +1,43 @@
+/* Entry screens (login, signup, email code, reset, recovery key, unlock): the owner's night design.
+   Same markup and ids as before, so the real login flow is untouched. Always dark, in both themes. */
+#auth, #unlock {
+  position: relative; display: grid; place-items: center; width: 100%; max-width: none; min-height: max(var(--vh, 100vh), 100svh);
+  grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0;
+  padding: 20px 18px calc(28px + env(safe-area-inset-bottom, 0px)); overflow: auto; isolation: isolate;
+  background: #00081b; color: #EAF0FF;
+}
+#auth::before, #unlock::before { content: ""; display: block; position: absolute; inset: 0; z-index: -2; background: #00081b url(/intro/bg.webp) center bottom / cover no-repeat; filter: blur(1.5px) brightness(1.25) saturate(1.3); transform: scale(1.04); }
+#auth::after, #unlock::after { content: ""; display: block; position: absolute; inset: 0; z-index: -1;
+  background: radial-gradient(55% 35% at 12% 18%, #27f0ea40, transparent 70%), radial-gradient(60% 38% at 92% 26%, #7c83ff59, transparent 70%), radial-gradient(80% 40% at 50% 45%, #2a55e04d, transparent 75%), linear-gradient(#1a47b8cc, #12338a55 38%, transparent 68%, #00081b55); }
+#auth .auth-visual { display: none; }
+#auth .auth-main { grid-column: 1; z-index: auto; position: static; width: 100%; max-width: 400px; margin: auto; display: flex; flex-direction: column; align-items: center; }
+.auth-hero { display: flex; flex-direction: column; align-items: center; width: 100%; }
+.auth-hero .emb-s { width: min(78%, 300px); height: auto; margin-bottom: -6px; mix-blend-mode: screen; mix-blend-mode: plus-lighter; animation: breath2 3.5s ease-in-out infinite alternate; }
+.auth-hero .brand-img { height: 74px; width: auto; filter: drop-shadow(0 0 20px #7f95ff55); }
+@keyframes breath2 { to { filter: brightness(1.25); } }
+#auth .auth-card-brand, #auth .auth-card .sub { display: none; }
+#auth .auth-hero-sub { margin: 6px 0 18px; font-size: 14.5px; color: #e0e8ff; text-shadow: 0 2px 12px #0a1a5a; text-align: center; }
+#auth .auth-card, #unlock .auth-card {
+  position: relative; width: 100%; max-width: 400px; margin: 0; padding: 24px 22px 20px; border-radius: 30px; color: #EAF0FF;
+  background: linear-gradient(155deg, #ffffff33, #8fa8ff1a 55%, #ffffff22); border: 1px solid #ffffff40;
+  box-shadow: 0 22px 60px #0a1f7a99, 0 0 50px #27b8ff2e, inset 0 1px 0 #ffffff55, inset 0 0 40px #7f9bff22;
+  -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5); animation: none;
+}
+#auth .auth-card::before, #unlock .auth-card::before { content: ""; position: absolute; top: 0; left: 12%; right: 12%; height: 1px; background: linear-gradient(90deg, transparent, #27f0ea, #7c83ff, transparent); opacity: .8; }
+#auth .auth-title, #unlock .brand { margin: 0; text-align: start; font-size: 23px; font-weight: 800; line-height: 1.3; color: #fff; }
+#auth .field > label, #unlock .field > label { color: #cfdbff; font-weight: 700; }
+#auth .input, #unlock .input { min-height: 52px; border: 1px solid #ffffff33; border-radius: 16px; background: #0b1f6a66; transition: .25s; }
+#auth .input:focus-within, #unlock .input:focus-within { border-color: #27f0ea99; background: #0c2478aa; box-shadow: 0 0 0 4px #27f0ea26, 0 0 24px #27f0ea4d; }
+#auth .input input, #unlock .input input { color: #fff; font-size: 15.5px; }
+#auth .input input::placeholder, #unlock .input input::placeholder { color: #a9baf0; }
+#auth .btn, #unlock .btn { position: relative; overflow: hidden; min-height: 52px; border: 0; border-radius: 16px; color: #041227; font-size: 16.5px; font-weight: 800;
+  background: linear-gradient(95deg, #27f0ea, #5aa8ff 55%, #8a7bff); box-shadow: 0 10px 30px #27b8ff55, inset 0 1px 0 #ffffff88; }
+#auth .btn::after, #unlock .btn::after { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%; background: linear-gradient(100deg, transparent, #ffffff77, transparent); transform: skewX(-20deg); animation: entryShine 4s 1.5s infinite; }
+@keyframes entryShine { to { left: 130%; } }
+#auth .link, #auth .ul-teal, #auth .ul-gold, #unlock .link { color: #27f0ea; font-weight: 700; text-decoration-color: #27f0ea88; }
+#auth .switch-txt, #auth .hint-txt, #auth .remember-row, #auth .lock-line, #unlock .sub, #unlock .hint-txt { color: #cfdbff; }
+#auth .lock-line svg { color: #27f0ea; }
+#auth .explain, #auth .step-box .note { border: 1px solid #ffffff22; background: #ffffff14; color: #d5e0ff; }
+#auth .err, #unlock .err { color: #ff9aa8; }
+#auth .rec-key { color: #fff; background: #0b1f6a88; border-color: #ffffff33; }
+@media (prefers-reduced-motion: reduce) { .auth-hero .emb-s, #auth .btn::after, #unlock .btn::after { animation: none !important; } }

@@ -1172,3 +1172,9 @@ html[data-theme="dark"] #paneFeed .cmt-acts .linkish.danger { color: #ff8d9a; }
 .pm-seek { display: flex; align-items: center; gap: 6px; margin-top: 8px; direction: ltr; }
 .pm-seek .pm-bar { flex: 1; min-width: 0; }
 .pm-sk, .v-sk { unicode-bidi: isolate; }
+
+/* links in text */
+a.lnk { color: var(--accent, #176f63); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; word-break: break-word; unicode-bidi: isolate; }
+.post-body, .bubble .txt, .cmt-body p, #wsX, #wsC { overflow-wrap: anywhere; word-break: break-word; }
+.ws-stg a.lnk, #wsX a.lnk, #wsC a.lnk { color: #9fd0ff; }
+.mine .bubble a.lnk { color: inherit; }

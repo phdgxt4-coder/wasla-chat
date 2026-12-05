@@ -46,6 +46,7 @@ function el(tag, attrs = {}, kids = []) {
     if (v === undefined || v === null || v === false) continue;
     if (k === 'class') n.className = v;
     else if (k === 'text') n.textContent = v;
+    else if (k === 'rich') window.WaslaLinks.set(n, v);
     else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
     else n.setAttribute(k, v === true ? '' : String(v));
   }
@@ -839,7 +840,7 @@ function buildMsg(m) {
     if (m.fwdFrom) bubble.append(el('div', { class: 'fwd-tag', text: '↪ محوّلة من @' + m.fwdFrom }));
     if (m.kind === 'voice' && m.dec && m.dec.a) bubble.append(voicePlayer(m));
     else if (m.kind === 'photo' && m.dec && m.dec.p) bubble.append(photoView(m));
-    else bubble.append(el('p', { class: 'txt', text: m.dec ? (m.dec.t || '') : '...' }));
+    else bubble.append(el('p', { class: 'txt', rich: m.dec ? (m.dec.t || '') : '...' }));
   }
   const tk = ticksFor(m);
   if (!m.deleted) { const rx = reactionBar(m); if (rx) bubble.append(rx); }
@@ -1127,7 +1128,7 @@ function buildPost(p) {
       el('small', { text: fmtDay(p.ts) + ' · ' + fmtTime(p.ts) }),
     ]),
   ]));
-  if (p.body) card.append(el('p', { class: 'post-body', text: p.body }));
+  if (p.body) card.append(el('p', { class: 'post-body', rich: p.body }));
   if (p.music) card.append(buildPostMusic(p.music));
   if (p.photo) card.append(el('img', { class: 'post-img', src: p.photo, alt: 'صورة من ' + name, loading: 'lazy', decoding: 'async' }));
   card.append(el('div', { class: 'actions' }, [
@@ -1251,7 +1252,7 @@ async function drawComments(card) {
     avatarNode(c.author, 'xs'),
     el('div', { class: 'cmt-body' }, [
       el('b', { text: '@' + c.author.username }),
-      el('p', { text: c.body }),
+      el('p', { rich: c.body }),
       el('div', { class: 'cmt-acts' }, [el('button', { class: 'like-c' + (c.liked ? ' on' : ''), type: 'button', 'aria-pressed': String(!!c.liked), onclick: async () => {
         try {
           const r = await api('POST', `/api/comments/${c.id}/like`);

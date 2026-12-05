@@ -79,9 +79,9 @@ const ANSWERS = {
     en: 'Type your username and password on the sign-in screen and tap Sign in. No account yet? Tap Sign up. Forgot your password? Tap the forgot password link.',
   },
   logout_delete: {
-    eg: 'لو الحساب مش مربوط بإيميل، لما تخرج منه كل اللي فيه بيتمسح ومفيش رجوع. ولو مربوط بإيميل، الحساب بيفضل محفوظ وتقدر ترجعله. زرار تسجيل الخروج تحت في الإعدادات.',
-    msa: 'إذا لم يكن الحساب مرتبطاً ببريد إلكتروني، فعند تسجيل الخروج يُحذف كل ما فيه ولا يمكن استرجاعه. أما إذا كان مرتبطاً ببريد، فيبقى الحساب محفوظاً. زر تسجيل الخروج في أسفل الإعدادات.',
-    en: 'If your account is not linked to an email, signing out deletes everything in it and it cannot be brought back. If it is linked to an email, the account stays saved. The sign-out button is at the bottom of Settings.',
+    eg: 'تسجيل الخروج ما بيمسحش حسابك ولا حاجة فيه. تقدر ترجع بنفس اسم المستخدم والباسورد. زرار تسجيل الخروج تحت في الإعدادات.',
+    msa: 'تسجيل الخروج لا يحذف حسابك ولا أي شيء فيه. يمكنك العودة بنفس اسم المستخدم وكلمة المرور. زر تسجيل الخروج في أسفل الإعدادات.',
+    en: 'Signing out never deletes your account or anything in it. Sign back in with the same username and password. The sign-out button is at the bottom of Settings.',
   },
   signup: {
     eg: 'من شاشة الدخول اضغط "سجّل دلوقتي"، واختار اسم مستخدم من 3 لـ 20 حرف (إنجليزي صغير أو أرقام أو _)، وباسورد 8 حروف على الأقل فيه حروف وأرقام. الإيميل اختياري.',

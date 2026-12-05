@@ -264,8 +264,8 @@
     L.style.setProperty('--im', s.media ? "url('" + s.media + "')" : 'none');
     L.style.background = s.media ? '#05080f' : G[s.bg || 0];
     stg.style.background = s.media ? '#000' : G[s.bg || 0];
-    $('wsX').textContent = s.text || ''; $('wsX').style.display = s.text ? 'block' : 'none';
-    $('wsC').innerHTML = s.caption ? '<span>' + esc(s.caption) + '</span>' : '';
+    window.WaslaLinks.set($('wsX'), s.text || ''); $('wsX').style.display = s.text ? 'block' : 'none';
+    $('wsC').innerHTML = s.caption ? '<span>' + window.WaslaLinks.html(esc(s.caption)) + '</span>' : '';
     setAv($('wsA'), U.user); $('wsN').textContent = me ? 'قصتك' : nm(U.user); $('wsM').textContent = ago(s.created_at);
     $('wsR').placeholder = 'رد على ' + nm(U.user) + '...';
     $('wsB').innerHTML = U.stories.map(function (_, k) { return '<div class="ws-bar"><i style="width:' + (k < si ? 100 : 0) + '%"></i></div>'; }).join('');

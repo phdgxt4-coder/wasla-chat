@@ -166,7 +166,7 @@
       const bubble = el('div', { class: 'bubble' });
       if (!mine) bubble.append(el('small', { class: 'grp-from', text: '@' + m.from }));
       const text = m.deleted ? (mine ? 'مسحت الرسالة دي' : 'الرسالة دي اتمسحت') : (m.dec === null ? 'الرسالة دي مش مفتوحة على الجهاز ده' : m.dec);
-      bubble.append(el('p', { class: 'txt' + (m.deleted ? ' gone-txt' : ''), text }));
+      bubble.append(el('p', { class: 'txt' + (m.deleted ? ' gone-txt' : ''), rich: text }));
       if (!m.deleted && (m.reactions || []).length) bubble.append(el('div', { class: 'rx' }, m.reactions.filter(r => r.count > 0).map(r => el('span', { class: 'rx-chip' + (r.mine ? ' on' : ''), text: r.emoji + (r.count > 1 ? ' ' + r.count : '') }))));
       bubble.append(el('div', { class: 'meta' }, [
         el('span', { class: 'time', text: fmtTime(m.ts) }),
