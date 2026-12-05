@@ -1189,6 +1189,15 @@ app.post('/api/posts/:id/like', requireUser, (req, res) => {
   res.json({ liked, likes: db.get('SELECT COUNT(*) AS n FROM post_likes WHERE post_id = ?', id).n });
 });
 
+// بوست واحد بالـid: بيستخدمه كارت الفيديو اللي بيتبعت في الشات.
+app.get('/api/posts/:id', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  if (!id) return res.status(404).json({ error: 'not_found' });
+  const row = db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, id);
+  if (!row || !canViewPost(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
+  res.json({ post: viewPost(row, req.me.id) });
+});
+
 app.get('/api/posts/:id/comments', requireUser, (req, res) => {
   const id = validId(req.params.id);
   if (!id || !postExists(id) || !canViewPost(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
@@ -2005,6 +2014,7 @@ wss.on('connection', (ws, req, me) => {
       if (isBot === enc) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
       const voice = data.kind === 'voice';
       const photo = data.kind === 'photo';
+      const reel = data.kind === 'reel';
       const blobKind = voice || photo;
       if (blobKind && (isBot || !enc)) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
       const text = enc ? cleanCipher(data.text) : cleanText(data.text);
@@ -2030,7 +2040,7 @@ wss.on('connection', (ws, req, me) => {
         const src = srcId ? db.get('SELECT id, from_id, to_id, kind, deleted_at FROM messages WHERE id = ?', srcId) : null;
         if (src && !src.deleted_at && src.kind === 'text' && (src.from_id === me.id || src.to_id === me.id)) fwdFrom = src.from_id;
       }
-      const { row, dup } = storeMessage(me.id, target.id, text, cid, photo ? 'photo' : voice ? 'voice' : 'text', file, enc, { replyTo, expiresAt, fwdFrom });
+      const { row, dup } = storeMessage(me.id, target.id, text, cid, reel ? 'reel' : photo ? 'photo' : voice ? 'voice' : 'text', file, enc, { replyTo, expiresAt, fwdFrom });
       if (blobKind && !dup) db.run('UPDATE blobs SET attached = 1 WHERE name = ?', file);
       sendTo(me.id, { type: 'ack', cid, msg: viewFor(row, me.id) });
       if (dup) return;

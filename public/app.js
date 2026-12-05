@@ -687,6 +687,7 @@ async function loadContacts() {
 function previewOf(c) {
   if (!c.last) return 'ابدأ أول رسالة';
   if (c.last.kind === 'voice') return 'رسالة صوتية';
+  if (c.last.kind === 'reel') return 'فيديو';
   if (c.last.enc) return c.lastDec || 'رسالة مشفرة';
   return c.last.text;
 }
@@ -846,6 +847,7 @@ function buildMsg(m) {
     if (m.fwdFrom) bubble.append(el('div', { class: 'fwd-tag', text: '↪ محوّلة من @' + m.fwdFrom }));
     if (m.kind === 'voice' && m.dec && m.dec.a) bubble.append(voicePlayer(m));
     else if (m.kind === 'photo' && m.dec && m.dec.p) bubble.append(photoView(m));
+    else if (m.kind === 'reel' && m.dec && m.dec.r) bubble.append(reelCard(m));
     else bubble.append(el('p', { class: 'txt', rich: m.dec ? (m.dec.t || '') : '...' }));
   }
   const tk = ticksFor(m);
@@ -1691,6 +1693,7 @@ function snippetOf(m) {
   if (m.deleted) return 'رسالة اتمسحت';
   if (m.kind === 'photo') return 'صورة';
   if (m.kind === 'voice') return 'رسالة صوتية';
+  if (m.kind === 'reel') return 'فيديو';
   const t = (m.dec && m.dec.t) || '';
   return t.length > 60 ? t.slice(0, 60) + '…' : t;
 }
@@ -1895,6 +1898,74 @@ async function changeTimer(seconds) {
   } catch (e) { toast(errText(e)); }
   setTimerUi();
 }
+// كارت ريل جوه الشات: الفيديو نفسه بيتشغل في البابل، والكارت بيوديك للريل جوه فيد الريلز.
+// مفيش لينك خارجي في الرسالة: اللي بيتخزن مشفّر هو رقم الريل بس.
+const reelCache = new Map();
+function reelPoster(url) {
+  if (!url || url.indexOf('res.cloudinary.com') < 0 || url.indexOf('/video/upload/') < 0) return '';
+  return url.replace(/\/video\/upload\/[^/]*\//, '/video/upload/so_0/').replace(/\.(mp4|mov|webm|m4v)$/i, '.jpg');
+}
+function reelCard(m) {
+  const id = Number(m.dec && m.dec.r) || 0;
+  const box = el('div', { class: 'reel-card' });
+  const holder = el('div', { class: 'reel-card-media' });
+  const owner = el('span', { class: 'reel-card-owner', text: '' });
+  const cap = el('span', { class: 'reel-card-cap', text: '' });
+  const meta = el('div', { class: 'reel-card-meta' }, [owner, cap]);
+  const openBtn = el('button', { class: 'reel-card-open', type: 'button', text: 'افتح في الريلز' });
+  box.append(holder, meta, openBtn);
+  function paint(p) {
+    holder.replaceChildren();
+    const v = document.createElement('video');
+    v.className = 'reel-card-video';
+    v.src = p.video || ''; v.loop = true; v.muted = true; v.setAttribute('playsinline', ''); v.preload = 'metadata';
+    const poster = reelPoster(p.video);
+    if (poster) { const im = new Image(); im.onload = () => { v.poster = poster; }; im.src = poster; }
+    const play = el('span', { class: 'reel-card-play', text: '▶' });
+    v.onclick = () => {
+      if (v.paused) { const q = v.play(); if (q && q.catch) q.catch(() => {}); if (play) play.style.display = 'none'; }
+      else { v.pause(); if (play) play.style.display = ''; }
+    };
+    v.onplay = () => { if (play) play.style.display = 'none'; };
+    v.onpause = () => { if (play) play.style.display = ''; };
+    holder.append(v, play);
+    owner.textContent = atUser((p.author && p.author.username) || '');
+    const t = String(p.body || '').trim();
+    cap.textContent = t.length > 70 ? t.slice(0, 70) + '…' : t;
+    openBtn.onclick = () => { if (window.WaslaReels && window.WaslaReels.openAt) window.WaslaReels.openAt(p.id); };
+  }
+  if (!id) { holder.append(el('div', { class: 'reel-card-broken', text: 'الفيديو مش متاح' })); return box; }
+  const cached = reelCache.get(id);
+  if (cached) paint(cached);
+  else api('GET', '/api/posts/' + id).then(r => { if (r && r.post) { reelCache.set(id, r.post); paint(r.post); } else throw new Error('nf'); }).catch(() => {
+    holder.replaceChildren(el('div', { class: 'reel-card-broken', text: 'الفيديو مش متاح' }));
+    owner.remove(); cap.remove(); openBtn.remove();
+  });
+  return box;
+}
+
+async function sendReel(peer, postId) {
+  const id = Number(postId) || 0;
+  if (!id || !peer) return;
+  const info = S.contactInfo.get(peer);
+  if (info && info.isBot) { toast('البوت مش بيشوف الفيديوهات'); return; }
+  const cid = uid();
+  const replyTo = takeReplyId();
+  const local = { key: 'c' + cid, cid, from: S.me, to: peer, text: '', ts: Date.now(), kind: 'reel', enc: true, likes: 0, liked: false, mine: true, replyTo };
+  local.dec = { t: '', r: String(id) };
+  addMsg(peer, local);
+  renderMessages(true);
+  try {
+    local.text = await seal(peer, { t: '', r: String(id) });
+    wsSend({ type: 'message', to: peer, text: local.text, enc: 1, kind: 'reel', cid, replyTo });
+    toast('اتبعت');
+  } catch (e) {
+    local.failed = true;
+    renderMessages(false);
+    toast(e.nokey ? 'الشخص ده لسه مش جاهز للشات المشفر' : errText(e));
+  }
+}
+
 function photoView(m) {
   const img = el('img', { class: 'photo', alt: 'صورة' });
   if (m.photoUrl) img.src = m.photoUrl; else loadPhoto(m, img);
@@ -2379,5 +2450,5 @@ boot();
 // استكشاف بيستخدم نفس كروت المنشورات ونفس صفحة البروفايل، مش نسخة تانية منهم.
 window.WaslaApp = {
   api, el, toast, errText, openProfile, buildPost, avatarNode, fmtDay, fmtTime,
-  state: S, showTab, loadContacts, openChat, setFeedFilter,
+  state: S, showTab, loadContacts, openChat, setFeedFilter, sendReel,
 };

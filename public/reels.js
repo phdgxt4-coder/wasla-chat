@@ -151,18 +151,30 @@
         b.type = 'button';
         b.style.cssText = 'display:block;width:100%;text-align:start;padding:10px;background:none;border:0;border-bottom:1px solid #223049;color:#F1F5F9';
         b.onclick = function () {
-          sheet.remove();
-          close();
-          if (A.openChat) A.openChat(c.username);
-          setTimeout(function () {
-            var inp = document.getElementById('msgInput');
-            if (inp) { inp.value = p.video || ''; inp.dispatchEvent(new Event('input', { bubbles: true })); }
-          }, 900);
+          // مش بنبعت لينك: بنبعت رسالة من نوع ريل، والفيديو بيفتح جوه الشات نفسه.
+          var app = window.WaslaApp || A;
+          if (app.sendReel) app.sendReel(c.username, p.id);
+          b.textContent = '@' + c.username + ' ✓ اتبعت';
+          b.disabled = true;
         };
         sheet.appendChild(b);
       });
       document.body.appendChild(sheet);
     }).catch(function () {});
+  }
+  // فتح الريلز على ريل معيّن (من كارت الفيديو اللي في الشات)
+  function openAt(id) {
+    if (!root && !build()) return;
+    root.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    list.innerHTML = '<div class="reels-empty">بنحمّل…</div>';
+    api('GET', '/api/videos').then(function (d) {
+      items = d.videos || [];
+      render();
+      var want = Number(id) || 0, at = -1;
+      for (var i = 0; i < items.length; i++) if (items[i].id === want) { at = i; break; }
+      if (at > 0) { cur = at; list.scrollTop = at * list.clientHeight; play(); }
+    }).catch(function () { list.innerHTML = '<div class="reels-empty">مش راجع دلوقتي</div>'; });
   }
   var btn = document.getElementById('reelsBtn');
   if (btn) btn.addEventListener('click', open);
@@ -190,7 +202,7 @@
     });
   }
 
-  window.WaslaReels = { open: open, close: close };
+  window.WaslaReels = { open: open, openAt: openAt, close: close };
   // لينك مباشر للريلز: /reels بيفتح التطبيق وبعدين يفتح فيد الفيديوهات لوحده.
   if (/^\/reels\/?$/.test(location.pathname)) {
     var tries = 0;
