@@ -19,7 +19,7 @@ let database = null;
 
 function init(db) {
   database = db;
-  database.exec(`CREATE TABLE IF NOT EXISTS video_host_accounts (
+  database.run(`CREATE TABLE IF NOT EXISTS video_host_accounts (
     name TEXT PRIMARY KEY,
     preset TEXT NOT NULL,
     used_bytes INTEGER NOT NULL DEFAULT 0,
