@@ -5,6 +5,7 @@ const net = require('net');
 const fs = require('fs');
 const path = require('path');
 const { titleOf: TITLE_OF } = require('./src/titles');
+const videoHosts = require('./src/video-hosts');
 const crypto = require('crypto');
 const express = require('express');
 const { WebSocketServer, WebSocket } = require('ws');
@@ -1072,13 +1073,15 @@ app.delete('/api/stories/:id', requireUser, (req, res) => {
 });
 
 // Feed: public text posts and photo posts. Likes and comments on both.
-const FEED_SQL = `SELECT p.id, p.user_id, p.kind, p.body, p.file, p.created_at, u.username, u.name, u.avatar,
+const FEED_SQL = `SELECT p.id, p.user_id, p.kind, p.body, p.file, p.video_url, p.video_host, p.created_at, u.username, u.name, u.avatar,
   m.id AS mid, m.title AS mtitle, m.artist AS martist, m.lyrics AS mlyrics,
   (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id) AS likes,
   (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id AND l.user_id = ?) AS liked,
   (SELECT COUNT(*) FROM post_comments c WHERE c.post_id = p.id) AS comments
   FROM posts p JOIN users u ON u.id = p.user_id LEFT JOIN music_tracks m ON m.id = p.music_track_id AND m.active = 1`;
 const viewPost = (r, meId) => ({
+  video: r.video_url || null,
+  videoHost: r.video_host || null,
   id: r.id, kind: r.kind, body: r.body, photo: photoUrl(r.file), ts: r.created_at, author: userBrief(r),
   likes: r.likes, liked: r.liked > 0, comments: r.comments, mine: r.user_id === meId,
   music: r.mid ? { id: String(r.mid), name: r.mtitle, artist: r.martist, lyrics: r.mlyrics || '', url: '/api/music/' + r.mid } : null,
@@ -1130,6 +1133,29 @@ app.post('/api/posts/photo', requireUser, rawImage, (req, res) => {
   try { saved = uploads.saveImage(UPLOAD_ABS, req.body); } catch (e) { return uploadError(res, e); }
   uploadByUser.hit(key);
   const info = db.run("INSERT INTO posts (user_id, kind, body, file, created_at, music_track_id) VALUES (?, 'photo', ?, ?, ?, ?)", req.me.id, caption, saved.name, Date.now(), musicId);
+  res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
+});
+
+// فيديو: السيرفر بياخده من المتصفح ويرفعه لمستضيف خارجي (Cloudinary...)، والبوست بيحفظ اللينك بس.
+const rawVideo = express.raw({ type: ['video/mp4', 'video/webm', 'video/quicktime', 'application/octet-stream'], limit: '60mb' });
+app.post('/api/posts/video', requireUser, rawVideo, async (req, res) => {
+  const key = 'vid:' + req.me.id;
+  if (postByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const buf = req.body;
+  if (!Buffer.isBuffer(buf) || buf.length < 2048) return res.status(400).json({ error: 'bad_video' });
+  if (buf.length > 50 * 1024 * 1024) return res.status(413).json({ error: 'too_large' });
+  const caption = cleanBody(typeof req.query.caption === 'string' ? req.query.caption : '', 200);
+  if (caption === null) return res.status(400).json({ error: 'bad_text' });
+  let up;
+  try {
+    up = await videoHosts.upload(buf, { mimetype: String(req.headers['content-type'] || 'video/mp4').split(';')[0], filename: 'video.mp4' });
+  } catch (e) {
+    if (e && e.code === 'no_video_host') return res.status(503).json({ error: 'video_host_missing' });
+    log('video upload failed: ' + ((e && (e.detail || e.message)) || 'unknown'));
+    return res.status(502).json({ error: 'video_upload_failed' });
+  }
+  postByUser.hit(key);
+  const info = db.run("INSERT INTO posts (user_id, kind, body, file, video_url, video_host, created_at) VALUES (?, 'video', ?, NULL, ?, ?, ?)", req.me.id, caption || '', up.url, up.provider, Date.now());
   res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
 });
 

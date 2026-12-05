@@ -22,6 +22,12 @@ const USER_COLUMNS = {
   recovery_key: 'TEXT',  // private key wrapped with the recovery key passphrase (JSON blob), so a password reset can keep old messages readable
 };
 
+// Post columns added later: video posts keep only an external link.
+const POST_COLUMNS = {
+  video_url: 'TEXT',
+  video_host: 'TEXT',
+};
+
 // Message columns added later: kind (text or voice), file (voice blob name), enc (1 = end-to-end ciphertext).
 const MESSAGE_COLUMNS = {
   kind: "TEXT NOT NULL DEFAULT 'text'",
@@ -109,6 +115,8 @@ function openDatabase(file) {
       kind TEXT NOT NULL,            -- 'text' or 'photo'
       body TEXT NOT NULL DEFAULT '',
       file TEXT,                     -- uploaded photo file name (photo posts only)
+      video_url TEXT,                -- رابط الفيديو على مستضيف خارجي (video posts only)
+      video_host TEXT,               -- اسم المزوّد اللي شال الفيديو (cloudinary...)
       created_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS posts_id ON posts(id);
@@ -250,6 +258,10 @@ function openDatabase(file) {
     if (!have.has(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} ${type}`);
   }
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email) WHERE email IS NOT NULL');
+  const pvHave = new Set(all0(db, 'PRAGMA table_info(posts)').map(r => r.name));
+  for (const [col, type] of Object.entries(POST_COLUMNS)) {
+    if (!pvHave.has(col)) db.exec(`ALTER TABLE posts ADD COLUMN ${col} ${type}`);
+  }
   const mHave = new Set(all0(db, 'PRAGMA table_info(messages)').map(r => r.name));
   for (const [col, type] of Object.entries(MESSAGE_COLUMNS)) {
     if (!mHave.has(col)) db.exec(`ALTER TABLE messages ADD COLUMN ${col} ${type}`);
