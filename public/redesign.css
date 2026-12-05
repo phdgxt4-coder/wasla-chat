@@ -136,7 +136,7 @@ button { touch-action: manipulation; }
 .icon-btn:active { transform: scale(.96); }
 .glass, .card { border-color: var(--line); box-shadow: var(--shadow-card); }
 .tabbar {
-  grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
+  grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px;
   padding: 7px 12px calc(8px + env(safe-area-inset-bottom));
   background: rgba(13,22,37,.98); border-color: rgba(41,58,82,.9);
 }
@@ -1178,3 +1178,46 @@ a.lnk { color: var(--accent, #176f63); text-decoration: underline; text-underlin
 .post-body, .bubble .txt, .cmt-body p, #wsX, #wsC { overflow-wrap: anywhere; word-break: break-word; }
 .ws-stg a.lnk, #wsX a.lnk, #wsC a.lnk { color: #9fd0ff; }
 .mine .bubble a.lnk { color: inherit; }
+
+/* ---------- استكشاف ---------- */
+.ex-wrap { padding: 14px 12px 96px; max-width: 720px; margin-inline: auto; }
+.ex-title { font-size: 22px; margin: 4px 4px 12px; }
+.ex-search { display: flex; gap: 8px; align-items: center; }
+.ex-search input {
+  flex: 1; min-height: 46px; border-radius: 14px; border: 1px solid #2c3d55;
+  background: #142137; color: var(--ink); padding-inline: 14px; font: inherit;
+}
+.ex-search input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(75,215,196,.12); outline: 0; }
+.ex-history { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 2px 0; }
+.ex-chip {
+  border: 1px solid #2c3d55; background: #142137; color: var(--ink); border-radius: 999px;
+  padding: 7px 12px; font: inherit; font-size: 13px;
+}
+.ex-chip.ghost { background: transparent; color: #adbbcc; }
+.ex-tabs { margin: 12px 0 4px; }
+.ex-filters { margin: 4px 0 12px; flex-wrap: wrap; }
+.ex-sec-head { display: flex; align-items: center; justify-content: space-between; margin: 16px 2px 8px; }
+.ex-row { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 8px; scroll-snap-type: x proximity; }
+.ex-row .ex-card { flex: 0 0 232px; scroll-snap-align: start; }
+.ex-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.ex-card {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px;
+  background: #101a2b; border: 1px solid #22334c; position: relative;
+}
+.ex-card-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.ex-card-info b { font-size: 14px; }
+.ex-card-info small { color: #9fb0c4; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ex-gicon {
+  width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center;
+  background: linear-gradient(#1a2744, #131c30); font-weight: 800; color: #fff; flex: none;
+}
+.ex-x { border: 0; background: transparent; color: #7f8fa3; font-size: 20px; line-height: 1; padding: 4px 6px; }
+.ex-pactions { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 2px 4px; }
+.ex-pactions .mini { font-size: 11px; opacity: .85; }
+#exFeed .post, #exRPosts .post { margin-bottom: 10px; }
+@media (max-width: 640px) {
+  .ex-wrap { padding-inline: 10px; }
+  .tabbar { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
+  .tabbar button span { font-size: 10px; }
+  .ex-row .ex-card { flex: 0 0 78%; }
+}

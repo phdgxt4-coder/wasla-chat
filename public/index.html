@@ -599,16 +599,11 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
         <button type="button" role="tab" data-view="chats" class="on" aria-selected="true">المحادثات</button>
         <button type="button" role="tab" data-view="groups" aria-selected="false">الجروبات</button>
       </div>
-      <div class="find">
-        <label class="sr" for="findInput">ابحث عن حد</label>
-        <input id="findInput" type="search" placeholder="ابحث باسم المستخدم" autocapitalize="none" maxlength="20">
-      </div>
       <div class="seg chat-filters" role="tablist" aria-label="فلتر المحادثات">
         <button type="button" role="tab" data-filter="all" class="on" aria-selected="true">الكل</button>
         <button type="button" role="tab" data-filter="unread" aria-selected="false">مش مقروءة</button>
         <button type="button" role="tab" data-filter="voice" aria-selected="false">صوتية</button>
       </div>
-      <div id="findRes" class="find-res"></div>
       <div id="groupHead" class="grp-head">
         <b>جروباتك</b>
         <button id="newGroupBtn" class="mini" type="button">جروب جديد</button>
@@ -683,6 +678,49 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
       <div id="feed" class="feed"></div>
       <p id="feedEmpty" class="muted hidden">لسه مفيش منشورات. كن أول واحد.</p>
       <button id="feedMore" class="mini hidden" type="button">منشورات أكتر</button>
+    </div>
+  </section>
+
+  <section id="paneExplore" class="pane" aria-label="استكشاف">
+    <div class="ex-wrap">
+      <h2 class="ex-title">استكشاف</h2>
+      <div class="ex-search">
+        <input id="exQ" type="search" placeholder="ابحث عن أشخاص، منشورات، جروبات" autocomplete="off" autocapitalize="none" maxlength="60" aria-label="ابحث في وصلة">
+        <button id="exClear" class="mini ghost hidden" type="button">مسح</button>
+      </div>
+      <div id="exHistory" class="ex-history"></div>
+      <div class="seg ex-tabs hidden" id="exTabs" role="tablist" aria-label="نوع النتائج">
+        <button type="button" role="tab" data-etab="all" class="on" aria-selected="true">الكل</button>
+        <button type="button" role="tab" data-etab="people" aria-selected="false">أشخاص</button>
+        <button type="button" role="tab" data-etab="posts" aria-selected="false">منشورات</button>
+        <button type="button" role="tab" data-etab="groups" aria-selected="false">مجموعات</button>
+      </div>
+      <div id="exResults" class="hidden">
+        <div id="exRPeople" class="ex-list"></div>
+        <div id="exRPosts" class="feed"></div>
+        <div id="exRGroups" class="ex-list"></div>
+        <p id="exREmpty" class="muted hidden">مفيش نتايج بالكلمة دي.</p>
+      </div>
+      <div id="exHome">
+        <div id="exPeopleBlock">
+          <div class="ex-sec-head"><b>أشخاص مقترحين</b><button id="exPeopleMore" class="mini ghost" type="button">أشخاص أكتر</button></div>
+          <div id="exPeople" class="ex-row"></div>
+        </div>
+        <div id="exGroupsBlock">
+          <div class="ex-sec-head"><b>جروبات مقترحة</b><button id="exGroupsMore" class="mini ghost" type="button">جروبات أكتر</button></div>
+          <div id="exGroups" class="ex-row"></div>
+        </div>
+        <div class="seg ex-filters" id="exFilters" role="tablist" aria-label="فلتر المنشورات">
+          <button type="button" role="tab" data-efilter="all" class="on" aria-selected="true">مقترح ليك</button>
+          <button type="button" role="tab" data-efilter="new" aria-selected="false">الأحدث</button>
+          <button type="button" role="tab" data-efilter="top" aria-selected="false">الأكثر تفاعلاً</button>
+          <button type="button" role="tab" data-efilter="images" aria-selected="false">الصور</button>
+          <button type="button" role="tab" data-efilter="links" aria-selected="false">الروابط</button>
+        </div>
+        <div id="exFeed" class="feed"></div>
+        <p id="exEmpty" class="muted hidden"></p>
+        <button id="exMore" class="mini hidden" type="button">منشورات أكتر</button>
+      </div>
     </div>
   </section>
 
@@ -834,10 +872,11 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
   </section>
 
   <nav class="tabbar" aria-label="التنقل">
-    <button type="button" data-tab="feed" title="المنشورات"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v8a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2z"/></svg><span>المنشورات</span></button>
+    <button type="button" data-tab="feed" title="الرئيسية"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v8a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2z"/></svg><span>الرئيسية</span></button>
+    <button type="button" data-tab="explore" title="استكشاف"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2.2 5.3-5.3 2.2 2.2-5.3z"/></svg><span>استكشاف</span></button>
+    <button type="button" id="newPostBtn" class="plus-btn" title="نشر"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>نشر</span></button>
     <button type="button" data-tab="chat" class="on" title="الشات"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span>الشات</span></button>
-    <button type="button" id="newPostBtn" class="plus-btn" title="منشور جديد"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>منشور جديد</span></button>
-    <button type="button" data-tab="me" title="أنا"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>أنا</span></button>
+    <button type="button" data-tab="me" title="حسابي"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>حسابي</span></button>
   </nav>
   <div id="fwdDlg" class="fwd-dlg hidden" role="dialog" aria-label="حوّل الرسالة">
     <div class="fwd-card glass">
@@ -919,6 +958,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
     <small id="cpCount" class="muted">0/500</small>
   </footer>
 </div>
+<script src="/explore.js" defer></script>
 <script src="/app.js" defer></script>
 </body>
 </html>

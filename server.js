@@ -1109,7 +1109,7 @@ app.post('/api/posts/:id/like', requireUser, (req, res) => {
     if (had) db.run('DELETE FROM post_likes WHERE post_id = ? AND user_id = ?', id, req.me.id);
     else db.run('INSERT INTO post_likes (post_id, user_id, created_at) VALUES (?, ?, ?)', id, req.me.id, Date.now());
     liked = !had;
-    if (liked) { const owner = db.get('SELECT user_id FROM posts WHERE id = ?', id); if (owner) notify(owner.user_id, req.me.id, 'like', id); }
+    if (liked) { const owner = db.get('SELECT user_id FROM posts WHERE id = ?', id); if (owner) notify(owner.user_id, req.me.id, 'like', id); exploreSignal(req.me.id, 'like', 'post', id); }
   });
   res.json({ liked, likes: db.get('SELECT COUNT(*) AS n FROM post_likes WHERE post_id = ?', id).n });
 });
@@ -1415,6 +1415,7 @@ app.post('/api/posts/:id/comments', requireUser, (req, res) => {
   const info = db.run('INSERT INTO post_comments (post_id, user_id, body, created_at) VALUES (?, ?, ?, ?)', id, req.me.id, body, now);
   const postOwner = db.get('SELECT user_id FROM posts WHERE id = ?', id);
   if (postOwner) notify(postOwner.user_id, req.me.id, 'comment', id);
+  exploreSignal(req.me.id, 'comment', 'post', id);
   const me = db.get('SELECT username, name, avatar FROM users WHERE id = ?', req.me.id);
   res.status(201).json({ comment: { id: Number(info.lastInsertRowid), body, ts: now, author: userBrief(me), mine: true } });
 });
@@ -1445,6 +1446,7 @@ app.post('/api/follow/:username', requireUser, (req, res) => {
     else { db.run('INSERT INTO follows (follower_id, followee_id, created_at) VALUES (?, ?, ?)', req.me.id, u.id, Date.now()); state = 'followed'; }
   });
   if (state === 'followed') notify(u.id, req.me.id, 'follow', null);
+  if (state === 'followed') exploreSignal(req.me.id, 'follow', 'user', u.id);
   if (state === 'requested') notify(u.id, req.me.id, 'follow_request', null);
   const followers = db.get('SELECT COUNT(*) AS n FROM follows WHERE followee_id = ?', u.id).n;
   res.json({ followed: state === 'followed', requested: state === 'requested', followers });
@@ -1533,6 +1535,299 @@ app.delete('/api/comments/:id', requireUser, (req, res) => {
 require('./src/groups').mount(app, { db, requireUser, sendTo, isContact, isBlockedEither });
 
 // Static client. Unknown API paths get JSON, not the page.
+// ---------- explore (استكشاف) ----------
+// Discovery reads the same tables the rest of Wasla uses: no second user system, no copy of the posts.
+// Ranking weights can be tuned from the environment without a code change.
+const EXPLORE_WEIGHTS = {
+  interest: Number(process.env.EXPLORE_W_INTEREST || 0.45),
+  recency: Number(process.env.EXPLORE_W_RECENCY || 0.3),
+  engagement: Number(process.env.EXPLORE_W_ENGAGE || 0.25),
+};
+const AR_STOP = new Set(('من في على عن الى إلى ان أن ال هذا هذه ذلك تلك التي الذي كان كانت مع او أو لا ما هو هي هم كل بعد قبل بين حتى لكن يا انت أنت انا أنا احنا إحنا كده كدا دي ده دا مش عشان بس ثم قد لقد لو كيف وين فين ايه إيه ليه ازاي إزاي زي برضو كمان جدا اوي أوي علي عليه عليها فيه فيها عند عندي بقي بقى الله يارب يعني تاني تاني كمان لحد دلوقتي').split(/\s+/).filter(Boolean));
+const EN_STOP = new Set('the and for you are not with this that from have was will can all but out get just your what when who how why now too very our their they them its his her she him one two new old http https www com test'.split(/\s+/));
+
+function exploreTopics(text) {
+  const raw = String(text || '')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/ة/g, 'ه');
+  const out = [], seen = new Set();
+  for (const w of raw.toLowerCase().split(/[^a-z0-9\u0600-\u06FF]+/)) {
+    if (w.length < 3 || w.length > 24) continue;
+    if (/^\d+$/.test(w)) continue;
+    if (AR_STOP.has(w) || EN_STOP.has(w)) continue;
+    if (seen.has(w)) continue;
+    seen.add(w); out.push(w);
+    if (out.length >= 14) break;
+  }
+  return out;
+}
+
+function exploreSignal(userId, kind, refKind, ref) {
+  if (!userId || !kind || !refKind) return;
+  db.run('INSERT INTO explore_signals (user_id, kind, ref_kind, ref, created_at) VALUES (?, ?, ?, ?, ?)', userId, kind, refKind, String(ref), Date.now());
+}
+
+// The interest profile is built from what the member actually did, never from what was merely shown.
+const exploreProfiles = new Map();
+function exploreProfile(userId) {
+  const now = Date.now();
+  const hit = exploreProfiles.get(userId);
+  if (hit && now - hit.at < 60000) return hit.profile;
+  const w = new Map();
+  const bump = (text, k) => { for (const t of exploreTopics(text)) w.set(t, (w.get(t) || 0) + k); };
+  for (const r of db.all('SELECT p.body FROM post_likes l JOIN posts p ON p.id = l.post_id WHERE l.user_id = ? ORDER BY l.created_at DESC LIMIT 80', userId)) bump(r.body, 2);
+  for (const r of db.all('SELECT p.body FROM post_comments c JOIN posts p ON p.id = c.post_id WHERE c.user_id = ? ORDER BY c.created_at DESC LIMIT 80', userId)) bump(r.body, 3);
+  for (const r of db.all('SELECT p.body FROM posts p JOIN follows f ON f.followee_id = p.user_id WHERE f.follower_id = ? ORDER BY p.id DESC LIMIT 100', userId)) bump(r.body, 1);
+  for (const r of db.all('SELECT g.name AS name, g.description AS description FROM group_members m JOIN chat_groups g ON g.id = m.group_id WHERE m.user_id = ? AND m.pending = 0 LIMIT 30', userId)) bump(String(r.name) + ' ' + String(r.description || ''), 2);
+  for (const r of db.all("SELECT ref FROM explore_signals WHERE user_id = ? AND ref_kind = 'query' ORDER BY created_at DESC LIMIT 30", userId)) bump(r.ref, 2);
+  let max = 0;
+  for (const v of w.values()) if (v > max) max = v;
+  const prof = new Map();
+  if (max > 0) for (const [k, v] of w) prof.set(k, v / max);
+  exploreProfiles.set(userId, { at: now, profile: prof });
+  return prof;
+}
+
+function exploreHidden(userId) {
+  const posts = new Set(), users = new Set(), topics = new Set();
+  for (const r of db.all('SELECT kind, ref FROM explore_hidden WHERE user_id = ?', userId)) {
+    if (r.kind === 'post') posts.add(Number(r.ref));
+    else if (r.kind === 'user') users.add(Number(r.ref));
+    else if (r.kind === 'topic') topics.add(String(r.ref));
+  }
+  return { posts, users, topics };
+}
+
+function exploreMatch(text, prof, hiddenTopics) {
+  if (!prof || !prof.size) return 0;
+  const ts = exploreTopics(text).filter(t => !hiddenTopics.has(t));
+  if (!ts.length) return 0;
+  let s = 0;
+  for (const t of ts) s += prof.get(t) || 0;
+  return Math.min(1, s / Math.max(1, Math.sqrt(ts.length)));
+}
+
+function exploreScore(row, prof, hidden, now) {
+  const ageH = Math.max(0, (now - row.created_at) / 3600000);
+  const recency = 1 / (1 + ageH / 36);
+  const engagement = Math.min(1, Math.log10(1 + (row.likes + row.comments * 2)) / 2);
+  const interest = exploreMatch(row.body, prof, hidden.topics);
+  return EXPLORE_WEIGHTS.interest * interest + EXPLORE_WEIGHTS.recency * recency + EXPLORE_WEIGHTS.engagement * engagement;
+}
+
+// Candidate posts the member is allowed to see: public accounts, or private ones they follow, minus blocks and hides.
+function exploreCandidates(meId, limit) {
+  const hidden = exploreHidden(meId);
+  const rows = db.all(`${FEED_SQL}
+    WHERE u.is_bot = 0 AND u.id != ?
+      AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
+      AND (u.is_private = 0 OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))
+    ORDER BY p.id DESC LIMIT ?`, meId, meId, meId, meId, meId, limit);
+  return rows.filter(r => !hidden.posts.has(r.id) && !hidden.users.has(r.user_id));
+}
+
+const exploreRate = makeLimiter({ limit: 90, windowMs: 60 * 1000 });
+
+app.get('/api/explore/feed', requireUser, (req, res) => {
+  if (exploreRate.blocked('x:' + req.me.id)) return res.status(429).json({ error: 'too_many' });
+  exploreRate.hit('x:' + req.me.id);
+  const filter = ['all', 'new', 'top', 'images', 'links'].includes(String(req.query.filter)) ? String(req.query.filter) : 'all';
+  const limit = Math.min(20, Math.max(1, Number(req.query.limit) || 8));
+  const offset = Math.max(0, Math.min(400, Number(req.query.offset) || 0));
+  const now = Date.now();
+  let rows = exploreCandidates(req.me.id, 240);
+  if (filter === 'images') rows = rows.filter(r => r.kind === 'photo' || r.file);
+  if (filter === 'links') rows = rows.filter(r => /https?:\/\//i.test(r.body || ''));
+  const hidden = exploreHidden(req.me.id);
+  const prof = exploreProfile(req.me.id);
+  const seenAuthor = new Map();
+  if (filter === 'new') rows.sort((a, b) => b.id - a.id);
+  else if (filter === 'top') rows.sort((a, b) => (b.likes + b.comments * 2) - (a.likes + a.comments * 2) || b.id - a.id);
+  else {
+    for (const r of rows) r._s = exploreScore(r, prof, hidden, now);
+    // A little diversity: the second post from the same author is pushed down so the feed is not one account.
+    rows.sort((a, b) => b._s - a._s || b.id - a.id);
+    rows = rows.filter(r => { const n = (seenAuthor.get(r.user_id) || 0) + 1; seenAuthor.set(r.user_id, n); return n <= 3; });
+  }
+  const page = rows.slice(offset, offset + limit);
+  res.json({ posts: page.map(r => viewPost(r, req.me.id)), filter, next: rows.length > offset + limit ? offset + limit : null, total: rows.length });
+});
+
+app.get('/api/explore/search', requireUser, (req, res) => {
+  if (exploreRate.blocked('s:' + req.me.id)) return res.status(429).json({ error: 'too_many' });
+  exploreRate.hit('s:' + req.me.id);
+  const tab = ['all', 'people', 'posts', 'groups'].includes(String(req.query.tab)) ? String(req.query.tab) : 'all';
+  const raw = String(req.query.q || '').trim().slice(0, 60).replace(/\s+/g, ' ');
+  if (raw.length < 1) return res.json({ q: raw, tab, people: [], posts: [], groups: [], counts: { people: 0, posts: 0, groups: 0 } });
+  const hidden = exploreHidden(req.me.id);
+  const isHandle = raw.startsWith('@');
+  const q = isHandle ? raw.slice(1) : raw;
+  const esc = q.replace(/[\\%_]/g, c => '\\' + c);
+  const like = '%' + esc + '%';
+  const prefix = esc + '%';
+  const wantPeople = tab === 'all' || tab === 'people';
+  const wantPosts = tab === 'all' || tab === 'posts';
+  const wantGroups = tab === 'all' || tab === 'groups';
+
+  const people = wantPeople ? db.all(
+    `SELECT u.id, u.username, u.name, u.avatar, u.is_private,
+       (SELECT COUNT(*) FROM follows f WHERE f.followee_id = u.id) AS followers,
+       (SELECT COUNT(*) FROM follows f2 WHERE f2.follower_id = ? AND f2.followee_id = u.id) AS followed
+     FROM users u
+     WHERE u.is_bot = 0 AND u.id != ?
+       AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
+       AND (u.username LIKE ? ESCAPE '\\' OR u.name LIKE ? ESCAPE '\\')
+     ORDER BY (u.username LIKE ? ESCAPE '\\') DESC, (u.username = ? COLLATE NOCASE) DESC, followers DESC
+     LIMIT 20`, req.me.id, req.me.id, req.me.id, req.me.id, like, like, prefix, q
+  ).filter(r => !hidden.users.has(r.id)) : [];
+
+  let posts = [];
+  if (wantPosts) {
+    posts = db.all(`${FEED_SQL}
+      WHERE u.is_bot = 0 AND p.body LIKE ? ESCAPE '\\'
+        AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
+        AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))
+      ORDER BY p.id DESC LIMIT 30`, req.me.id, like, req.me.id, req.me.id, req.me.id, req.me.id)
+      .filter(r => !hidden.posts.has(r.id) && !hidden.users.has(r.user_id));
+  }
+
+  const groups = wantGroups ? db.all(
+    `SELECT g.id, g.name, g.username, g.description, g.created_at,
+       (SELECT COUNT(*) FROM group_members m WHERE m.group_id = g.id AND m.pending = 0) AS members,
+       (SELECT COUNT(*) FROM group_members m2 WHERE m2.group_id = g.id AND m2.user_id = ? AND m2.pending = 0) AS joined,
+       (SELECT COUNT(*) FROM group_members m3 WHERE m3.group_id = g.id AND m3.user_id = ? AND m3.pending = 1) AS pending
+     FROM chat_groups g
+     WHERE g.is_public = 1 AND (g.name LIKE ? ESCAPE '\\' OR g.username LIKE ? ESCAPE '\\' OR g.description LIKE ? ESCAPE '\\')
+     ORDER BY members DESC LIMIT 20`, req.me.id, req.me.id, like, like, like
+  ) : [];
+
+  if (q.length >= 2) {
+    const last = db.get('SELECT q FROM search_history WHERE user_id = ? ORDER BY id DESC LIMIT 1', req.me.id);
+    if (!last || last.q !== q) {
+      db.run('INSERT INTO search_history (user_id, q, created_at) VALUES (?, ?, ?)', req.me.id, q, Date.now());
+      db.run('DELETE FROM search_history WHERE user_id = ? AND id NOT IN (SELECT id FROM search_history WHERE user_id = ? ORDER BY id DESC LIMIT 20)', req.me.id, req.me.id);
+    }
+    exploreSignal(req.me.id, 'search', 'query', q);
+  }
+  res.json({
+    q: raw, tab,
+    people: people.map(r => ({ username: r.username, name: r.name, avatar: photoUrl(r.avatar), followers: r.followers, following: !!r.followed, private: !!r.is_private })),
+    posts: posts.map(r => viewPost(r, req.me.id)),
+    groups: groups.map(exploreGroupView),
+    counts: { people: people.length, posts: posts.length, groups: groups.length },
+  });
+});
+
+function exploreGroupView(g) {
+  return { id: g.id, name: g.name, username: g.username || null, description: g.description || '', members: g.members, joined: !!g.joined, pending: !!g.pending, created: g.created_at };
+}
+
+app.get('/api/explore/people', requireUser, (req, res) => {
+  const limit = Math.min(20, Math.max(1, Number(req.query.limit) || 8));
+  const prof = exploreProfile(req.me.id);
+  const hidden = exploreHidden(req.me.id);
+  const rows = db.all(
+    `SELECT u.id, u.username, u.name, u.avatar, u.is_private, u.created_at,
+       (SELECT COUNT(*) FROM follows f WHERE f.followee_id = u.id) AS followers,
+       (SELECT COUNT(*) FROM follows f2 WHERE f2.follower_id = u.id) AS following,
+       (SELECT COUNT(*) FROM follows f3 WHERE f3.followee_id = u.id AND f3.follower_id IN (SELECT followee_id FROM follows WHERE follower_id = ?)) AS mutual,
+       (SELECT group_concat(body, ' ') FROM (SELECT body FROM posts WHERE user_id = u.id ORDER BY id DESC LIMIT 8)) AS sample
+     FROM users u
+     WHERE u.is_bot = 0 AND u.id != ?
+       AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
+       AND NOT EXISTS (SELECT 1 FROM follows f4 WHERE f4.follower_id = ? AND f4.followee_id = u.id)
+     ORDER BY u.id DESC LIMIT 200`, req.me.id, req.me.id, req.me.id, req.me.id, req.me.id
+  ).filter(r => !hidden.users.has(r.id));
+  const now = Date.now();
+  const scored = rows.map(r => {
+    const interest = exploreMatch(r.sample || '', prof, hidden.topics);
+    const activity = Math.min(1, Math.log10(1 + r.followers + r.following) / 1.5);
+    const mutual = Math.min(1, r.mutual / 3);
+    const fresh = Math.max(0, 1 - (now - r.created_at) / (1000 * 60 * 60 * 24 * 60));
+    return { r, s: 0.45 * interest + 0.25 * activity + 0.2 * mutual + 0.1 * fresh };
+  }).sort((a, b) => b.s - a.s);
+  res.json({ people: scored.slice(0, limit).map(({ r }) => ({ username: r.username, name: r.name, avatar: photoUrl(r.avatar), followers: r.followers, following: false, private: !!r.is_private })) });
+});
+
+app.get('/api/explore/groups', requireUser, (req, res) => {
+  const limit = Math.min(20, Math.max(1, Number(req.query.limit) || 8));
+  const sort = ['new', 'active', 'members'].includes(String(req.query.sort)) ? String(req.query.sort) : 'smart';
+  const prof = exploreProfile(req.me.id);
+  const hidden = exploreHidden(req.me.id);
+  const rows = db.all(
+    `SELECT g.id, g.name, g.username, g.description, g.created_at,
+       (SELECT COUNT(*) FROM group_members m WHERE m.group_id = g.id AND m.pending = 0) AS members,
+       (SELECT COUNT(*) FROM group_members m2 WHERE m2.group_id = g.id AND m2.user_id = ? AND m2.pending = 0) AS joined,
+       (SELECT COUNT(*) FROM group_members m3 WHERE m3.group_id = g.id AND m3.user_id = ? AND m3.pending = 1) AS pending,
+       (SELECT COUNT(*) FROM group_messages gm WHERE gm.group_id = g.id AND gm.ts > ?) AS recent
+     FROM chat_groups g
+     WHERE g.is_public = 1
+       AND NOT EXISTS (SELECT 1 FROM group_members m4 WHERE m4.group_id = g.id AND m4.user_id = ?)
+     ORDER BY g.id DESC LIMIT 200`, req.me.id, req.me.id, Date.now() - 7 * 24 * 3600 * 1000, req.me.id
+  );
+  const now = Date.now();
+  let list;
+  if (sort === 'new') list = rows.sort((a, b) => b.created_at - a.created_at);
+  else if (sort === 'members') list = rows.sort((a, b) => b.members - a.members);
+  else if (sort === 'active') list = rows.sort((a, b) => b.recent - a.recent || b.members - a.members);
+  else {
+    list = rows.map(g => {
+      const interest = exploreMatch(String(g.name) + ' ' + String(g.description || ''), prof, hidden.topics);
+      const size = Math.min(1, Math.log10(1 + g.members) / 1.5);
+      const active = Math.min(1, g.recent / 20);
+      const fresh = Math.max(0, 1 - (now - g.created_at) / (1000 * 60 * 60 * 24 * 90));
+      return { g, s: 0.4 * interest + 0.25 * active + 0.2 * size + 0.15 * fresh };
+    }).sort((a, b) => b.s - a.s).map(x => x.g);
+  }
+  res.json({ groups: list.slice(0, limit).map(exploreGroupView) });
+});
+
+app.get('/api/explore/history', requireUser, (req, res) => {
+  const rows = db.all('SELECT q FROM search_history WHERE user_id = ? ORDER BY id DESC LIMIT 10', req.me.id);
+  res.json({ history: rows.map(r => r.q) });
+});
+
+app.delete('/api/explore/history', requireUser, (req, res) => {
+  db.run('DELETE FROM search_history WHERE user_id = ?', req.me.id);
+  res.json({ ok: true });
+});
+
+app.get('/api/explore/prefs', requireUser, (req, res) => {
+  const row = db.get('SELECT smart FROM explore_prefs WHERE user_id = ?', req.me.id);
+  res.json({ smart: row ? !!row.smart : true, weights: EXPLORE_WEIGHTS });
+});
+
+app.post('/api/explore/prefs', requireUser, (req, res) => {
+  const smart = req.body && req.body.smart === false ? 0 : 1;
+  db.run('INSERT INTO explore_prefs (user_id, smart, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET smart = excluded.smart, updated_at = excluded.updated_at', req.me.id, smart, Date.now());
+  exploreProfiles.delete(req.me.id);
+  res.json({ smart: !!smart });
+});
+
+app.post('/api/explore/hide', requireUser, (req, res) => {
+  const kind = ['post', 'user', 'topic'].includes(String(req.body && req.body.kind)) ? String(req.body.kind) : '';
+  const ref = String((req.body && req.body.ref) || '').slice(0, 60);
+  if (!kind || !ref) return res.status(400).json({ error: 'bad_ref' });
+  if (kind === 'user' && Number(ref) === req.me.id) return res.status(400).json({ error: 'bad_ref' });
+  db.run('INSERT OR REPLACE INTO explore_hidden (user_id, kind, ref, created_at) VALUES (?, ?, ?, ?)', req.me.id, kind, ref, Date.now());
+  exploreProfiles.delete(req.me.id);
+  res.json({ ok: true });
+});
+
+app.delete('/api/explore/hide', requireUser, (req, res) => {
+  const kind = String(req.query.kind || '');
+  const ref = String(req.query.ref || '');
+  if (!kind || !ref) return res.status(400).json({ error: 'bad_ref' });
+  db.run('DELETE FROM explore_hidden WHERE user_id = ? AND kind = ? AND ref = ?', req.me.id, kind, ref);
+  res.json({ ok: true });
+});
+
+app.get('/api/explore/hidden', requireUser, (req, res) => {
+  const rows = db.all('SELECT kind, ref FROM explore_hidden WHERE user_id = ? ORDER BY created_at DESC LIMIT 100', req.me.id);
+  res.json({ hidden: rows.map(r => ({ kind: r.kind, ref: r.ref })) });
+});
+
 app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
 app.use(express.static(path.join(__dirname, 'public'), {
   index: 'index.html', dotfiles: 'ignore', maxAge: 0,

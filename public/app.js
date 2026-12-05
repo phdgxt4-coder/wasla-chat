@@ -723,28 +723,9 @@ async function decryptLast(c) {
   } catch (e) { c.lastDec = 'رسالة مشفرة'; renderContacts(); }
 }
 
-let findTimer = null;
-function onFind() {
-  clearTimeout(findTimer);
-  const q = $('#findInput').value.trim();
-  if ([...q].length < 2) { $('#findRes').replaceChildren(); return; }
-  findTimer = setTimeout(async () => {
-    try {
-      const r = await api('GET', '/api/users?q=' + encodeURIComponent(q));
-      const box = $('#findRes');
-      box.replaceChildren(...r.users.map(u => el('div', { class: 'find-row' }, [
-        el('span', { class: 'cinfo' }, [el('b', { text: '@' + u.username }), el('small', { text: u.isContact ? 'في جهات اتصالك' : 'مش في جهات اتصالك' })]),
-        el('button', { class: 'mini', type: 'button', text: u.isContact ? 'افتح' : 'ضيف', onclick: () => addContact(u.username) }),
-      ])));
-      if (!r.users.length) box.append(el('p', { class: 'muted', text: 'مفيش حد بالاسم ده' }));
-    } catch (e) { toast(errText(e)); }
-  }, 300);
-}
 async function addContact(username) {
   try {
     await api('POST', '/api/contacts', { username });
-    $('#findInput').value = '';
-    $('#findRes').replaceChildren();
     await loadContacts();
     openChat(username);
   } catch (e) { toast(errText(e)); }
@@ -2138,7 +2119,6 @@ function wire() {
   $('#recGo').onclick = createRecovery;
   $('#fwdClose').onclick = closeForward;
 
-  $('#findInput').addEventListener('input', onFind);
   $('#backBtn').onclick = closeChat;
   $('#msgInput').addEventListener('input', onTyping);
   $('#msgInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendTextNow(); } });
@@ -2168,10 +2148,13 @@ function wire() {
 
   $('#avatarFile').addEventListener('change', e => uploadPhoto('avatar', e.target));
   $('#coverFile').addEventListener('change', e => uploadPhoto('cover', e.target));
-  $('#profChat').onclick = () => {
+  $('#profChat').onclick = async () => {
     const u = S.profileUser;
     if (!u) return;
-    if (!S.contactInfo.has(u)) return toast('ضيفه لجهات الاتصال الأول عشان تقدر تبعتله رسالة');
+    if (!S.contactInfo.has(u)) {
+      try { await api('POST', '/api/contacts', { username: u }); await loadContacts(); }
+      catch (e) { return toast(errText(e)); }
+    }
     S.profileUser = null;
     showTab('chat');
     openChat(u);
@@ -2233,3 +2216,10 @@ async function boot() {
   await restoreSession();
 }
 boot();
+
+// ---------- bridge for the explore screen ----------
+// استكشاف بيستخدم نفس كروت المنشورات ونفس صفحة البروفايل، مش نسخة تانية منهم.
+window.WaslaApp = {
+  api, el, toast, errText, openProfile, buildPost, avatarNode, fmtDay, fmtTime,
+  state: S, showTab, loadContacts,
+};

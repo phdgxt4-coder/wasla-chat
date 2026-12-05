@@ -296,6 +296,37 @@ function openDatabase(file) {
     try { const r = fn(); db.exec('COMMIT'); return r; }
     catch (e) { try { db.exec('ROLLBACK'); } catch (_) { /* already closed */ } throw e; }
   };
+  // Explore (استكشاف): what the member did (interest signals), what they asked to stop seeing, their searches
+  // and their discovery preference. Added on boot if missing; nothing existing is changed.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS explore_signals (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,          -- like, comment, follow, join, search
+      ref_kind TEXT NOT NULL,      -- post, user, group, query
+      ref TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS explore_signals_user ON explore_signals(user_id, created_at);
+    CREATE TABLE IF NOT EXISTS explore_hidden (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,          -- post, user, topic
+      ref TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (user_id, kind, ref)
+    );
+    CREATE TABLE IF NOT EXISTS search_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      q TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS search_history_user ON search_history(user_id, id);
+    CREATE TABLE IF NOT EXISTS explore_prefs (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      smart INTEGER NOT NULL DEFAULT 1,
+      updated_at INTEGER NOT NULL
+    );
+  `);
   db.exec(require('./groups').SCHEMA);
   // Group columns added after the first release: public @username, description, public flag.
   const gcols = db.prepare('PRAGMA table_info(chat_groups)').all().map(c => c.name);
