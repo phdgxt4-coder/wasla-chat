@@ -725,7 +725,7 @@ app.post('/api/password/reset/confirm', async (req, res) => {
 
 // Profile: name, profile photo and cover photo.
 app.get('/api/profile/:username', requireUser, (req, res) => {
-  const u = db.get('SELECT id, username, name, avatar, cover, created_at, is_private FROM users WHERE username = ? AND is_bot = 0', cleanUsername(req.params.username));
+  const u = db.get('SELECT id, username, name, avatar, cover, created_at, is_private FROM users WHERE username = ? AND is_bot = 0 AND username <> \'deleted-account\'', cleanUsername(req.params.username));
   if (!u) return res.status(404).json({ error: 'user_not_found' });
   const posts = db.get('SELECT COUNT(*) AS n FROM posts WHERE user_id = ?', u.id).n;
   const items = db.all(`${FEED_SQL} WHERE p.user_id = ? ORDER BY p.id DESC LIMIT 30`, req.me.id, u.id).map(r => viewPost(r, req.me.id));
