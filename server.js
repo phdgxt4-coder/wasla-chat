@@ -352,6 +352,7 @@ app.post('/api/signup', async (req, res) => {
     const info = db.run('INSERT INTO users (username, name, pass_hash, is_bot, created_at, pub_key, wrapped_key, recovery_key) VALUES (?, ?, ?, 0, ?, ?, ?, ?)',
       username, name, hash, Date.now(), pub && wrapped ? pub : null, pub && wrapped ? wrapped : null, pub && wrapped && recovery ? recovery : null);
     id = Number(info.lastInsertRowid);
+    log(`signup ok id=${id} pid=${process.pid} users_now=${db.get('SELECT COUNT(*) AS n FROM users').n}`);
   } catch (e) {
     return res.status(409).json({ error: 'username_taken' });
   }
@@ -1646,6 +1647,7 @@ seedGitMusic();
 function start() {
   const started = () => {
     const shownHost = !HOST || HOST === '0.0.0.0' ? 'localhost' : net.isIP(HOST) === 6 ? `[${HOST}]` : HOST;
+    log(`boot pid=${process.pid} host=${require('os').hostname()}`);
     try {
       const st = fs.statSync(path.join(DATA_DIR, 'wasla.db'));
       const mi = fs.readFileSync('/proc/self/mountinfo', 'utf8').split('\n').filter(l => l.includes(' /app/data ') || l.includes(' /app ')).map(l => l.split(' ').slice(4, 5).concat(l.split(' - ')[1] ? l.split(' - ')[1].split(' ').slice(0, 2) : []).join(' '));
