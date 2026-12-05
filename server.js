@@ -1414,10 +1414,12 @@ function closeSockets(userId) {
 }
 // Deletes an account and everything it owns, posts included, then its files and open sockets.
 function removeAccountData(userId) {
+  // بناخد جروبات الحساب قبل المسح، وبعدها نمسح اللي فضل منها من غير أعضاء — وبس دي.
+  let mine = [];
+  try { mine = db.all('SELECT DISTINCT group_id FROM group_members WHERE user_id = ?', userId).map(r => r.group_id); } catch (_) {}
   removeFiles(accounts.deleteAccount(db, userId));
   closeSockets(userId);
-  // حساب بيتمسح ممكن يسيب وراه جروبات من غير أعضاء: بتتشال في نفس اللحظة.
-  try { require('./src/groups').pruneEmptyGroups(db); } catch (e) { log('groups prune: ' + e.message); }
+  try { require('./src/groups').pruneEmptyGroups(db, mine); } catch (e) { log('groups prune: ' + e.message); }
 }
 
 // Account delete (owner). Live rule: needs the current password; any account with or without an email.
@@ -1569,8 +1571,7 @@ app.delete('/api/comments/:id', requireUser, (req, res) => {
 // Encrypted groups (routes under /api/groups).
 const groupsMod = require('./src/groups');
 groupsMod.mount(app, { db, requireUser, sendTo, isContact, isBlockedEither });
-// تنظيف الجروبات الفاضية اللي اتعملت قبل كده: جروب من غير أعضاء بيتشال هو وكل حاجة جواه.
-try { const pruned = groupsMod.pruneEmptyGroups(db); if (pruned) log(`groups: اتمسح ${pruned} جروب من غير أعضاء`); } catch (e) { log('groups prune: ' + e.message); }
+// مفيش مسح تلقائي للجروبات الفاضية وقت التشغيل: بنمسح بس جروبات الحساب اللي اتمسح (تحت).
 
 // Static client. Unknown API paths get JSON, not the page.
 // ---------- explore (استكشاف) ----------

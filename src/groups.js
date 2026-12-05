@@ -472,10 +472,18 @@ function mount(app, deps) {
 }
 
 // جروب من غير أعضاء حاليين = بيانات ميتة (بيحصل لما حسابات أصحابه تتمسح). بيتشال بكله.
-function pruneEmptyGroups(db) {
-  const rows = db.all('SELECT id FROM chat_groups g WHERE g.is_secret = 0 AND NOT EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.pending = 0)');
-  for (const r of rows) db.run('DELETE FROM chat_groups WHERE id = ?', r.id);
-  return rows.length;
+// بتمسح الجروبات اللي فضلت من غير أعضاء، وبس اللي في القائمة المحددة (جروبات الحساب اللي اتمسح).
+// من غير قائمة، مبتعملش حاجة: مفيش مسح جماعي تلقائي عشان منمسحش جروب حد بالغلط.
+function pruneEmptyGroups(db, onlyGroupIds) {
+  if (!Array.isArray(onlyGroupIds) || !onlyGroupIds.length) return 0;
+  let n = 0;
+  for (const id of onlyGroupIds) {
+    const g = db.get('SELECT id FROM chat_groups WHERE id = ? AND is_secret = 0', Number(id));
+    if (!g) continue;
+    const left = db.get('SELECT COUNT(*) AS n FROM group_members WHERE group_id = ? AND pending = 0', g.id).n;
+    if (!left) { db.run('DELETE FROM chat_groups WHERE id = ?', g.id); n++; }
+  }
+  return n;
 }
 
 module.exports = { mount, SCHEMA, MAX_MEMBERS, pruneEmptyGroups };
