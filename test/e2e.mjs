@@ -190,14 +190,15 @@ async function main() {
   for (let i = 0; i < 6; i++) last = await call('POST', '/api/login', { username: 'omar_e2e', password: 'wrongpass' + i });
   ok(last.status === 429 && last.data.error === 'too_many', 'the 6th wrong login for the same name is rate limited');
 
-  // Unlinked logout requires explicit confirmation and deletes that account.
+  // Logout never deletes an account, with or without an email.
   const disposable = await call('POST', '/api/signup', { username: 'logout_e2e', password: PASS });
-  const noConfirm = await call('POST', '/api/logout', {}, disposable.cookie);
-  ok(noConfirm.status === 409 && noConfirm.data.requiresConfirmation && (await call('GET', '/api/me', undefined, disposable.cookie)).status === 200, 'unlinked logout warns and keeps the session until confirmed');
-  const out = await call('POST', '/api/logout', { deleteUnlinked: true }, disposable.cookie);
+  const out = await call('POST', '/api/logout', {}, disposable.cookie);
   const me = await call('GET', '/api/me', undefined, disposable.cookie);
-  const deletedLogin = await call('POST', '/api/login', { username: 'logout_e2e', password: PASS });
-  ok(out.status === 200 && me.status === 401 && deletedLogin.status === 401, 'confirmed logout deletes an unlinked account and ends the session');
+  const stillLogin = await call('POST', '/api/login', { username: 'logout_e2e', password: PASS });
+  ok(out.status === 200 && me.status === 401 && stillLogin.status === 200, 'logout of an unlinked account ends the session and keeps the account');
+  const legacy = await call('POST', '/api/logout', { deleteUnlinked: true }, stillLogin.cookie);
+  const legacyLogin = await call('POST', '/api/login', { username: 'logout_e2e', password: PASS });
+  ok(legacy.status === 200 && legacyLogin.status === 200, 'the old deleteUnlinked flag no longer deletes anything');
 
   // Security headers
   const page = await fetch(BASE + '/');

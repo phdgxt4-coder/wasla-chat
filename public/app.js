@@ -28,7 +28,6 @@ const ERR = {
   not_image: 'لازم تختار صورة (JPG أو PNG أو GIF أو WEBP)',
   bad_email: 'الإيميل مش صح',
   email_taken: 'الإيميل ده متربط بحساب تاني',
-  logout_will_delete: 'تسجيل الخروج من الحساب غير المرتبط سيحذفه نهائيًا.',
   mail_failed: 'مقدرناش نبعت الكود دلوقتي، جرب بعد شوية',
   bad_code: 'الكود مش صح',
   code_expired: 'الكود خلص، اطلب كود جديد',
@@ -359,8 +358,8 @@ function enterApp() {
   showOnly('app');
   $('#meName').textContent = '@' + S.me;
   $('#logoutHint').textContent = S.meEmail
-    ? 'حسابك مربوط ببريد مؤكد؛ تسجيل الخروج ينهي الجلسة ويحفظ الحساب وبياناته.'
-    : 'حسابك غير مربوط ببريد مؤكد؛ تسجيل الخروج سيحذف الحساب وبياناته نهائيًا بعد تأكيدك.';
+    ? 'تسجيل الخروج ينهي الجلسة ويحفظ الحساب وبياناته.'
+    : 'تسجيل الخروج ينهي الجلسة فقط، والحساب وبياناته تفضل. من غير إيميل مربوط لازم تفتكر كلمة السر عشان ترجع.';
   connect();
   loadContacts();
   if (window.WaslaGroups) window.WaslaGroups.init();
@@ -371,8 +370,7 @@ function enterApp() {
 }
 
 async function logoutNow() {
-  const deletesAccount = !S.meEmail;
-  try { await api('POST', '/api/logout', deletesAccount ? { deleteUnlinked: true } : {}); }
+  try { await api('POST', '/api/logout', {}); }
   catch (e) { toast('تعذر إنهاء الجلسة الآن. تحقق من الاتصال وحاول مرة أخرى.'); return; }
   await forgetKey();
   S.me = null; S.meId = null; S.meEmail = false; S.priv = null; S.contacts = []; S.msgs.clear(); S.loaded.clear(); S.byId.clear(); S.queue = [];
@@ -386,9 +384,8 @@ async function forgetKey() {
   try { await idb.del('priv:' + S.me); } catch (e) { /* nothing stored */ }
 }
 
-// Unlinked accounts are intentionally deleted on logout, but only after a specific warning.
+// Logging out never deletes the account.
 function askLogout() {
-  if (!S.meEmail && !window.confirm('هذا الحساب غير مربوط بإيميل. تسجيل الخروج سيحذف الحساب وجميع بياناته نهائيًا ولا يمكن التراجع. هل تريد المتابعة؟')) return;
   logoutNow();
 }
 function askDeleteAccount() {
@@ -1952,8 +1949,8 @@ async function openSettings() {
     const a = await api('GET', '/api/account');
     S.meEmail = a.emailLinked;
     $('#logoutHint').textContent = a.emailLinked
-      ? 'حسابك مربوط ببريد مؤكد؛ تسجيل الخروج ينهي الجلسة ويحفظ الحساب وبياناته.'
-      : 'حسابك غير مربوط ببريد مؤكد؛ تسجيل الخروج سيحذف الحساب وبياناته نهائيًا بعد تأكيدك.';
+      ? 'تسجيل الخروج ينهي الجلسة ويحفظ الحساب وبياناته.'
+      : 'تسجيل الخروج ينهي الجلسة فقط، والحساب وبياناته تفضل. من غير إيميل مربوط لازم تفتكر كلمة السر عشان ترجع.';
     $('#acctMail').textContent = a.emailLinked ? 'متربط بإيميل: ' + a.email : 'مش متربط بإيميل';
     $('#linkBox').classList.toggle('hidden', a.emailLinked);
   } catch (e) { toast(errText(e)); }

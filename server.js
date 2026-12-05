@@ -204,7 +204,7 @@ function timerFor(a, b) {
 }
 function unreadCount(userId, peerId) {
   const cursor = db.get('SELECT last_message_id FROM chat_reads WHERE user_id = ? AND peer_id = ?', userId, peerId);
-  return db.get('SELECT COUNT(*) AS n FROM messages WHERE from_id = ? AND to_id = ? AND id > ?', peerId, userId, cursor ? cursor.last_message_id : 0).n;
+  return db.get('SELECT COUNT(*) AS n FROM messages WHERE from_id = ? AND to_id = ? AND deleted_at IS NULL AND id > ?', peerId, userId, cursor ? cursor.last_message_id : 0).n;
 }
 function advanceReadCursor(userId, peerId) {
   const row = db.get('SELECT MAX(id) AS id FROM messages WHERE from_id = ? AND to_id = ?', peerId, userId);
@@ -404,18 +404,9 @@ app.post('/api/login', async (req, res) => {
 });
 
 app.post('/api/logout', (req, res) => {
+  // Logging out only ends this session. It never deletes the account, with or without an email.
   const token = parseCookies(req.headers.cookie)[COOKIE];
-  const me = currentUser(req);
-  if (me) {
-    const user = db.get('SELECT email, is_bot FROM users WHERE id = ?', me.id);
-    if (user && !user.is_bot && !user.email && !(req.body && req.body.deleteUnlinked === true)) {
-      return res.status(409).json({ error: 'logout_will_delete', requiresConfirmation: true });
-    }
-    if (user && !user.is_bot && !user.email) {
-      removeAccountData(me.id);
-      for (const ws of sockets.get(me.id) || []) ws.close();
-    } else if (token) db.run('DELETE FROM sessions WHERE token_hash = ?', tokenHash(token));
-  }
+  if (token && currentUser(req)) db.run('DELETE FROM sessions WHERE token_hash = ?', tokenHash(token));
   clearSessionCookie(res);
   res.json({ ok: true });
 });
@@ -807,7 +798,7 @@ function musicAdmin(req) { return req.me && req.me.username === MUSIC_ADMIN_USER
 // The owner publishes songs by committing audio files to the "music/" folder in
 // this repository (see music/README.md). Every deploy imports them into the
 // shared library automatically: no admin login or upload from the site needed.
-const MUSIC_SEED_DIR = path.join(__dirname, 'music');
+const MUSIC_SEED_DIR = process.env.MUSIC_SEED_DIR || path.join(__dirname, 'music');
 const MUSIC_SEED_MIME = { '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.wav': 'audio/wav', '.aac': 'audio/aac', '.flac': 'audio/flac', '.opus': 'audio/ogg' };
 function seedGitMusic() {
   try {
@@ -866,17 +857,18 @@ function seedGitMusic() {
       fs.mkdirSync(UPLOAD_ABS, { recursive: true });
       try { fs.writeFileSync(path.join(UPLOAD_ABS, name), buf, { flag: 'wx', mode: 0o640 }); }
       catch (err) { if (err.code !== 'EEXIST') throw err; }
-      db.run('INSERT INTO music_tracks (title, artist, lyrics, file, mime, created_at, active) VALUES (?, ?, ?, ?, ?, ?, 1)',
+      db.run('INSERT INTO music_tracks (title, artist, lyrics, file, mime, created_at, active, from_repo) VALUES (?, ?, ?, ?, ?, ?, 1, 1)',
         e.title, e.artist, e.lyrics, name, mime, Date.now());
       added++;
     }
-    // With a manifest as the source of truth: a track dropped from it is hidden,
-    // even if its audio file is still in the folder.
-    if (fs.existsSync(manifestPath)) {
-      for (const r of db.all('SELECT id, file FROM music_tracks WHERE active = 1')) {
-        if (wantedNames.has(r.file) && !entries.some(e => crypto.createHash('md5').update(e.file).digest('hex') + '.mus' === r.file)) {
-          db.run('UPDATE music_tracks SET active = 0 WHERE id = ?', r.id);
-        }
+    // A song that came from the repo folder is hidden when its line leaves tracks.json (or its file is gone),
+    // and shown again when the line comes back. Songs the admin published on the site are never touched:
+    // their file names are random, and they are not marked from_repo.
+    const folderNames = new Set(fs.readdirSync(MUSIC_SEED_DIR).filter(f => MUSIC_SEED_MIME[path.extname(f).toLowerCase()])
+      .map(f => crypto.createHash('md5').update(f).digest('hex') + '.mus'));
+    for (const r of db.all('SELECT id, file, from_repo FROM music_tracks WHERE active = 1')) {
+      if ((r.from_repo || folderNames.has(r.file)) && !wantedNames.has(r.file)) {
+        db.run('UPDATE music_tracks SET active = 0 WHERE id = ?', r.id);
       }
     }
     if (added) log(`music seed: اتضافت ${added} أغنية من مجلد music`);

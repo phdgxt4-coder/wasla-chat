@@ -79,14 +79,12 @@ try {
   check(normal.status === 200 && normal.cookie && !/max-age=/i.test(normal.setCookie), 'Remember Me off sets a browser-session cookie, not a persistent cookie');
   const csrf = await call('POST', '/api/logout', {}, normal.cookie, 'https://attacker.invalid');
   check(csrf.status === 403 && (await call('GET', '/api/me', undefined, normal.cookie)).status === 200, 'cross-origin state-changing request is rejected without invalidating the session');
-  const warning = await call('POST', '/api/logout', {}, normal.cookie);
-  check(warning.status === 409 && warning.data.requiresConfirmation && (await call('GET', '/api/me', undefined, normal.cookie)).status === 200, 'unlinked logout requires confirmation and keeps the session beforehand');
-  const out = await call('POST', '/api/logout', { deleteUnlinked: true }, normal.cookie);
-  check(out.status === 200 && (await call('GET', '/api/me', undefined, normal.cookie)).status === 401, 'confirmed unlinked logout invalidates the session');
+  const out = await call('POST', '/api/logout', {}, normal.cookie);
+  check(out.status === 200 && (await call('GET', '/api/me', undefined, normal.cookie)).status === 401, 'unlinked logout invalidates the session');
   const dbAfterLogout = new Database(dbFile);
   const removed = dbAfterLogout.prepare('SELECT COUNT(*) AS n FROM users WHERE username = ?').get('remember_test').n;
   dbAfterLogout.close();
-  check(removed === 0, 'confirmed unlinked logout deletes the account');
+  check(removed === 1, 'unlinked logout keeps the account');
 
   const expirySignup = await call('POST', '/api/signup', { username: 'expiry_test', password: PASS });
   const expiryLogin = await call('POST', '/api/login', { username: 'expiry_test', password: PASS, remember: true });

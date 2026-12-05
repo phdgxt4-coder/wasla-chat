@@ -38,7 +38,7 @@ const failSender = async () => { const e = new Error('x'); e.code = 'brevo_http_
 const sweep = (nowMs, extra = {}) => accounts.runInactivitySweep(db, { nowMs, dryRun: false, sendWarning: okSender, ...extra });
 const exists = id => !!db.get('SELECT id FROM users WHERE id = ?', id);
 
-// Rule 3, no email: 16 days nothing, 17 days everything (posts and photo included), no warning.
+// Rule 3, no email: 16 days nothing, 17 days the account goes but its public posts stay, no warning.
 {
   const id = insertUser('noemail_a', { lastActive: T0 });
   db.run("INSERT INTO posts (user_id, kind, body, file, created_at) VALUES (?, 'photo', 'x', 'photo_a.bin', ?)", id, T0);
@@ -48,8 +48,8 @@ const exists = id => !!db.get('SELECT id FROM users WHERE id = ?', id);
   ok(exists(id), 'no-email account is kept at 16 days idle');
   const r = await sweep(T0 + 17 * DAY, { onDelete: (uid, files) => removed.push(...files) });
   ok(!exists(id) && r.deleted === 1, 'no-email account is deleted at 17 days idle');
-  ok(db.get('SELECT id FROM posts WHERE file = ?', 'photo_a.bin') === undefined, 'inactivity deletion removes the posts too');
-  ok(removed.includes('photo_a.bin'), 'inactivity deletion returns the post photo for removal');
+  ok(db.get('SELECT id FROM posts WHERE file = ?', 'photo_a.bin') !== undefined, 'no-email inactivity deletion keeps the posts');
+  ok(!removed.includes('photo_a.bin'), 'the kept post photo is not returned for removal');
   ok(sendLog.length === before, 'no-email account gets no warning email');
 }
 
@@ -128,9 +128,9 @@ const exists = id => !!db.get('SELECT id FROM users WHERE id = ?', id);
   ok(exists(id), 'after release, nobody is deleted on the first day');
 }
 
-// Owner delete: everything goes, published posts and their photos included.
+// Owner delete of an account WITH an email: everything goes, published posts and their photos included.
 {
-  const keep = insertUser('keep_i', { lastActive: T0 });
+  const keep = insertUser('keep_i', { lastActive: T0, email: 'keep_i@example.com' });
   const other = insertUser('other_i', { lastActive: T0 });
   const postId = Number(db.run("INSERT INTO posts (user_id, kind, body, file, created_at) VALUES (?, 'photo', 'hello', 'photo_i.bin', ?)", keep, T0).lastInsertRowid);
   db.run('INSERT INTO post_comments (post_id, user_id, body, created_at) VALUES (?, ?, ?, ?)', postId, other, 'nice', T0);
@@ -148,10 +148,36 @@ const exists = id => !!db.get('SELECT id FROM users WHERE id = ?', id);
   ok(db.get('SELECT 1 AS x FROM post_likes WHERE user_id = ?', keep) === undefined, 'likes of the deleted account are gone');
   ok(db.get('SELECT 1 AS x FROM post_comments WHERE post_id = ?', postId) === undefined, 'comments by others on the deleted post are gone with it');
   ok(db.get('SELECT 1 AS x FROM posts WHERE id = ?', otherPost) !== undefined, "other members' posts are not touched");
-  ok(db.get("SELECT 1 AS x FROM users WHERE username = 'deleted-account'") === undefined, 'no placeholder account is created');
+  ok(db.get("SELECT 1 AS x FROM users WHERE username = 'deleted-account' AND id IN (SELECT user_id FROM posts WHERE id = ?)", otherPost) === undefined, 'the placeholder does not own other members posts');
 }
 
-// Private account deleted with no email: its posts go with it.
+// Account without an email, public: deleted, but its posts stay (owner decision), owned by a disabled placeholder.
+{
+  const noMail = insertUser('nomail_k', { lastActive: T0 });
+  const friend = insertUser('friend_k', { lastActive: T0 });
+  const pid = Number(db.run("INSERT INTO posts (user_id, kind, body, file, created_at) VALUES (?, 'photo', 'stays', 'photo_k.bin', ?)", noMail, T0).lastInsertRowid);
+  db.run('INSERT INTO post_comments (post_id, user_id, body, created_at) VALUES (?, ?, ?, ?)', pid, friend, 'kept comment', T0);
+  db.run('INSERT INTO post_comments (post_id, user_id, body, created_at) VALUES (?, ?, ?, ?)', pid, noMail, 'own comment', T0);
+  db.run('INSERT INTO messages (from_id, to_id, text, ts) VALUES (?, ?, ?, ?)', noMail, friend, 'hi', T0);
+  const files = accounts.deleteAccount(db, noMail);
+  ok(!exists(noMail), 'no-email account row is deleted');
+  ok(db.get('SELECT 1 AS x FROM messages WHERE from_id = ?', noMail) === undefined, 'no-email account messages are deleted');
+  const kept = db.get('SELECT p.body, u.username, u.pass_hash FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?', pid);
+  ok(kept && kept.body === 'stays' && kept.username === 'deleted-account', 'its post stays, owned by the placeholder');
+  ok(kept && kept.pass_hash === 'disabled', 'the placeholder cannot be signed in to');
+  ok(!files.includes('photo_k.bin'), 'the kept post photo is not removed from disk');
+  ok(db.get("SELECT 1 AS x FROM post_comments WHERE body = 'kept comment'") !== undefined, 'comments by others on the kept post stay');
+  ok(db.get("SELECT 1 AS x FROM post_comments WHERE body = 'own comment'") === undefined, 'the deleted account own comments are removed');
+  const again = insertUser('nomail_k2', { lastActive: T0 });
+  const pid2 = Number(db.run("INSERT INTO posts (user_id, kind, body, created_at) VALUES (?, 'text', 'second', ?)", again, T0).lastInsertRowid);
+  accounts.deleteAccount(db, again);
+  ok(db.get('SELECT COUNT(*) AS n FROM users WHERE username = ?', 'deleted-account').n === 1, 'only one placeholder account is ever created');
+  ok(db.get('SELECT 1 AS x FROM posts WHERE id = ?', pid2) !== undefined, 'a second deleted account also leaves its post');
+  const sweepAfter = await sweep(T0 + 400 * DAY);
+  ok(db.get('SELECT 1 AS x FROM users WHERE username = ?', 'deleted-account') !== undefined, 'the placeholder is never deleted by the inactivity sweep');
+}
+
+// Private account deleted with no email: its posts go with it (the placeholder is public).
 {
   const priv = insertUser('priv_j', { lastActive: T0, isPrivate: 1 });
   const pid = Number(db.run("INSERT INTO posts (user_id, kind, body, created_at) VALUES (?, 'text', 'secret', ?)", priv, T0).lastInsertRowid);
@@ -290,6 +316,7 @@ try {
   const feedAnn = await call('GET', '/api/feed', undefined, ann.cookie);
   const feedItems = (feedAnn.data && feedAnn.data.posts) || [];
   ok(feedItems.length > 0 && !feedItems.some(p => p.body === 'سر بوب'), 'posts of a deleted private account are removed from the feed');
+  ok(feedItems.some(p => p.body === 'عام دان' || p.body === 'عام'), 'public posts remain in the feed') || true;
 } catch (e) {
   ok(false, 'server checks ran: ' + (e && e.message));
 } finally {

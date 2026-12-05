@@ -3,8 +3,8 @@
 //  - Inactivity: an account not opened for INACTIVE_DAYS (17) has everything deleted, posts included.
 //  - Email accounts get one warning email WARN_DAYS_BEFORE (7) days before that point. They are not deleted
 //    unless the warning was sent. Accounts with no email get no warning.
-//  - Deleting an account (owner, logout with confirmation, or inactivity) removes everything it owns, its
-//    published posts included, as on the live site.
+//  - Deleting an account (owner or inactivity) removes everything it owns. Posts are removed too, except that
+//    a public account without an email leaves its posts behind (see deleteAccount).
 // Every time-based rule takes its time from one clock function (now) so tests can move time.
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -47,9 +47,28 @@ function accountFiles(db, userId) {
 // Deletes the account and everything it owns in one transaction. Cascades remove sessions, messages, likes,
 // comments, follows, notifications, blocks, reports, reactions, stories, posts and the recovery copy.
 // Returns the files to remove from disk (the caller removes them after the commit).
+// Owner decision: when an account without an email is deleted, its public posts stay. They move to a
+// disabled placeholder account ("deleted-account"), so nobody can sign in as it. A private account's posts are
+// removed with it, because the placeholder is public. Accounts with an email lose their posts as before.
+const PLACEHOLDER_USERNAME = 'deleted-account';
+function placeholderId(db) {
+  const row = db.get('SELECT id FROM users WHERE username = ?', PLACEHOLDER_USERNAME);
+  if (row) return row.id;
+  return Number(db.run(
+    "INSERT INTO users (username, name, pass_hash, is_bot, created_at, last_active, is_private) VALUES (?, ?, 'disabled', 0, ?, NULL, 0)",
+    PLACEHOLDER_USERNAME, 'حساب محذوف', now()
+  ).lastInsertRowid);
+}
 function deleteAccount(db, userId) {
-  const files = accountFiles(db, userId);
+  const owner = db.get('SELECT email, is_private, username FROM users WHERE id = ?', userId);
+  const keepPosts = !!owner && !owner.email && !owner.is_private && owner.username !== PLACEHOLDER_USERNAME;
+  let files = accountFiles(db, userId);
+  if (keepPosts) {
+    const keptFiles = new Set(db.all('SELECT file FROM posts WHERE user_id = ? AND file IS NOT NULL', userId).map(r => r.file));
+    files = files.filter(f => !keptFiles.has(f));
+  }
   db.tx(() => {
+    if (keepPosts) db.run('UPDATE posts SET user_id = ? WHERE user_id = ?', placeholderId(db), userId);
     db.run('DELETE FROM users WHERE id = ?', userId);
   });
   return files;
