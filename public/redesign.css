@@ -509,26 +509,26 @@ body {
 
 /* Profile: keep member-uploaded images; provide a licensed default cover only if none is set. */
 #paneMe { background: #f4f1ea; }
-#paneMe .prof { width: min(100%, 1040px); margin-inline: auto; background: #f4f1ea; }
+#paneMe .prof, #profHost .prof { width: min(100%, 1040px); margin-inline: auto; background: #f4f1ea; }
 #profCover.cover { height: clamp(210px, 30vw, 320px); background-color: #425f55; background-position: center 52%; }
 #profCover.cover:not([style*="url"]) { background-image: linear-gradient(90deg, rgba(16,39,34,.06), rgba(16,39,34,.24)), url('/assets/wasla-cafe.jpg'); }
 #profCover.cover::before { display: none !important; }
-#paneMe .prof-head { gap: 18px; padding-inline: clamp(18px, 4vw, 42px); margin-top: -58px; }
-#paneMe .prof-av { width: 116px; height: 116px; border: 5px solid #f4f1ea; background: #dfebe3; color: #315f50; box-shadow: 0 7px 22px rgba(40,54,46,.12); }
-#paneMe .prof-txt { padding-bottom: 9px; }
-#paneMe .prof-txt b { color: var(--ink); font-size: 1.5rem; }
-#paneMe .prof-txt small { color: var(--muted); }
-#paneMe .prof-stats { margin: 17px clamp(18px, 4vw, 42px) 0; padding: 15px 8px; border: 1px solid var(--line); border-radius: 18px; background: #fffdf9; }
-#paneMe .prof-stats .stat + .stat { border-inline-start: 1px solid #eee9df; }
-#paneMe .prof-stats b { color: var(--ink); }
-#paneMe .prof-stats small { color: var(--muted); }
-#paneMe .prof-actions { gap: 9px; padding: 16px clamp(18px, 4vw, 42px) 7px; }
-#paneMe .prof-actions label, #paneMe .prof-actions .mini { min-height: 44px; border: 1px solid #d9e4dc; border-radius: 12px; background: #e8f0ea; color: #315d50; }
-#paneMe .prof-actions .mini { background: var(--accent); color: #fff; }
-#paneMe .prof-actions .mini.ghost { border-color: var(--line); background: #fffdf9; color: #315d50; }
-#paneMe .prof-grid { margin-top: 18px; gap: 5px; }
-#paneMe .prof-tile { border-radius: 8px; }
-#paneMe .prof-items { width: min(100%, 850px); padding: 15px clamp(16px, 3vw, 30px) 30px; }
+#paneMe .prof-head, #profHost .prof-head { gap: 18px; padding-inline: clamp(18px, 4vw, 42px); margin-top: -58px; }
+#paneMe .prof-av, #profHost .prof-av { width: 116px; height: 116px; border: 5px solid #f4f1ea; background: #dfebe3; color: #315f50; box-shadow: 0 7px 22px rgba(40,54,46,.12); }
+#paneMe .prof-txt, #profHost .prof-txt { padding-bottom: 9px; }
+#paneMe .prof-txt b, #profHost .prof-txt b { color: var(--ink); font-size: 1.5rem; }
+#paneMe .prof-txt small, #profHost .prof-txt small { color: var(--muted); }
+#paneMe .prof-stats, #profHost .prof-stats { margin: 17px clamp(18px, 4vw, 42px) 0; padding: 15px 8px; border: 1px solid var(--line); border-radius: 18px; background: #fffdf9; }
+#paneMe .prof-stats .stat + .stat, #profHost .prof-stats .stat + .stat { border-inline-start: 1px solid #eee9df; }
+#paneMe .prof-stats b, #profHost .prof-stats b { color: var(--ink); }
+#paneMe .prof-stats small, #profHost .prof-stats small { color: var(--muted); }
+#paneMe .prof-actions, #profHost .prof-actions { gap: 9px; padding: 16px clamp(18px, 4vw, 42px) 7px; }
+#paneMe .prof-actions label, #paneMe .prof-actions .mini, #profHost .prof-actions label, #profHost .prof-actions .mini { min-height: 44px; border: 1px solid #d9e4dc; border-radius: 12px; background: #e8f0ea; color: #315d50; }
+#paneMe .prof-actions .mini, #profHost .prof-actions .mini { background: var(--accent); color: #fff; }
+#paneMe .prof-actions .mini.ghost, #profHost .prof-actions .mini.ghost { border-color: var(--line); background: #fffdf9; color: #315d50; }
+#paneMe .prof-grid, #profHost .prof-grid { margin-top: 18px; gap: 5px; }
+#paneMe .prof-tile, #profHost .prof-tile { border-radius: 8px; }
+#paneMe .prof-items, #profHost .prof-items { width: min(100%, 850px); padding: 15px clamp(16px, 3vw, 30px) 30px; }
 
 /* Settings: calm account sheet with clear section rhythm and familiar controls. */
 #paneSettings { background: #f4f1ea; }
@@ -616,14 +616,14 @@ body {
   #paneFeed .card, #paneMe .card, #paneExplore .card { padding: 14px; }
   #paneFeed .post-body { margin-top: 10px; font-size: .96rem; }
   #profCover.cover { height: 124px; }
-  #paneMe .prof-head { gap: 10px; padding-inline: 14px; margin-top: -36px; align-items: flex-start; }
-  #paneMe .prof-av { width: 72px; height: 72px; border-width: 3px; flex: 0 0 72px; }
-  #paneMe .prof-txt { padding-top: 40px; padding-bottom: 0; }
-  #paneMe .prof-txt b { font-size: 1.15rem; }
-  #paneMe .prof-stats { margin: 14px 14px 0; padding: 11px 6px; }
-  #paneMe .prof-stats b { font-size: 1.12rem; }
-  #paneMe .prof-actions { gap: 7px; padding: 13px 14px 5px; }
-  #paneMe .prof-actions label, #paneMe .prof-actions .mini { min-height: 42px; padding-inline: 12px; font-size: .83rem; }
+  #paneMe .prof-head, #profHost .prof-head { gap: 10px; padding-inline: 14px; margin-top: -36px; align-items: flex-start; }
+  #paneMe .prof-av, #profHost .prof-av { width: 72px; height: 72px; border-width: 3px; flex: 0 0 72px; }
+  #paneMe .prof-txt, #profHost .prof-txt { padding-top: 40px; padding-bottom: 0; }
+  #paneMe .prof-txt b, #profHost .prof-txt b { font-size: 1.15rem; }
+  #paneMe .prof-stats, #profHost .prof-stats { margin: 14px 14px 0; padding: 11px 6px; }
+  #paneMe .prof-stats b, #profHost .prof-stats b { font-size: 1.12rem; }
+  #paneMe .prof-actions, #profHost .prof-actions { gap: 7px; padding: 13px 14px 5px; }
+  #paneMe .prof-actions label, #paneMe .prof-actions .mini, #profHost .prof-actions label, #profHost .prof-actions .mini { min-height: 42px; padding-inline: 12px; font-size: .83rem; }
   #paneSettings .set { padding: 14px 12px calc(24px + env(safe-area-inset-bottom)); gap: 13px; }
   #paneSettings .set-head h2 { font-size: 1.35rem; }
 }
@@ -1239,3 +1239,78 @@ a.lnk { color: var(--accent, #176f63); text-decoration: underline; text-underlin
 .post-body a, .bubble a, .post a, .ex-card a, .ex-card-info small a, .msg-body a {
   overflow-wrap: anywhere; word-break: break-word; text-decoration: underline;
 }
+
+/* ---------- الهاشتاج والترند وصفحة الوسم ---------- */
+/* الوسم جوه نص المنشور: بيفتح صفحته، وشكله زي لينك */
+.tag-lnk {
+  display: inline; border: 0; background: transparent; padding: 0; margin: 0;
+  color: var(--accent); font: inherit; font-weight: 700; cursor: pointer;
+  overflow-wrap: anywhere; text-align: start;
+}
+.tag-lnk:hover, .tag-lnk:active { text-decoration: underline; }
+/* شرايح الترند في الاستكشاف */
+.tag-row { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0 8px; }
+.tag-chip {
+  display: inline-flex; align-items: baseline; gap: 6px; min-height: 40px;
+  padding: 8px 13px; border: 1px solid var(--line); border-radius: 14px;
+  background: var(--card); color: var(--ink); font: inherit; cursor: pointer;
+}
+.tag-chip b { font-size: .95rem; }
+.tag-chip small { color: var(--muted); font-size: .74rem; }
+.tag-chip:hover { border-color: var(--accent); }
+
+/* صفحة الوسم: شاشة لوحدها فوق الاستكشاف، والتاب بار بيفضل ظاهر تحتها */
+.tag-screen {
+  position: fixed; inset: 0; z-index: 120; display: flex; flex-direction: column;
+  background: var(--bg); color: var(--ink);
+  overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  padding-bottom: calc(72px + env(safe-area-inset-bottom));
+}
+.tag-bar {
+  position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px;
+  min-height: 56px; padding: 8px 12px; background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.tag-back {
+  width: 40px; height: 40px; flex: none; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--card); color: var(--ink); font-size: 17px; line-height: 1;
+}
+.tag-head-txt { display: flex; flex-direction: column; min-width: 0; }
+.tag-title { font-size: 1.05rem; overflow-wrap: anywhere; }
+.tag-count { color: var(--muted); font-size: .78rem; }
+.tag-feed { width: min(100%, 720px); margin-inline: auto; padding: 12px 12px 8px; }
+.tag-foot { display: flex; justify-content: center; padding: 4px 12px 16px; }
+
+/* بروفايل حد تاني: شاشة لوحدها فوق التطبيق (قبل كده كانت من غير ستايل) */
+.prof-screen {
+  position: fixed; inset: 0; z-index: 120; display: flex; flex-direction: column;
+  background: var(--bg); color: var(--ink); overflow: hidden;
+}
+.prof-bar {
+  display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 8px 12px;
+  background: var(--bg); border-bottom: 1px solid var(--line); flex: none;
+}
+.prof-bar button {
+  width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--card); color: var(--ink); font-size: 17px; line-height: 1;
+}
+.prof-bar b { font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#profHost { flex: 1; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+
+/* الشاشتين دول بره البانلز، فبياخدوا ألوان الثيم الحالي بنفسهم (فاتح أو داكن) */
+.tag-screen .card, #profHost .card {
+  background: var(--card); border: 1px solid var(--line); color: var(--ink);
+  box-shadow: var(--shadow-card);
+}
+.tag-screen .post-body, #profHost .post-body { color: var(--ink); }
+.tag-screen .post-head .avatar, #profHost .post-head .avatar { box-shadow: 0 0 0 3px var(--card), 0 0 0 4px var(--line); }
+.tag-screen .who small, #profHost .who small { color: var(--muted); }
+.tag-screen .linkish, #profHost .linkish { color: var(--accent); }
+.tag-screen .act, #profHost .act { border-color: var(--line); background: var(--bg2); color: var(--muted); }
+.tag-screen .actions, #profHost .actions { border-top: 1px solid var(--line); }
+.tag-screen .tag-back, .prof-bar button { border-color: var(--line); background: var(--card); color: var(--ink); }
+#profHost .prof { background: var(--bg); }
+#profHost .prof-stats { background: var(--card); border: 1px solid var(--line); }
+#profHost .prof-txt b, #profHost .prof-display { color: var(--ink); }
+#profHost .prof-txt small, #profHost .prof-bio, #profHost .prof-meta { color: var(--muted); }
+#profHost .cover { background-color: #425f55; }

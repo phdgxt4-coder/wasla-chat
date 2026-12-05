@@ -146,6 +146,13 @@ function openDatabase(file) {
       created_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS post_comments_post ON post_comments(post_id, id);
+    CREATE TABLE IF NOT EXISTS post_tags (
+      post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+      tag TEXT NOT NULL,             -- الوسم بحروف صغيرة (من غير #)
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (post_id, tag)
+    );
+    CREATE INDEX IF NOT EXISTS post_tags_tag ON post_tags(tag, post_id);
     CREATE TABLE IF NOT EXISTS stories (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

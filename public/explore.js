@@ -122,6 +122,25 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     } catch (e) { }
   }
 
+  // الترند: أكتر الوسوم اللي الناس بتكتبها في آخر أسبوع، والضغط على أي واحد بيفتح صفحته.
+  async function loadTrends() {
+    const box = $('#exTags');
+    if (!box) return;
+    try {
+      const r = await api('GET', '/api/tags/trends');
+      if (!r.tags || !r.tags.length) { $('#exTagsBlock').classList.add('hidden'); return; }
+      $('#exTagsBlock').classList.remove('hidden');
+      box.replaceChildren(...r.tags.map(t => {
+        const chip = el('button', { class: 'tag-chip', type: 'button' }, [
+          el('b', { text: '#' + t.tag }),
+          el('small', { text: A().fmtCount(t.posts) + ' منشور' }),
+        ]);
+        chip.onclick = () => { if (window.WaslaTags) window.WaslaTags.open(t.tag); };
+        return chip;
+      }));
+    } catch (e) { }
+  }
+
   function paintEmpty() {
     const box = $('#exEmpty');
     if (st.posts.length) { box.classList.add('hidden'); return; }
@@ -242,6 +261,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
 
     loadPeople(false);
     loadGroups(false);
+    loadTrends();
     loadHistory();
   }
 

@@ -15,6 +15,7 @@ const { cleanUsername, validUsername, validPassword, cleanName, cleanText, clean
 const uploads = require('./src/uploads');
 const mail = require('./src/mail');
 const accounts = require('./src/accounts');
+const postTags = require('./src/tags');
 const { botAnswer } = require('./src/bot');
 
 // ---------- config (see .env.example) ----------
@@ -47,6 +48,10 @@ const BOOT_AT = new Date().toISOString();
 
 // Expired sessions are dropped at boot.
 db.run('DELETE FROM sessions WHERE expires_at < ?', Date.now());
+
+// الوسوم: المنشورات القديمة اللي فيها # بتتسجل في جدول الوسوم مرة واحدة بعد التحديث.
+const tagsBackfilled = postTags.backfillTags(db);
+if (tagsBackfilled) log('tags: backfilled ' + tagsBackfilled + ' hashtags from older posts');
 
 // ---------- rate limits ----------
 const loginByUser = makeLimiter({ limit: 5, windowMs: 15 * 60 * 1000 });
@@ -1146,6 +1151,34 @@ app.get('/api/videos', requireUser, (req, res) => {
   res.json({ videos: rows.map(r => viewPost(r, req.me.id)) });
 });
 
+// الوسوم: الترند من آخر ٧ أيام، وصفحة الوسم بمنشوراته.
+const TAG_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+app.get('/api/tags/trends', requireUser, (req, res) => {
+  const since = Date.now() - TAG_WINDOW_MS;
+  const rows = db.all(`SELECT t.tag AS tag, COUNT(*) AS n, MAX(p.id) AS last
+    FROM post_tags t JOIN posts p ON p.id = t.post_id JOIN users u ON u.id = p.user_id
+    WHERE p.created_at >= ? AND u.is_bot = 0 AND u.username <> 'deleted-account' AND u.is_private = 0
+      AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
+    GROUP BY t.tag ORDER BY n DESC, last DESC LIMIT 12`, since, req.me.id, req.me.id);
+  res.json({ tags: rows.map(r => ({ tag: r.tag, posts: r.n })) });
+});
+
+app.get('/api/tags/:tag', requireUser, (req, res) => {
+  const tag = postTags.norm(req.params.tag);
+  if (!tag) return res.status(404).json({ error: 'bad_tag' });
+  const before = validId(req.query.before) || Number.MAX_SAFE_INTEGER;
+  const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 15));
+  const rows = db.all(`${FEED_SQL} JOIN post_tags tg ON tg.post_id = p.id AND tg.tag = ?
+    WHERE p.id < ? AND u.is_bot = 0 AND u.username <> 'deleted-account'
+      AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
+      AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))
+    ORDER BY p.id DESC LIMIT ?`, req.me.id, tag, before, req.me.id, req.me.id, req.me.id, req.me.id, limit);
+  const total = db.get(`SELECT COUNT(*) AS n FROM post_tags t JOIN posts p ON p.id = t.post_id JOIN users u ON u.id = p.user_id
+    WHERE t.tag = ? AND u.is_bot = 0 AND u.username <> 'deleted-account'`, tag).n;
+  res.json({ tag, total, posts: rows.map(r => viewPost(r, req.me.id)) });
+});
+
 // المقطع المختار من الأغنية: البداية بالثانية والطول (٣٠ ثانية كحد أقصى).
 const postClip = (start, len) => ({
   start: Math.max(0, Math.min(3600, Math.round(Number(start) || 0))),
@@ -1162,6 +1195,7 @@ app.post('/api/posts', requireUser, (req, res) => {
   postByUser.hit(key);
   const clip = postClip(req.body && req.body.music_start, req.body && req.body.music_len);
   const info = db.run("INSERT INTO posts (user_id, kind, body, file, created_at, music_track_id, music_start, music_len) VALUES (?, 'text', ?, NULL, ?, ?, ?, ?)", req.me.id, body || '', Date.now(), musicId, clip.start, clip.len);
+  postTags.saveTags(db, Number(info.lastInsertRowid), body || '');
   res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
 });
 
@@ -1177,6 +1211,7 @@ app.post('/api/posts/photo', requireUser, rawImage, (req, res) => {
   uploadByUser.hit(key);
   const clip = postClip(req.query.music_start, req.query.music_len);
   const info = db.run("INSERT INTO posts (user_id, kind, body, file, created_at, music_track_id, music_start, music_len) VALUES (?, 'photo', ?, ?, ?, ?, ?, ?)", req.me.id, caption, saved.name, Date.now(), musicId, clip.start, clip.len);
+  postTags.saveTags(db, Number(info.lastInsertRowid), caption);
   res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
 });
 
@@ -1202,6 +1237,7 @@ app.post('/api/posts/video', requireUser, rawVideo, async (req, res) => {
   }
   postByUser.hit(key);
   const info = db.run("INSERT INTO posts (user_id, kind, body, file, video_url, video_host, surface, created_at) VALUES (?, 'video', ?, NULL, ?, ?, ?, ?)", req.me.id, caption || '', up.url, up.provider, surface, Date.now());
+  postTags.saveTags(db, Number(info.lastInsertRowid), caption || '');
   res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
 });
 

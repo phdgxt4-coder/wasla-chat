@@ -2483,9 +2483,22 @@ async function linkConfirm() {
 }
 
 // ---------- navigation ----------
+// الشاشات اللي بتتفتح لوحدها فوق التطبيق (صفحة وسم، بروفايل حد تاني): أي تنقل بيقفلها.
+function closeOverlays() {
+  if (window.WaslaTags && window.WaslaTags.hide) window.WaslaTags.hide();
+  const ps = document.getElementById('profScreen');
+  if (ps && !ps.classList.contains('hidden')) {
+    ps.classList.add('hidden');
+    const pbox = document.getElementById('profBox'), ppane = document.getElementById('paneMe');
+    if (pbox && ppane) ppane.appendChild(pbox);
+    document.body.style.overflow = '';
+    S.profileUser = null;
+  }
+}
 function showTab(name) {
   // شريط التابات بيفضل ظاهر فوق الريلز، فأي تاب بيقفل الريل ويرجع للتطبيق.
   if (window.WaslaReels && document.getElementById('reels') && !document.getElementById('reels').classList.contains('hidden')) window.WaslaReels.close();
+  closeOverlays();
   if (name !== 'settings') S.tab = name;
   for (const b of $$('[data-tab]')) b.classList.toggle('on', b.dataset.tab === name);
   for (const p of $$('.pane')) p.classList.toggle('on', p.id === 'pane' + name[0].toUpperCase() + name.slice(1));
@@ -2510,6 +2523,7 @@ function wire() {
   for (const b of $$('[data-tab]')) b.addEventListener('click', () => {
     // تبويب الريلز بيفتح شاشة الريلز فوق التطبيق، مش بينقل بانل.
     if (b.dataset.tab === 'reels') {
+      closeOverlays();
       for (const x of $$('[data-tab]')) x.classList.toggle('on', x.dataset.tab === 'reels');
       if (window.WaslaReels) window.WaslaReels.open();
       return;
@@ -2520,7 +2534,7 @@ function wire() {
     $('#sideBox').dataset.view = b.dataset.view;
     document.querySelectorAll('.side-tabs button').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', String(on)); });
   });
-  $('#newPostBtn').onclick = openComposer;
+  $('#newPostBtn').onclick = () => { closeOverlays(); openComposer(); };
   $('#cpClose').onclick = () => { if (publishAbort) { publishAbort.abort(); return; } closeComposer(); };
   $('#cpCancel').onclick = () => { if (publishAbort) publishAbort.abort(); };
   for (const b of $$('.cp-type')) b.onclick = async () => {
