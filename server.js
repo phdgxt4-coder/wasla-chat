@@ -2246,7 +2246,13 @@ app.get('/app', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'app.html')));
 app.get('/download', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'app.html')));
 app.get('/reels', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'reels.html')));
 // صفحة النشر الوحيدة: منشور أو ريل أو قصة، وكل مسارات النشر بتروح عليها.
-app.get('/publish', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'publish.html')));
+// النشر مابقاش صفحة مستقلة: أي لينك دايركت على /publish بيفتح التطبيق وأوفرلاي النشر جواه.
+// الـ iframe بتاع الأوفرلاي هو الوحيد اللي بياخد الصفحة نفسها، وبـ embed=1.
+app.get('/publish', (req, res) => {
+  if (String(req.query.embed) === '1') return res.sendFile(path.join(PUBLIC_DIR, 'publish.html'));
+  const t = String(req.query.type || '').trim();
+  res.redirect(302, '/?publish=1' + (/^(post|reel|story)$/.test(t) ? '&type=' + t : ''));
+});
 app.use(express.static(path.join(__dirname, 'public'), {
   index: 'index.html', dotfiles: 'ignore', maxAge: 0,
   setHeaders: (res, file) => {

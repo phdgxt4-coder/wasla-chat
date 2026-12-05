@@ -436,6 +436,13 @@ function enterApp() {
   // A screen can be opened straight from a link (?tab=explore|reels|chat|me), like the tab bar on /publish.
   const wantTab = new URLSearchParams(location.search).get('tab');
   if (wantTab && /^(explore|reels|chat|me)$/.test(wantTab)) { try { showTab(wantTab); } catch (e) { /* keep the default tab */ } }
+  // لينك /publish الدايركت بقى يوصّل هنا (?publish=1) ويفتح أوفرلاي النشر جوه الشل.
+  const q = new URLSearchParams(location.search);
+  if (q.get('publish')) {
+    const ptype = q.get('type');
+    try { history.replaceState(null, '', '/'); } catch (e) { /* keep the url */ }
+    setTimeout(() => { if (window.WaslaPublish) window.WaslaPublish.open(/^(post|reel|story)$/.test(ptype || '') ? ptype : 'post'); }, 250);
+  }
 
   if (S.meNeedsName) showNameGate();
   $('#meName').textContent = atUser(S.me);

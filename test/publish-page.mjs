@@ -23,17 +23,23 @@ await new Promise((res, rej) => { let o = ''; server.stdout.on('data', d => { o 
 const r = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'pp_a', name: 'تجربة نشر', password: PASS }) });
 const cookie = ((r.headers.getSetCookie ? r.headers.getSetCookie() : [])[0] || '').split(';')[0];
 
-const page = await fetch(BASE + '/publish', { headers: { cookie } });
+// اللينك الدايركت مابقاش صفحة: بيروح للتطبيق وأوفرلاي النشر جواه.
+const direct = await fetch(BASE + '/publish', { headers: { cookie }, redirect: 'manual' });
+ok(direct.status === 302, 'GET /publish بيفتح التطبيق (302) مش صفحة مستقلة');
+ok((direct.headers.get('location') || '').startsWith('/?publish=1'), 'التحويل بيروح على /?publish=1');
+const directReel = await fetch(BASE + '/publish?type=reel', { headers: { cookie }, redirect: 'manual' });
+ok((directReel.headers.get('location') || '') === '/?publish=1&type=reel', 'النوع بيتنقل مع التحويل');
+const page = await fetch(BASE + '/publish?embed=1', { headers: { cookie } });
 const html = await page.text();
-ok(page.status === 200, 'GET /publish 200');
-ok((page.headers.get('content-type') || '').includes('text/html'), 'GET /publish html');
+ok(page.status === 200, 'GET /publish?embed=1 200 (الأوفرلاي)');
+ok((page.headers.get('content-type') || '').includes('text/html'), 'GET /publish?embed=1 html');
 ok(html.includes('publish.js') && html.includes('publish.css'), 'page loads its own css/js');
 ok(html.includes('منشور') && html.includes('ريل') && html.includes('قصة'), 'three type tabs present');
 ok(!html.includes('reelFeed') && !html.includes('reelsLayer'), 'no reels feed markup inside publish page');
 
 for (const t of ['post', 'reel', 'story']) {
-  const rr = await fetch(BASE + '/publish?type=' + t, { headers: { cookie } });
-  ok(rr.status === 200, 'GET /publish?type=' + t + ' 200');
+  const rr = await fetch(BASE + '/publish?embed=1&type=' + t, { headers: { cookie } });
+  ok(rr.status === 200, 'GET /publish?embed=1&type=' + t + ' 200');
 }
 
 const js = readFileSync(join(ROOT, 'public/publish.js'), 'utf8');
@@ -51,6 +57,7 @@ ok(pubcss.includes('flex: 1 1 auto'), 'the caption box grows instead of leaving 
 const appjs = readFileSync(join(ROOT, 'public/app.js'), 'utf8');
 ok(/newPostBtn'\)\.onclick[^\n]*(WaslaPublish|\/publish)/.test(appjs), '+ tab opens the publish screen');
 ok(/type === 'reel'[^\n]*(WaslaPublish|\/publish\?type=reel)/.test(appjs), 'reel composer entry opens the publish screen in reel mode');
+ok(/get\('publish'\)[\s\S]{0,220}WaslaPublish\.open/.test(appjs), 'the app opens the publish overlay when it lands on /?publish=1');
 const stories = readFileSync(join(ROOT, 'public/stories.js'), 'utf8');
 ok(/function newSheet\(\)[\s\S]{0,240}?(WaslaPublish|\/publish\?type=story)/.test(stories), 'story entry opens the publish screen in story mode');
 
