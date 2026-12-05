@@ -11,7 +11,7 @@
   var AUD = [['all', '👥 الكل'], ['followers', '🤝 المتابعين']];
   var EMO = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
   var COL = ['#ff6a3d', '#a855f7', '#14b8a6', '#ec4899', '#f59e0b', '#6366f1', '#2f80ff', '#22c55e'];
-  var D = 6000;
+  var D = 6000, MUSIC_WINDOW = 30;
 
   var GL = 'background:rgba(255,255,255,.1);backdrop-filter:blur(20px) saturate(1.7);-webkit-backdrop-filter:blur(20px) saturate(1.7);border:1px solid rgba(255,255,255,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 10px 30px rgba(0,0,0,.35)';
   var CSS = `
@@ -50,6 +50,7 @@
 .ws-sp{margin-inline-start:auto;display:flex;gap:4px}
 .ws-sp button,.ws-ic{width:34px;height:34px;border-radius:50%;background:#ffffff1c;font-size:16px;border:0;padding:0}
 .ws-mus{position:absolute;top:96px;left:50%;transform:translateX(-50%);z-index:4;display:flex;gap:8px;align-items:center;white-space:nowrap;max-width:92%;padding:7px 14px;border-radius:22px;font-size:13px;${GL}}
+.ws-mus input{width:112px;accent-color:#8cc0ff;direction:ltr}.ws-mus output{font-size:11px;opacity:.78;direction:ltr;min-width:35px;text-align:center}
 .ws-mus[hidden]{display:none}
 .ws-mus::before{content:"\\1F4BF";animation:wsp 3s linear infinite;display:inline-block;font-size:18px}
 @keyframes wsp{to{transform:rotate(360deg)}}
@@ -129,14 +130,14 @@
     root.innerHTML =
       '<div class="ws-L" id="wsV"><div class="ws-stg" id="wsS"><div class="ws-img" id="wsI"></div><div class="ws-txt" id="wsX"></div><div class="ws-bars" id="wsB"></div>' +
       '<div class="ws-vh"><div class="ws-av" id="wsA"></div><div><span id="wsN"></span><small id="wsM"></small></div><div class="ws-sp"><button id="wsMu">🔊</button><button id="wsMo">⋯</button><button id="wsCl">✕</button></div></div>' +
-      '<div class="ws-mus" id="wsMs" hidden><span id="wsMt"></span></div><div class="ws-cap" id="wsC"></div></div>' +
+      '<div class="ws-mus" id="wsMs" hidden><span id="wsMt"></span><input id="wsMP" type="range" min="0" max="30" step="0.1" value="0" aria-label="موضع مقطع الأغنية"><output id="wsMO">0:00</output></div><div class="ws-cap" id="wsC"></div></div>' +
       '<div class="ws-bt" id="wsBt"><div class="ws-em" id="wsEm"></div><input class="ws-rep" id="wsR" autocomplete="off"></div>' +
       '<div class="ws-bt ws-mine" id="wsMine"><button id="wsVw">👁 <span id="wsVc">0</span> مشاهدة</button><button id="wsDl">🗑 حذف</button></div></div>' +
       '<div class="ws-L" id="wsE"><div class="ws-stg" id="wsES"><div class="ws-img" id="wsEI"></div><div class="ws-et"><button class="ws-ic" id="wsEX">✕</button><div class="ws-sp"><button class="ws-ic" id="wsEM">🎵</button></div></div>' +
       '<div class="ws-mus" id="wsEMU" hidden><span id="wsEMT"></span></div><textarea class="ws-tx" id="wsTX" placeholder="اكتب حاجة..." maxlength="300"></textarea><div class="ws-sw" id="wsSW"></div></div>' +
       '<div class="ws-fl" id="wsFL"></div><div class="ws-bb"><input class="ws-ec" id="wsEC" placeholder="أضف تعليق..." maxlength="200"><button class="ws-pv" id="wsPV"></button><button class="ws-send" id="wsSD">➤</button></div></div>' +
       '<div class="ws-shd" id="wsSHD"></div><div class="ws-sheet" id="wsSH"></div><div class="ws-toast" id="wsT"></div>' +
-      '<input type="file" id="wsFG" accept="image/*" hidden><input type="file" id="wsFC" accept="image/*" capture="environment" hidden><input type="file" id="wsFA" accept="audio/*" hidden>';
+      '<input type="file" id="wsFG" accept="image/*" hidden><input type="file" id="wsFC" accept="image/*" capture="environment" hidden><input type="file" id="wsMF" accept="audio/*" hidden>';
     document.body.appendChild(root);
     L = $('wsV'); E = $('wsE');
     $('wsEm').innerHTML = EMO.map(function (e) { return '<button>' + e + '</button>'; }).join('');
@@ -147,6 +148,7 @@
     $('wsSHD').onclick = closeSh;
     gestures();
     $('wsEX').onclick = closeEd; $('wsEM').onclick = pickMusic; $('wsEMU').onclick = pickMusic;
+    $('wsMP').oninput = function () { if (au) { au.currentTime = Number(this.value) || 0; updateMusicProgress(); } };
     $('wsPV').onclick = function () { pv = (pv + 1) % AUD.length; paintE(); };
     $('wsSD').onclick = publish;
     $('wsFG').onchange = loadImg; $('wsFC').onchange = loadImg;
@@ -194,10 +196,18 @@
   }
 
   /* ----------------------------- الموسيقى ----------------------------- */
-  function playM(url) {
-    if (!au) { au = new Audio(); au.loop = true; }
+  function fmtSec(v) { v = Math.max(0, Math.floor(Number(v) || 0)); return Math.floor(v / 60) + ':' + String(v % 60).padStart(2, '0'); }
+  function updateMusicProgress() {
+    if (!au || !$('wsMP')) return;
+    var pos = Math.max(0, Math.min(MUSIC_WINDOW, Number(au.currentTime) || 0));
+    $('wsMP').value = pos; $('wsMO').textContent = fmtSec(pos);
+    if (Number(au.currentTime) >= MUSIC_WINDOW) au.pause();
+  }
+  function playM(url, start) {
+    if (!au) { au = new Audio(); au.preload = 'metadata'; au.addEventListener('timeupdate', updateMusicProgress); }
     if (!url || muted) { au.pause(); return; }
-    if (au.getAttribute('data-u') !== url) { au.src = url; au.setAttribute('data-u', url); }
+    if (au.getAttribute('data-u') !== url) { au.src = url; au.setAttribute('data-u', url); au.currentTime = Number(start) || 0; }
+    if (Number.isFinite(au.currentTime) && au.currentTime >= MUSIC_WINDOW) au.currentTime = 0;
     au.play().catch(function () {});
   }
   function toggleMute() { muted = !muted; $('wsMu').textContent = muted ? '🔇' : '🔊'; var s = U.stories[si]; muted ? au && au.pause() : playM(s.music_url); }
@@ -225,12 +235,12 @@
     setAv($('wsA'), U.user); $('wsN').textContent = me ? 'قصتك' : nm(U.user); $('wsM').textContent = ago(s.created_at);
     $('wsR').placeholder = 'رد على ' + nm(U.user) + '...';
     $('wsB').innerHTML = U.stories.map(function (_, k) { return '<div class="ws-bar"><i style="width:' + (k < si ? 100 : 0) + '%"></i></div>'; }).join('');
-    $('wsMs').hidden = !s.music_url; if (s.music_url) $('wsMt').textContent = s.music_name || 'موسيقى';
+    $('wsMs').hidden = !s.music_url; if (s.music_url) { $('wsMt').textContent = s.music_name || 'موسيقى'; $('wsMP').value = 0; $('wsMO').textContent = '0:00'; }
     if (me) $('wsVc').textContent = s.view_count || 0;
     else if (!s.viewed) { s.viewed = true; api('/' + s.id + '/view', { method: 'POST' }).catch(function () {}); }
     var cls = lastU !== U ? 'ws-an2' : 'ws-an'; lastU = U;
     stg.classList.remove('ws-an', 'ws-an2'); void stg.offsetWidth; stg.classList.add(cls);
-    playM(s.music_url); el = 0; t0 = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
+    playM(s.music_url, 0); el = 0; t0 = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
   }
   function tick(n) {
     if (!paused) {
@@ -347,22 +357,33 @@
     $('wsFL').querySelectorAll('button').forEach(function (b) { b.onclick = function () { fi = +b.dataset.i; paintE(); }; });
   }
   async function pickMusic() {
-    var tracks = []; try { tracks = (await api('/music')).tracks || []; } catch (e) {}
-    sheet('<h3>🎵 اختار أغنية</h3><input type="search" id="wsQ" placeholder="ابحث عن أغنية..."><div id="wsTL"></div>' + item('wsUp', '⬆️', 'ارفع أغنية من موبايلك', 'لحد 5 ميجا') + item('wsNo', '🚫', 'بدون أغنية'), function () {
+    var tracks = [], canManage = false; try { var md = await api('/music'); tracks = md.tracks || []; canManage = !!md.can_manage; } catch (e) {}
+    sheet('<h3>🎵 اختار من مكتبة وصلة</h3><input type="search" id="wsQ" placeholder="ابحث باسم الأغنية أو الفنان أو كلمة من الكلمات..."><div id="wsTL"></div>' + item('wsNo', '🚫', 'بدون أغنية', 'إزالة المقطع') + (canManage ? item('wsPublish', '⬆️', 'انشر أغنية في المكتبة', 'العنوان والكلمات والمقطع') : ''), function () {
       var draw = function () {
         var q = $('wsQ').value.trim();
-        $('wsTL').innerHTML = tracks.filter(function (t) { return t.name.indexOf(q) >= 0 || (t.artist || '').indexOf(q) >= 0; }).map(function (t, i) { return item('wsT' + i, '🎶', esc(t.name), esc(t.artist)); }).join('') || (tracks.length ? '' : '<div class="ws-it"><small>مفيش أغاني في المكتبة لسه — ارفع من موبايلك</small></div>');
-        tracks.filter(function (t) { return t.name.indexOf(q) >= 0 || (t.artist || '').indexOf(q) >= 0; }).forEach(function (t, i) {
-          $('wsT' + i).onclick = function () { tr = { id: t.id, name: t.name, url: t.url }; playM(t.url); setTimeout(function () { if (tr && tr.url === t.url && au) au.pause(); }, 4000); closeSh(); paintE(); };
+        var found = tracks.filter(function (t) { var z = (t.name + ' ' + (t.artist || '') + ' ' + (t.lyrics || '')).toLocaleLowerCase(); return !q || z.indexOf(q.toLocaleLowerCase()) >= 0; });
+        $('wsTL').innerHTML = found.map(function (t, i) { var hit = q ? ' • تطابق في الكلمات' : ''; return item('wsT' + i, '🎶', esc(t.name), esc((t.artist || 'وصلة') + hit)); }).join('') || '<div class="ws-it"><small>لا توجد أغنية مطابقة في مكتبة وصلة.</small></div>';
+        found.forEach(function (t, i) {
+          $('wsT' + i).onclick = function () { tr = { id: t.id, name: t.name, url: t.url, lyrics: t.lyrics }; playM(t.url, 0); setTimeout(function () { if (tr && tr.url === t.url && au) au.pause(); }, 4000); closeSh(); paintE(); };
         });
       };
       draw(); $('wsQ').oninput = draw;
       $('wsNo').onclick = function () { tr = null; if (au) au.pause(); closeSh(); paintE(); };
-      $('wsUp').onclick = function () { $('wsFA').click(); };
-      $('wsFA').onchange = function (e) {
-        var f = e.target.files[0]; e.target.value = ''; if (!f) return;
-        if (f.size > 5 * 1024 * 1024) return toast('الأغنية أكبر من 5 ميجا');
-        var r = new FileReader(); r.onload = function () { tr = { name: f.name.replace(/\.[^.]+$/, ''), data: r.result }; playM(r.result); setTimeout(function () { if (au) au.pause(); }, 4000); closeSh(); paintE(); }; r.readAsDataURL(f);
+      if ($('wsPublish')) $('wsPublish').onclick = function () { closeSh(); publishMusic(); };
+    });
+  }
+  function publishMusic() {
+    sheet('<h3>نشر أغنية في مكتبة وصلة</h3><input id="wsMTi" placeholder="اسم الأغنية" maxlength="120"><input id="wsMA" placeholder="الفنان" maxlength="120"><textarea id="wsML" placeholder="الصق كلمات الأغنية هنا — يمكن البحث بها لاحقًا" maxlength="10000" style="width:100%;min-height:130px;border-radius:14px;padding:12px;color:#fff;background:#ffffff14;border:1px solid #ffffff2e;outline:0"></textarea><button class="ws-it" id="wsPickFile">🎧 اختر ملف الأغنية من جهازك</button><small id="wsFileName">لم يتم اختيار ملف</small><button class="ws-send" id="wsPublishNow" style="width:100%;margin-top:12px;border-radius:18px">نشر في المكتبة</button>', function () {
+      var file = null;
+      $('wsPickFile').onclick = function () { $('wsMF').click(); };
+      $('wsMF').onchange = function (e) { file = e.target.files[0] || null; $('wsFileName').textContent = file ? file.name : 'لم يتم اختيار ملف'; };
+      $('wsPublishNow').onclick = function () {
+        if (!file || !$('wsMTi').value.trim()) return toast('اكتب اسم الأغنية واختر الملف');
+        if (file.size > 20 * 1024 * 1024) return toast('حجم الأغنية أكبر من 20 ميجا');
+        var rd = new FileReader(); rd.onload = async function () {
+          try { await api('/music', { method: 'POST', body: JSON.stringify({ title: $('wsMTi').value.trim(), artist: $('wsMA').value.trim(), lyrics: $('wsML').value, audio: rd.result }) }); closeSh(); toast('تم نشر الأغنية في مكتبة وصلة'); }
+          catch (e) { toast(e.status === 403 ? 'النشر متاح لمدير مكتبة وصلة فقط' : 'تعذر نشر الأغنية'); }
+        }; rd.readAsDataURL(file);
       };
     });
   }
@@ -379,7 +400,7 @@
     var body = { kind: mode, audience: AUD[pv][0], caption: $('wsEC').value.trim() };
     if (mode === 'text') { body.text = $('wsTX').value.trim(); body.bg = bg; if (!body.text) return toast('اكتب حاجة الأول'); }
     else body.image = await bake();
-    if (tr) { if (tr.id) body.music_id = tr.id; else { body.audio = tr.data; body.music_name = tr.name; } }
+    if (tr && tr.id) body.music_id = tr.id;
     sending = true; $('wsSD').style.opacity = .5;
     try {
       await api('', { method: 'POST', body: JSON.stringify(body) });

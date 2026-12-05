@@ -41,6 +41,7 @@ const STORY_COLUMNS = {
   audio_file: 'TEXT',
   audio_type: 'TEXT',
   music_name: 'TEXT',
+  music_track_id: 'INTEGER',
 };
 
 function openDatabase(file) {
@@ -127,6 +128,17 @@ function openDatabase(file) {
       expires_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS stories_expires ON stories(expires_at);
+    CREATE TABLE IF NOT EXISTS music_tracks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      artist TEXT NOT NULL DEFAULT '',
+      lyrics TEXT NOT NULL DEFAULT '',
+      file TEXT NOT NULL UNIQUE,
+      mime TEXT NOT NULL DEFAULT 'audio/mpeg',
+      created_at INTEGER NOT NULL,
+      active INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE INDEX IF NOT EXISTS music_tracks_active ON music_tracks(active, created_at DESC);
     CREATE TABLE IF NOT EXISTS email_codes (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
