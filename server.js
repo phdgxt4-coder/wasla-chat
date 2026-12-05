@@ -1243,6 +1243,57 @@ app.post('/api/posts/video', requireUser, rawVideo, async (req, res) => {
   res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
 });
 
+// ---------- الاستيراد: مسار نشر واحد بحساب واحد (amr) بيتأمّن بتوكن طويل في متغير بيئة ----------
+// التوكن عمره ما بيتكتب في الكود ولا في الريبو، ومن غيره المسار كله مش موجود (404).
+// المسار ده بيعمل حاجة واحدة بس: ينشر بوست. مفيش مسح ولا تعديل ولا أي حاجة إدارية.
+const IMPORT_TOKEN = String(process.env.WASLA_IMPORT_TOKEN || '');
+const IMPORT_USER = cleanUsername(process.env.WASLA_IMPORT_USER || 'amr');
+const importByToken = makeLimiter({ limit: 1200, windowMs: 60 * 60 * 1000 });
+function importAuth(req, res, next) {
+  if (IMPORT_TOKEN.length < 32) return res.status(404).json({ error: 'not_found' });
+  const given = Buffer.from(String(req.headers['x-import-token'] || ''));
+  const want = Buffer.from(IMPORT_TOKEN);
+  if (given.length !== want.length || !crypto.timingSafeEqual(given, want)) return res.status(401).json({ error: 'bad_token' });
+  if (importByToken.blocked('t')) return res.status(429).json({ error: 'too_many' });
+  const user = db.get('SELECT id FROM users WHERE username = ? AND is_bot = 0', IMPORT_USER);
+  if (!user) return res.status(503).json({ error: 'import_user_missing' });
+  importByToken.hit('t');
+  req.importUserId = user.id;
+  next();
+}
+
+// صورة: نفس مسار نشر الصور، بس بالتوكن وعلى حساب amr.
+app.post('/api/import/photo', importAuth, rawImage, (req, res) => {
+  const caption = cleanBody(typeof req.query.caption === 'string' ? req.query.caption : '', 200);
+  if (caption === null) return res.status(400).json({ error: 'bad_text' });
+  let saved;
+  try { saved = uploads.saveImage(UPLOAD_ABS, req.body); } catch (e) { return uploadError(res, e); }
+  const info = db.run("INSERT INTO posts (user_id, kind, body, file, created_at, music_start, music_len) VALUES (?, 'photo', ?, ?, ?, 0, 30)", req.importUserId, caption, saved.name, Date.now());
+  postTags.saveTags(db, Number(info.lastInsertRowid), caption);
+  res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.importUserId, Number(info.lastInsertRowid)), req.importUserId) });
+});
+
+// فيديو: بيرفع على مستضيف الفيديو وبيرجع لينك البوست (الريلز افتراضيًا).
+app.post('/api/import/video', importAuth, rawVideo, async (req, res) => {
+  const buf = req.body;
+  if (!Buffer.isBuffer(buf) || buf.length < 2048) return res.status(400).json({ error: 'bad_video' });
+  if (buf.length > 50 * 1024 * 1024) return res.status(413).json({ error: 'too_large' });
+  const caption = cleanBody(typeof req.query.caption === 'string' ? req.query.caption : '', 200);
+  if (caption === null) return res.status(400).json({ error: 'bad_text' });
+  const surface = req.query.surface === 'feed' ? 'feed' : 'reels';
+  let up;
+  try {
+    up = await videoHosts.upload(buf, { mimetype: String(req.headers['content-type'] || 'video/mp4').split(';')[0], filename: 'video.mp4' });
+  } catch (e) {
+    if (e && e.code === 'no_video_host') return res.status(503).json({ error: 'video_host_missing' });
+    log('import video upload failed: ' + ((e && (e.detail || e.message)) || 'unknown'));
+    return res.status(502).json({ error: 'video_upload_failed' });
+  }
+  const info = db.run("INSERT INTO posts (user_id, kind, body, file, video_url, video_host, surface, created_at) VALUES (?, 'video', ?, NULL, ?, ?, ?, ?)", req.importUserId, caption || '', up.url, up.provider, surface, Date.now());
+  postTags.saveTags(db, Number(info.lastInsertRowid), caption || '');
+  res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.importUserId, Number(info.lastInsertRowid)), req.importUserId) });
+});
+
 // Save (bookmark) a post into the person's saved list. Tapping again removes it.
 app.post('/api/posts/:id/save', requireUser, (req, res) => {
   const id = validId(req.params.id);
