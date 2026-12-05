@@ -40,6 +40,8 @@ const ERR = {
 const errText = e => (e && e.network) ? 'مفيش اتصال بالإنترنت' : (ERR[e && e.data && e.data.error] || ERR.server_error);
 
 // ---------- helpers ----------
+/* @username بيتعرض كوحدة LTR جوه أي سطر عربي، فال@ مكانه ما يتلخبطش */
+function atUser(u){ return '\u2066@' + u + '\u2069'; }
 function el(tag, attrs = {}, kids = []) {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -357,7 +359,7 @@ function showUnlock(mode) {
 
 function enterApp() {
   showOnly('app');
-  $('#meName').textContent = '@' + S.me;
+  $('#meName').textContent = atUser(S.me);
   $('#logoutHint').textContent = S.meEmail
     ? 'تسجيل الخروج ينهي الجلسة ويحفظ الحساب وبياناته.'
     : 'تسجيل الخروج ينهي الجلسة فقط، والحساب وبياناته تفضل. من غير إيميل مربوط لازم تفتكر كلمة السر عشان ترجع.';
@@ -693,7 +695,7 @@ function renderContacts() {
       const row = el('button', { class: 'contact' + (S.chat === c.username ? ' on' : ''), type: 'button', onclick: () => openChat(c.username) }, [
         el('span', { class: 'avatar', text: initial(c.name) }),
         el('span', { class: 'cinfo' }, [
-          el('b', { text: '@' + c.username + (c.isBot ? ' (بوت)' : '') }),
+          el('b', { text: atUser(c.username) + (c.isBot ? ' (بوت)' : '') }),
           el('small', { text: previewOf(c) }),
         ]),
         el('span', { class: 'cmeta' }, [
@@ -739,7 +741,7 @@ function openChat(peer) {
   const info = S.contactInfo.get(peer);
   if (info) info.unread = 0;
   $('#chatCol').classList.add('open');
-  $('#peerName').textContent = '@' + peer;
+  $('#peerName').textContent = atUser(peer);
   renderPinBar();
   $('#peerAv').textContent = initial(peer);
   const bot = info && info.isBot;
@@ -1106,7 +1108,7 @@ function buildPost(p) {
   card.append(el('header', { class: 'post-head' }, [
     avatarNode(p.author, 'sm'),
     el('div', { class: 'who' }, [
-      el('button', { class: 'linkish handle', type: 'button', text: '@' + p.author.username, onclick: () => openProfile(p.author.username) }),
+      el('button', { class: 'linkish handle', type: 'button', text: atUser(p.author.username), onclick: () => openProfile(p.author.username) }),
       el('small', { text: fmtDay(p.ts) + ' · ' + fmtTime(p.ts) }),
     ]),
   ]));
@@ -1233,7 +1235,7 @@ async function drawComments(card) {
   const items = list.map(c => el('div', { class: 'cmt-row' }, [
     avatarNode(c.author, 'xs'),
     el('div', { class: 'cmt-body' }, [
-      el('b', { text: '@' + c.author.username }),
+      el('b', { text: atUser(c.author.username) }),
       el('p', { rich: c.body }),
       el('div', { class: 'cmt-acts' }, [el('button', { class: 'like-c' + (c.liked ? ' on' : ''), type: 'button', 'aria-pressed': String(!!c.liked), onclick: async () => {
         try {
@@ -1427,7 +1429,7 @@ async function openProfile(username) {
     $('#profCover').classList.toggle('has', !!p.cover);
     $('#profAv').replaceChildren();
     $('#profAv').append(p.avatar ? el('img', { src: p.avatar, alt: '' }) : el('span', { text: initial(p.username) }));
-    $('#profName').textContent = '@' + p.username;
+    $('#profName').textContent = atUser(p.username);
     $('#profMeta').textContent = 'عضو من ' + fmtDay(p.joined);
     $('#stPosts').textContent = String(p.posts);
     $('#stFollowers').textContent = String(p.followers);
@@ -1503,7 +1505,7 @@ async function openNoti() {
     $('#notiSheet').classList.add('hidden');
     if (n.kind === 'message') { showTab('chat'); openChat(n.actor.username); }
     else openProfile(n.actor.username);
-  } }, [avatarNode(n.actor, 'xs'), el('span', { text: '@' + n.actor.username + ' ' + (NOTI_TEXT[n.kind] || '') }), el('small', { text: fmtDay(n.ts) + ' ' + fmtTime(n.ts) })]));
+  } }, [avatarNode(n.actor, 'xs'), el('span', { text: atUser(n.actor.username) + ' ' + (NOTI_TEXT[n.kind] || '') }), el('small', { text: fmtDay(n.ts) + ' ' + fmtTime(n.ts) })]));
   $('#notiList').replaceChildren(...(rows.length ? rows : [el('p', { class: 'muted', text: 'مفيش إشعارات لسه' })]));
   try { await api('POST', '/api/notifications/read'); } catch (e) { /* badge stays until next refresh */ }
   $('#bellDot').classList.add('hidden');
@@ -1746,7 +1748,7 @@ function openForward(m) {
   if (!m || m.kind !== 'text' || !m.dec) return;
   const list = $('#fwdList');
   const rows = (S.contacts || []).map(c => el('button', { type: 'button', class: 'fr-row fwd-row', onclick: () => doForward(m, c) }, [
-    el('span', { class: 'fr-name', text: '@' + c }),
+    el('span', { class: 'fr-name', text: atUser(c) }),
   ]));
   list.replaceChildren(...(rows.length ? rows : [el('p', { class: 'muted', text: 'مفيش جهات اتصال', style: 'margin:0' })]));
   $('#fwdDlg').classList.remove('hidden');
@@ -1896,7 +1898,7 @@ async function loadRequests() {
   try {
     const r = await api('GET', '/api/follow-requests');
     const rows = (r.requests || []).map(q => el('div', { class: 'fr-row' }, [
-      el('span', { class: 'fr-name', text: '@' + q.username }),
+      el('span', { class: 'fr-name', text: atUser(q.username) }),
       el('button', { type: 'button', class: 'mini', text: 'اقبل', onclick: () => decideRequest(q.username, 'approve') }),
       el('button', { type: 'button', class: 'mini', text: 'ارفض', onclick: () => decideRequest(q.username, 'deny') }),
     ]));
@@ -1919,7 +1921,7 @@ async function loadAdminReports() {
     row.hidden = false;
     const items = r.reports || [];
     const rows = items.map(q => el('div', { class: 'fr-row' }, [
-      el('div', { class: 'fr-name', text: '@' + q.target + ' (بلاغ من @' + q.reporter + ')' + (q.handled ? ' ✅' : '') }),
+      el('div', { class: 'fr-name', text: atUser(q.target) + ' (بلاغ من ' + atUser(q.reporter) + ')' + (q.handled ? ' ✅' : '') }),
       q.reason ? el('p', { class: 'muted', text: q.reason, style: 'margin:0' }) : null,
       q.handled ? null : el('button', { type: 'button', class: 'mini', text: 'اتم البلاغ', onclick: () => handleReport(q.id) }),
     ].filter(Boolean)));
@@ -2033,7 +2035,7 @@ async function openSettings() {
   showTab('settings');
   $('#warn').classList.add('hidden');
   resetWarn();
-  $('#acctName').textContent = '@' + S.me;
+  $('#acctName').textContent = atUser(S.me);
   $('#setAv').textContent = (S.me || '?').slice(0, 1).toUpperCase();
   try {
     const a = await api('GET', '/api/account');

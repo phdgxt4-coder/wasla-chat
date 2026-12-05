@@ -1,4 +1,6 @@
 'use strict';
+/* @username بيتعرض كوحدة LTR جوه أي سطر عربي، فال@ مكانه ما يتلخبطش */
+function atUser(u){ return '\u2066@' + u + '\u2069'; }
 // وصلة: الجروبات المشفرة. بتستخدم دوال app.js (S, api, el, seal, openSealed...).
 // كل جروب له مفتاح AES-GCM بيتعمل على جهاز اللي أنشأه، ومتغلف لكل عضو بنفس طريقة الشات الخاص.
 // السيرفر مش بيشوف المفتاح ولا الرسايل. لما حد يخرج أو يتشال، أي عضو بيعمل مفتاح جديد للباقيين.
@@ -100,7 +102,7 @@
     list.replaceChildren();
     const people = S.contacts.filter(c => !c.isBot);
     if (!people.length) list.append(el('p', { class: 'muted', text: 'ضيف جهات اتصال الأول، وبعدين اعمل جروب.' }));
-    for (const c of people) list.append(el('label', { class: 'grp-pick-row' }, [el('input', { type: 'checkbox', value: c.username }), el('span', { text: '@' + c.username })]));
+    for (const c of people) list.append(el('label', { class: 'grp-pick-row' }, [el('input', { type: 'checkbox', value: c.username }), el('span', { text: atUser(c.username) })]));
     $g('grpName').value = '';
     $g('grpCreateErr').textContent = '';
     $g('grpCreate').classList.remove('hidden');
@@ -164,7 +166,7 @@
     box.replaceChildren(...list.map(m => {
       const mine = m.from === S.me;
       const bubble = el('div', { class: 'bubble' });
-      if (!mine) bubble.append(el('small', { class: 'grp-from', text: '@' + m.from }));
+      if (!mine) bubble.append(el('small', { class: 'grp-from', text: atUser(m.from) }));
       const text = m.deleted ? (mine ? 'مسحت الرسالة دي' : 'الرسالة دي اتمسحت') : (m.dec === null ? 'الرسالة دي مش مفتوحة على الجهاز ده' : m.dec);
       bubble.append(el('p', { class: 'txt' + (m.deleted ? ' gone-txt' : ''), rich: text }));
       if (!m.deleted && (m.reactions || []).length) bubble.append(el('div', { class: 'rx' }, m.reactions.filter(r => r.count > 0).map(r => el('span', { class: 'rx-chip' + (r.mine ? ' on' : ''), text: r.emoji + (r.count > 1 ? ' ' + r.count : '') }))));
@@ -266,7 +268,7 @@
     const admin = d.role === 'admin';
     const parts = d.members.map(m => el('div', { class: 'grp-mem' }, [
       el('span', { class: 'avatar sm', text: initial(m.username) }),
-      el('b', { text: '@' + m.username + (m.role === 'admin' && !m.pending ? ' (أدمن)' : '') + (m.pending ? ' (طلب انضمام)' : '') }),
+      el('b', { text: atUser(m.username) + (m.role === 'admin' && !m.pending ? ' (أدمن)' : '') + (m.pending ? ' (طلب انضمام)' : '') }),
       admin && m.pending ? btn('قبول', () => approve(m)) : null,
       admin && m.pending ? btn('رفض', () => removeMember(m.username), true) : null,
       admin && !m.pending && m.role !== 'admin' ? btn('خليه أدمن', () => makeAdmin(m.username), true) : null,
@@ -276,11 +278,11 @@
       const here = new Set(d.members.map(m => m.username));
       const options = S.contacts.filter(c => !c.isBot && !here.has(c.username));
       if (options.length) {
-        const sel = el('select', { class: 'input' }, options.map(c => el('option', { value: c.username, text: '@' + c.username })));
+        const sel = el('select', { class: 'input' }, options.map(c => el('option', { value: c.username, text: atUser(c.username) })));
         parts.push(el('div', { class: 'grp-add' }, [sel, btn('ضيف', () => addMember(sel.value))]));
       }
       parts.push(el('div', { class: 'grp-add' }, [btn('اعمل رابط دعوة', makeLink), btn('غيّر الاسم', renameGroup, true)]));
-      parts.push(el('div', { class: 'grp-add' }, [btn('اليوزر: ' + (d.username ? '@' + d.username : 'مفيش'), setUsername, true), btn('الوصف', setDescription, true), btn(d.public ? 'خليه خاص' : 'خليه عام', togglePublic, true)]));
+      parts.push(el('div', { class: 'grp-add' }, [btn('اليوزر: ' + (d.username ? atUser(d.username) : 'مفيش'), setUsername, true), btn('الوصف', setDescription, true), btn(d.public ? 'خليه خاص' : 'خليه عام', togglePublic, true)]));
       parts.push(el('p', { id: 'grpLinkOut', class: 'muted ltr', style: 'word-break:break-all' }));
     }
     parts.push(el('button', { class: 'danger-btn', type: 'button', onclick: leave }, [el('span', { text: 'اخرج من الجروب' })]));
@@ -385,7 +387,7 @@
       const r = await api('GET', '/api/groups/search?q=' + encodeURIComponent(v));
       if (!r.groups.length) { toast('مفيش جروب عام بالاسم ده. لو خاص، محتاج رابط دعوة.'); return; }
       const box = $g('grpFound'); if (!box) return joinWith(v);
-      box.replaceChildren(...r.groups.map(g => el('button', { class: 'mini ghost', type: 'button', onclick: () => { box.replaceChildren(); i.value = ''; joinWith('@' + g.username); } }, [el('span', { text: '@' + g.username + ' · ' + g.name + ' · ' + g.members + ' عضو' })])));
+      box.replaceChildren(...r.groups.map(g => el('button', { class: 'mini ghost', type: 'button', onclick: () => { box.replaceChildren(); i.value = ''; joinWith('@' + g.username); } }, [el('span', { text: atUser(g.username) + ' · ' + g.name + ' · ' + g.members + ' عضو' })])));
     } catch (e) { toast(gErr(e)); }
   }
 

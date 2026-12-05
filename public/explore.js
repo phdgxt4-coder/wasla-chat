@@ -1,6 +1,8 @@
 /* استكشاف: بحث شامل + أشخاص وجروبات مقترحة + منشورات بفلاتر.
    كل حاجة بتقرأ من نفس بيانات وصلة (منشورات، متابعة، جروبات) — مفيش نسخة تانية من أي حاجة. */
 (function () {
+/* @username بيتعرض كوحدة LTR جوه أي سطر عربي، فال@ مكانه ما يتلخبطش */
+function atUser(u){ return '\u2066@' + u + '\u2069'; }
   const A = () => window.WaslaApp;
   const $ = s => document.querySelector(s);
   const $$ = s => Array.from(document.querySelectorAll(s));
@@ -23,7 +25,7 @@
     const info = el('div', { class: 'ex-card-info' }, [
       el('button', { class: 'linkish', type: 'button', text: p.name || p.username, onclick: () => A().openProfile(p.username) }),
       el('small', {}, [
-        el('span', { class: 'handle', text: '@' + p.username }),
+        el('span', { class: 'handle', text: atUser(p.username) }),
         el('span', { text: (p.followers ? ' · ' + p.followers + ' متابع' : '') + (p.private ? ' · حساب خاص' : '') }),
       ]),
     ]);
