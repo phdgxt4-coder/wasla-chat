@@ -76,7 +76,12 @@
         video.src = url; video.load();
       });
       var duration = Number(video.duration) || 0;
-      var max = Number(options.maxDimension) || 720;
+      // لو المتصفح قدر يقرا الفيديو (يعني بيتشغّل) وحجمه في الحدود ودقته مش أكبر من اللازم،
+      // بنرفع الملف الأصلي زي ما هو. إعادة الترميز في المتصفح بتنزّل الدقة والجودة.
+      var keepBytes = Number(options.maxBytes) || (40 * 1024 * 1024);
+      var max = Number(options.maxDimension) || 1080;
+      var longest = Math.max(video.videoWidth || 0, video.videoHeight || 0);
+      if (file.size <= keepBytes && longest && longest <= max * 1.5) return file;
       var scale = Math.min(1, max / Math.max(video.videoWidth || max, video.videoHeight || max));
       var w = Math.max(2, Math.round((video.videoWidth || max) * scale));
       var h = Math.max(2, Math.round((video.videoHeight || max) * scale));
@@ -88,7 +93,8 @@
         source = video.captureStream();
         source.getAudioTracks().forEach(function (track) { stream.addTrack(track); });
       }
-      recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2200000, audioBitsPerSecond: 96000 });
+      var bits = Math.max(2200000, Math.min(6000000, Math.round(w * h * 3.5)));
+      recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bits, audioBitsPerSecond: 128000 });
       recorder.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
       var done = new Promise(function (resolve, reject) {
         recorder.onstop = function () { resolve(new Blob(chunks, { type: mime })); };
