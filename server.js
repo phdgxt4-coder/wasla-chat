@@ -389,20 +389,22 @@ app.post('/api/login', async (req, res) => {
   const username = cleanUsername(req.body.username);
   const password = typeof req.body.password === 'string' ? req.body.password : '';
   const userKey = 'u:' + username, ipKey = 'ip:' + req.ip;
-  if (loginByUser.blocked(userKey) || loginByIp.blocked(ipKey)) {
-    res.setHeader('Retry-After', String(Math.max(loginByUser.retryAfterSec(userKey), loginByIp.retryAfterSec(ipKey))));
-    return res.status(429).json({ error: 'too_many' });
-  }
   const row = db.get('SELECT id, username, name, pass_hash FROM users WHERE username = ? AND is_bot = 0', username);
   // Always run one hash check so unknown usernames take as long as wrong passwords.
   const ok = password.length > 0 && password.length <= 128 && await verifyPassword(password, row ? row.pass_hash : 'scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAA');
-  if (!row || !ok) {
-    loginByUser.hit(userKey); loginByIp.hit(ipKey);
-    return res.status(401).json({ error: 'invalid_credentials' });
+  // A correct password always gets in: الحظر بيمنع التخمين، مش بيمنع صاحب الحساب اللي فاكر باسورده.
+  if (row && ok) {
+    loginByUser.reset(userKey);
+    setSessionCookie(res, createSession(row.id, req.headers['user-agent']), req.body.remember === true);
+    return res.json({ user: meView(row.id) });
   }
-  loginByUser.reset(userKey);
-  setSessionCookie(res, createSession(row.id, req.headers['user-agent']), req.body.remember === true);
-  res.json({ user: meView(row.id) });
+  const waitSec = Math.max(loginByUser.retryAfterSec(userKey), loginByIp.retryAfterSec(ipKey));
+  if (loginByUser.blocked(userKey) || loginByIp.blocked(ipKey)) {
+    res.setHeader('Retry-After', String(waitSec));
+    return res.status(429).json({ error: 'too_many', retry_after: waitSec });
+  }
+  loginByUser.hit(userKey); loginByIp.hit(ipKey);
+  return res.status(401).json({ error: 'invalid_credentials' });
 });
 
 app.post('/api/logout', (req, res) => {

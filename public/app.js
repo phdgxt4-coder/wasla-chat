@@ -484,7 +484,10 @@ async function submitAuth(ev) {
       await afterSignIn(r.user, password);
     }
   } catch (e) {
-    authErr(errText(e));
+    if (e && e.data && e.data.error === 'too_many') {
+      const mins = Math.max(1, Math.ceil((Number(e.data.retry_after) || 60) / 60));
+      authErr('محاولات كتير على الاسم ده. استنى ' + mins + ' دقيقة وجرب تاني.');
+    } else authErr(errText(e));
   } finally {
     btn.disabled = false;
     btn.textContent = originalText;
