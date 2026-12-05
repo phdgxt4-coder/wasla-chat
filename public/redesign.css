@@ -1197,9 +1197,10 @@ a.lnk { color: var(--accent, #176f63); text-decoration: underline; text-underlin
 .ex-chip.ghost { background: transparent; color: var(--muted); }
 .ex-tabs { margin: 12px 0 4px; }
 .ex-filters { margin: 4px 0 12px; flex-wrap: wrap; }
+.ex-filters button { font-size: 12px; padding: 7px 10px; flex: 0 0 auto; }
 .ex-sec-head { display: flex; align-items: center; justify-content: space-between; margin: 16px 2px 8px; }
-.ex-row { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 8px; scroll-snap-type: x proximity; }
-.ex-row .ex-card { flex: 0 0 232px; scroll-snap-align: start; }
+.ex-row { display: flex; flex-direction: column; gap: 8px; padding: 2px 0 8px; }
+.ex-row .ex-card { width: 100%; }
 .ex-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
 .ex-card {
   display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px;
@@ -1220,5 +1221,4 @@ a.lnk { color: var(--accent, #176f63); text-decoration: underline; text-underlin
   .ex-wrap { padding-inline: 10px; }
   .tabbar { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
   .tabbar button span { font-size: 10px; }
-  .ex-row .ex-card { flex: 0 0 78%; }
 }
