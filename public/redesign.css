@@ -1222,3 +1222,10 @@ a.lnk { color: var(--accent, #176f63); text-decoration: underline; text-underlin
   .tabbar { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
   .tabbar button span { font-size: 10px; }
 }
+
+/* الأسماء (@username) بتتقري من الشمال لليمين جوه أي سطر عربي */
+.handle { direction: ltr; unicode-bidi: isolate; display: inline-block; }
+/* اللينكات الطويلة بتلف كوحدة واحدة بدل ما تقطع في النص */
+.post-body a, .bubble a, .post a, .ex-card a, .ex-card-info small a, .msg-body a {
+  overflow-wrap: anywhere; word-break: break-word; text-decoration: underline;
+}

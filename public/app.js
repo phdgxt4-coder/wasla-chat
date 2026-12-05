@@ -1106,7 +1106,7 @@ function buildPost(p) {
   card.append(el('header', { class: 'post-head' }, [
     avatarNode(p.author, 'sm'),
     el('div', { class: 'who' }, [
-      el('button', { class: 'linkish', type: 'button', text: '@' + p.author.username, onclick: () => openProfile(p.author.username) }),
+      el('button', { class: 'linkish handle', type: 'button', text: '@' + p.author.username, onclick: () => openProfile(p.author.username) }),
       el('small', { text: fmtDay(p.ts) + ' · ' + fmtTime(p.ts) }),
     ]),
   ]));

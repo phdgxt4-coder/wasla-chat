@@ -22,7 +22,10 @@
     card.append(avatarNode({ username: p.username, name: p.name, avatar: p.avatar }));
     const info = el('div', { class: 'ex-card-info' }, [
       el('button', { class: 'linkish', type: 'button', text: p.name || p.username, onclick: () => A().openProfile(p.username) }),
-      el('small', { text: '@' + p.username + (p.followers ? ' · ' + p.followers + ' متابع' : '') + (p.private ? ' · حساب خاص' : '') }),
+      el('small', {}, [
+        el('span', { class: 'handle', text: '@' + p.username }),
+        el('span', { text: (p.followers ? ' · ' + p.followers + ' متابع' : '') + (p.private ? ' · حساب خاص' : '') }),
+      ]),
     ]);
     card.append(info);
     const btn = el('button', { class: 'mini', type: 'button', text: p.following ? 'إلغاء' : (p.private ? 'طلب' : 'متابعة') });
@@ -76,7 +79,7 @@
     const card = A().buildPost(p);
     card.append(el('div', { class: 'ex-pactions' }, [
       el('button', { class: 'mini ghost', type: 'button', text: 'مش مهتم', onclick: () => hideThing('post', p.id, card) }),
-      el('button', { class: 'mini ghost', type: 'button', text: 'مش عايز أشوف @' + p.author.username, onclick: () => hideThing('user', p.author.username, card) }),
+      el('button', { class: 'mini ghost', type: 'button', text: 'مش عايز أشوف صاحب المنشور', onclick: () => hideThing('user', p.author.username, card) }),
     ]));
     return card;
   }

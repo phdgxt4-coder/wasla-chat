@@ -6,6 +6,7 @@
 //   4. Console: the code is written to the server log (local testing only)
 // In production with none of these set, sending is refused (see README).
 const nodemailer = require('nodemailer');
+const template = require('./mail-template');
 
 const BREVO_URL = 'https://api.brevo.com/v3/smtp/email';
 const BREVO_TIMEOUT_MS = 12000;
@@ -59,7 +60,7 @@ function mailError(code) {
   return e;
 }
 
-async function sendBrevo({ to, subject, text }) {
+async function sendBrevo({ to, subject, text, html }) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), BREVO_TIMEOUT_MS);
   let res;
@@ -72,6 +73,7 @@ async function sendBrevo({ to, subject, text }) {
         to: [{ email: to }],
         subject,
         textContent: text,
+        htmlContent: html || undefined,
       }),
       signal: ctrl.signal,
     });
@@ -85,10 +87,10 @@ async function sendBrevo({ to, subject, text }) {
 }
 
 // Delivers one plain-text email with the first configured sender. Resolves with the mode used; rejects with an Error whose .code says why.
-async function deliver({ to, subject, text, onConsole }) {
+async function deliver({ to, subject, text, html, onConsole }) {
   const m = mode();
   if (m === 'brevo') {
-    await sendBrevo({ to, subject, text });
+    await sendBrevo({ to, subject, text, html });
     return 'brevo';
   }
   if (m === 'smtp' || m === 'gmail') {
@@ -96,7 +98,7 @@ async function deliver({ to, subject, text, onConsole }) {
       ? (process.env.MAIL_FROM || process.env.SMTP_USER)
       : process.env.GMAIL_USER;
     try {
-      await getTransport(m).sendMail({ from: `وصلة <${from}>`, to, subject, text });
+      await getTransport(m).sendMail({ from: `وصلة <${from}>`, to, subject, text, html: html || undefined });
     } catch (e) {
       throw mailError(m + '_' + (e && (e.code || e.responseCode) ? String(e.code || e.responseCode) : 'failed'));
     }
@@ -112,16 +114,19 @@ async function deliver({ to, subject, text, onConsole }) {
 // Sends a 6-digit code. Resolves with the mode used; rejects with an Error whose .code says why.
 async function sendCode({ to, code, purpose, log }) {
   const what = purpose === 'link' ? 'ربط الإيميل بحسابك' : 'استعادة كلمة السر';
-  const subject = `وصلة: كود ${what}`;
-  const text = `كود التأكيد: ${code}\nالكود صالح لمدة 10 دقايق. لو مش انت اللي طلبته، اتجاهل الرسالة.`;
-  return deliver({ to, subject, text, onConsole: () => { if (log) log(`[وصلة - وضع الكونسول] كود ${what}: ${code} (صالح 10 دقايق)`); } });
+  // الشكل كله في mail-template.js؛ هنا بناخد العنوان والنص والـ HTML وبنبعته.
+  const mail = template.codeEmail({ code, purpose, minutes: 10 });
+  return deliver({ to, subject: mail.subject, text: mail.text, html: mail.html, onConsole: () => { if (log) log(`[وصلة - وضع الكونسول] كود ${what}: ${code} (صالح 10 دقايق)`); } });
 }
 
 // Warning that an inactive account will be deleted. Sent once per inactive period.
 async function sendWarning({ to, days }) {
-  const subject = 'وصلة: حسابك هيتمسح لو مفتحتهوش';
-  const text = `حسابك في وصلة متفتحش من فترة، وهيتمسح بكل محتواه بعد ${days} أيام لو مفتحتهوش.\nافتح التطبيق عشان يفضل محفوظ.`;
-  return deliver({ to, subject, text });
+  const mail = template.noticeEmail({
+    title: 'حسابك محتاج زيارتك',
+    line: `حسابك في وصلة متفتحش من فترة. افتح التطبيق عشان يفضل محفوظ زي ما هو.`,
+    footerNote: 'لو مش انت صاحب الحساب، اتجاهل الرسالة.',
+  });
+  return deliver({ to, subject: mail.subject, text: mail.text, html: mail.html });
 }
 
 module.exports = { configured, mode, sendCode, sendWarning, mailError };
