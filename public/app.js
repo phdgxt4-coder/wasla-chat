@@ -391,6 +391,7 @@ async function afterSignIn(user, password) {
     else return showUnlock('unlock');
   }
   enterApp();
+  shareReelFlow();
 }
 async function saveLocalKey(priv) {
   try { await idb.put('priv:' + S.me, priv); } catch (e) { /* private browsing: the key stays in memory until reload */ }
@@ -1823,6 +1824,12 @@ async function reportUser() {
 
 // Bell: unread count from the server, refreshed on new events and every 30 seconds.
 const NOTI_TEXT = { like: 'عمل لايك على بوستك', comment: 'علّق على بوستك', follow: 'بدأ يتابعك', message: 'بعتلك رسالة', follow_request: 'طلب متابعة من حساب مقفول' };
+// الريل إشعاره زي أي بوست: نفس الجدول ونفس الشاشة، بس الكلام والنقلة على قد الريل.
+function notiText(n) {
+  if (n.refKind === 'video' && n.kind === 'like') return 'عمل لايك على الريل بتاعك';
+  if (n.refKind === 'video' && n.kind === 'comment') return 'علّق على الريل بتاعك';
+  return NOTI_TEXT[n.kind] || '';
+}
 async function refreshBell() {
   try {
     const r = await api('GET', '/api/notifications');
@@ -1838,8 +1845,9 @@ async function openNoti() {
   const rows = r.items.map(n => el('button', { class: 'noti-item' + (n.read ? '' : ' new'), type: 'button', onclick: () => {
     $('#notiSheet').classList.add('hidden');
     if (n.kind === 'message') { showTab('chat'); openChat(n.actor.username); }
+    else if (n.refKind === 'video' && n.refId && window.WaslaReels && window.WaslaReels.openAt) window.WaslaReels.openAt(n.refId);
     else openProfile(n.actor.username);
-  } }, [avatarNode(n.actor, 'xs'), el('span', { text: atUser(n.actor.username) + ' ' + (NOTI_TEXT[n.kind] || '') }), el('small', { text: fmtDay(n.ts) + ' ' + fmtTime(n.ts) })]));
+  } }, [avatarNode(n.actor, 'xs'), el('span', { text: atUser(n.actor.username) + ' ' + notiText(n) }), el('small', { text: fmtDay(n.ts) + ' ' + fmtTime(n.ts) })]));
   $('#notiList').replaceChildren(...(rows.length ? rows : [el('p', { class: 'muted', text: 'مفيش إشعارات لسه' })]));
   try { await api('POST', '/api/notifications/read'); } catch (e) { /* badge stays until next refresh */ }
   $('#bellDot').classList.add('hidden');
@@ -2234,6 +2242,30 @@ async function sendReel(peer, postId) {
     renderMessages(false);
     toast(e.nokey ? 'الشخص ده لسه مش جاهز للشات المشفر' : errText(e));
   }
+}
+
+// مشاركة ريل من صفحة /reels: الصفحة بترجع هنا بالريل، والاختيار بيتبعت من نفس دالة sendReel المشفرة.
+async function shareReelFlow() {
+  const q = new URLSearchParams(location.search);
+  const id = Number(q.get('shareReel')) || 0;
+  if (!id) return;
+  history.replaceState(null, '', location.pathname);
+  await loadContacts();
+  const cs = (S.contacts || []).filter(c => !c.isBot);
+  const sheet = el('div', { class: 'reel-share-sheet' });
+  const close = el('button', { class: 'reel-sheet-close', type: 'button', text: '×', onclick: () => sheet.remove() });
+  sheet.append(el('b', { text: 'ابعت الريل لمين؟' }), close);
+  if (!cs.length) sheet.append(el('p', { class: 'reel-comments-empty', text: 'مفيش جهات اتصال لسه.' }));
+  cs.forEach(c => {
+    const b = el('button', { class: 'reel-share-row', type: 'button', text: c.name || c.username });
+    b.onclick = async () => {
+      b.disabled = true;
+      try { await sendReel(c.username, id); sheet.remove(); openChat(c.username); }
+      catch (e) { b.disabled = false; }
+    };
+    sheet.append(b);
+  });
+  document.body.append(sheet);
 }
 
 function photoView(m) {

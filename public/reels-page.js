@@ -133,7 +133,8 @@ function openShare(s,r){
   $("#sheet").classList.add("share");$("#shT").textContent="مشاركة الريل";
   var l=$("#list");l.innerHTML="";
   var link=location.origin+"/?post="+s.id;
-  [["نسخ الرابط",function(){navigator.clipboard.writeText(link).then(function(){toast("تم نسخ الرابط")},function(){toast("تعذّر نسخ الرابط")})}],
+  [["إرسال في الشات",function(){location.href="/?shareReel="+s.id}],
+   ["نسخ الرابط",function(){navigator.clipboard.writeText(link).then(function(){toast("تم نسخ الرابط")},function(){toast("تعذّر نسخ الرابط")})}],
    ["بلّغ عن الريل",function(){api('/api/report/'+encodeURIComponent(s.author.username),{method:'POST',body:{reason:'video'}}).then(function(){closeCm();toast("وصلنا بلاغك")},function(){toast("مش متاح دلوقتي")})}],
    ["احظر @"+s.author.username,function(){api('/api/block/'+encodeURIComponent(s.author.username),{method:'POST'}).then(function(){closeCm();toast("اتحظر");setTimeout(function(){load(tab)},400)},function(){toast("مش متاح دلوقتي")})}]
   ].forEach(function(o){var b=document.createElement("button");b.className="opt";b.textContent=o[0];b.onclick=o[1];l.appendChild(b)});
