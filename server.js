@@ -41,6 +41,7 @@ const db = openDatabase(path.join(DATA_DIR, 'wasla.db'));
 // Accounts that existed before this release start their inactivity clock now.
 accounts.backfillActivity(db, Date.now());
 const log = (...a) => console.log(new Date().toISOString(), ...a);
+const BOOT_AT = new Date().toISOString();
 
 // Expired sessions are dropped at boot.
 db.run('DELETE FROM sessions WHERE expires_at < ?', Date.now());
@@ -316,7 +317,7 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
-app.get('/healthz', (req, res) => res.json({ ok: true }));
+app.get('/healthz', (req, res) => res.json({ ok: true, host: require('os').hostname(), started: BOOT_AT }));
 
 // Name check before sign-up: answers 200 either way, so a taken name is not an error in the browser console.
 const checkByIp = makeLimiter({ limit: 60, windowMs: 10 * 60 * 1000 });
