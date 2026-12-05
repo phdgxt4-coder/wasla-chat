@@ -185,7 +185,15 @@ h1{font-size:20px;margin:0 0 14px}h2{font-size:16px;margin:22px 0 10px;color:var
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
 .stat b{display:block;font-size:22px}.stat span{color:var(--muted);font-size:12px}
-table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+table{width:100%;max-width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:block;overflow-x:auto}
+input{max-width:100%}
+@media (max-width:560px){
+  body{padding:12px}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stat b{font-size:18px}
+  th,td{padding:6px 7px;font-size:12px}
+  h1{font-size:17px}
+}
 th,td{padding:8px 10px;text-align:start;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top}
 th{color:var(--muted);font-weight:600}
 input,button{font:inherit}input{background:#0e1526;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:8px 10px}
