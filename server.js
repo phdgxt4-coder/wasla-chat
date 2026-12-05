@@ -2121,6 +2121,23 @@ app.get('/app/wasla.apk', (req, res) => {
     if (err && !res.headersSent) res.status(404).type('text/plain; charset=utf-8').send('غير موجود');
   });
 });
+
+// مانيفست التحديث: تطبيق الأندرويد بيقرأ منه آخر نسخة (رقم الكود والاسم ولينك التحميل).
+// ملف apk/version.json هو المصدر الوحيد، وبيتحدّث مع كل نسخة جديدة.
+const APK_META_PATH = path.join(__dirname, 'apk', 'version.json');
+app.get('/app/version.json', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  fs.readFile(APK_META_PATH, 'utf8', (err, txt) => {
+    if (err) return res.status(404).json({ error: 'not_found' });
+    let meta;
+    try { meta = JSON.parse(txt); } catch (e) { return res.status(500).json({ error: 'bad_manifest' }); }
+    const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+    if (!meta.apkUrl && host) meta.apkUrl = proto + '://' + host + '/app/wasla.apk';
+    res.send(JSON.stringify(meta));
+  });
+});
 // صفحة تحميل التطبيق (صفحة مستقلة بلينك ثابت) + لينك مباشر للريلز.
 const PUBLIC_DIR = path.join(__dirname, 'public');
 app.get('/app', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'app.html')));
