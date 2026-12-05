@@ -615,10 +615,10 @@ body {
   #paneFeed .feed { gap: 12px; }
   #paneFeed .card, #paneMe .card { padding: 14px; }
   #paneFeed .post-body { margin-top: 10px; font-size: .96rem; }
-  #profCover.cover { height: 198px; }
-  #paneMe .prof-head { gap: 10px; padding-inline: 14px; margin-top: -48px; }
-  #paneMe .prof-av { width: 92px; height: 92px; border-width: 4px; }
-  #paneMe .prof-txt { padding-bottom: 7px; }
+  #profCover.cover { height: 124px; }
+  #paneMe .prof-head { gap: 10px; padding-inline: 14px; margin-top: -36px; align-items: flex-start; }
+  #paneMe .prof-av { width: 72px; height: 72px; border-width: 3px; flex: 0 0 72px; }
+  #paneMe .prof-txt { padding-top: 40px; padding-bottom: 0; }
   #paneMe .prof-txt b { font-size: 1.15rem; }
   #paneMe .prof-stats { margin: 14px 14px 0; padding: 11px 6px; }
   #paneMe .prof-stats b { font-size: 1.12rem; }
