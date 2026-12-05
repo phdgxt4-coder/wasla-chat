@@ -6,11 +6,28 @@
   var returnTab = 'chat';
 
   function tabbar() { return document.querySelector('#app .tabbar'); }
+  // على الموبايل شريط التابات تحت، وعلى الشاشة الكبيرة بيبقى عمود جانبي: النافذة بتاخد المساحة الباقية.
   function fit() {
     var t = tabbar();
-    var h = t && t.offsetParent !== null ? t.offsetHeight : 0;
-    layer.style.bottom = h + 'px';
-    layer.style.height = Math.max(0, (document.documentElement.clientHeight || window.innerHeight) - h) + 'px';
+    var r = t && t.offsetParent !== null ? t.getBoundingClientRect() : null;
+    var vw = document.documentElement.clientWidth || window.innerWidth;
+    var vh = document.documentElement.clientHeight || window.innerHeight;
+    if (r && r.height > vh * 0.5) {
+      layer.style.top = '0';
+      layer.style.bottom = '0';
+      layer.style.left = '0';
+      layer.style.right = Math.max(0, Math.round(vw - r.left)) + 'px';
+      layer.style.width = '';
+      layer.style.height = '';
+    } else {
+      var h = r ? r.height : 0;
+      layer.style.top = '0';
+      layer.style.left = '0';
+      layer.style.right = '0';
+      layer.style.bottom = 'auto';
+      layer.style.width = '';
+      layer.style.height = Math.max(0, vh - h) + 'px';
+    }
   }
   function activeTab() {
     var on = document.querySelector('#app .tabbar [data-tab].on');
