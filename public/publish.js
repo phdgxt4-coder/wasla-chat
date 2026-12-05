@@ -199,7 +199,7 @@
       if (state.type === 'reel') {
         if (!state.vid) throw new Error('اختار فيديو الأول');
         status('بنجهّز الفيديو…');
-        var prepared = window.WaslaMedia ? await window.WaslaMedia.prepareVideo(state.vid, { onProgress: function (p) { status('ضغط الفيديو ' + p + '%'); } }) : state.vid;
+        var prepared = window.WaslaMedia ? await window.WaslaMedia.prepareVideo(state.vid, { onProgress: function (p) { if (!state.cancelled) status('ضغط الفيديو ' + p + '%'); } }) : state.vid;
         checkCancelled();
         status('بنرفع الفيديو…');
         await upload('/api/posts/video?surface=reels&caption=' + encodeURIComponent(text) + musicQuery(), prepared, prepared.type || 'video/mp4', function (p) { btn.textContent = p + '%'; status('رفع الفيديو ' + p + '%'); });
