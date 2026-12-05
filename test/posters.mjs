@@ -32,5 +32,9 @@ ok(/res\.redirect\(302, url\)/.test(route), 'الراوت بيرجّع تحوي�
 ok(!/fetchPoster|posterDir/.test(srv), 'السيرفر مابيسحبش البوسترات خلاص');
 ok(/rmSync\(path\.join\(UPLOAD_ABS, '\.posters'\)/.test(srv), 'مجلد الكاش القديم بيتكنس عند التشغيل');
 
+const sw = readFileSync(join(ROOT, 'public/sw.js'), 'utf8');
+ok(!/res\.cloudinary\.com/.test(sw), 'السيرفس وركر مابيكاشش من كلاوديناري (مفيش طبقة كاش قدام الـCDN)');
+ok(/wasla-media-v2/.test(sw), 'نسخة كاش الميديا اتغيّرت عشان الكاش القديم يتمسح');
+
 if (failures) { console.log('FAILURES ' + failures); process.exit(1); }
 console.log('ALL PASS');

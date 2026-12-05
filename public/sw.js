@@ -1,6 +1,6 @@
 // Wasla service worker: keeps the app installable and fast on weak networks.
 const V = 'wasla-v7';
-const MEDIA_CACHE = 'wasla-media-v1';
+const MEDIA_CACHE = 'wasla-media-v2';
 const MAX_MEDIA_ENTRIES = 80;
 const SHELL = [
   '/', '/index.html', '/redesign.css', '/modern.css', '/entry.css', '/theme.js', '/media.js',
@@ -10,11 +10,9 @@ const SHELL = [
 
 function isMediaRequest(req, url) {
   if (req.method !== 'GET' || req.headers.has('range')) return false;
-  if (url.origin === self.location.origin) {
-    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/voice/') || url.pathname.startsWith('/media/')) return false;
-    return url.pathname.startsWith('/uploads/') || /\.(?:avif|gif|jpe?g|png|webp|mp4|m4v|mov|webm)(?:$|\?)/i.test(url.pathname);
-  }
-  return url.hostname === 'res.cloudinary.com' && /\/(?:image|video)\/upload\//.test(url.pathname);
+  if (url.origin !== self.location.origin) return false;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/voice/') || url.pathname.startsWith('/media/')) return false;
+  return url.pathname.startsWith('/uploads/') || /\.(?:avif|gif|jpe?g|png|webp|mp4|m4v|mov|webm)(?:$|\?)/i.test(url.pathname);
 }
 
 function cacheableMedia(res) {
