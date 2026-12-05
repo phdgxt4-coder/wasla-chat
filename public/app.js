@@ -1138,6 +1138,7 @@ function buildPost(p) {
   if (p.body) card.append(el('p', { class: 'post-body', rich: p.body }));
   if (p.music) card.append(buildPostMusic(p.music));
   if (p.photo) card.append(el('img', { class: 'post-img', src: p.photo, alt: 'صورة من ' + name, loading: 'lazy', decoding: 'async' }));
+  if (p.video) card.append(el('video', { class: 'post-video', src: p.video, controls: '', playsinline: '', preload: 'metadata' }));
   card.append(el('div', { class: 'actions' }, [
     el('button', { class: 'act like-post', type: 'button', onclick: () => togglePostLike(card) }, [el('span', { text: '♥ ' }), el('span', { class: 'n', text: String(p.likes) })]),
     el('button', { class: 'act cmt', type: 'button', onclick: () => toggleComments(card) }, [el('span', { text: 'تعليق ' }), el('span', { class: 'n', text: String(p.comments) })]),
@@ -1384,11 +1385,15 @@ async function publishPost() {
   const ta = $('#postText');
   const body = ta.value.trim();
   const file = $('#postPhoto').files[0];
-  if (!file && !body && !cpTrack) return toast('اكتب حاجة الأول');
+  const vfile = $('#postVideo') && $('#postVideo').files[0];
+  if (!file && !vfile && !body && !cpTrack) return toast('اكتب حاجة الأول');
   const btn = $('#postGo');
   btn.disabled = true;
   try {
-    if (file) {
+    if (vfile) {
+      const r = await api('POST', '/api/posts/video?caption=' + encodeURIComponent(body), vfile);
+      S.feed.unshift(r.post);
+    } else if (file) {
       const r = await api('POST', '/api/posts/photo?caption=' + encodeURIComponent(body) + (cpTrack ? '&music_id=' + encodeURIComponent(cpTrack.id) : ''), file);
       S.feed.unshift(r.post);
     } else {
@@ -1397,6 +1402,7 @@ async function publishPost() {
     }
     ta.value = '';
     $('#postPhoto').value = '';
+    if ($('#postVideo')) $('#postVideo').value = '';
     $('#postPhotoName').textContent = '';
     cpTrack = null;
     cpSync();
@@ -2341,5 +2347,5 @@ boot();
 // استكشاف بيستخدم نفس كروت المنشورات ونفس صفحة البروفايل، مش نسخة تانية منهم.
 window.WaslaApp = {
   api, el, toast, errText, openProfile, buildPost, avatarNode, fmtDay, fmtTime,
-  state: S, showTab, loadContacts,
+  state: S, showTab, loadContacts, openChat,
 };

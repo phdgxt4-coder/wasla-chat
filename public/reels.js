@@ -1,0 +1,163 @@
+// فيد الفيديوهات العمودي (ريلز): فيديو واحد في الشاشة، سحب لتحت للي بعده.
+(function () {
+  var A = window.WaslaApp || {};
+  function api(m, u, b) {
+    var o = { method: m, credentials: 'same-origin' };
+    if (b !== undefined) { o.headers = { 'content-type': 'application/json' }; o.body = JSON.stringify(b); }
+    return fetch(u, o).then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error((d && d.error) || 'err'); return d; }); });
+  }
+  function h(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
+
+  var root = null, list = null, cur = 0, items = [];
+
+  function build() {
+    root = document.getElementById('reels');
+    list = document.getElementById('reelsFeed');
+    if (!root || !list) return false;
+    document.getElementById('reelsClose').addEventListener('click', close);
+    list.addEventListener('scroll', function () {
+      var i = Math.round(list.scrollTop / list.clientHeight);
+      if (i !== cur) { cur = i; play(); }
+    }, { passive: true });
+    return true;
+  }
+  function play() {
+    var vs = list.querySelectorAll('video');
+    for (var i = 0; i < vs.length; i++) {
+      if (i === cur) { vs[i].muted = false; var pr = vs[i].play(); if (pr && pr.catch) pr.catch(function () {}); }
+      else vs[i].pause();
+    }
+  }
+  function open() {
+    if (!root && !build()) return;
+    root.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    load();
+  }
+  function close() {
+    if (!root) return;
+    root.classList.add('hidden');
+    document.body.style.overflow = '';
+    var vs = list.querySelectorAll('video');
+    for (var i = 0; i < vs.length; i++) vs[i].pause();
+  }
+  function load() {
+    list.innerHTML = '<div class="reels-empty">بنحمّل…</div>';
+    api('GET', '/api/videos').then(function (d) {
+      items = d.videos || [];
+      render();
+    }).catch(function () { list.innerHTML = '<div class="reels-empty">مش راجع دلوقتي</div>'; });
+  }
+  function render() {
+    list.innerHTML = '';
+    if (!items.length) { list.innerHTML = '<div class="reels-empty">مفيش فيديوهات لسه.<br>أول فيديو تنشره هيظهر هنا.</div>'; return; }
+    for (var i = 0; i < items.length; i++) list.appendChild(slide(items[i], i));
+    cur = 0; list.scrollTop = 0; play();
+  }
+  function slide(p, i) {
+    var s = h('div', 'reel');
+    var v = document.createElement('video');
+    v.className = 'reel-video';
+    v.src = p.video; v.loop = true; v.muted = i > 0; v.setAttribute('playsinline', ''); v.preload = 'metadata';
+    v.onclick = function () { if (v.paused) { var q = v.play(); if (q && q.catch) q.catch(function () {}); } else v.pause(); };
+    s.appendChild(v);
+
+    var side = h('div', 'reel-side');
+    var like = h('button', 'reel-btn', '♥');
+    like.type = 'button';
+    var n = h('small', '', String(p.likes || 0));
+    like.appendChild(n);
+    if (p.liked) like.classList.add('on');
+    like.onclick = function () {
+      api('POST', '/api/posts/' + p.id + '/like').then(function (r) {
+        n.textContent = String(r.likes); like.classList.toggle('on', !!r.liked);
+      }).catch(function () {});
+    };
+    var cm = h('button', 'reel-btn', '💬');
+    cm.type = 'button';
+    var cn = h('small', '', String(p.comments || 0));
+    cm.appendChild(cn);
+    cm.onclick = function () { comments(p, cn); };
+    var sd = h('button', 'reel-btn', '➤');
+    sd.type = 'button';
+    sd.onclick = function () { share(p); };
+    side.appendChild(like); side.appendChild(cm); side.appendChild(sd);
+    s.appendChild(side);
+
+    var meta = h('div', 'reel-meta');
+    var who = h('b', '', '@' + (p.author && p.author.username ? p.author.username : ''));
+    who.style.cursor = 'pointer';
+    who.onclick = function () { close(); if (A.openProfile) A.openProfile(p.author.username); };
+    meta.appendChild(who);
+    if (p.body) meta.appendChild(h('p', '', p.body));
+    s.appendChild(meta);
+    return s;
+  }
+  function comments(p, badge) {
+    api('GET', '/api/posts/' + p.id + '/comments').then(function (d) {
+      var list0 = d.comments || [];
+      var sheet = h('div', 'sheet');
+      sheet.style.cssText = 'position:fixed;inset-inline:0;bottom:0;z-index:130;background:#141C2E;color:#F1F5F9;border-radius:18px 18px 0 0;padding:14px;max-height:70vh;display:flex;flex-direction:column;gap:8px';
+      var head = h('div', '', 'التعليقات');
+      head.style.cssText = 'font-weight:700;display:flex;justify-content:space-between;align-items:center';
+      var x = h('button', '', '×'); x.type = 'button'; x.style.cssText = 'background:none;border:0;color:#F1F5F9;font-size:20px';
+      x.onclick = function () { sheet.remove(); };
+      head.appendChild(x);
+      var body = h('div');
+      body.style.cssText = 'overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:6px';
+      if (!list0.length) body.appendChild(h('p', '', 'مفيش تعليقات لسه.'));
+      list0.forEach(function (c) {
+        var who = (c.author && c.author.username) || c.username || '';
+        body.appendChild(h('p', '', (who ? '@' + who + ': ' : '') + (c.body || '')));
+      });
+      var row = h('div');
+      row.style.cssText = 'display:flex;gap:8px';
+      var inp = document.createElement('input');
+      inp.type = 'text'; inp.placeholder = 'اكتب تعليق…'; inp.maxLength = 300;
+      inp.style.cssText = 'flex:1;padding:10px;border-radius:12px;border:1px solid #223049;background:#2B3A57;color:#F1F5F9';
+      var go = h('button', '', 'ابعت'); go.type = 'button';
+      go.style.cssText = 'padding:10px 14px;border-radius:12px;border:0;background:#2DD4BF;color:#06231F;font-weight:700';
+      go.onclick = function () {
+        var txt = inp.value.trim();
+        if (!txt) return;
+        api('POST', '/api/posts/' + p.id + '/comments', { body: txt }).then(function () {
+          body.appendChild(h('p', '', '@' + (A.state && A.state.me ? A.state.me : 'أنا') + ': ' + txt));
+          inp.value = '';
+          if (badge) badge.textContent = String(Number(badge.textContent || 0) + 1);
+        }).catch(function () {});
+      };
+      row.appendChild(inp); row.appendChild(go);
+      sheet.appendChild(head); sheet.appendChild(body); sheet.appendChild(row);
+      document.body.appendChild(sheet);
+    }).catch(function () {});
+  }
+  function share(p) {
+    api('GET', '/api/contacts').then(function (d) {
+      var cs = (d.contacts || []).filter(function (c) { return !c.isBot; });
+      var sheet = h('div', 'sheet');
+      sheet.style.cssText = 'position:fixed;inset-inline:0;bottom:0;z-index:130;background:#141C2E;color:#F1F5F9;border-radius:18px 18px 0 0;padding:14px;max-height:60vh;overflow-y:auto';
+      var head = h('div', '', 'ابعت الفيديو لمين؟');
+      head.style.cssText = 'font-weight:700;margin-bottom:8px';
+      sheet.appendChild(head);
+      if (!cs.length) sheet.appendChild(h('p', '', 'مفيش جهات اتصال لسه.'));
+      cs.forEach(function (c) {
+        var b = h('button', '', '@' + c.username);
+        b.type = 'button';
+        b.style.cssText = 'display:block;width:100%;text-align:start;padding:10px;background:none;border:0;border-bottom:1px solid #223049;color:#F1F5F9';
+        b.onclick = function () {
+          sheet.remove();
+          close();
+          if (A.openChat) A.openChat(c.username);
+          setTimeout(function () {
+            var inp = document.getElementById('msgInput');
+            if (inp) { inp.value = p.video || ''; inp.dispatchEvent(new Event('input', { bubbles: true })); }
+          }, 900);
+        };
+        sheet.appendChild(b);
+      });
+      document.body.appendChild(sheet);
+    }).catch(function () {});
+  }
+  var btn = document.getElementById('reelsBtn');
+  if (btn) btn.addEventListener('click', open);
+})();

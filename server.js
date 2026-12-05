@@ -292,7 +292,7 @@ app.set('trust proxy', 1); // behind Render / Docker proxy, so req.ip is the cli
 app.use((req, res, next) => {
   res.setHeader('Content-Security-Policy', [
     "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
-    "font-src 'self' data:", "img-src 'self' data: blob:", "media-src 'self' blob:", "connect-src 'self'",
+    "font-src 'self' data:", "img-src 'self' data: blob: https://res.cloudinary.com:", "media-src 'self' blob: https://res.cloudinary.com:", "connect-src 'self'",
     "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
     "worker-src 'self'", "manifest-src 'self'",
   ].join('; '));
@@ -1108,6 +1108,13 @@ app.get('/api/feed', requireUser, (req, res) => {
   args.push(limit);
   const rows = db.all(`${FEED_SQL} WHERE p.id < ? AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))${scopeSql} ORDER BY p.id DESC LIMIT ?`, ...args);
   res.json({ posts: rows.map(r => viewPost(r, req.me.id)) });
+});
+
+// فيديوهات الفيد العامودي (ريلز): نفس قواعد الظهور بتاعة الفيد العادي.
+app.get('/api/videos', requireUser, (req, res) => {
+  const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 20));
+  const rows = db.all(`${FEED_SQL} WHERE p.kind = 'video' AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id)) ORDER BY p.id DESC LIMIT ?`, req.me.id, req.me.id, req.me.id, req.me.id, limit);
+  res.json({ videos: rows.map(r => viewPost(r, req.me.id)) });
 });
 
 app.post('/api/posts', requireUser, (req, res) => {
