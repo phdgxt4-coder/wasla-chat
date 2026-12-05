@@ -1,4 +1,4 @@
-// Wasla PWA: registers the service worker and offers the install button when the browser allows it.
+// Wasla: service worker for installability, plus the "download the app" button in the top bar.
 (function () {
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
@@ -6,45 +6,25 @@
     });
   }
 
-  var deferred = null;
-  var btn = null;
-  var timer = null;
-
-  function hide() {
-    if (timer) { clearTimeout(timer); timer = null; }
-    if (btn && btn.parentNode) btn.parentNode.removeChild(btn);
-    btn = null;
+  function runningAsApp() {
+    var ua = navigator.userAgent || '';
+    if (/WaslaAndroid/i.test(ua)) return true;               // the android wrapper itself
+    if (/;\s*wv\)/i.test(ua)) return true;                   // any android webview
+    if (window.navigator.standalone === true) return true;   // iOS home screen
+    var q = function (m) { try { return !!(window.matchMedia && window.matchMedia('(display-mode: ' + m + ')').matches); } catch (_) { return false; } };
+    return q('standalone') || q('fullscreen') || q('minimal-ui');
   }
 
-  function show() {
-    if (btn || !deferred) return;
-    btn = document.createElement('button');
-    btn.type = 'button';
-    btn.textContent = 'ثبّت وصلة على الموبايل';
-    btn.setAttribute('aria-label', 'تثبيت التطبيق على الشاشة');
-    btn.style.cssText = 'position:fixed;inset-inline:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:9999;' +
-      'padding:12px 14px;border:0;border-radius:14px;background:#2DD4BF;color:#06231F;' +
-      'font:600 15px system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35)';
-    btn.addEventListener('click', function () {
-      if (!deferred) return hide();
-      var p = deferred;
-      deferred = null;
-      hide();
-      p.prompt();
-      if (p.userChoice && p.userChoice.then) p.userChoice.then(function () {}, function () {});
-    });
-    document.body.appendChild(btn);
-    timer = setTimeout(hide, 25000);
+  function apply() {
+    var btn = document.getElementById('getAppBtn');
+    if (!btn) return;
+    if (runningAsApp()) {
+      if (btn.parentNode) btn.parentNode.removeChild(btn);
+      return;
+    }
+    btn.classList.remove('hidden');
   }
 
-  window.addEventListener('beforeinstallprompt', function (e) {
-    e.preventDefault();
-    deferred = e;
-    setTimeout(show, 1200);
-  });
-
-  window.addEventListener('appinstalled', function () {
-    deferred = null;
-    hide();
-  });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', apply);
+  else apply();
 })();
