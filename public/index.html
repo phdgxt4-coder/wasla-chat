@@ -1,10 +1,11 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#F4F1EA">
+<script src="/theme.js"></script>
 <title>وصلة</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='24' cy='32' r='15' fill='none' stroke='%23176f63' stroke-width='6'/%3E%3Ccircle cx='40' cy='32' r='15' fill='none' stroke='%23c18a55' stroke-width='6'/%3E%3C/svg%3E">
 <style>
@@ -686,6 +687,27 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
                 <input id="linkCode" class="input ltr" style="padding:10px 14px" inputmode="numeric" maxlength="6" placeholder="6 أرقام">
                 <button id="linkGo2" class="mini" type="button">اربط</button>
               </div>
+            </div>
+          </div>
+        </details>
+        <details class="set-row" id="themeSettings">
+          <summary class="set-sum">
+            <span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l-1.42-1.42m11.3-11.3 1.42-1.42"/></svg></span>
+            <span class="set-t">المظهر</span>
+            <small id="themeCurrent" class="theme-current" aria-live="polite">فاتح</small>
+            <svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+          </summary>
+          <div class="set-body">
+            <p class="muted theme-note">اختار الألوان اللي تريح عينك. اختيارك بيتحفظ على الجهاز ده.</p>
+            <div class="theme-choice" role="group" aria-label="اختيار مظهر وصلة">
+              <button id="themeLight" class="theme-mode" type="button" data-theme-choice="light" aria-pressed="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l-1.42 1.42m11.3-11.3 1.42-1.42"/></svg>
+                <span>فاتح</span>
+              </button>
+              <button id="themeDark" class="theme-mode" type="button" data-theme-choice="dark" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.4 15.2A8.5 8.5 0 0 1 8.8 3.6 8.5 8.5 0 1 0 20.4 15.2Z"/></svg>
+                <span>داكن</span>
+              </button>
             </div>
           </div>
         </details>

@@ -78,6 +78,27 @@ function setVh() {
   document.documentElement.style.setProperty('--vh', (window.visualViewport ? window.visualViewport.height : innerHeight) + 'px');
 }
 
+const THEME_STORAGE_KEY = 'wasla-theme';
+function applyTheme(theme, persist = true) {
+  const selected = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = selected;
+  document.documentElement.style.colorScheme = selected;
+  const color = selected === 'dark' ? '#09111E' : '#F4F1EA';
+  const themeMeta = $('meta[name="theme-color"]');
+  const schemeMeta = $('meta[name="color-scheme"]');
+  if (themeMeta) themeMeta.content = color;
+  if (schemeMeta) schemeMeta.content = selected;
+  const label = selected === 'dark' ? 'داكن' : 'فاتح';
+  const current = $('#themeCurrent');
+  if (current) current.textContent = label;
+  for (const button of $$('[data-theme-choice]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.themeChoice === selected));
+  }
+  if (persist) {
+    try { localStorage.setItem(THEME_STORAGE_KEY, selected); } catch (e) { /* private browsing may block storage */ }
+  }
+}
+
 // Sync a container's children with a list, keeping nodes whose signature did not change
 // (so voice players, open comment boxes and scroll positions survive new data).
 function syncList(box, items, keyFn, sigFn, build) {
@@ -1704,6 +1725,9 @@ function wire() {
   $('#newPostBtn').onclick = () => { S.profileUser = null; showTab('feed'); $('#postText').focus(); };
   $('#acctBtn').onclick = openSettings;
   $('#settingsBack').onclick = () => showTab(S.tab || 'chat');
+  for (const button of $$('[data-theme-choice]')) {
+    button.addEventListener('click', () => applyTheme(button.dataset.themeChoice));
+  }
   $('#logoutBtn').onclick = askLogout;
   $('#warnYes').onclick = confirmDelete;
   $('#warnNo').onclick = () => { $('#warn').classList.add('hidden'); resetWarn(); };
@@ -1786,6 +1810,7 @@ function wire() {
 
 async function boot() {
   setVh();
+  applyTheme(document.documentElement.dataset.theme || 'light', false);
   wire();
   setMode('login');
   try {
