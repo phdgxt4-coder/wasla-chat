@@ -1056,7 +1056,10 @@ function voicePlayer(m) {
   const barBox = el('div', { class: 'v-bars', role: 'slider', tabindex: '0', 'aria-label': 'مكان التشغيل', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' }, bars);
   const dur = el('span', { class: 'v-dur', text: fmtDur(a.d) });
   const playBtn = el('button', { class: 'v-play', type: 'button', 'aria-label': 'تشغيل الرسالة الصوتية' }, [el('span', { class: 'tri', 'aria-hidden': 'true' })]);
-  const wrap = el('div', { class: 'voice' }, [playBtn, barBox, dur]);
+  const skip = d => async () => { try { const au = await load(); if (isFinite(au.duration)) au.currentTime = Math.max(0, Math.min(au.duration - 0.1, au.currentTime + d)); } catch (e) {} };
+  const vb = el('button', { class: 'v-sk', type: 'button', 'aria-label': 'رجوع ١٠ ثواني', text: '-10', onclick: skip(-10) });
+  const vf = el('button', { class: 'v-sk', type: 'button', 'aria-label': 'تقديم ١٠ ثواني', text: '+10', onclick: skip(10) });
+  const wrap = el('div', { class: 'voice' }, [playBtn, vb, barBox, vf, dur]);
   let audio = null, url = null, loading = null;
   const paintBars = frac => {
     const n = Math.round(frac * N);
@@ -1302,11 +1305,16 @@ function buildPostMusic(m) {
   const plain = lrc.length > 1 ? '' : String(m.lyrics || '').replace(/\[[^\]]*\]/g, '').trim();
   const play = el('button', { type: 'button', class: 'pm-play', 'aria-label': 'تشغيل', text: '▶' });
   const bar = el('input', { type: 'range', min: '0', max: '100', step: '0.1', value: '0', class: 'pm-bar', 'aria-label': 'موضع الأغنية' });
+  const tm = el('small', { class: 'pm-tm', text: '0:00' });
+  const nudge = d => { if (!au) { play.onclick(); } if (au && au.duration) au.currentTime = Math.max(0, Math.min(au.duration - 0.1, au.currentTime + d)); };
+  const back10 = el('button', { type: 'button', class: 'pm-sk', 'aria-label': 'رجوع ١٠ ثواني', text: '-10', onclick: () => nudge(-10) });
+  const fwd10 = el('button', { type: 'button', class: 'pm-sk', 'aria-label': 'تقديم ١٠ ثواني', text: '+10', onclick: () => nudge(10) });
   const ly = el('div', { class: 'pm-ly' + (lrc.length > 1 ? ' lrc' : ''), hidden: '' });
   ly.hidden = true;
   const box = el('div', { class: 'post-music' }, [
-    el('div', { class: 'pm-row' }, [play, el('div', { class: 'pm-info' }, [el('b', { text: m.name }), el('small', { text: m.artist || '' })]), bar,
+    el('div', { class: 'pm-row' }, [play, el('div', { class: 'pm-info' }, [el('b', { text: m.name }), el('small', { text: m.artist || '' })]),
       ...(m.lyrics ? [el('button', { type: 'button', class: 'pm-lyb', text: 'كلمات', onclick: () => { ly.hidden = !ly.hidden; } })] : [])]),
+    el('div', { class: 'pm-seek' }, [back10, bar, fwd10, tm]),
     ly,
   ]);
   if (plain) ly.textContent = plain;
@@ -1318,6 +1326,8 @@ function buildPostMusic(m) {
       au.preload = 'metadata';
       au.addEventListener('timeupdate', () => {
         if (au.duration) bar.value = String((au.currentTime / au.duration) * 100);
+        const fs_ = x => Math.floor(x / 60) + ':' + String(Math.floor(x % 60)).padStart(2, '0');
+        tm.textContent = fs_(au.currentTime) + (au.duration ? ' / ' + fs_(au.duration) : '');
         if (lrc.length > 1) {
           let cur = ''; for (const l of lrc) { if (l.t <= au.currentTime + 0.15) cur = l.x; else break; }
           if (ly.textContent !== cur) ly.textContent = cur;

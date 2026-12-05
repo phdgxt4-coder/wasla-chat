@@ -1165,3 +1165,9 @@ html[data-theme="dark"] #paneFeed .cmt-acts .linkish.danger { color: #ff8d9a; }
 .crop-frame.round { border-radius: 50%; }
 .crop-box input[type=range] { width: 100%; accent-color: var(--accent); }
 .crop-btns { display: flex; gap: 10px; }
+
+/* seek buttons */
+.pm-sk, .v-sk { flex: none; min-width: 34px; height: 28px; padding: 0 6px; border-radius: 14px; border: 1px solid var(--line, rgba(128,128,128,.35)); background: transparent; color: inherit; font-size: .72rem; direction: ltr; }
+.pm-tm { flex: none; direction: ltr; opacity: .75; font-size: .7rem; min-width: 64px; text-align: center; }
+.pm-seek { display: flex; align-items: center; gap: 6px; margin-top: 8px; direction: ltr; }
+.pm-seek .pm-bar { flex: 1; min-width: 0; }

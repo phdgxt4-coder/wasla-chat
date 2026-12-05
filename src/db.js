@@ -44,6 +44,7 @@ const STORY_COLUMNS = {
   audio_type: 'TEXT',
   music_name: 'TEXT',
   music_track_id: 'INTEGER',
+  music_start: 'INTEGER NOT NULL DEFAULT 0',
 };
 
 function openDatabase(file) {
