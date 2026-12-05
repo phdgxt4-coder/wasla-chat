@@ -124,7 +124,9 @@
     root.classList.add('hidden');
     moveTabbarBack();
     document.body.style.overflow = '';
-    videos().forEach(function (v) { v.pause(); });
+    // الخروج من الريلز بيوقف كل صوت جاي منه: كل فيديو بيتوقف ويتكتم، وأي صوت تاني بيتقفل.
+    videos().forEach(function (v) { try { v.pause(); v.muted = true; } catch (e) {} });
+    if (window.WaslaAudio && window.WaslaAudio.stopAll) window.WaslaAudio.stopAll();
     restoreTab();
   }
   function render() {
@@ -161,12 +163,24 @@
     ov.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>';
     ov.onclick = function (e) { e.stopPropagation(); togglePlay(v); };
     stage.appendChild(ov);
+    // الفيديو بيتحسب "اتفرج عليه" بعد ثانيتين تشغيل حقيقي، مش بمجرد ما يظهر.
+    var watchTimer = null;
     v.addEventListener('play', function () {
       s.classList.remove('paused');
       // صوت واحد بس في التطبيق: أي فيديو أو قصة أو أغنية تانية بتقف.
       if (window.WaslaAudio) window.WaslaAudio.own(v);
+      if (!s.dataset.watched && !watchTimer) {
+        watchTimer = setTimeout(function () {
+          watchTimer = null;
+          s.dataset.watched = '1';
+          api('POST', '/api/posts/' + p.id + '/watched').catch(function () {});
+        }, 2000);
+      }
     });
-    v.addEventListener('pause', function () { s.classList.add('paused'); });
+    v.addEventListener('pause', function () {
+      s.classList.add('paused');
+      if (watchTimer) { clearTimeout(watchTimer); watchTimer = null; }
+    });
 
     var top = h('div', 'reel-top');
     var sound = h('button', 'reel-control reel-sound', ''); sound.type = 'button'; sound.onclick = function (e) { e.stopPropagation(); var active = videos()[cur]; if (!active) return; active.muted = !active.muted; soundOn = !active.muted; if (!active.muted) { var q = active.play(); if (q && q.catch) q.catch(function () {}); } updateAudioButton(); };

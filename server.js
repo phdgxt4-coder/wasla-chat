@@ -1186,7 +1186,9 @@ function reelsShuffle(rows, seed) {
 }
 app.get('/api/videos', requireUser, (req, res) => {
   const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 20));
-  const pool = db.all(`${FEED_SQL} WHERE p.kind = 'video' AND COALESCE(p.surface, 'feed') = 'reels' AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) ORDER BY p.id DESC LIMIT 400`, req.me.id, req.me.id, req.me.id);
+  // الفيديو اللي اتفرج عليه في جلسة قديمة مابيرجعش في الريلز برضه، ولكل حساب لوحده.
+  const session = String(req.me.sessionHash || '');
+  const pool = db.all(`${FEED_SQL} WHERE p.kind = 'video' AND COALESCE(p.surface, 'feed') = 'reels' AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) AND NOT EXISTS (SELECT 1 FROM watched_videos w WHERE w.user_id = ? AND w.post_id = p.id AND w.session <> ?) ORDER BY p.id DESC LIMIT 400`, req.me.id, req.me.id, req.me.id, req.me.id, session);
   const rows = reelsShuffle(pool, reelsSeed(req.me)).slice(0, limit);
   res.json({ videos: rows.map(r => viewPost(r, req.me.id)) });
 });
