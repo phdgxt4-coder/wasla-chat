@@ -455,6 +455,12 @@ app.post('/api/me/recovery-key', requireUser, async (req, res) => {
   res.json({ ok: true });
 });
 
+// المحظورين: قائمة الحسابات اللي أنا حاظرها، عشان أقدر أفك الحظر من الإعدادات.
+app.get('/api/me/blocked', requireUser, (req, res) => {
+  const rows = db.all("SELECT u.username, u.name FROM blocks b JOIN users u ON u.id = b.blocked_id WHERE b.blocker_id = ? AND u.username <> 'deleted-account' ORDER BY b.created_at DESC LIMIT 200", req.me.id);
+  res.json({ blocked: rows });
+});
+
 // End-to-end keys. The server stores the public key and the password-wrapped private key, never the private key.
 app.put('/api/keys', requireUser, (req, res) => {
   const pub = cleanKeyJson(req.body && req.body.publicKey);

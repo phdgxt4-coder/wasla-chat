@@ -817,6 +817,13 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
             </div>
           </div>
         </details>
+        <details class="set-row">
+          <summary class="set-sum"><span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5 5l14 14"/></svg></span><span class="set-t">المحظورين</span><svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></summary>
+          <div class="set-body">
+            <p class="muted" style="margin:0 0 6px">الحسابات اللي حظرتها. تقدر تفك الحظر عن أي حد من هنا.</p>
+            <div id="blkList"></div>
+          </div>
+        </details>
         <details class="set-row" id="adminReports" hidden>
           <summary class="set-sum"><span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l9 4.2-9 4.2-9-4.2z"/><path d="M5 10.5v4.7c0 2.1 3.1 3.8 7 3.8s7-1.7 7-3.8v-4.7"/></svg></span><span class="set-t">بلاغات الموقع</span><svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></summary>
           <div class="set-body">
@@ -837,11 +844,12 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
               <p id="pwNote" class="muted" style="margin:0"></p>
               <h4 class="sec-h">مفتاح الاسترجاع</h4>
               <div id="recBox">
-                <p class="muted" style="margin:0 0 6px">المفتاح بيرجّع رسايلك المشفرة لو نسيت كلمة السر. بيتولّد على جهازك وبنشوفه مرة واحدة بس.</p>
+                <p class="muted" style="margin:0 0 6px">المفتاح بيرجّع رسايلك المشفرة لو نسيت كلمة السر. بيتولّد على جهازك وبيظهر مرة واحدة بس، فاحفظه في مكان آمن.</p>
+                <p id="recHave" class="muted hidden" style="margin:0">عندك مفتاح استرجاع ✅. تقدر تعمل واحد جديد في أي وقت من تحت.</p>
+                <p id="recWarn" class="muted hidden" style="margin:0">لو عملت مفتاح جديد، المفتاح القديم هيتلغي ومش هينفع ترجع بيه تاني.</p>
                 <label class="sr" for="recPass">كلمة السر الحالية</label>
                 <input id="recPass" class="input ltr" style="padding:10px 14px" type="password" placeholder="كلمة السر الحالية" autocomplete="current-password">
-                <button id="recGo" class="mini" type="button">اعمل مفتاح استرجاع</button>
-                <p id="recHave" class="muted hidden" style="margin:0">عندك مفتاح استرجاع ✅. لو ضاع، اعمل واحد جديد من هنا.</p>
+                <button id="recGo" class="mini" type="button">توليد</button>
                 <p id="recNote" class="muted" style="margin:0"></p>
               </div>
             </div>

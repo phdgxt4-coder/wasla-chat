@@ -2001,8 +2001,12 @@ async function refreshRecoveryUi() {
     const r = await api('GET', '/api/me');
     S.meHasRecovery = !!(r.user && r.user.hasRecovery);
   } catch (e) { /* keep last state */ }
-  $('#recGo').classList.toggle('hidden', !!S.meHasRecovery);
+  const go = $('#recGo');
+  go.classList.remove('hidden');
+  go.textContent = S.meHasRecovery ? 'إنشاء مفتاح استرجاع جديد' : 'توليد';
   $('#recHave').classList.toggle('hidden', !S.meHasRecovery);
+  const warn = $('#recWarn');
+  if (warn) warn.classList.toggle('hidden', !S.meHasRecovery);
 }
 async function createRecovery() {
   const note = $('#recNote');
@@ -2019,17 +2023,35 @@ async function createRecovery() {
     await api('POST', '/api/me/recovery-key', { password: pass, wrapped: JSON.stringify(blob) });
     S.meHasRecovery = true;
     $('#recPass').value = '';
-    $('#recGo').classList.add('hidden');
     $('#recHave').classList.remove('hidden');
+    const w = $('#recWarn'); if (w) w.classList.remove('hidden');
+    const g = $('#recGo'); g.textContent = 'إنشاء مفتاح استرجاع جديد';
     showRecoveryStep(recKey, () => showTab('settings'));
   } catch (e) {
     note.textContent = e && e.data && e.data.error === 'bad_password' ? 'كلمة السر غلط' : errText(e);
   } finally { btn.disabled = false; }
 }
 
+async function loadBlocked() {
+  const box = $('#blkList');
+  if (!box) return;
+  try {
+    const r = await api('GET', '/api/me/blocked');
+    const rows = (r.blocked || []).map(u => el('div', { class: 'fr-row' }, [
+      el('span', { class: 'fr-name', text: atUser(u.username) }),
+      el('button', { type: 'button', class: 'mini ghost', text: 'إلغاء الحظر', onclick: async () => {
+        try { await api('POST', '/api/block/' + encodeURIComponent(u.username)); toast('اتفك الحظر'); loadBlocked(); }
+        catch (e) { toast(errText(e)); }
+      } }),
+    ]));
+    box.replaceChildren(...(rows.length ? rows : [el('p', { class: 'muted', text: 'مفيش حد محظور دلوقتي', style: 'margin:0' })]));
+  } catch (e) { box.replaceChildren(el('p', { class: 'muted', text: 'تعذر تحميل القائمة', style: 'margin:0' })); }
+}
+
 async function openSettings() {
   loadPrivacy();
   loadRequests();
+  loadBlocked();
   loadDevices();
   refreshRecoveryUi();
   showTab('settings');
