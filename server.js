@@ -1135,11 +1135,13 @@ app.get('/api/feed', requireUser, (req, res) => {
   // scope=following keeps only my own posts and posts from people I follow; anything else is the For you feed.
   const following = req.query.scope === 'following';
   const scopeSql = following ? ' AND (u.id = ? OR EXISTS (SELECT 1 FROM follows f2 WHERE f2.follower_id = ? AND f2.followee_id = u.id))' : '';
-  const args = [req.me.id, before, req.me.id, req.me.id, req.me.id, req.me.id];
+  // الفيديو اللي اتفرج عليه في جلسة قديمة مابيرجعش في الفيد الافتراضي. جوه نفس الجلسة بيرجع عادي.
+  const session = String(req.me.sessionHash || '');
+  const args = [req.me.id, before, req.me.id, req.me.id, req.me.id, session, req.me.id, req.me.id];
   if (following) args.push(req.me.id, req.me.id);
   args.push(limit);
-  const rows = db.all(`${FEED_SQL} WHERE p.id < ? AND u.is_bot = 0 AND COALESCE(p.surface, 'feed') <> 'reels' AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))${scopeSql} ORDER BY p.id DESC LIMIT ?`, ...args);
-  res.json({ posts: rows.map(r => viewPost(r, req.me.id)) });
+  const rows = db.all(`${FEED_SQL} WHERE p.id < ? AND u.is_bot = 0 AND COALESCE(p.surface, 'feed') <> 'reels' AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) AND NOT EXISTS (SELECT 1 FROM watched_videos w WHERE w.user_id = ? AND w.post_id = p.id AND w.session <> ?) AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))${scopeSql} ORDER BY p.id DESC LIMIT ?`, ...args);
+  res.json({ posts: rows.map(r => viewPost(r, req.me.id)), watched: watchedCount(req.me.id) });
 });
 
 // فيديوهات الفيد العامودي (ريلز): كل فيديو بيظهر لكل الناس، مش للمتابعين بس.
@@ -1262,6 +1264,28 @@ app.post('/api/posts/:id/save', requireUser, (req, res) => {
 app.get('/api/saved', requireUser, (req, res) => {
   const rows = db.all(`${FEED_SQL} JOIN post_saves sv ON sv.post_id = p.id AND sv.user_id = ? ORDER BY sv.created_at DESC LIMIT 50`, req.me.id, req.me.id);
   res.json({ posts: rows.map(r => viewPost(r, req.me.id)) });
+});
+
+// الفيديوهات اللي اتفرج عليها: بتتسجل بالجلسة، فبتختفي في الجلسة اللي بعدها وبتفضل ظاهرة جوه نفس الجلسة.
+const watchedCount = userId => db.get('SELECT COUNT(*) AS n FROM watched_videos WHERE user_id = ?', userId).n;
+
+app.post('/api/posts/:id/watched', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  if (!id || !postExists(id) || !canViewPost(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
+  const session = String(req.me.sessionHash || '');
+  db.run(`INSERT INTO watched_videos (user_id, post_id, session, watched_at) VALUES (?, ?, ?, ?)
+    ON CONFLICT(user_id, post_id) DO UPDATE SET session = excluded.session, watched_at = excluded.watched_at`,
+    req.me.id, id, session, Date.now());
+  res.json({ ok: true, watched: watchedCount(req.me.id) });
+});
+
+// قايمة اللي اتفرج عليه، عشان يتفرج تاني براحته لما الجديد يخلص.
+app.get('/api/watched', requireUser, (req, res) => {
+  const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 20));
+  const rows = db.all(`${FEED_SQL} JOIN watched_videos wv ON wv.post_id = p.id AND wv.user_id = ?
+    WHERE u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
+    ORDER BY wv.watched_at DESC LIMIT ?`, req.me.id, req.me.id, req.me.id, req.me.id, limit);
+  res.json({ posts: rows.map(r => viewPost(r, req.me.id)), watched: watchedCount(req.me.id) });
 });
 
 app.post('/api/posts/:id/like', requireUser, (req, res) => {

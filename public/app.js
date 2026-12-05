@@ -1208,7 +1208,12 @@ function buildPost(p) {
   if (p.body) card.append(el('p', { class: 'post-body', rich: p.body }));
   if (p.music) card.append(buildPostMusic(p.music));
   if (p.photo) card.append(el('img', { class: 'post-img', src: p.photo, alt: 'صورة من ' + name, loading: 'lazy', decoding: 'async' }));
-  if (p.video) card.append(el('video', { class: 'post-video', src: p.video, controls: '', playsinline: '', preload: 'metadata' }));
+  if (p.video) {
+    const v = el('video', { class: 'post-video', src: p.video, controls: '', playsinline: '', preload: 'metadata' });
+    // أول ما الفيديو يشتغل فعلاً بنسجله متفرج عليه، عشان يختفي في الجلسة الجديدة.
+    v.addEventListener('playing', () => markWatched(p.id), { once: true });
+    card.append(v);
+  }
   card.append(el('div', { class: 'actions' }, [
     el('button', { class: 'act like-post', type: 'button', onclick: () => togglePostLike(card) }, [el('span', { text: '♥ ' }), el('span', { class: 'n', text: fmtCount(p.likes) })]),
     el('button', { class: 'act cmt', type: 'button', onclick: () => toggleComments(card) }, [el('span', { text: 'تعليق ' }), el('span', { class: 'n', text: fmtCount(p.comments) })]),
@@ -1239,6 +1244,28 @@ function feedView() {
   else if (f === 'top') list.sort((a, b) => (b.likes + b.comments * 2) - (a.likes + a.comments * 2) || b.id - a.id);
   return list;
 }
+const watchedSent = new Set();
+function markWatched(postId) {
+  if (!postId || watchedSent.has(postId)) return;
+  watchedSent.add(postId);
+  api('POST', '/api/posts/' + postId + '/watched').then(r => {
+    if (r && typeof r.watched === 'number') { S.watchedCount = r.watched; renderFeed(); }
+  }).catch(() => { watchedSent.delete(postId); });
+}
+// لما الجديد يخلص: بنعرض رسالة النهاية وزر إعادة اللي اتفرج عليه.
+async function loadWatched() {
+  const box = $('#feed');
+  if (!box) return;
+  try {
+    const r = await api('GET', '/api/watched');
+    S.watchedView = true;
+    S.feed = r.posts;
+    S.feedMore = false;
+    S.watchedCount = r.watched || r.posts.length;
+    renderFeed();
+    toast(r.posts.length ? 'دي الفيديوهات اللي اتفرجت عليها' : 'لسه ماتفرجتش على حاجة');
+  } catch (e) { toast(errText(e)); }
+}
 function renderFeed() {
   const box = $('#feed');
   if (!box) return;
@@ -1252,11 +1279,21 @@ function renderFeed() {
   }
   $('#feedMore').classList.toggle('hidden', !S.feedMore || view.length === 0);
   const end = $('#feedEnd');
-  if (end) end.classList.toggle('hidden', S.feedMore || view.length === 0);
+  const reBox = $('#feedRewatchBox');
+  const empty = view.length === 0;
+  // خلص الجديد وعنده حاجات اتفرج عليها: بنعرضله الاقتراح بدل ما الفيد يبان فاضي.
+  const allWatched = !S.feedMore && !S.watchedView && (S.watchedCount || 0) > 0;
+  if (end) {
+    end.textContent = S.watchedView ? 'دي كل الفيديوهات اللي اتفرجت عليها.' : 'وصلت لآخر المنشورات هنا.';
+    end.classList.toggle('hidden', S.feedMore || empty || allWatched);
+  }
+  if (reBox) reBox.classList.toggle('hidden', !allWatched);
   $('#feedEmpty').classList.toggle('hidden', view.length > 0);
   $('#feedEmpty').textContent = S.feed.length && !view.length
     ? 'مفيش منشورات بالفلتر ده.'
     : (S.feedScope === 'following' ? 'لسه مفيش منشورات من الناس اللي بتتابعهم.' : 'لسه مفيش منشورات. كن أول واحد.');
+  // لما كل حاجة تكون اتفرجت عليها، الرسالة الفاضية مالهاش لازمة: صندوق "شوف اللي اتفرجت عليه" هو اللي بيظهر.
+  if (empty && allWatched) $('#feedEmpty').classList.add('hidden');
 }
 async function loadFeed(first) {
   if (S.feedBusy && !first) return;
@@ -1272,8 +1309,10 @@ async function loadFeed(first) {
     if (scope === 'following') q.push('scope=following');
     const r = await api('GET', '/api/feed' + (q.length ? '?' + q.join('&') : ''));
     if (seq !== S.feedSeq) return;  // the tab changed while this was loading
+    S.watchedView = false;
     if (first) S.feed = r.posts; else S.feed = S.feed.concat(r.posts);
     S.feedMore = r.posts.length === 15;
+    if (typeof r.watched === 'number') S.watchedCount = r.watched;
     renderFeed();
   } catch (e) { if (seq === S.feedSeq) toast(errText(e)); }
   finally {
@@ -2535,6 +2574,8 @@ function wire() {
     document.querySelectorAll('.side-tabs button').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', String(on)); });
   });
   $('#newPostBtn').onclick = () => { closeOverlays(); openComposer(); };
+  const rewatchBtn = $('#feedRewatch');
+  if (rewatchBtn) rewatchBtn.onclick = () => { loadWatched(); };
   $('#cpClose').onclick = () => { if (publishAbort) { publishAbort.abort(); return; } closeComposer(); };
   $('#cpCancel').onclick = () => { if (publishAbort) publishAbort.abort(); };
   for (const b of $$('.cp-type')) b.onclick = async () => {

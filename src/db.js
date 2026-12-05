@@ -153,6 +153,14 @@ function openDatabase(file) {
       PRIMARY KEY (post_id, tag)
     );
     CREATE INDEX IF NOT EXISTS post_tags_tag ON post_tags(tag, post_id);
+    CREATE TABLE IF NOT EXISTS watched_videos (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+      session TEXT NOT NULL,          -- الجلسة اللي اتفرج فيها آخر مرة (كوكي المتصفح)
+      watched_at INTEGER NOT NULL,
+      PRIMARY KEY (user_id, post_id)
+    );
+    CREATE INDEX IF NOT EXISTS watched_videos_user ON watched_videos(user_id, session);
     CREATE TABLE IF NOT EXISTS stories (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
