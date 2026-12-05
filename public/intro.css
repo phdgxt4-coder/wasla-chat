@@ -66,3 +66,5 @@
 @keyframes sp2d{0%,100%{transform:translateY(0);opacity:.4}50%{transform:translateY(-6px);opacity:1}}
 @media (prefers-reduced-motion:reduce){.sp2 *{animation:none!important}}
 @media (max-height:600px){.sp2-sub{display:none}.sp2{gap:8px}}
+#splash .waves,#splash .dots{display:none}
+.sp2-foot{color:rgba(226,236,248,.72)}
