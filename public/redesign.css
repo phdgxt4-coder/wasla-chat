@@ -494,7 +494,7 @@ body {
 #paneFeed .file-pick { min-height: 40px; border: 0; background: #f0f4ef; color: #44685a; }
 #paneFeed .mini { border-radius: 12px; background: var(--accent); color: #fff; }
 #paneFeed .feed { gap: 16px; }
-#paneFeed .card, #paneMe .card { padding: 18px; border: 1px solid var(--line); border-radius: 20px 20px 20px 7px; background: #fffdf9; box-shadow: 0 8px 22px rgba(54,58,48,.045); }
+#paneFeed .card, #paneMe .card, #paneExplore .card { padding: 18px; border: 1px solid var(--line); border-radius: 20px 20px 20px 7px; background: #fffdf9; box-shadow: 0 8px 22px rgba(54,58,48,.045); }
 #paneFeed .post-head .avatar { box-shadow: 0 0 0 3px #fffdf9, 0 0 0 4px #d5e5da; }
 #paneFeed .who small { color: var(--muted); }
 #paneFeed .linkish { color: #315d50; }
@@ -585,7 +585,7 @@ body {
   #app .icon-btn { width: 42px; height: 42px; min-width: 42px; min-height: 42px; }
   #app > .pane { min-height: 0; }
   #app > .pane.on { flex: 1; }
-  #app > .tabbar { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); grid-template-rows: auto; flex-direction: row; align-items: center; gap: 3px; padding: 5px 8px calc(5px + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--line); background: rgba(255,253,249,.98); }
+  #app > .tabbar { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); grid-template-rows: auto; flex-direction: row; align-items: center; gap: 3px; padding: 5px 8px calc(5px + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--line); background: rgba(255,253,249,.98); }
   #app .tabbar button { min-height: 56px; padding: 4px 2px; gap: 3px; border-radius: 12px; font-size: .66rem; }
   #app .tabbar button svg { width: 20px; height: 20px; }
   #app .tabbar .plus-btn { width: 100%; height: 56px; min-height: 56px; transform: none; }
@@ -613,7 +613,7 @@ body {
   #paneFeed .compose { padding: 13px 13px 11px; }
   #paneFeed .compose textarea { min-height: 66px; }
   #paneFeed .feed { gap: 12px; }
-  #paneFeed .card, #paneMe .card { padding: 14px; }
+  #paneFeed .card, #paneMe .card, #paneExplore .card { padding: 14px; }
   #paneFeed .post-body { margin-top: 10px; font-size: .96rem; }
   #profCover.cover { height: 124px; }
   #paneMe .prof-head { gap: 10px; padding-inline: 14px; margin-top: -36px; align-items: flex-start; }
@@ -825,6 +825,7 @@ html[data-theme="dark"] #paneFeed .story.add .ring { border-color: #5b8b7a; back
 html[data-theme="dark"] #paneFeed .story.add .plus { color: var(--accent); }
 html[data-theme="dark"] #paneFeed .compose,
 html[data-theme="dark"] #paneFeed .card,
+html[data-theme="dark"] #paneExplore .card,
 html[data-theme="dark"] #paneMe .card { border-color: var(--line); background: var(--card); box-shadow: var(--shadow-card); }
 html[data-theme="dark"] #paneFeed .compose textarea,
 html[data-theme="dark"] #paneFeed .cmt-in input { border-color: var(--line); background: var(--surface-field); color: var(--ink); }
@@ -1092,7 +1093,7 @@ body.cp-open { overflow: hidden; }
 
 @media (max-width: 640px) {
   /* tab bar: four equal columns, compact, centred */
-  #app > .tabbar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); justify-items: stretch; }
+  #app > .tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); justify-items: stretch; }
   #app .tabbar button { min-height: 48px; height: 48px; padding: 2px 0; gap: 2px; border-radius: 12px; font-size: .64rem; width: 100%; justify-self: stretch; }
   #app .tabbar button svg { width: 21px; height: 21px; }
   #app .tabbar .plus-btn { height: 48px; min-height: 48px; gap: 2px; }
@@ -1184,16 +1185,16 @@ a.lnk { color: var(--accent, #176f63); text-decoration: underline; text-underlin
 .ex-title { font-size: 22px; margin: 4px 4px 12px; }
 .ex-search { display: flex; gap: 8px; align-items: center; }
 .ex-search input {
-  flex: 1; min-height: 46px; border-radius: 14px; border: 1px solid #2c3d55;
-  background: #142137; color: var(--ink); padding-inline: 14px; font: inherit;
+  flex: 1; min-height: 46px; border-radius: 14px; border: 1px solid var(--line);
+  background: var(--card); color: var(--ink); padding-inline: 14px; font: inherit;
 }
 .ex-search input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(75,215,196,.12); outline: 0; }
 .ex-history { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 2px 0; }
 .ex-chip {
-  border: 1px solid #2c3d55; background: #142137; color: var(--ink); border-radius: 999px;
+  border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px;
   padding: 7px 12px; font: inherit; font-size: 13px;
 }
-.ex-chip.ghost { background: transparent; color: #adbbcc; }
+.ex-chip.ghost { background: transparent; color: var(--muted); }
 .ex-tabs { margin: 12px 0 4px; }
 .ex-filters { margin: 4px 0 12px; flex-wrap: wrap; }
 .ex-sec-head { display: flex; align-items: center; justify-content: space-between; margin: 16px 2px 8px; }
@@ -1202,16 +1203,16 @@ a.lnk { color: var(--accent, #176f63); text-decoration: underline; text-underlin
 .ex-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
 .ex-card {
   display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px;
-  background: #101a2b; border: 1px solid #22334c; position: relative;
+  background: var(--card); border: 1px solid var(--line); position: relative;
 }
 .ex-card-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .ex-card-info b { font-size: 14px; }
-.ex-card-info small { color: #9fb0c4; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ex-card-info small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ex-gicon {
   width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center;
-  background: linear-gradient(#1a2744, #131c30); font-weight: 800; color: #fff; flex: none;
+  background: var(--av); font-weight: 800; color: var(--ink); flex: none;
 }
-.ex-x { border: 0; background: transparent; color: #7f8fa3; font-size: 20px; line-height: 1; padding: 4px 6px; }
+.ex-x { border: 0; background: transparent; color: var(--faint); font-size: 20px; line-height: 1; padding: 4px 6px; }
 .ex-pactions { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 2px 4px; }
 .ex-pactions .mini { font-size: 11px; opacity: .85; }
 #exFeed .post, #exRPosts .post { margin-bottom: 10px; }
