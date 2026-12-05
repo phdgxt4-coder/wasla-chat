@@ -25,11 +25,12 @@
     api('/users?q=' + encodeURIComponent(q)).then(function (x) {
       if (x.s !== 200) { $('users').innerHTML = '<p class="err">مش راجع (' + x.s + ')</p>'; return; }
       var rows = (x.d.users || []).map(function (u) {
+        var del = u.admin ? '' : '<button class="danger mini" data-del="' + u.id + '|' + esc(u.username) + '">حذف الحساب</button>';
         return '<tr><td>' + u.id + '</td><td>' + esc(u.username) + (u.admin ? ' <small>(أدمن)</small>' : '') +
-          '</td><td>' + esc(u.email || '-') + '</td><td>' + dt(u.created_at) + '</td><td>' + dt(u.last_seen) + '</td></tr>';
+          '</td><td>' + esc(u.email || '-') + '</td><td>' + dt(u.created_at) + '</td><td>' + dt(u.last_seen) + '</td><td>' + del + '</td></tr>';
       }).join('');
-      $('users').innerHTML = '<table><tr><th>#</th><th>الاسم</th><th>الإيميل</th><th>اتعمل</th><th>آخر ظهور</th></tr>' +
-        (rows || '<tr><td colspan="5">مفيش نتائج</td></tr>') + '</table>';
+      $('users').innerHTML = '<table><tr><th>#</th><th>الاسم</th><th>الإيميل</th><th>اتعمل</th><th>آخر ظهور</th><th></th></tr>' +
+        (rows || '<tr><td colspan="6">مفيش نتائج</td></tr>') + '</table>';
     });
   }
 
@@ -45,11 +46,16 @@
   }
 
   function secret() {
-    api('/secret').then(function (x) {
+    Promise.all([api('/secret'), api('/users')]).then(function (rr) {
+      var x = rr[0], ux = rr[1];
+      var all = (ux.d && ux.d.users) || [];
       if (x.s !== 200) { $('secret').innerHTML = '<p class="err">مش راجع (' + x.s + ')</p>'; return; }
       var list = x.d.groups || [];
       if (!list.length) { $('secret').innerHTML = '<p class="hint">مفيش جروبات سرية لسه. اعمل واحد من فوق.</p>'; return; }
       $('secret').innerHTML = list.map(function (g) {
+        var opts = all.map(function (u) {
+          return '<option value="' + esc(u.username) + '">' + esc(u.username) + '</option>';
+        }).join('');
         var mem = (g.members || []).map(function (m) {
           return '<span class="chip">' + esc(m) + ' <button class="danger mini" data-revoke="' + g.id + '|' + esc(m) + '">امنع</button></span>';
         }).join(' ') || '<small>مفيش أعضاء</small>';
@@ -57,8 +63,10 @@
           return '<span class="chip">' + esc(m) + ' <button class="ghost mini" data-allow="' + g.id + '|' + esc(m) + '">اسمح</button></span>';
         }).join(' ');
         return '<div class="box"><div class="row"><b>' + esc(g.name) + '</b><small>اللينك: /sg/' + esc(g.slug) + '</small></div>' +
-          '<div class="row"><input id="u' + g.id + '" placeholder="اسم المستخدم" style="max-width:180px">' +
-          '<button data-code="' + g.id + '">ولّد كود دخول</button></div>' +
+          '<div class="row"><select id="u' + g.id + '">' + opts + '</select>' +
+          '<button data-code="' + g.id + '">ولّد كود دخول</button>' +
+          '<button class="ghost" data-open="' + esc(g.slug) + '">افتح الجروب</button>' +
+          '<small>لينك المشاركة: ' + location.origin + '/sg/' + esc(g.slug) + '</small></div>' +
           '<div class="row"><small>الأعضاء:</small>' + mem + '</div>' +
           (blocked ? '<div class="row"><small>ممنوعين:</small>' + blocked + '</div>' : '') +
           '<p class="err" id="o' + g.id + '"></p></div>';
@@ -106,6 +114,16 @@
           msg('اتعمل. اللينك: ' + location.origin + '/sg/' + x.d.slug);
           secret();
         });
+    }
+    if (b.dataset.open) { window.open(location.origin + '/', '_blank'); }
+    if (b.dataset.del) {
+      var d1 = b.dataset.del.split('|');
+      if (!confirm('حذف حساب ' + d1[1] + ' نهائيًا؟ كل حاجة فيه هتتمسح ومفيش رجوع.')) return;
+      if (!confirm('تأكيد تاني: حذف نهائي لحساب ' + d1[1] + '؟')) return;
+      api('/users/' + d1[0], { method: 'DELETE' }).then(function (x) {
+        msg(x.s === 200 ? 'اتمسح ' + d1[1] : 'مش اتمسح (' + x.s + ')');
+        users(); stats();
+      });
     }
     if (b.dataset.code) {
       var gid = b.dataset.code, u = $('u' + gid).value.trim();

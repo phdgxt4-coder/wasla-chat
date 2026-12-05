@@ -10,7 +10,7 @@ const secretLib = require('./secret');
 
 const NOT_FOUND = (res) => { res.statusCode = 404; res.setHeader('content-type', 'text/plain; charset=utf-8'); res.send('غير موجود'); };
 
-function mount(app, { db, requireUser }) {
+function mount(app, { db, requireUser, removeAccountData }) {
   const TOKEN = String(process.env.ADMIN_PATH || '').trim();
   const ADMINS = String(process.env.ADMIN_USERS || 'phdgxt4').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
   if (TOKEN.length < 24) return;
@@ -143,6 +143,17 @@ function mount(app, { db, requireUser }) {
     res.json({ ok: true, code });
   });
 
+  // حذف حساب من اللوحة (الواجهة بتسأل تأكيد قبلها).
+  app.delete(base + '/api/users/:id', gate, (req, res) => {
+    const id = Number(req.params.id) || 0;
+    const u = db.get('SELECT id, username FROM users WHERE id = ? AND is_bot = 0', id);
+    if (!u) return res.status(404).json({ error: 'not_found' });
+    if (ADMINS.includes(String(u.username).toLowerCase())) return res.status(403).json({ error: 'is_admin' });
+    if (typeof removeAccountData === 'function') removeAccountData(u.id);
+    else db.run('DELETE FROM users WHERE id = ?', u.id);
+    res.json({ ok: true, username: u.username });
+  });
+
   // مسح يدوي من الأدمن بس (مش تلقائي): الجروب السري مش بيتمسح لوحده أبدًا حتى لو فضل فاضي.
   app.delete(base + '/api/secret/:id', gate, (req, res) => {
     const id = gid(req.params.id);
@@ -196,7 +207,7 @@ input{max-width:100%}
 }
 th,td{padding:8px 10px;text-align:start;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top}
 th{color:var(--muted);font-weight:600}
-input,button{font:inherit}input{background:#0e1526;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:8px 10px}
+input,button{font:inherit}input,select{background:#0e1526;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:8px 10px;max-width:100%}
 button{background:#2f80ff;border:0;color:#fff;border-radius:10px;padding:6px 12px;cursor:pointer}
 button.ghost{background:#22304d}button.danger{background:#b3261e}button.mini{padding:2px 8px;font-size:12px;border-radius:8px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
