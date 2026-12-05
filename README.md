@@ -163,3 +163,4 @@ npm test
 ## الخطوط
 
 خط Cairo موجود جوه المشروع في `public/fonts/` (من حزمة `@fontsource/cairo`، ترخيص OFL، والنص في `public/fonts/OFL-Cairo.txt`). التطبيق مش بيحمل أي خط من CDN وقت التشغيل.
+
