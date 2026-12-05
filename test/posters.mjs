@@ -29,7 +29,8 @@ const srv = readFileSync(join(ROOT, 'server.js'), 'utf8');
 const route = (srv.match(/app\.get\('\/api\/poster\/:id'[\s\S]*?\n\}\);/) || [''])[0];
 ok(route.length > 0, 'راوت البوستر موجود');
 ok(/res\.redirect\(302, url\)/.test(route), 'الراوت بيرجّع تحويل لرابط كلاوديناري مش بايتس');
-ok(!/posterDir|\.posters|fetchPoster/.test(srv), 'مفيش مجلد كاش للبوسترات في السيرفر');
+ok(!/fetchPoster|posterDir/.test(srv), 'السيرفر مابيسحبش البوسترات خلاص');
+ok(/rmSync\(path\.join\(UPLOAD_ABS, '\.posters'\)/.test(srv), 'مجلد الكاش القديم بيتكنس عند التشغيل');
 
 if (failures) { console.log('FAILURES ' + failures); process.exit(1); }
 console.log('ALL PASS');
