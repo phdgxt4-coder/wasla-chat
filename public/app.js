@@ -1585,11 +1585,14 @@ async function publishPost() {
   cpSetStatus(vfile || file ? 'تحضير الرفع…' : 'بننشر…');
   try {
     if (vfile) {
+      const prepared = window.WaslaMedia ? await window.WaslaMedia.prepareVideo(vfile, { onProgress: p => cpSetStatus('ضغط الفيديو ' + p + '%') }) : vfile;
+      cpSetStatus(prepared !== vfile ? 'الفيديو اتضغط، بنرفعه…' : 'رفع الفيديو…');
       // الفيديو مكانه الريلز بس: مش بينزل في الاستكشاف.
-      const r = await uploadRaw('/api/posts/video?caption=' + encodeURIComponent(body) + '&surface=reels', vfile, p => { btn.textContent = p + '%'; cpSetStatus('رفع الفيديو ' + p + '%'); }, publishAbort.signal);
+      const r = await uploadRaw('/api/posts/video?caption=' + encodeURIComponent(body) + '&surface=reels', prepared, p => { btn.textContent = p + '%'; cpSetStatus('رفع الفيديو ' + p + '%'); }, publishAbort.signal);
       if (window.WaslaReels && window.WaslaReels.openAt) setTimeout(() => window.WaslaReels.openAt(r.post.id), 400);
     } else if (file) {
-      const r = await uploadRaw('/api/posts/photo?caption=' + encodeURIComponent(body) + (cpTrack ? '&music_id=' + encodeURIComponent(cpTrack.id) + '&music_start=' + cpStart + '&music_len=' + cpLen : ''), file, p => { btn.textContent = p + '%'; cpSetStatus('رفع الصورة ' + p + '%'); }, publishAbort.signal);
+      const prepared = window.WaslaMedia ? await window.WaslaMedia.prepareImage(file) : file;
+      const r = await uploadRaw('/api/posts/photo?caption=' + encodeURIComponent(body) + (cpTrack ? '&music_id=' + encodeURIComponent(cpTrack.id) + '&music_start=' + cpStart + '&music_len=' + cpLen : ''), prepared, p => { btn.textContent = p + '%'; cpSetStatus('رفع الصورة ' + p + '%'); }, publishAbort.signal);
       S.feed.unshift(r.post);
     } else {
       const r = await api('POST', '/api/posts', cpTrack ? { body, music_id: cpTrack.id, music_start: cpStart, music_len: cpLen } : { body });
