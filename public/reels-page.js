@@ -142,15 +142,27 @@ async function save(r,s){
   var a=r.querySelector('[data-a="save"]');
   a.classList.toggle("on",!!d.saved);toast(d.saved?"تم الحفظ":"تم إلغاء الحفظ");
 }
+// بنرسم حالة المتابعة على طول (زي اللايك) وبعدين بنأكد من السيرفر، ولو فشل بنرجّعها.
+function paintFollow(r,on,requested){
+  var av=r.querySelector(".av");if(av)av.classList.toggle("fol",on);
+  var b=r.querySelector(".fbtn");if(b){b.classList.toggle("on",on);b.textContent=on?(requested?"طلب مرسل":"أتابعه"):"متابعة"}
+  var plus=r.querySelector(".plus");if(plus)plus.style.display=on?"none":"";
+}
 async function follow(r,s){
+  var b=r.querySelector(".fbtn");
+  var wasOn=!!(b&&b.classList.contains("on"));
+  var wasText=b?b.textContent:"";
+  paintFollow(r,!wasOn,false);
   try{
     var d=await api('/api/follow/'+encodeURIComponent(s.author.username),{method:'POST'});
     var on=!!(d.followed||d.requested);
-    r.querySelector(".av").classList.toggle("fol",on);
-    var b=r.querySelector(".fbtn");if(b){b.classList.toggle("on",on);b.textContent=on?(d.requested?"طلب مرسل":"أتابعه"):"متابعة"}
-    var plus=r.querySelector(".plus");if(plus&&on)plus.remove();
+    paintFollow(r,on,!!d.requested);
     toast(d.requested?"طلب المتابعة اتبعت":(on?"بقيت بتتابع "+s.author.name:"اتلغت المتابعة"));
-  }catch(e){toast("المتابعة مش متاحة دلوقتي")}
+  }catch(e){
+    paintFollow(r,wasOn,false);
+    if(b&&wasText)b.textContent=wasText;
+    toast("المتابعة مش متاحة دلوقتي");
+  }
 }
 function openCm(s,r){
   $("#shT").textContent="التعليقات · "+nf.format(s.comments||0);
