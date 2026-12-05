@@ -3,7 +3,7 @@
 (function () {
   var $ = function (s) { return document.querySelector(s); };
   var embed = /(^|&)embed=1(&|$)/.test(location.search.slice(1));
-  var state = { type: 'post', img: null, vid: null, bg: 0, track: null, start: 0, len: 30, dur: 0, busy: false, abort: null };
+  var state = { type: 'post', img: null, vid: null, bg: 0, track: null, start: 0, len: 30, dur: 0, busy: false, abort: null, cancelled: false };
   var audio = null;
   var HINT = {
     post: 'منشور نصي، أو صورة مع كلامك.',
@@ -50,6 +50,11 @@
       xhr.send(blob);
     });
   }
+
+  // الإلغاء بيشتغل في كل مرحلة: لو الرفع بدأ بنلغي الـ xhr، ولو لسه بنجهّز الفيديو
+  // بنعلّم cancelled وبنسيب التحضير يخلص وبعدها منرفعش حاجة.
+  function abortedErr() { var e = new Error('aborted'); e.aborted = true; return e; }
+  function checkCancelled() { if (state.cancelled) throw abortedErr(); }
 
   function musicQuery() {
     if (!state.track) return '';
@@ -187,13 +192,15 @@
     if (state.busy) return;
     var text = $('#pubText').value.trim();
     var btn = $('#pubGo'), cancel = $('#pubCancel');
-    state.busy = true; btn.disabled = true; btn.textContent = '…';
+    state.busy = true; state.cancelled = false; btn.disabled = true; btn.textContent = '…';
     cancel.classList.remove('hidden');
+    cancel.textContent = 'إلغاء';
     try {
       if (state.type === 'reel') {
         if (!state.vid) throw new Error('اختار فيديو الأول');
         status('بنجهّز الفيديو…');
         var prepared = window.WaslaMedia ? await window.WaslaMedia.prepareVideo(state.vid, { onProgress: function (p) { status('ضغط الفيديو ' + p + '%'); } }) : state.vid;
+        checkCancelled();
         status('بنرفع الفيديو…');
         await upload('/api/posts/video?surface=reels&caption=' + encodeURIComponent(text) + musicQuery(), prepared, prepared.type || 'video/mp4', function (p) { btn.textContent = p + '%'; status('رفع الفيديو ' + p + '%'); });
         toast('الريل اتنشر');
@@ -212,6 +219,7 @@
       } else if (state.img) {
         status('بنرفع الصورة…');
         var img = window.WaslaMedia ? await window.WaslaMedia.prepareImage(state.img) : state.img;
+        checkCancelled();
         await upload('/api/posts/photo?caption=' + encodeURIComponent(text) + musicQuery(), img, img.type || 'image/jpeg', function (p) { btn.textContent = p + '%'; status('رفع الصورة ' + p + '%'); });
         toast('الصورة اتنشرت');
       } else {
@@ -223,6 +231,7 @@
         toast('المنشور اتنشر');
       }
       state.busy = false;
+      if (state.cancelled) { status('الرفع اتلغى', 'bad'); btn.textContent = 'انشر'; btn.disabled = false; cancel.classList.add('hidden'); return; }
       setTimeout(function () { done(state.type); }, 400);
     } catch (e) {
       state.busy = false;
@@ -255,7 +264,12 @@
     $('#pubVidRm').onclick = function () { state.vid = null; $('#pubVidFile').value = ''; $('#pubFile').textContent = ''; paintVid(); };
     $('#pubText').addEventListener('input', function () { $('#pubCount').textContent = $('#pubText').value.length + '/500'; });
     $('#pubGo').onclick = publish;
-    $('#pubCancel').onclick = function () { if (state.abort) { try { state.abort.abort(); } catch (e) {} } };
+    $('#pubCancel').onclick = function () {
+      state.cancelled = true;
+      if (state.abort) { try { state.abort.abort(); } catch (e) {} return; }
+      // مفيش رفع شغال دلوقتي (بنضغط/بنجهّز) — بنعلّم الإلغاء ونعرض إنه هيحصل حالًا.
+      if (state.busy) { status('بنلغي…', 'bad'); $('#pubGo').textContent = 'إلغاء…'; }
+    };
     $('#pubBack').onclick = closeSelf;
     $('#pubClose').onclick = closeSelf;
     // الأغنية

@@ -58,6 +58,9 @@ const appjs = readFileSync(join(ROOT, 'public/app.js'), 'utf8');
 ok(/newPostBtn'\)\.onclick[^\n]*(WaslaPublish|\/publish)/.test(appjs), '+ tab opens the publish screen');
 ok(/type === 'reel'[^\n]*(WaslaPublish|\/publish\?type=reel)/.test(appjs), 'reel composer entry opens the publish screen in reel mode');
 ok(/get\('publish'\)[\s\S]{0,220}WaslaPublish\.open/.test(appjs), 'the app opens the publish overlay when it lands on /?publish=1');
+ok(/cancelled/.test(js) && /state\.cancelled = true/.test(js), 'الإلغاء بيعلّم cancelled مش بس بيبعت abort للـ xhr');
+ok(/prepareVideo[\s\S]{0,160}checkCancelled\(\)/.test(js), 'بعد تجهيز الفيديو بيتأكد إن المستخدم ملغاش قبل الرفع');
+ok(/#pubCancel'\)\.onclick[\s\S]{0,240}state\.cancelled = true/.test(js), 'زرار الإلغاء شغال حتى لو مفيش رفع بدأ');
 const stories = readFileSync(join(ROOT, 'public/stories.js'), 'utf8');
 ok(/function newSheet\(\)[\s\S]{0,240}?(WaslaPublish|\/publish\?type=story)/.test(stories), 'story entry opens the publish screen in story mode');
 
