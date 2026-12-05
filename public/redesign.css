@@ -136,7 +136,7 @@ button { touch-action: manipulation; }
 .icon-btn:active { transform: scale(.96); }
 .glass, .card { border-color: var(--line); box-shadow: var(--shadow-card); }
 .tabbar {
-  grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px;
+  grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px;
   padding: 7px 12px calc(8px + env(safe-area-inset-bottom));
   background: rgba(13,22,37,.98); border-color: rgba(41,58,82,.9);
 }
@@ -585,7 +585,7 @@ body {
   #app .icon-btn { width: 42px; height: 42px; min-width: 42px; min-height: 42px; }
   #app > .pane { min-height: 0; }
   #app > .pane.on { flex: 1; }
-  #app > .tabbar { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); grid-template-rows: auto; flex-direction: row; align-items: center; gap: 3px; padding: 5px 8px calc(5px + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--line); background: rgba(255,253,249,.98); }
+  #app > .tabbar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: auto; flex-direction: row; align-items: center; gap: 3px; padding: 5px 8px calc(5px + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--line); background: rgba(255,253,249,.98); }
   #app .tabbar button { min-height: 56px; padding: 4px 2px; gap: 3px; border-radius: 12px; font-size: .66rem; }
   #app .tabbar button svg { width: 20px; height: 20px; }
   #app .tabbar .plus-btn { width: 100%; height: 56px; min-height: 56px; transform: none; }
@@ -1093,7 +1093,7 @@ body.cp-open { overflow: hidden; }
 
 @media (max-width: 640px) {
   /* tab bar: four equal columns, compact, centred */
-  #app > .tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); justify-items: stretch; }
+  #app > .tabbar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); justify-items: stretch; }
   #app .tabbar button { min-height: 48px; height: 48px; padding: 2px 0; gap: 2px; border-radius: 12px; font-size: .64rem; width: 100%; justify-self: stretch; }
   #app .tabbar button svg { width: 21px; height: 21px; }
   #app .tabbar .plus-btn { height: 48px; min-height: 48px; gap: 2px; }
@@ -1219,7 +1219,7 @@ a.lnk { color: var(--accent, #176f63); text-decoration: underline; text-underlin
 #exFeed .post, #exRPosts .post { margin-bottom: 10px; }
 @media (max-width: 640px) {
   .ex-wrap { padding-inline: 10px; }
-  .tabbar { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
+  .tabbar { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; }
   .tabbar button span { font-size: 10px; }
 }
 
