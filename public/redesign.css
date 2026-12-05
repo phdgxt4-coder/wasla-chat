@@ -1181,7 +1181,7 @@ a.lnk { color: var(--accent, #176f63); text-decoration: underline; text-underlin
 .mine .bubble a.lnk { color: inherit; }
 
 /* ---------- استكشاف ---------- */
-.ex-wrap { padding: 14px 12px 96px; max-width: 720px; margin-inline: auto; }
+.ex-wrap { padding: 14px 12px 96px; max-width: 720px; margin-inline: auto; width: 100%; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 .ex-title { font-size: 22px; margin: 4px 4px 12px; }
 .ex-search { display: flex; gap: 8px; align-items: center; }
 .ex-search input {
