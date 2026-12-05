@@ -658,9 +658,11 @@ function wsSend(obj) {
 }
 function setConn(up) {
   const s = $('#conn');
-  s.textContent = up ? '' : 'بنتصل...';
+  s.textContent = up ? '' : (navigator.onLine === false ? 'مفيش اتصال بالإنترنت' : 'بنتصل...');
   s.classList.toggle('show', !up);
 }
+window.addEventListener('offline', () => setConn(false));
+window.addEventListener('online', () => { setConn(false); connect(); refreshBell(); toast('رجع الاتصال بالإنترنت'); });
 
 function onEvent(d) {
   switch (d.type) {
@@ -1689,14 +1691,20 @@ async function refreshBell() {
 }
 async function openNoti() {
   $('#notiSheet').classList.remove('hidden');
+  const list = $('#notiList');
+  list.replaceChildren(el('p', { class: 'muted', text: 'بنحمّل الإشعارات…' }));
   let r;
-  try { r = await api('GET', '/api/notifications'); } catch (e) { toast(errText(e)); return; }
+  try { r = await api('GET', '/api/notifications'); } catch (e) {
+    const retry = el('button', { class: 'mini ghost', type: 'button', text: 'إعادة المحاولة', onclick: openNoti });
+    list.replaceChildren(el('p', { class: 'muted', text: 'مش قادرين نجيب الإشعارات دلوقتي.' }), retry);
+    return;
+  }
   const rows = r.items.map(n => el('button', { class: 'noti-item' + (n.read ? '' : ' new'), type: 'button', onclick: () => {
     $('#notiSheet').classList.add('hidden');
     if (n.kind === 'message') { showTab('chat'); openChat(n.actor.username); }
     else openProfile(n.actor.username);
   } }, [avatarNode(n.actor, 'xs'), el('span', { text: atUser(n.actor.username) + ' ' + (NOTI_TEXT[n.kind] || '') }), el('small', { text: fmtDay(n.ts) + ' ' + fmtTime(n.ts) })]));
-  $('#notiList').replaceChildren(...(rows.length ? rows : [el('p', { class: 'muted', text: 'مفيش إشعارات لسه' })]));
+  list.replaceChildren(...(rows.length ? rows : [el('p', { class: 'muted', text: 'مفيش إشعارات لسه' })]));
   try { await api('POST', '/api/notifications/read'); } catch (e) { /* badge stays until next refresh */ }
   $('#bellDot').classList.add('hidden');
 }
