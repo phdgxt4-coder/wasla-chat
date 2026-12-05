@@ -2566,6 +2566,8 @@ function wire() {
   $('#bellBtn').onclick = openNoti;
   $('#notiClose').onclick = () => $('#notiSheet').classList.add('hidden');
   $('#listClose').onclick = () => $('#listSheet').classList.add('hidden');
+  $('#notiSheet').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.classList.add('hidden'); });
+  $('#listSheet').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.classList.add('hidden'); });
   setInterval(() => { if (S.me) refreshBell(); }, 30000);
   $('#timerBtn').addEventListener('click', e => { e.stopPropagation(); toggleTimerMenu(); });
   for (const it of $$('#timerMenu [data-sec]')) it.addEventListener('click', () => changeTimer(it.dataset.sec));

@@ -1239,3 +1239,17 @@ a.lnk { color: var(--accent, #176f63); text-decoration: underline; text-underlin
 .post-body a, .bubble a, .post a, .ex-card a, .ex-card-info small a, .msg-body a {
   overflow-wrap: anywhere; word-break: break-word; text-decoration: underline;
 }
+
+/* Final interaction pass: visible keyboard focus, touch feedback and clear disabled states. */
+:where(button, a, input, textarea, select, [tabindex]):focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+button, a, label { -webkit-tap-highlight-color: transparent; }
+button:disabled, [aria-disabled="true"] { cursor: not-allowed; filter: saturate(.55); }
+button:not(:disabled), a, label[for] { touch-action: manipulation; }
+#notiSheet, #listSheet { padding-bottom: env(safe-area-inset-bottom); }
+.sheet-card { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+@media (hover: hover) and (pointer: fine) {
+  button:not(:disabled):hover, a:hover { filter: brightness(1.05); }
+}
