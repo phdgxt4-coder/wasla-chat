@@ -1646,6 +1646,11 @@ seedGitMusic();
 function start() {
   const started = () => {
     const shownHost = !HOST || HOST === '0.0.0.0' ? 'localhost' : net.isIP(HOST) === 6 ? `[${HOST}]` : HOST;
+    try {
+      const st = fs.statSync(path.join(DATA_DIR, 'wasla.db'));
+      const mi = fs.readFileSync('/proc/self/mountinfo', 'utf8').split('\n').filter(l => l.includes(' /app/data ') || l.includes(' /app ')).map(l => l.split(' ').slice(4, 5).concat(l.split(' - ')[1] ? l.split(' - ')[1].split(' ').slice(0, 2) : []).join(' '));
+      log(`db file: ${st.size} bytes, born ${st.birthtime.toISOString()}, modified ${st.mtime.toISOString()}; mounts: ${mi.join(' | ') || 'none for /app/data'}`);
+    } catch (e) { log('db file stat failed:', e.message); }
     try { log(`data on disk: users=${db.get('SELECT COUNT(*) AS n FROM users').n} stories=${db.get('SELECT COUNT(*) AS n FROM stories').n} posts=${db.get('SELECT COUNT(*) AS n FROM posts').n} dir=${DATA_DIR}`); } catch (_) {}
     log(`وصلة شغالة على http://${shownHost}:${PORT} (db: ${db.engine}, bot: ${BOT_ENABLED ? 'on' : 'off'})`);
   };
@@ -1653,7 +1658,7 @@ function start() {
   else server.listen(PORT, started);
 }
 function shutdown() {
-  log('shutting down');
+  try { const st = fs.statSync(path.join(DATA_DIR, 'wasla.db')); log(`shutting down; db ${st.size} bytes, modified ${st.mtime.toISOString()}, users=${db.get('SELECT COUNT(*) AS n FROM users').n}, wal=${fs.existsSync(path.join(DATA_DIR, 'wasla.db-wal')) ? fs.statSync(path.join(DATA_DIR, 'wasla.db-wal')).size : 'none'}`); } catch (e) { log('shutting down'); }
   clearInterval(heartbeat);
   for (const set of sockets.values()) for (const ws of set) ws.terminate();
   wss.close();
