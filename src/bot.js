@@ -134,9 +134,9 @@ const ANSWERS = {
     en: 'Following is different from adding a contact. Open their profile and tap Follow, and their posts will show in the Following tab. If their account is locked, your request waits for their approval.',
   },
   message: {
-    eg: 'عشان تبعت لحد، لازم يكون في جهات اتصالك. ابحث باسمه في تبويب الشات، واضغط "ضيف"، وبعدين اكتب رسالتك. علامة ✓ يعني اتبعتت، و✓✓ يعني وصلت أو اتقرت.',
-    msa: 'لمراسلة شخص يجب أن يكون في جهات اتصالك. ابحث عن اسمه في تبويب المحادثات واضغط "ضيف"، ثم اكتب رسالتك. العلامة ✓ تعني أنها أُرسلت، و✓✓ تعني أنها وصلت أو قُرئت.',
-    en: 'To message someone, they need to be in your contacts. Search their name in the chats tab, tap Add, then type your message. One tick means sent, two ticks mean delivered or read.',
+    eg: 'عشان تبعت لحد، لازم يكون في جهات اتصالك. ابحث باسمه في تبويب الشات، واضغط "ضيف"، وبعدين اكتب رسالتك. عداد غير المقروء بيتحدّث عندك لما تفتح المحادثة.',
+    msa: 'لمراسلة شخص يجب أن يكون في جهات اتصالك. ابحث عن اسمه في تبويب المحادثات واضغط "أضف"، ثم اكتب رسالتك. يُحدّث عداد غير المقروء محليًا عند فتح المحادثة.',
+    en: 'To message someone, they need to be in your contacts. Search their name in the chats tab, tap Add, then type your message. Your local unread count updates when you open the chat.',
   },
   post: {
     eg: 'افتح تبويب المنشورات واكتب في الخانة اللي مكتوب فيها "إيه اللي في بالك؟" لحد 500 حرف. تقدر تضيف صورة قبل ما تضغط "انشر". والقصص فوق في نفس الصفحة.',

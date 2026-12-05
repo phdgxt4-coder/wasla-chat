@@ -16,7 +16,6 @@
   --accent-ink: #06251f;
   --glow: rgba(75, 215, 196, .22);
   --danger: #ff8585;
-  --read: #63c8ff;
   --radius-card: 20px;
   --radius-control: 14px;
   --shadow-card: 0 18px 48px rgba(0, 0, 0, .26);
@@ -158,7 +157,6 @@ button { touch-action: manipulation; }
 .contact:hover { background: rgba(178,192,209,.055); }
 .contact.on { border-color: rgba(75,215,196,.2); background: rgba(75,215,196,.085); }
 .avatar { background: #223550; }
-.avatar.online::after { border-color: #0c1421; }
 #chatCol { background: #0c1421; }
 .chat-head { min-height: 66px; padding: 9px 14px; background: #0e1726; }
 .back { background: #17253a; }
@@ -297,7 +295,6 @@ button { touch-action: manipulation; }
   --accent-ink: #fffdf9;
   --glow: rgba(23, 111, 99, .14);
   --danger: #b84b4b;
-  --read: #3384b8;
   --radius-card: 22px;
   --radius-control: 13px;
   --shadow-card: 0 12px 34px rgba(45, 53, 44, .07);
@@ -442,7 +439,6 @@ body {
 #paneChat .cinfo b { color: var(--ink); }
 #paneChat .cinfo small, #paneChat .cmeta small { color: var(--muted); }
 #paneChat .avatar { background: #e7eee7; color: #3d6658; }
-#paneChat .avatar.online::after { border-color: #fbfaf7; box-shadow: none; }
 #chatCol { background: #f4f1ea; }
 #chatEmpty { max-width: 360px; margin: auto; padding: 32px; color: var(--muted); }
 #chatEmpty::before { content: ""; display: block; width: 54px; height: 54px; margin: 0 auto 18px; border: 1px solid #cfe0d5; border-radius: 18px; background: #e9f2ed; box-shadow: inset 0 0 0 9px #f7faf6; }
@@ -680,7 +676,6 @@ html[data-theme="dark"] {
   --accent-ink: #052b25;
   --glow: rgba(82, 217, 196, .22);
   --danger: #ff888f;
-  --read: #68c8fb;
   --shadow-card: 0 18px 48px rgba(0, 0, 0, .32);
   --surface-deep: #0b1524;
   --surface-subtle: #111d30;
@@ -788,7 +783,6 @@ html[data-theme="dark"] #paneChat .cinfo b { color: var(--ink); }
 html[data-theme="dark"] #paneChat .cinfo small,
 html[data-theme="dark"] #paneChat .cmeta small { color: var(--muted); }
 html[data-theme="dark"] #paneChat .avatar { background: var(--av); color: var(--ink); }
-html[data-theme="dark"] #paneChat .avatar.online::after { border-color: var(--surface-deep); }
 html[data-theme="dark"] #chatEmpty { color: var(--muted); }
 html[data-theme="dark"] #chatEmpty::before { border-color: #315044; background: #193128; box-shadow: inset 0 0 0 9px #12251f; }
 html[data-theme="dark"] #chatEmpty h2 { color: var(--ink); }

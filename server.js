@@ -132,29 +132,20 @@ function requireUser(req, res, next) {
 
 // ---------- presence and sockets ----------
 const sockets = new Map(); // userId -> Set<WebSocket>
-const isOnline = id => (botId === id) || (sockets.get(id)?.size > 0);
 function sendTo(userId, payload) {
   const set = sockets.get(userId);
   if (!set) return;
   const data = JSON.stringify(payload);
   for (const ws of set) if (ws.readyState === WebSocket.OPEN) ws.send(data);
 }
-function contactIds(userId) {
-  return db.all('SELECT contact_id AS id FROM contacts WHERE user_id = ?', userId).map(r => r.id);
-}
-function usernameOf(id) {
-  const r = db.get('SELECT username FROM users WHERE id = ?', id);
-  return r ? r.username : null;
-}
-
 // ---------- messages ----------
-const MSG_SQL = `SELECT m.id, m.cid, m.text, m.ts, m.status, m.kind, m.file, m.enc, m.from_id, m.to_id, m.reply_to, m.edited_at, m.deleted_at, m.expires_at, f.username AS from_u, t.username AS to_u,
+const MSG_SQL = `SELECT m.id, m.cid, m.text, m.ts, m.kind, m.file, m.enc, m.from_id, m.to_id, m.reply_to, m.edited_at, m.deleted_at, m.expires_at, f.username AS from_u, t.username AS to_u,
   (SELECT COUNT(*) FROM message_likes ml WHERE ml.message_id = m.id) AS likes
   FROM messages m JOIN users f ON f.id = m.from_id JOIN users t ON t.id = m.to_id`;
 // Text is plain for the demo bot and ciphertext (enc = 1) for everyone else. The server cannot read enc messages.
 // A deleted message keeps its place in the chat as an empty tombstone (no text, no file, no reactions).
 const viewMsg = r => ({
-  id: r.id, cid: r.cid, from: r.from_u, to: r.to_u, text: r.deleted_at ? '' : r.text, ts: r.ts, status: r.status,
+  id: r.id, cid: r.cid, from: r.from_u, to: r.to_u, text: r.deleted_at ? '' : r.text, ts: r.ts,
   kind: r.kind || 'text', voice: r.file && !r.deleted_at ? '/api/voice/' + r.file : null, enc: !!r.enc, likes: r.likes || 0,
   replyTo: r.reply_to || null, edited: !!r.edited_at, deleted: !!r.deleted_at, expiresAt: r.expires_at || null, reactions: [],
 });
@@ -185,6 +176,16 @@ function timerFor(a, b) {
   const r = db.get('SELECT seconds FROM chat_timers WHERE lo_id = ? AND hi_id = ?', lo, hi);
   return r ? r.seconds : 0;
 }
+function unreadCount(userId, peerId) {
+  const cursor = db.get('SELECT last_message_id FROM chat_reads WHERE user_id = ? AND peer_id = ?', userId, peerId);
+  return db.get('SELECT COUNT(*) AS n FROM messages WHERE from_id = ? AND to_id = ? AND id > ?', peerId, userId, cursor ? cursor.last_message_id : 0).n;
+}
+function advanceReadCursor(userId, peerId) {
+  const row = db.get('SELECT MAX(id) AS id FROM messages WHERE from_id = ? AND to_id = ?', peerId, userId);
+  if (!row || !row.id) return;
+  db.run(`INSERT INTO chat_reads (user_id, peer_id, last_message_id) VALUES (?, ?, ?)
+    ON CONFLICT(user_id, peer_id) DO UPDATE SET last_message_id = MAX(chat_reads.last_message_id, excluded.last_message_id)`, userId, peerId, row.id);
+}
 function removeBlob(name) {
   if (!name || !VOICE_RE.test(name)) return;
   db.run('DELETE FROM blobs WHERE name = ?', name);
@@ -203,33 +204,6 @@ function sweepExpired() {
 setInterval(sweepExpired, SWEEP_MS).unref();
 
 
-// Marks a message delivered when the recipient is online, tells the sender, and returns the new view.
-function deliverIfOnline(msgId) {
-  const row = db.get(`${MSG_SQL} WHERE m.id = ?`, msgId);
-  if (!row || !isOnline(row.to_id)) return null;
-  if (row.status === 'sent') {
-    db.run("UPDATE messages SET status = 'delivered' WHERE id = ? AND status = 'sent'", msgId);
-    sendTo(row.from_id, { type: 'status', ids: [msgId], status: 'delivered' });
-  }
-  const fresh = db.get(`${MSG_SQL} WHERE m.id = ?`, msgId);
-  return viewFor(fresh, fresh.to_id);
-}
-
-function markRead(readerId, otherId) {
-  const ids = db.all("SELECT id FROM messages WHERE from_id = ? AND to_id = ? AND status != 'read'", otherId, readerId).map(r => r.id);
-  if (!ids.length) return;
-  db.tx(() => ids.forEach(id => db.run("UPDATE messages SET status = 'read' WHERE id = ?", id)));
-  sendTo(otherId, { type: 'status', ids, status: 'read' });
-}
-
-// Messages waiting for this user (sent while they were offline) become delivered on connect.
-function deliverWaiting(userId) {
-  const rows = db.all("SELECT id, from_id FROM messages WHERE to_id = ? AND status = 'sent'", userId);
-  const byFrom = new Map();
-  rows.forEach(r => { db.run("UPDATE messages SET status = 'delivered' WHERE id = ?", r.id); if (!byFrom.has(r.from_id)) byFrom.set(r.from_id, []); byFrom.get(r.from_id).push(r.id); });
-  for (const [fromId, ids] of byFrom) sendTo(fromId, { type: 'status', ids, status: 'delivered' });
-}
-
 function storeMessage(fromId, toId, text, cid, kind, file, enc, extra = {}) {
   if (cid) {
     const dup = db.get('SELECT id FROM messages WHERE from_id = ? AND cid = ?', fromId, cid);
@@ -237,8 +211,8 @@ function storeMessage(fromId, toId, text, cid, kind, file, enc, extra = {}) {
   }
   const ts = Date.now();
   const info = db.run(
-    'INSERT INTO messages (from_id, to_id, text, ts, status, cid, kind, file, enc, reply_to, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    fromId, toId, text, ts, 'sent', cid || null, kind || 'text', file || null, enc ? 1 : 0, extra.replyTo || null, extra.expiresAt || null
+    'INSERT INTO messages (from_id, to_id, text, ts, cid, kind, file, enc, reply_to, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    fromId, toId, text, ts, cid || null, kind || 'text', file || null, enc ? 1 : 0, extra.replyTo || null, extra.expiresAt || null
   );
   return { row: db.get(`${MSG_SQL} WHERE m.id = ?`, Number(info.lastInsertRowid)), dup: false };
 }
@@ -274,16 +248,11 @@ function botHandle(senderId, row) {
   const sender = db.get('SELECT is_bot FROM users WHERE id = ?', senderId);
   if (!sender || sender.is_bot) return;
   setTimeout(() => {
-    deliverIfOnline(row.id);
-  }, 250);
-  setTimeout(() => {
-    db.run("UPDATE messages SET status = 'read' WHERE id = ? AND status != 'read'", row.id);
-    sendTo(senderId, { type: 'status', ids: [row.id], status: 'read' });
     sendTo(senderId, { type: 'typing', from: BOT_USER });
   }, 700);
   setTimeout(() => {
-    const info = db.run('INSERT INTO messages (from_id, to_id, text, ts, status, cid) VALUES (?, ?, ?, ?, ?, NULL)', botId, senderId, botReply(row.text), Date.now(), 'sent');
-    const m = deliverIfOnline(Number(info.lastInsertRowid)) || viewMsg(db.get(`${MSG_SQL} WHERE m.id = ?`, Number(info.lastInsertRowid)));
+    const info = db.run('INSERT INTO messages (from_id, to_id, text, ts, cid) VALUES (?, ?, ?, ?, NULL)', botId, senderId, botReply(row.text), Date.now());
+    const m = viewMsg(db.get(`${MSG_SQL} WHERE m.id = ?`, Number(info.lastInsertRowid)));
     sendTo(senderId, { type: 'message', msg: m });
   }, 1500 + Math.random() * 900);
 }
@@ -389,7 +358,17 @@ app.post('/api/login', async (req, res) => {
 
 app.post('/api/logout', (req, res) => {
   const token = parseCookies(req.headers.cookie)[COOKIE];
-  if (token) db.run('DELETE FROM sessions WHERE token_hash = ?', tokenHash(token));
+  const me = currentUser(req);
+  if (me) {
+    const user = db.get('SELECT email, is_bot FROM users WHERE id = ?', me.id);
+    if (user && !user.is_bot && !user.email && !(req.body && req.body.deleteUnlinked === true)) {
+      return res.status(409).json({ error: 'logout_will_delete', requiresConfirmation: true });
+    }
+    if (user && !user.is_bot && !user.email) {
+      removeAccountData(me.id);
+      for (const ws of sockets.get(me.id) || []) ws.close();
+    } else if (token) db.run('DELETE FROM sessions WHERE token_hash = ?', tokenHash(token));
+  }
   clearSessionCookie(res);
   res.json({ ok: true });
 });
@@ -439,15 +418,15 @@ app.get('/api/contacts', requireUser, (req, res) => {
     req.me.id
   );
   const out = rows.map(c => {
-    // A blocked pair (either direction) sees the name only: no status, unread count or last message.
+    // A blocked pair sees only the name: no unread count or last message.
     if (isBlockedEither(req.me.id, c.id)) {
-      return { username: c.username, name: c.name, isBot: !!c.is_bot, online: false, unread: 0, last: null };
+      return { username: c.username, name: c.name, isBot: !!c.is_bot, unread: 0, last: null };
     }
     const last = db.get(`${MSG_SQL} WHERE (m.from_id = ? AND m.to_id = ?) OR (m.from_id = ? AND m.to_id = ?) ORDER BY m.id DESC LIMIT 1`, req.me.id, c.id, c.id, req.me.id);
-    const unread = db.get("SELECT COUNT(*) AS n FROM messages WHERE from_id = ? AND to_id = ? AND status != 'read'", c.id, req.me.id).n;
+    const unread = unreadCount(req.me.id, c.id);
     return {
-      username: c.username, name: c.name, isBot: !!c.is_bot, online: isOnline(c.id), unread,
-      last: last ? { text: last.text, ts: last.ts, mine: last.from_id === req.me.id, status: last.status, enc: !!last.enc, kind: last.kind || 'text' } : null,
+      username: c.username, name: c.name, isBot: !!c.is_bot, unread,
+      last: last ? { text: last.text, ts: last.ts, mine: last.from_id === req.me.id, enc: !!last.enc, kind: last.kind || 'text' } : null,
     };
   });
   res.json({ contacts: out });
@@ -463,7 +442,7 @@ app.post('/api/contacts', requireUser, (req, res) => {
   const now = Date.now();
   db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?)', req.me.id, other.id, now);
   db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?)', other.id, req.me.id, now);
-  res.json({ contact: { username: other.username, name: other.name, isBot: !!other.is_bot, online: isOnline(other.id) } });
+  res.json({ contact: { username: other.username, name: other.name, isBot: !!other.is_bot } });
 });
 
 app.get('/api/messages', requireUser, (req, res) => {
@@ -480,6 +459,14 @@ app.get('/api/messages', requireUser, (req, res) => {
   );
   const liked = new Set(rows.length ? db.all(`SELECT message_id FROM message_likes WHERE user_id = ? AND message_id IN (${rows.map(() => '?').join(',')})`, req.me.id, ...rows.map(r => r.id)).map(r => r.message_id) : []);
   res.json({ messages: rows.reverse().map(r => ({ ...viewFor(r, req.me.id), liked: liked.has(r.id) })), timer: timerFor(req.me.id, other.id) });
+});
+
+// Advances only the recipient's unread badge cursor; no read receipt is emitted or exposed.
+app.post('/api/chats/:username/read', requireUser, (req, res) => {
+  const other = db.get('SELECT id FROM users WHERE username = ?', cleanUsername(req.params.username));
+  if (!other || other.id === req.me.id || !isContact(req.me.id, other.id) || isBlockedEither(req.me.id, other.id)) return res.status(404).json({ error: 'not_found' });
+  advanceReadCursor(req.me.id, other.id);
+  res.json({ ok: true, unread: unreadCount(req.me.id, other.id) });
 });
 
 // ---------- uploads, profile, stories, feed, Gmail link and password reset ----------
@@ -534,8 +521,23 @@ function storeCode(userId, purpose, code, target) {
 app.get('/uploads/:name', requireUser, (req, res) => {
   const p = uploads.filePath(UPLOAD_ABS, req.params.name);
   if (!p || !fs.existsSync(p)) return res.status(404).json({ error: 'not_found' });
+  const name = path.basename(p);
+  let allowed = false;
+  const profileOwner = db.get('SELECT id, is_private FROM users WHERE avatar = ? OR cover = ? LIMIT 1', name, name);
+  if (profileOwner) {
+    allowed = profileOwner.id === req.me.id || (!isBlockedEither(req.me.id, profileOwner.id) && (!profileOwner.is_private || isFollowing(req.me.id, profileOwner.id)));
+  }
+  if (!allowed) {
+    const post = db.get('SELECT id FROM posts WHERE file = ? LIMIT 1', name);
+    if (post) allowed = canViewPost(post.id, req.me.id);
+  }
+  if (!allowed) {
+    const story = db.get('SELECT s.user_id, u.is_private FROM stories s JOIN users u ON u.id = s.user_id WHERE s.file = ? AND s.expires_at > ? LIMIT 1', name, Date.now());
+    if (story) allowed = story.user_id === req.me.id || (!isBlockedEither(req.me.id, story.user_id) && (!story.is_private || isFollowing(req.me.id, story.user_id)));
+  }
+  if (!allowed) return res.status(404).json({ error: 'not_found' });
   res.setHeader('Content-Type', uploads.MIME[path.extname(p).slice(1)]);
-  res.setHeader('Cache-Control', 'private, max-age=3600');
+  res.setHeader('Cache-Control', 'private, no-store');
   res.sendFile(p);
 });
 
@@ -978,7 +980,7 @@ app.get('/api/voice/:name', requireUser, (req, res) => {
   res.sendFile(p);
 });
 
-// Account delete. Only for accounts with no Gmail linked; linked accounts are kept.
+// Account delete. A linked address is a recovery method, not a restriction on deletion.
 function accountFiles(userId) {
   const names = [];
   const u = db.get('SELECT avatar, cover FROM users WHERE id = ?', userId);
@@ -988,6 +990,14 @@ function accountFiles(userId) {
   db.all('SELECT name FROM blobs WHERE user_id = ?', userId).forEach(r => names.push(r.name));
   db.all('SELECT file FROM messages WHERE (from_id = ? OR to_id = ?) AND file IS NOT NULL', userId, userId).forEach(r => names.push(r.file));
   return names.filter(Boolean);
+}
+function removeAccountData(userId) {
+  const files = accountFiles(userId);
+  db.run('DELETE FROM users WHERE id = ?', userId);
+  for (const f of files) {
+    const p = f.endsWith('.bin') ? (VOICE_RE.test(f) ? path.join(UPLOAD_ABS, f) : null) : uploads.filePath(UPLOAD_ABS, f);
+    if (p) fs.rm(p, { force: true }, () => {});
+  }
 }
 app.delete('/api/account', requireUser, async (req, res) => {
   const key = 'del:' + req.me.id;
@@ -1001,13 +1011,7 @@ app.delete('/api/account', requireUser, async (req, res) => {
   deleteByUser.hit(key);
   if (!(await verifyPassword(password, u.pass_hash))) return res.status(403).json({ error: 'wrong_password' });
   deleteByUser.reset(key);
-  if (u.email) return res.status(403).json({ error: 'email_linked' });
-  const files = accountFiles(req.me.id);
-  db.run('DELETE FROM users WHERE id = ?', req.me.id); // cascades: sessions, contacts, messages, posts, likes, comments, stories
-  for (const f of files) {
-    const p = f.endsWith('.bin') ? (VOICE_RE.test(f) ? path.join(UPLOAD_ABS, f) : null) : uploads.filePath(UPLOAD_ABS, f);
-    if (p) fs.rm(p, { force: true }, () => {});
-  }
+  removeAccountData(req.me.id); // cascades: sessions, contacts, messages, posts, likes, comments, stories
   for (const ws of sockets.get(req.me.id) || []) ws.close();
   clearSessionCookie(res);
   res.json({ ok: true });
@@ -1161,16 +1165,10 @@ wss.on('connection', (ws, req, me) => {
   ws.userId = me.id; ws.username = me.username; ws.alive = true;
   ws.msgTimes = [];
   let set = sockets.get(me.id);
-  const firstSocket = !set || set.size === 0;
   if (!set) { set = new Set(); sockets.set(me.id, set); }
   set.add(ws);
 
-  const onlineContacts = contactIds(me.id).filter(id => isOnline(id) && !isBlockedEither(me.id, id)).map(usernameOf).filter(Boolean);
-  ws.send(JSON.stringify({ type: 'hello', me: { username: me.username, name: me.name }, online: onlineContacts }));
-  deliverWaiting(me.id);
-  if (firstSocket) {
-    contactIds(me.id).forEach(cid => { if (!isBlockedEither(me.id, cid)) sendTo(cid, { type: 'presence', user: me.username, online: true }); });
-  }
+  ws.send(JSON.stringify({ type: 'hello', me: { username: me.username, name: me.name } }));
 
   ws.on('pong', () => { ws.alive = true; });
   ws.on('message', raw => {
@@ -1218,18 +1216,12 @@ wss.on('connection', (ws, req, me) => {
       if (dup) return;
       if (isBot) return botHandle(me.id, row);
       notify(target.id, me.id, 'message', row.id);
-      const delivered = deliverIfOnline(row.id);
-      if (delivered) sendTo(target.id, { type: 'message', msg: delivered });
+      sendTo(target.id, { type: 'message', msg: viewFor(row, target.id) });
       return;
     }
     if (data.type === 'typing') {
       const target = db.get('SELECT id FROM users WHERE username = ?', cleanUsername(data.to));
       if (target && target.id !== botId && isContact(me.id, target.id) && !isBlockedEither(me.id, target.id)) sendTo(target.id, { type: 'typing', from: me.username });
-      return;
-    }
-    if (data.type === 'read') {
-      const other = db.get('SELECT id FROM users WHERE username = ?', cleanUsername(data.with));
-      if (other) markRead(me.id, other.id);
       return;
     }
     if (data.type === 'ping') ws.send(JSON.stringify({ type: 'pong' }));
@@ -1241,7 +1233,6 @@ wss.on('connection', (ws, req, me) => {
       s.delete(ws);
       if (s.size === 0) {
         sockets.delete(me.id);
-        contactIds(me.id).forEach(cid => { if (!isBlockedEither(me.id, cid)) sendTo(cid, { type: 'presence', user: me.username, online: false }); });
       }
     }
   });
