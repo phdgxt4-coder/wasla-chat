@@ -105,7 +105,28 @@ async function makeWrapped(password) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await WaslaWrap.wrapKey(password, salt);
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, pkcs8));
-  return { pkcs8, wrapped: { v: 1, salt: WaslaWrap.b64(salt), iv: WaslaWrap.b64(iv), ct: WaslaWrap.b64(ct) } };
+  return { pkcs8, wrapped: { v: 1, it: WaslaWrap.iterations, salt: WaslaWrap.b64(salt), iv: WaslaWrap.b64(iv), ct: WaslaWrap.b64(ct) } };
+}
+
+// Key blobs: new ones store their iteration count, and blobs made before the count was stored still open.
+async function checkKeyBlobs() {
+  const { WaslaWrap } = globalThis.__wrap;
+  const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey', 'deriveBits']);
+  const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey));
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const oldKey = await WaslaWrap.wrapKey('oldpass123', salt, 310000);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, oldKey, pkcs8));
+  const legacy = { v: 1, salt: WaslaWrap.b64(salt), iv: WaslaWrap.b64(iv), ct: WaslaWrap.b64(ct) };
+  const legacyOpen = await WaslaWrap.unwrapBytes('oldpass123', legacy);
+  ok(Buffer.from(legacyOpen).equals(Buffer.from(pkcs8)), 'a key blob made before the iteration count was stored still opens');
+  const moved = await WaslaWrap.rewrap('oldpass123', 'newpass456', legacy);
+  ok(moved.it === WaslaWrap.iterations && WaslaWrap.iterations >= 600000, 're-wrapping on a password change stores the stronger count');
+  const movedOpen = await WaslaWrap.unwrapBytes('newpass456', moved);
+  ok(Buffer.from(movedOpen).equals(Buffer.from(pkcs8)), 'the upgraded blob opens with the new password');
+  let badCount = false;
+  try { await WaslaWrap.unwrapBytes('oldpass123', { ...legacy, it: 1000 }); } catch (e) { badCount = true; }
+  ok(badCount, 'a key blob with a weaker count is refused');
 }
 
 async function loadWrap() {
@@ -120,6 +141,7 @@ const B64 = 'QUJDREVGRw==';
 
 async function main() {
   await loadWrap();
+  await checkKeyBlobs();
   await startServer();
   ok((await call('GET', '/healthz')).status === 200, 'server is up for feature checks');
 

@@ -55,14 +55,13 @@ function el(tag, attrs = {}, kids = []) {
 const b64 = bytes => { const u = new Uint8Array(bytes); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const concat = (a, b) => { const r = new Uint8Array(a.length + b.length); r.set(a); r.set(b, a.length); return r; };
-const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('') + Date.now().toString(36);
 const initial = name => (name || '?').trim().charAt(0).toUpperCase() || '?';
 const fmtTime = ts => new Date(ts).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
 const fmtDay = ts => new Date(ts).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
 const fmtDur = s => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const enc_ = new TextEncoder(), dec_ = new TextDecoder();
 const ECDH = { name: 'ECDH', namedCurve: 'P-256' };
-const PBKDF2_ITER = 310000;
 const VOICE_MAX_BYTES = 300 * 1024;   // the server takes up to 400 KB per voice note
 const VOICE_MAX_SEC = 60;
 
@@ -115,10 +114,7 @@ async function api(method, url, body) {
 }
 
 // ---------- end-to-end encryption (Web Crypto) ----------
-async function wrapKeyFromPassword(password, salt) {
-  const base = await crypto.subtle.importKey('raw', enc_.encode(password), 'PBKDF2', false, ['deriveKey']);
-  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: PBKDF2_ITER, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-}
+// The password wrapping lives in keywrap.js (WaslaWrap), shared with the tests.
 
 // New key pair. Returns the locked (non-extractable) private key, the public key JWK and the wrapped blob.
 async function makeKeys(password) {
@@ -128,17 +124,16 @@ async function makeKeys(password) {
   const pubJwk = { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y };
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const wk = await wrapKeyFromPassword(password, salt);
+  const wk = await WaslaWrap.wrapKey(password, salt);
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, wk, pkcs8));
   const priv = await crypto.subtle.importKey('pkcs8', pkcs8, ECDH, false, ['deriveKey', 'deriveBits']);
   pkcs8.fill(0);
-  return { priv, pubJwk, wrapped: { v: 1, salt: b64(salt), iv: b64(iv), ct: b64(ct) } };
+  return { priv, pubJwk, wrapped: { v: 1, it: WaslaWrap.iterations, salt: b64(salt), iv: b64(iv), ct: b64(ct) } };
 }
 
 // Unwraps the private key with the password. A wrong password fails here (AES-GCM check).
 async function unlockKey(password, wrapped) {
-  const wk = await wrapKeyFromPassword(password, unb64(wrapped.salt));
-  const pkcs8 = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(wrapped.iv) }, wk, unb64(wrapped.ct)));
+  const pkcs8 = await WaslaWrap.unwrapBytes(password, wrapped);
   const priv = await crypto.subtle.importKey('pkcs8', pkcs8, ECDH, false, ['deriveKey', 'deriveBits']);
   pkcs8.fill(0);
   return priv;
