@@ -49,6 +49,10 @@ ok(st.status === 201, 'text story posts from the publish page flow');
 const list = await (await fetch(BASE + '/api/stories', { headers: { cookie } })).json();
 const mine = (list.groups || []).filter(g => g.user && g.user.username === 'pp_a');
 ok(mine.length === 1 && mine[0].stories.length === 1, 'text story appears in the stories list');
+const exp = Number(((list.stories || []).find(s => s.username === 'pp_a') || { items: [{}] }).items[0].expiresAt);
+ok(exp > Date.now() + 60000 && exp < Date.now() + 25 * 3600 * 1000, 'story expiresAt is the real expiry, not the creation time');
+const grp = mine[0].stories[0];
+ok(Number(grp.expires_at) > Date.now(), 'each story in the groups view carries its expiry');
 
 server.kill('SIGKILL');
 console.log(failures ? `\n${failures} FAIL` : '\nALL PASS');

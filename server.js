@@ -982,7 +982,7 @@ function storyView(row, viewerId) {
   return {
     id: String(row.id), kind: row.kind || (row.file ? 'photo' : 'text'), bg: Math.max(0, Math.min(5, Number(row.bg_idx) || 0)),
     text: row.text || null, caption: row.caption || null, audience: row.audience === 'followers' ? 'followers' : 'all',
-    media, music_name: row.music_name || null, music_lyrics: row.music_lyrics || null, music_url: musicUrl, music_start: Math.max(0, Math.min(7200, Number(row.music_start) || 0)), music_len: Math.max(1, Math.min(30, Number(row.music_len) || 30)), created_at: row.created_at,
+    expires_at: row.expires_at || null, media, music_name: row.music_name || null, music_lyrics: row.music_lyrics || null, music_url: musicUrl, music_start: Math.max(0, Math.min(7200, Number(row.music_start) || 0)), music_len: Math.max(1, Math.min(30, Number(row.music_len) || 30)), created_at: row.created_at,
     viewed: row.user_id === viewerId || !!row.viewed, view_count: row.user_id === viewerId ? Number(row.view_count || 0) : undefined,
   };
 }
@@ -1082,7 +1082,7 @@ app.get('/api/stories', requireUser, (req, res) => {
     return Number(bm) - Number(am) || new Date(b.stories[b.stories.length - 1].created_at) - new Date(a.stories[a.stories.length - 1].created_at);
   });
   // Keep the old response shape for existing clients and tests while the new glass UI uses groups.
-  const stories = groups.map(g => ({ ...g.user, mine: String(g.user.id) === String(req.me.id), items: g.stories.map(s => ({ id: Number(s.id), url: s.media, ts: s.created_at, expiresAt: Date.parse(s.created_at) || s.created_at })) }));
+  const stories = groups.map(g => ({ ...g.user, mine: String(g.user.id) === String(req.me.id), items: g.stories.map(s => ({ id: Number(s.id), url: s.media, ts: s.created_at, expiresAt: Date.parse(s.expires_at) || Number(s.expires_at) || Date.parse(s.created_at) || s.created_at })) }));
   res.json({ me: String(req.me.id), groups, stories });
 });
 
