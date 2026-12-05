@@ -83,6 +83,10 @@ img{max-width:100%}
 .sub{margin:12px 0 0;color:var(--muted);font-size:1rem;text-align:center}
 .auth-title{margin:0 0 4px;text-align:center;font-size:1.3rem;font-weight:800}
 .field{display:grid;gap:8px;margin-top:16px;min-width:0}
+.remember-row{display:flex;align-items:center;gap:9px;margin:14px 2px 0;color:var(--muted);font-size:.9rem;cursor:pointer}
+.remember-row input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
+.session-wait{display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;background:var(--bg);color:var(--text)}
+.session-wait button{border:0;border-radius:12px;padding:12px 20px;background:var(--accent);color:var(--accent-ink);font-weight:800}
 .field>label{font-size:.9rem;color:var(--muted)}
 .input{display:flex;align-items:center;min-height:52px;padding:0 14px;border-radius:14px;background:var(--av);border:1px solid var(--field);min-width:0;transition:border-color .2s,box-shadow .2s}
 .input:focus-within{border-color:var(--accent);box-shadow:0 0 0 4px rgba(45,212,191,.14)}
@@ -442,6 +446,8 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <div id="conn" class="conn" role="status" aria-live="polite"></div>
 
+<!-- Keep the login screen hidden until session restoration has a definitive result. -->
+<section id="sessionWait" class="screen session-wait" aria-live="polite"><h1>وصلة</h1><p id="sessionWaitText">بنتأكد من جلسة دخولك…</p><button id="sessionRetry" class="hidden" type="button">إعادة المحاولة</button></section>
 <!-- Authentication: the real account form is also the entrance screen. -->
 <section id="auth" class="screen hidden" aria-label="دخول">
   <aside class="auth-visual" aria-labelledby="authVisualTitle">
@@ -472,6 +478,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
           <label for="aPass">الباسورد</label>
           <div class="input"><input id="aPass" class="ltr" type="password" name="password" placeholder="••••••••" autocomplete="current-password" maxlength="64" required></div>
         </div>
+        <label id="rememberRow" class="remember-row" for="rememberMe"><input id="rememberMe" type="checkbox"><span>تذكرني على هذا الجهاز لمدة 30 يومًا</span></label>
         <div id="aEmailField" class="field hidden">
           <label for="aEmail">الإيميل (اختياري)</label>
           <div class="input"><input id="aEmail" class="ltr" type="email" name="email" placeholder="name@gmail.com" autocomplete="email" maxlength="120"></div>
@@ -739,13 +746,14 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
         <a class="set-row set-sum" href="/privacy.html"><span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></span><span class="set-t">عن وصلة وسياسة الخصوصية</span><svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
       </div>
       <button id="logoutBtn" class="danger-btn set-out" type="button">تسجيل الخروج</button>
+      <button id="deleteAccountBtn" class="danger-btn set-out" type="button">حذف الحساب نهائيًا</button>
       <div id="warn" class="warn-box hidden" role="alertdialog">
-        <p>انت مش رابط حسابك بإيميل، كل اللي فيه هيتحذف. موافق تحذف؟ اكتب الباسورد عشان تأكد.</p>
+        <p>حذف نهائي: سيُحذف الحساب ومحتواه ولا يمكن التراجع. هذا الإجراء منفصل عن تسجيل الخروج. اكتب كلمة المرور للتأكيد.</p>
         <div class="input"><label class="sr" for="warnPass">الباسورد</label><input id="warnPass" class="ltr" type="password" autocomplete="current-password" maxlength="128" placeholder="الباسورد"></div>
         <p id="warnErr" class="err" aria-live="polite"></p>
         <div class="warn-row">
-          <button id="warnYes" class="warn-yes" type="button">موافق، احذف</button>
-          <button id="warnNo" class="warn-no" type="button">لأ، خليني داخل</button>
+          <button id="warnYes" class="warn-yes" type="button">تأكيد حذف الحساب نهائيًا</button>
+          <button id="warnNo" class="warn-no" type="button">إلغاء</button>
         </div>
       </div>
     </div>

@@ -14,7 +14,8 @@ const ERR = {
   username_taken: 'الاسم ده متاخد، جرب اسم تاني',
   invalid_credentials: 'الاسم أو الباسورد مش صح',
   too_many: 'محاولات كتير، استنى شوية وجرب تاني',
-  not_signed_in: 'لازم تدخل تاني',
+  not_signed_in: 'انتهت الجلسة. سجّل الدخول مرة أخرى؛ بيانات حسابك لم تُحذف.',
+  csrf_rejected: 'تعذر التحقق من مصدر الطلب. حدّث الصفحة وحاول مجددًا.',
   not_found: 'مش لاقيين الحاجة دي',
   user_not_found: 'مش لاقيين الشخص ده',
   not_contact: 'الشخص ده مش في جهات اتصالك',
@@ -254,6 +255,7 @@ function setMode(mode) {
   $('#aExplain').classList.toggle('hidden', mode !== 'signup');
   $('#aEmail').value = mode === 'signup' ? $('#aEmail').value : '';
   $('#forgotBtn').classList.toggle('hidden', mode !== 'login');
+  $('#rememberRow').classList.toggle('hidden', mode !== 'login');
 }
 
 // After sign-up: the account exists and the session is open. Offer the optional email code step.
@@ -336,7 +338,8 @@ function enterApp() {
 }
 
 async function logoutNow() {
-  try { await api('POST', '/api/logout'); } catch (e) { /* signed out anyway */ }
+  try { await api('POST', '/api/logout'); }
+  catch (e) { toast('تعذر إنهاء الجلسة الآن. تحقق من الاتصال وحاول مرة أخرى.'); return; }
   await forgetKey();
   S.me = null; S.priv = null; S.contacts = []; S.msgs.clear(); S.loaded.clear(); S.byId.clear(); S.queue = [];
   S.shared.clear(); S.peerPub.clear(); S.chat = null; S.feed = []; S.openComments.clear();
@@ -348,11 +351,10 @@ async function forgetKey() {
   try { await idb.del('priv:' + S.me); } catch (e) { /* nothing stored */ }
 }
 
-// Logout. Linked accounts just log out. Unlinked accounts get the warning first.
-function askLogout() {
-  if (S.meEmail) return logoutNow();
+// Logging out only invalidates the current session; it never deletes account data.
+function askLogout() { logoutNow(); }
+function askDeleteAccount() {
   $('#warn').classList.remove('hidden');
-  // The warning sits below the buttons on the settings page; bring it into view so the member sees it.
   $('#warn').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 // The member types the password again; the server checks it before anything is removed.
@@ -385,6 +387,7 @@ function checkPass(p) { return p.length >= 8 && p.length <= 64 && /[A-Za-z]/.tes
 
 async function submitAuth(ev) {
   ev.preventDefault();
+  if ($('#aGo').disabled) return;
   const username = $('#aUser').value.trim().toLowerCase();
   const password = $('#aPass').value;
   const err = $('#aErr');
@@ -395,6 +398,8 @@ async function submitAuth(ev) {
   const email = S.mode === 'signup' ? $('#aEmail').value.trim() : '';
   const btn = $('#aGo');
   btn.disabled = true;
+  const originalText = btn.textContent;
+  btn.textContent = S.mode === 'login' ? 'جارٍ تسجيل الدخول…' : 'جارٍ إنشاء الحساب…';
   try {
     if (S.mode === 'signup') {
       // Ask first: a taken name shows a message without a failed request in the console.
@@ -416,7 +421,7 @@ async function submitAuth(ev) {
       }
       enterApp();
     } else {
-      const r = await api('POST', '/api/login', { username, password });
+      const r = await api('POST', '/api/login', { username, password, remember: $('#rememberMe').checked });
       $('#aPass').value = '';
       await afterSignIn(r.user, password);
     }
@@ -424,6 +429,7 @@ async function submitAuth(ev) {
     err.textContent = errText(e);
   } finally {
     btn.disabled = false;
+    btn.textContent = originalText;
   }
 }
 
@@ -1729,6 +1735,7 @@ function wire() {
     button.addEventListener('click', () => applyTheme(button.dataset.themeChoice));
   }
   $('#logoutBtn').onclick = askLogout;
+  $('#deleteAccountBtn').onclick = askDeleteAccount;
   $('#warnYes').onclick = confirmDelete;
   $('#warnNo').onclick = () => { $('#warn').classList.add('hidden'); resetWarn(); };
   $('#linkGo1').onclick = linkStart;
@@ -1808,17 +1815,28 @@ function wire() {
   });
 }
 
-async function boot() {
-  setVh();
-  applyTheme(document.documentElement.dataset.theme || 'light', false);
-  wire();
-  setMode('login');
+async function restoreSession() {
+  const text = $('#sessionWaitText');
+  const retry = $('#sessionRetry');
+  retry.classList.add('hidden');
+  text.textContent = 'بنتأكد من جلسة دخولك…';
+  showOnly('sessionWait');
   try {
     const r = await api('GET', '/api/me');
     S.meEmail = r.user.emailLinked;
     await afterSignIn(r.user, null);
   } catch (e) {
-    showAuth();
+    if (e.status === 401) return showAuth();
+    text.textContent = 'تعذر الاتصال بالخادم. لم نسجّل خروجك ولم نحذف أي بيانات.';
+    retry.classList.remove('hidden');
   }
+}
+async function boot() {
+  setVh();
+  applyTheme(document.documentElement.dataset.theme || 'light', false);
+  wire();
+  setMode('login');
+  $('#sessionRetry').addEventListener('click', restoreSession);
+  await restoreSession();
 }
 boot();

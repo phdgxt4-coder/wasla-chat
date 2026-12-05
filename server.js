@@ -22,7 +22,8 @@ const HOST = net.isIP(HOST_IP) ? HOST_IP : '';
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 // Photos live here (gitignored). Free hosts may wipe local disks: see README for a persistent disk.
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, 'uploads');
-const SESSION_DAYS = Number(process.env.SESSION_DAYS) || 30;
+const SESSION_DAYS = Math.min(30, Math.max(1, Number(process.env.SESSION_DAYS) || 30));
+const SESSION_MS = SESSION_DAYS * 86400000;
 const IS_PROD = process.env.NODE_ENV === 'production';
 const COOKIE_SECURE = process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === '1' : IS_PROD;
 const BOT_ENABLED = process.env.BOT_ENABLED !== '0';
@@ -85,7 +86,7 @@ async function ensureBot() {
 function createSession(userId) {
   const token = newToken();
   const now = Date.now();
-  db.run('INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)', tokenHash(token), userId, now + SESSION_DAYS * 86400000, now);
+  db.run('INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)', tokenHash(token), userId, now + SESSION_MS, now);
   return token;
 }
 function userFromToken(token) {
@@ -109,8 +110,9 @@ function parseCookies(header) {
   });
   return out;
 }
-function setSessionCookie(res, token) {
-  const parts = [`${COOKIE}=${encodeURIComponent(token)}`, 'HttpOnly', 'Path=/', 'SameSite=Lax', `Max-Age=${SESSION_DAYS * 86400}`];
+function setSessionCookie(res, token, remember = false) {
+  const parts = [`${COOKIE}=${encodeURIComponent(token)}`, 'HttpOnly', 'Path=/', 'SameSite=Lax'];
+  if (remember) parts.push(`Max-Age=${Math.floor(SESSION_MS / 1000)}`);
   if (COOKIE_SECURE) parts.push('Secure');
   res.setHeader('Set-Cookie', parts.join('; '));
 }
@@ -307,6 +309,16 @@ app.use((req, res, next) => {
   next();
 });
 app.use(express.json({ limit: '64kb' }));
+app.use('/api', (req, res, next) => {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+  const origin = req.get('origin');
+  if (!origin) return next(); // non-browser clients; browsers send Origin on state-changing requests
+  let normalized;
+  try { normalized = new URL(origin).origin; } catch (_) { return res.status(403).json({ error: 'csrf_rejected' }); }
+  const ownOrigin = `${req.protocol}://${req.get('host')}`;
+  if (normalized !== ownOrigin && !ALLOWED_ORIGINS.includes(normalized)) return res.status(403).json({ error: 'csrf_rejected' });
+  next();
+});
 
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 
@@ -350,7 +362,7 @@ app.post('/api/signup', async (req, res) => {
     db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?)', id, botId, Date.now());
     db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?)', botId, id, Date.now());
   }
-  setSessionCookie(res, createSession(id));
+  setSessionCookie(res, createSession(id), false);
   res.status(201).json({ user: meView(id) });
 });
 
@@ -371,7 +383,7 @@ app.post('/api/login', async (req, res) => {
     return res.status(401).json({ error: 'invalid_credentials' });
   }
   loginByUser.reset(userKey);
-  setSessionCookie(res, createSession(row.id));
+  setSessionCookie(res, createSession(row.id), req.body.remember === true);
   res.json({ user: meView(row.id) });
 });
 
