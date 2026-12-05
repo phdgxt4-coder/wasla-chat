@@ -312,6 +312,8 @@
     r.classList.remove('hidden'); r.classList.add('embedded');
     document.body.style.overflow = 'hidden';
     moveTabbarIn();
+    fitFrame();
+    window.addEventListener('resize', fitFrame);
     var want = Number(id) || 0;
     if (f.dataset.on !== '1') {
       f.dataset.on = '1';
@@ -320,6 +322,15 @@
       try { f.contentWindow.postMessage({ wasla: 'reel', id: want }, location.origin); } catch (e) {}
     }
     return true;
+  }
+  // الريل بيملا بالظبط المساحة بين فوق وشريط التابات: مفيش ريل تاني بيبان من تحت ولا جزء مقصوص.
+  function fitFrame() {
+    var f = frame(); if (!f) return;
+    var t = document.querySelector('.tabbar');
+    var h = t && t.offsetParent !== null ? t.offsetHeight : 0;
+    var vh = document.documentElement.clientHeight || window.innerHeight;
+    f.style.bottom = h + 'px';
+    f.style.height = Math.max(0, vh - h) + 'px';
   }
   function stopFrame() {
     var f = frame(); if (!f || f.dataset.on !== '1') return;

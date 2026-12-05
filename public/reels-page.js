@@ -18,10 +18,8 @@ if(EMBED){
   var bk0=document.getElementById("back");if(bk0)bk0.style.display="none";
   var nv0=document.getElementById("nav");if(nv0)nv0.style.display="none";
   document.documentElement.classList.add("embed");
-  // شريط تابات الموقع بيفضل تحت، فبنرفع الكابشن والريل شوية عشان مايتغطاش.
-  var st=document.createElement("style");
-  st.textContent=".rail,.info{bottom:calc(env(safe-area-inset-bottom,0px) + 152px)!important}.bar{bottom:calc(env(safe-area-inset-bottom,0px) + 126px)!important}";
-  document.head.appendChild(st);
+  // الفريم نفسه بقى بالظبط مساحة العرض، فالريل بيملا الشاشة من غير أي رفع أو قص.
+  document.documentElement.classList.add("full");
 }
 
 function toast(t){var el=$("#toast");el.textContent=t;el.classList.add("show");clearTimeout(toast.h);toast.h=setTimeout(function(){el.classList.remove("show")},1800)}
