@@ -265,6 +265,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   async function sendMedia(kind, blob) {
     const id = G.open;
     if (!id || !blob) return;
+    if (kind === 'photo' && window.WaslaMedia) blob = await window.WaslaMedia.prepareImage(blob, { maxDimension: 1400, maxBytes: 1300 * 1024 });
     const d = G.detail.get(id);
     const cid = uid();
     const local = { cid, from: S.me, fromName: S.meName || S.me, text: '', epoch: d.epoch, ts: Date.now(), kind: kind, enc: true, id: 0, media: URL.createObjectURL(blob), dec: '' };
