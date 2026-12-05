@@ -1,10 +1,10 @@
 /* Apply the saved appearance before the page paints; app.js wires the settings controls. */
 (() => {
-  let theme = 'light';
+  let theme = 'dark';
   try {
     if (localStorage.getItem('wasla-theme') === 'dark') theme = 'dark';
   } catch (e) {
-    // Storage can be unavailable in private browsing; the warm light theme remains the fallback.
+    // Storage can be unavailable in private browsing; the approved dark theme remains the fallback.
   }
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme;

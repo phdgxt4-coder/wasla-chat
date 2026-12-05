@@ -1314,3 +1314,44 @@ a.lnk { color: var(--accent, #176f63); text-decoration: underline; text-underlin
 #profHost .prof-txt b, #profHost .prof-display { color: var(--ink); }
 #profHost .prof-txt small, #profHost .prof-bio, #profHost .prof-meta { color: var(--muted); }
 #profHost .cover { background-color: #425f55; }
+
+
+/* ---------- Mobile quality pass: stable rhythm, safe touch targets, no horizontal drift ---------- */
+html[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+@media (max-width: 640px) {
+  html, body { min-width: 0; overflow-x: hidden; }
+  button, a, label, input, select, textarea { touch-action: manipulation; }
+  #app { min-width: 0; }
+  #app > .topbar { flex: 0 0 auto; }
+  #app > .pane { min-width: 0; overflow-x: hidden; }
+  .pane > * { min-width: 0; }
+  .post-wrap, .prof-items, .set { width: 100%; max-width: 100%; }
+  .post-wrap { padding-inline: 10px; }
+  .feed-tabs, .ex-filters, .chat-filters { overflow-x: auto; scrollbar-width: none; overscroll-behavior-inline: contain; }
+  .feed-tabs::-webkit-scrollbar, .ex-filters::-webkit-scrollbar, .chat-filters::-webkit-scrollbar { display: none; }
+  #paneFeed .feed-tabs { position: sticky; top: 0; z-index: 4; justify-content: flex-start; }
+  #paneFeed .feed-tabs button { flex: 0 0 auto; min-width: 118px; }
+  #paneFeed .stories { overflow-x: auto; scrollbar-width: none; justify-content: flex-start; }
+  #paneFeed .stories::-webkit-scrollbar { display: none; }
+  #paneFeed .story { flex: 0 0 68px; }
+  .actions { flex-wrap: wrap; }
+  .act, .mini, .icon-btn, .tabbar button, .back, .set-back { min-width: 44px; min-height: 44px; }
+  .tabbar button { min-width: 0; }
+  .post-body, .bubble, .who, .cinfo, .cmeta, .ex-card-info { min-width: 0; overflow-wrap: anywhere; }
+  .post-img, .post-media, video { max-width: 100%; }
+  #chatCol .composer { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  #chatCol .composer .input { min-width: 0; }
+  #chatCol .composer input { min-width: 0; text-overflow: ellipsis; }
+  .toast { max-width: calc(100vw - 20px); text-align: center; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme="dark"] *, html[data-theme="dark"] *::before, html[data-theme="dark"] *::after {
+    animation-duration: .001ms !important;
+    transition-duration: .001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
