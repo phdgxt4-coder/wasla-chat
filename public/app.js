@@ -1173,6 +1173,8 @@ function renderFeed() {
   const box = $('#feed');
   if (!box) return;
   const view = feedView();
+  // مع فلتر مشوي، بنفضي القايمة الأول عشان المنشورات اللي مش مطابقة تختفي فعلاً.
+  if ((S.feedFilter || 'all') !== 'all') box.replaceChildren();
   syncList(box, view, p => 'p' + p.id, postSig, buildPost);
   for (const p of view) {
     const card = box.querySelector(`[data-key="p${p.id}"]`);
