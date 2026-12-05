@@ -1,7 +1,6 @@
 (function(){
-  var s=document.getElementById('splash'),seen=false;
-  try{seen=sessionStorage.getItem('wasla_intro')==='1'}catch(e){}
-  if(seen){s.remove();return}
+  var s=document.getElementById('splash');
+  if(!s)return;
   var inn=document.getElementById('inner'),i,e;
   for(i=0;i<14;i++){e=document.createElement('i');e.className='star';
     e.style.cssText='left:'+(5+Math.random()*90)+'%;top:'+(3+Math.random()*30)+'%;animation-delay:'+(-Math.random()*3)+'s';inn.appendChild(e)}
@@ -50,7 +49,6 @@
     if(vis('auth')){var member=false;try{member=localStorage.getItem('wasla_member')==='1'}catch(e){}
       var em=document.getElementById('aEmailField'),sw=document.getElementById('switchBtn');
       if(!member&&em&&em.classList.contains('hidden')&&sw&&!window.__wsSwitched){window.__wsSwitched=true;sw.click()}}
-    try{sessionStorage.setItem('wasla_intro','1')}catch(e){}
     close();
   }
   setInterval(check,250);
