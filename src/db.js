@@ -334,6 +334,26 @@ function openDatabase(file) {
   if (!gcols.includes('username')) db.exec('ALTER TABLE chat_groups ADD COLUMN username TEXT');
   if (!gcols.includes('description')) db.exec("ALTER TABLE chat_groups ADD COLUMN description TEXT NOT NULL DEFAULT ''");
   if (!gcols.includes('is_public')) db.exec('ALTER TABLE chat_groups ADD COLUMN is_public INTEGER NOT NULL DEFAULT 0');
+  // الجروب السري: جروب عادي + كود دخول لمرة واحدة + منع رجوع. ومش بيتشمسح ابدا.
+  if (!gcols.includes('is_secret')) db.exec('ALTER TABLE chat_groups ADD COLUMN is_secret INTEGER NOT NULL DEFAULT 0');
+  if (!gcols.includes('secret_slug')) db.exec('ALTER TABLE chat_groups ADD COLUMN secret_slug TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS chat_groups_secret_slug ON chat_groups(secret_slug) WHERE secret_slug IS NOT NULL');
+  db.exec(`CREATE TABLE IF NOT EXISTS secret_codes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    group_id INTEGER NOT NULL REFERENCES chat_groups(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL,
+    code_hash TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    used_at INTEGER,
+    revoked_at INTEGER
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS secret_codes_lookup ON secret_codes(group_id, code_hash)');
+  db.exec(`CREATE TABLE IF NOT EXISTS secret_blocks (
+    group_id INTEGER NOT NULL REFERENCES chat_groups(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL,
+    blocked_at INTEGER NOT NULL,
+    PRIMARY KEY (group_id, user_id)
+  )`);
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS chat_groups_username ON chat_groups(username COLLATE NOCASE) WHERE username IS NOT NULL'); // encrypted groups (tables are only added, never changed)
   return {
     engine,

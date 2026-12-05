@@ -371,7 +371,7 @@ function mount(app, deps) {
       if (!target.pending) db.run('UPDATE chat_groups SET needs_rotation = 1 WHERE id = ?', id);
       // The last admin leaving hands the role to the longest-standing member; an empty group is removed.
       const left = db.all('SELECT user_id, role FROM group_members WHERE group_id = ? AND pending = 0 ORDER BY joined_at, user_id', id);
-      if (!left.length) db.run('DELETE FROM chat_groups WHERE id = ?', id);
+      if (!left.length) db.run('DELETE FROM chat_groups WHERE id = ? AND is_secret = 0', id);
       else if (!left.some(r => r.role === 'admin')) db.run("UPDATE group_members SET role = 'admin' WHERE group_id = ? AND user_id = ?", id, left[0].user_id);
     });
     if (!self) sendTo(u.id, { type: 'group_event', groupId: id, event: 'removed' });
@@ -473,7 +473,7 @@ function mount(app, deps) {
 
 // جروب من غير أعضاء حاليين = بيانات ميتة (بيحصل لما حسابات أصحابه تتمسح). بيتشال بكله.
 function pruneEmptyGroups(db) {
-  const rows = db.all('SELECT id FROM chat_groups g WHERE NOT EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.pending = 0)');
+  const rows = db.all('SELECT id FROM chat_groups g WHERE g.is_secret = 0 AND NOT EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.pending = 0)');
   for (const r of rows) db.run('DELETE FROM chat_groups WHERE id = ?', r.id);
   return rows.length;
 }

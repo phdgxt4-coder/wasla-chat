@@ -1,19 +1,21 @@
 'use strict';
-// لوحة الأدمن المخفية.
-// - مفيش أي لينك أو زرار ليها في الموقع، وملفاتها مش بتتحمل لحد تاني.
+// لوحة الإدارة المخفية.
+// - مفيش أي لينك أو زرار ليها في الموقع.
 // - المسار فيه توكن سري من متغير بيئة (ADMIN_PATH) مش موجود في الكود ولا في GitHub.
-// - كل طلب لازم يكون: التوكن صح + جلسة دخول + المستخدم من قائمة ADMIN_USERS.
-// - أي طلب تاني بيرجع نفس رد الموقع للسكة الغلط بالظبط (404 "غير موجود")، فمفيش أي إشارة إن فيه حاجة هنا.
+// - كل طلب: التوكن صح + جلسة دخول + المستخدم في ADMIN_USERS. أي فشل = نفس 404 بتاع الموقع.
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const secretLib = require('./secret');
 
-// نفس رد الموقع بالظبط للسكة الغلط. بنحط الحالة على res مباشرة عشان ميتعارضش مع أي status متحجز.
 const NOT_FOUND = (res) => { res.statusCode = 404; res.setHeader('content-type', 'text/plain; charset=utf-8'); res.send('غير موجود'); };
 
 function mount(app, { db, requireUser }) {
   const TOKEN = String(process.env.ADMIN_PATH || '').trim();
   const ADMINS = String(process.env.ADMIN_USERS || 'phdgxt4').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-  if (TOKEN.length < 24) return; // من غير توكن قوي اللوحة مقفولة تمامًا
+  if (TOKEN.length < 24) return;
   const tokBuf = Buffer.from(TOKEN, 'utf8');
+  const PANEL_JS = fs.readFileSync(path.join(__dirname, '..', 'public', 'admin-panel.js'), 'utf8');
 
   const tokenOk = (t) => {
     const b = Buffer.from(String(t || ''), 'utf8');
@@ -21,10 +23,9 @@ function mount(app, { db, requireUser }) {
   };
   const isAdmin = (req) => !!(req.me && ADMINS.includes(String(req.me.username || '').toLowerCase()));
 
-  // بوابة واحدة لكل مسارات اللوحة: توكن + جلسة + هوية أدمن، وإلا 404 زي أي سكة مش موجودة.
   const gate = (req, res, next) => {
     if (!tokenOk(req.params.token)) return NOT_FOUND(res);
-    // لو مفيش جلسة، requireUser بيرد 401 — وده بيفضح إن السكة موجودة. بنحوّله لنفس 404.
+    // لو مفيش جلسة requireUser بيرد 401، وده بيفضح إن السكة موجودة. بنحوّله لنفس 404.
     let hide = false;
     const json = res.json.bind(res);
     res.json = (body) => (hide ? NOT_FOUND(res) : json(body));
@@ -37,9 +38,18 @@ function mount(app, { db, requireUser }) {
   };
 
   const base = '/a/:token';
+  const userByName = (u) => db.get('SELECT id, username FROM users WHERE username = ? AND is_bot = 0', String(u || '').replace(/^@/, '').trim());
+  const gid = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : 0; };
 
   app.get(base, gate, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.type('html').send(page(req.params.token));
+  });
+
+  // الـCSP بيسمح بس بملفات السكربت من نفس الموقع، فالسكريبت ملف مش inline.
+  app.get(base + '/panel.js', gate, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.type('application/javascript').send(PANEL_JS);
   });
 
   app.get(base + '/api/stats', gate, (req, res) => {
@@ -69,32 +79,95 @@ function mount(app, { db, requireUser }) {
 
   app.get(base + '/api/groups', gate, (req, res) => {
     const rows = db.all(
-      `SELECT g.id, g.name, g.username, g.is_public, g.created_at,
+      `SELECT g.id, g.name, g.username, g.is_public, g.is_secret, g.created_at,
               (SELECT COUNT(*) FROM group_members m WHERE m.group_id = g.id AND m.pending = 0) AS members
        FROM chat_groups g ORDER BY g.id DESC LIMIT 200`
     );
     res.json({ groups: rows });
   });
 
-  // مراجعة المحتوى: آخر المنشورات والق stories مع حذف مباشر.
+  // ===== الجروبات السرية =====
+  app.get(base + '/api/secret', gate, (req, res) => {
+    const groups = db.all('SELECT id, name, secret_slug AS slug FROM chat_groups WHERE is_secret = 1 ORDER BY id DESC');
+    res.json({
+      groups: groups.map(g => ({
+        ...g,
+        members: db.all('SELECT u.username FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? AND m.pending = 0 ORDER BY u.username', g.id).map(r => r.username),
+        blocked: db.all('SELECT u.username FROM secret_blocks b JOIN users u ON u.id = b.user_id WHERE b.group_id = ? ORDER BY u.username', g.id).map(r => r.username),
+      })),
+    });
+  });
+
+  app.post(base + '/api/secret/create', gate, (req, res) => {
+    const name = String((req.body && req.body.name) || '').trim().slice(0, 60);
+    if (!name) return res.status(400).json({ error: 'bad_name' });
+    const slug = 's' + crypto.randomBytes(9).toString('hex');
+    const info = db.run('INSERT INTO chat_groups (name, creator_id, key_epoch, created_at, is_secret, secret_slug, is_public) VALUES (?, ?, 1, ?, 1, ?, 0)',
+      name, req.me.id, Date.now(), slug);
+    const id = Number(info.lastInsertRowid);
+    // الأدمن نفسه عضو، عشان الجروب يبقى شغال وميتقفلش لوحده.
+    db.run("INSERT OR IGNORE INTO group_members (group_id, user_id, role, pending, joined_at) VALUES (?, ?, 'admin', 0, ?)", id, req.me.id, Date.now());
+    res.json({ ok: true, id, slug });
+  });
+
+  app.post(base + '/api/secret/code', gate, (req, res) => {
+    const g = db.get('SELECT id FROM chat_groups WHERE id = ? AND is_secret = 1', gid(req.body && req.body.groupId));
+    const u = userByName(req.body && req.body.username);
+    if (!g || !u) return res.status(404).json({ error: 'not_found' });
+    if (db.get('SELECT 1 AS x FROM secret_blocks WHERE group_id = ? AND user_id = ?', g.id, u.id)) return res.status(403).json({ error: 'blocked' });
+    const code = secretLib.newCode();
+    db.run('INSERT INTO secret_codes (group_id, user_id, code_hash, created_at) VALUES (?, ?, ?, ?)', g.id, u.id, secretLib.hash(code), Date.now());
+    res.json({ ok: true, code, username: u.username });
+  });
+
+  app.post(base + '/api/secret/revoke', gate, (req, res) => {
+    const g = db.get('SELECT id FROM chat_groups WHERE id = ? AND is_secret = 1', gid(req.body && req.body.groupId));
+    const u = userByName(req.body && req.body.username);
+    if (!g || !u) return res.status(404).json({ error: 'not_found' });
+    db.tx(() => {
+      db.run('DELETE FROM group_members WHERE group_id = ? AND user_id = ?', g.id, u.id);
+      db.run('DELETE FROM group_keys WHERE group_id = ? AND user_id = ?', g.id, u.id);
+      db.run('UPDATE secret_codes SET revoked_at = ? WHERE group_id = ? AND user_id = ? AND used_at IS NULL', Date.now(), g.id, u.id);
+      db.run('INSERT OR REPLACE INTO secret_blocks (group_id, user_id, blocked_at) VALUES (?, ?, ?)', g.id, u.id, Date.now());
+    });
+    res.json({ ok: true });
+  });
+
+  app.post(base + '/api/secret/allow', gate, (req, res) => {
+    const g = db.get('SELECT id FROM chat_groups WHERE id = ? AND is_secret = 1', gid(req.body && req.body.groupId));
+    const u = userByName(req.body && req.body.username);
+    if (!g || !u) return res.status(404).json({ error: 'not_found' });
+    db.run('DELETE FROM secret_blocks WHERE group_id = ? AND user_id = ?', g.id, u.id);
+    const code = secretLib.newCode();
+    db.run('INSERT INTO secret_codes (group_id, user_id, code_hash, created_at) VALUES (?, ?, ?, ?)', g.id, u.id, secretLib.hash(code), Date.now());
+    res.json({ ok: true, code });
+  });
+
+  // مسح يدوي من الأدمن بس (مش تلقائي): الجروب السري مش بيتمسح لوحده أبدًا حتى لو فضل فاضي.
+  app.delete(base + '/api/secret/:id', gate, (req, res) => {
+    const id = gid(req.params.id);
+    if (!db.get('SELECT id FROM chat_groups WHERE id = ? AND is_secret = 1', id)) return res.status(404).json({ error: 'not_found' });
+    db.run('DELETE FROM chat_groups WHERE id = ?', id);
+    res.json({ ok: true });
+  });
+
+  // ===== مراجعة المحتوى =====
   app.get(base + '/api/content', gate, (req, res) => {
-    const posts = db.all(`SELECT p.id, p.body, p.created_at, u.username FROM posts p JOIN users u ON u.id = p.user_id ORDER BY p.id DESC LIMIT 50`);
-    const stories = db.all(`SELECT s.id, s.kind, s.text, s.caption, s.created_at, u.username FROM stories s JOIN users u ON u.id = s.user_id ORDER BY s.id DESC LIMIT 50`);
+    const posts = db.all('SELECT p.id, p.body, p.created_at, u.username FROM posts p JOIN users u ON u.id = p.user_id ORDER BY p.id DESC LIMIT 50');
+    const stories = db.all('SELECT s.id, s.kind, s.text, s.caption, s.created_at, u.username FROM stories s JOIN users u ON u.id = s.user_id ORDER BY s.id DESC LIMIT 50');
     res.json({ posts, stories });
   });
 
   app.delete(base + '/api/posts/:id', gate, (req, res) => {
     const id = Number(req.params.id) || 0;
-    const row = db.get('SELECT id FROM posts WHERE id = ?', id);
-    if (!row) return res.status(404).json({ error: 'not_found' });
+    if (!db.get('SELECT id FROM posts WHERE id = ?', id)) return res.status(404).json({ error: 'not_found' });
     db.run('DELETE FROM posts WHERE id = ?', id);
     res.json({ ok: true });
   });
 
   app.delete(base + '/api/stories/:id', gate, (req, res) => {
     const id = Number(req.params.id) || 0;
-    const row = db.get('SELECT id FROM stories WHERE id = ?', id);
-    if (!row) return res.status(404).json({ error: 'not_found' });
+    if (!db.get('SELECT id FROM stories WHERE id = ?', id)) return res.status(404).json({ error: 'not_found' });
     db.run('DELETE FROM stories WHERE id = ?', id);
     res.json({ ok: true });
   });
@@ -117,45 +190,25 @@ th,td{padding:8px 10px;text-align:start;border-bottom:1px solid var(--line);font
 th{color:var(--muted);font-weight:600}
 input,button{font:inherit}input{background:#0e1526;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:8px 10px}
 button{background:#2f80ff;border:0;color:#fff;border-radius:10px;padding:6px 12px;cursor:pointer}
-button.ghost{background:#22304d}button.danger{background:#b3261e}
+button.ghost{background:#22304d}button.danger{background:#b3261e}button.mini{padding:2px 8px;font-size:12px;border-radius:8px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
-small{color:var(--muted)}
+small{color:var(--muted)}.err{color:#ff9aa8;font-size:13px;min-height:1.2em;margin:6px 0 0}
+.box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+.chip{display:inline-flex;gap:6px;align-items:center;background:#1b2439;border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px}
+.hint{color:var(--muted);font-size:13px}
 </style></head><body>
 <h1>لوحة الإدارة</h1>
 <div class="row"><input id="q" placeholder="ابحث باسم المستخدم"><button class="ghost" id="reload">تحديث</button><small id="msg"></small></div>
 <div class="grid" id="stats"></div>
+<h2>الجروبات السرية</h2>
+<div class="row"><input id="secretName" placeholder="اسم الجروب السري"><button id="mkSecret">اعمل جروب سري</button></div>
+<div id="secret"></div>
 <h2>المستخدمون</h2><div id="users"></div>
 <h2>الجروبات</h2><div id="groups"></div>
 <h2>المنشورات</h2><div id="posts"></div>
 <h2>القصص</h2><div id="stories"></div>
-<script>
-const TOK=${JSON.stringify(t)};
-const api=(p,opt)=>fetch('/a/'+TOK+'/api'+p,Object.assign({credentials:'same-origin'},opt)).then(r=>r.json());
-const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const dt=t=>t?new Date(t).toLocaleString('ar-EG'):'';
-async function stats(){const s=await api('/stats');document.querySelector('#stats').innerHTML=
- Object.entries({users:'مستخدم',posts:'منشور',stories:'قصة',groups:'جروب',messages:'رسالة',comments:'تعليق',sessions:'جلسة'})
- .map(([k,l])=>'<div class="stat"><b>'+esc(s[k]||0)+'</b><span>'+l+'</span></div>').join('');}
-async function users(){const q=document.querySelector('#q').value.trim();const d=await api('/users?q='+encodeURIComponent(q));
- document.querySelector('#users').innerHTML='<table><tr><th>#</th><th>الاسم</th><th>الإيميل</th><th>اتعمل</th><th>آخر ظهور</th></tr>'+
- (d.users||[]).map(u=>'<tr><td>'+u.id+'</td><td>'+esc(u.username)+(u.admin?' <small>(أدمن)</small>':'')+'</td><td>'+esc(u.email||'-')+'</td><td>'+dt(u.created_at)+'</td><td>'+dt(u.last_seen)+'</td></tr>').join('')+'</table>';}
-async function groups(){const d=await api('/groups');
- document.querySelector('#groups').innerHTML='<table><tr><th>#</th><th>الاسم</th><th>@</th><th>أعضاء</th><th>عام</th></tr>'+
- (d.groups||[]).map(g=>'<tr><td>'+g.id+'</td><td>'+esc(g.name)+'</td><td>'+esc(g.username||'-')+'</td><td>'+g.members+'</td><td>'+(g.is_public?'نعم':'لأ')+'</td></tr>').join('')+'</table>';}
-async function content(){const d=await api('/content');
- document.querySelector('#posts').innerHTML='<table><tr><th>#</th><th>صاحب المنشور</th><th>النص</th><th>التاريخ</th><th></th></tr>'+
- (d.posts||[]).map(p=>'<tr><td>'+p.id+'</td><td>'+esc(p.username)+'</td><td>'+esc((p.body||'').slice(0,90))+'</td><td>'+dt(p.created_at)+'</td><td><button class="danger" data-p="'+p.id+'">حذف</button></td></tr>').join('')+'</table>';
- document.querySelector('#stories').innerHTML='<table><tr><th>#</th><th>صاحب القصة</th><th>النوع</th><th>النص</th><th></th></tr>'+
- (d.stories||[]).map(s=>'<tr><td>'+s.id+'</td><td>'+esc(s.username)+'</td><td>'+esc(s.kind)+'</td><td>'+esc((s.text||s.caption||'').slice(0,60))+'</td><td><button class="danger" data-s="'+s.id+'">حذف</button></td></tr>').join('')+'</table>';}
-document.addEventListener('click',async e=>{
- const b=e.target.closest('button');if(!b)return;
- if(b.dataset.p){if(!confirm('حذف المنشور '+b.dataset.p+'؟'))return;await api('/posts/'+b.dataset.p,{method:'DELETE'});document.querySelector('#msg').textContent='اتمسح المنشور '+b.dataset.p;content();stats();}
- if(b.dataset.s){if(!confirm('حذف القصة '+b.dataset.s+'؟'))return;await api('/stories/'+b.dataset.s,{method:'DELETE'});document.querySelector('#msg').textContent='اتمسحت القصة '+b.dataset.s;content();stats();}
-});
-document.querySelector('#reload').onclick=()=>{stats();users();groups();content();};
-document.querySelector('#q').oninput=()=>users();
-stats();users();groups();content();
-</script></body></html>`;
+<script src="/a/${t}/panel.js" defer></script>
+</body></html>`;
 }
 
 module.exports = { mount };

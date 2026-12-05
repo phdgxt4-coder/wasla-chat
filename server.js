@@ -1866,6 +1866,8 @@ app.get('/api/explore/hidden', requireUser, (req, res) => {
   res.json({ hidden: rows.map(r => ({ kind: r.kind, ref: r.ref })) });
 });
 
+// الجروبات السرية: لازم تتركب قبل رد 404 بتاع /api.
+try { require('./src/secret').mount(app, { db, requireUser }); } catch (e) { log('secret groups: ' + e.message); }
 app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
 app.use(express.static(path.join(__dirname, 'public'), {
   index: 'index.html', dotfiles: 'ignore', maxAge: 0,
