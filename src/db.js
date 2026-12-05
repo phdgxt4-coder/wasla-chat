@@ -13,6 +13,12 @@ const USER_COLUMNS = {
   pub_key: 'TEXT',       // end-to-end public key (JSON JWK). The server never sees the private key.
   wrapped_key: 'TEXT',   // private key wrapped with a key derived from the password (JSON: salt, iv, ct)
   is_private: 'INTEGER NOT NULL DEFAULT 0', // private account: posts and photos only for followers
+  // Account lifecycle: last time the member opened the app (a signed-in request or a sign-in), the time the
+  // inactivity warning email was sent (cleared when the member is active again), and the time a placeholder
+  // account was made that keeps published posts after their author was deleted.
+  last_active: 'INTEGER',
+  warned_at: 'INTEGER',
+  deleted_at: 'INTEGER',
 };
 
 // Message columns added later: kind (text or voice), file (voice blob name), enc (1 = end-to-end ciphertext).

@@ -12,6 +12,7 @@ const { hashPassword, verifyPassword, newToken, tokenHash, makeLimiter } = requi
 const { cleanUsername, validUsername, validPassword, cleanText, cleanBody, cleanCode, cleanEmail, cleanCipher, cleanKeyJson } = require('./src/validate');
 const uploads = require('./src/uploads');
 const mail = require('./src/mail');
+const accounts = require('./src/accounts');
 const { botAnswer } = require('./src/bot');
 
 // ---------- config (see .env.example) ----------
@@ -30,9 +31,11 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => 
 const COOKIE = 'wasla_sid';
 const BOT_USER = 'wasla_bot';
 const BOT_NAME = 'بوت وصلة';
-const RESERVED = new Set([BOT_USER, 'admin', 'system']);
+const RESERVED = new Set([BOT_USER, 'admin', 'system', accounts.TOMBSTONE_PUBLIC, accounts.TOMBSTONE_PRIVATE]);
 
 const db = openDatabase(path.join(DATA_DIR, 'wasla.db'));
+// Accounts that existed before this release start their inactivity clock now.
+accounts.backfillActivity(db, Date.now());
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
 // Expired sessions are dropped at boot.
@@ -82,6 +85,7 @@ async function ensureBot() {
 function createSession(userId) {
   const token = newToken();
   const now = Date.now();
+  accounts.touchActivity(db, userId, now);
   db.run('INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)', tokenHash(token), userId, now + SESSION_DAYS * 86400000, now);
   return token;
 }
@@ -121,6 +125,7 @@ function currentUser(req) { return userFromToken(parseCookies(req.headers.cookie
 function requireUser(req, res, next) {
   const me = currentUser(req);
   if (!me) return res.status(401).json({ error: 'not_signed_in' });
+  accounts.touchActivity(db, me.id);
   req.me = me;
   next();
 }
@@ -406,7 +411,7 @@ app.get('/api/users', requireUser, (req, res) => {
   if ([...q].length < 2) return res.json({ users: [] });
   const like = '%' + q.replace(/[\\%_]/g, c => '\\' + c) + '%';
   const rows = db.all(
-    `SELECT u.id, u.username, u.name FROM users u WHERE u.is_bot = 0 AND u.id != ?
+    `SELECT u.id, u.username, u.name FROM users u WHERE u.is_bot = 0 AND u.deleted_at IS NULL AND u.id != ?
      AND (u.username LIKE ? ESCAPE '\\' OR u.name LIKE ? ESCAPE '\\')
      AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
      ORDER BY u.username LIMIT 20`,
@@ -598,8 +603,16 @@ app.post('/api/password/reset/confirm', async (req, res) => {
 
 // Profile: name, profile photo and cover photo.
 app.get('/api/profile/:username', requireUser, (req, res) => {
-  const u = db.get('SELECT id, username, name, avatar, cover, created_at, is_private FROM users WHERE username = ? AND is_bot = 0', cleanUsername(req.params.username));
+  const u = db.get('SELECT id, username, name, avatar, cover, created_at, is_private FROM users WHERE username = ? AND is_bot = 0 AND deleted_at IS NULL', cleanUsername(req.params.username));
   if (!u) return res.status(404).json({ error: 'user_not_found' });
+  const isMe0 = u.id === req.me.id;
+  const followed0 = !isMe0 && isFollowing(req.me.id, u.id);
+  if (!isMe0 && !!u.is_private && !followed0) {
+    // Private account, stranger: only the lock, the follow state and the block state. No name, photos, counts or dates.
+    const blockedByMe0 = !!db.get('SELECT 1 AS x FROM blocks WHERE blocker_id = ? AND blocked_id = ?', req.me.id, u.id);
+    const requested0 = !!db.get('SELECT 1 AS x FROM follow_requests WHERE requester_id = ? AND target_id = ?', req.me.id, u.id);
+    return res.json({ profile: { username: u.username, isMe: false, private: true, locked: true, followed: false, blocked: blockedByMe0, requested: requested0 }, items: [] });
+  }
   const posts = db.get('SELECT COUNT(*) AS n FROM posts WHERE user_id = ?', u.id).n;
   const items = db.all(`${FEED_SQL} WHERE p.user_id = ? ORDER BY p.id DESC LIMIT 30`, req.me.id, u.id).map(r => viewPost(r, req.me.id));
   const isMe = u.id === req.me.id;
@@ -667,6 +680,12 @@ const viewPost = (r, meId) => ({
   likes: r.likes, liked: r.liked > 0, comments: r.comments, mine: r.user_id === meId,
 });
 const postExists = id => db.get('SELECT id FROM posts WHERE id = ?', id);
+// A post on a private account is visible to its owner and to followers only (same rule as the feed).
+function canSeePost(postId, viewerId) {
+  const p = db.get('SELECT p.user_id, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?', postId);
+  if (!p) return false;
+  return p.user_id === viewerId || !p.is_private || isFollowing(viewerId, p.user_id);
+}
 
 app.get('/api/feed', requireUser, (req, res) => {
   const before = validId(req.query.before) || Number.MAX_SAFE_INTEGER;
@@ -705,7 +724,7 @@ app.post('/api/posts/photo', requireUser, rawImage, (req, res) => {
 
 app.post('/api/posts/:id/like', requireUser, (req, res) => {
   const id = validId(req.params.id);
-  if (!id || !postExists(id)) return res.status(404).json({ error: 'not_found' });
+  if (!id || !postExists(id) || !canSeePost(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
   const key = 'like:' + req.me.id;
   if (likeByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
   likeByUser.hit(key);
@@ -722,7 +741,7 @@ app.post('/api/posts/:id/like', requireUser, (req, res) => {
 
 app.get('/api/posts/:id/comments', requireUser, (req, res) => {
   const id = validId(req.params.id);
-  if (!id || !postExists(id)) return res.status(404).json({ error: 'not_found' });
+  if (!id || !postExists(id) || !canSeePost(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
   const rows = db.all(
     `SELECT c.id, c.user_id, c.body, c.created_at, u.username, u.name, u.avatar,
       (SELECT COUNT(*) FROM comment_likes cl WHERE cl.comment_id = c.id) AS likes,
@@ -939,35 +958,33 @@ app.get('/api/voice/:name', requireUser, (req, res) => {
   res.sendFile(p);
 });
 
-// Account delete. Only for accounts with no Gmail linked; linked accounts are kept.
-function accountFiles(userId) {
-  const names = [];
-  const u = db.get('SELECT avatar, cover FROM users WHERE id = ?', userId);
-  if (u) names.push(u.avatar, u.cover);
-  db.all('SELECT file FROM posts WHERE user_id = ? AND file IS NOT NULL', userId).forEach(r => names.push(r.file));
-  db.all('SELECT file FROM stories WHERE user_id = ?', userId).forEach(r => names.push(r.file));
-  db.all('SELECT name FROM blobs WHERE user_id = ?', userId).forEach(r => names.push(r.name));
-  db.all('SELECT file FROM messages WHERE (from_id = ? OR to_id = ?) AND file IS NOT NULL', userId, userId).forEach(r => names.push(r.file));
-  return names.filter(Boolean);
-}
-app.delete('/api/account', requireUser, (req, res) => {
-  const u = db.get('SELECT email, is_bot FROM users WHERE id = ?', req.me.id);
-  if (!u || u.is_bot) return res.status(404).json({ error: 'not_found' });
-  if (u.email) return res.status(403).json({ error: 'email_linked' });
-  const files = accountFiles(req.me.id);
-  db.run('DELETE FROM users WHERE id = ?', req.me.id); // cascades: sessions, contacts, messages, posts, likes, comments, stories
+// Files removed from disk after a deletion (the database rows are already gone).
+function removeFiles(files) {
   for (const f of files) {
     const p = f.endsWith('.bin') ? (VOICE_RE.test(f) ? path.join(UPLOAD_ABS, f) : null) : uploads.filePath(UPLOAD_ABS, f);
     if (p) fs.rm(p, { force: true }, () => {});
   }
-  for (const ws of sockets.get(req.me.id) || []) ws.close();
+}
+function closeSockets(userId) {
+  for (const ws of sockets.get(userId) || []) ws.close();
+}
+
+// Account delete (owner). Only for accounts with no email linked. Everything goes except published posts,
+// which stay under a placeholder author. Accounts with an email are not deleted here yet (see the account rules plan).
+app.delete('/api/account', requireUser, (req, res) => {
+  const u = db.get('SELECT email, is_bot FROM users WHERE id = ?', req.me.id);
+  if (!u || u.is_bot) return res.status(404).json({ error: 'not_found' });
+  if (u.email) return res.status(403).json({ error: 'email_linked' });
+  const files = accounts.deleteAccount(db, req.me.id, { keepPosts: true });
+  removeFiles(files);
+  closeSockets(req.me.id);
   clearSessionCookie(res);
   res.json({ ok: true });
 });
 
 app.post('/api/posts/:id/comments', requireUser, (req, res) => {
   const id = validId(req.params.id);
-  if (!id || !postExists(id)) return res.status(404).json({ error: 'not_found' });
+  if (!id || !postExists(id) || !canSeePost(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
   const key = 'comment:' + req.me.id;
   if (commentByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
   const body = cleanBody(req.body && req.body.body, 300);
@@ -1230,6 +1247,31 @@ function shutdown() {
 }
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
+
+// Inactivity job. ACCOUNT_SWEEP: 'dry' (default) only logs what would happen; 'on' warns and deletes; 'off' disables it.
+const ACCOUNT_SWEEP = process.env.ACCOUNT_SWEEP || 'dry';
+let sweepRunning = false;
+async function accountSweep() {
+  if (ACCOUNT_SWEEP === 'off' || sweepRunning) return;
+  sweepRunning = true;
+  try {
+    const report = await accounts.runInactivitySweep(db, {
+      dryRun: ACCOUNT_SWEEP !== 'on',
+      sendWarning: ({ to, days }) => mail.sendWarning({ to, days }),
+      onDelete: (id, files) => { removeFiles(files); closeSockets(id); },
+      log: msg => log(msg),
+    });
+    log('account check', ACCOUNT_SWEEP, JSON.stringify(report));
+  } catch (e) {
+    log('account check failed');
+  } finally {
+    sweepRunning = false;
+  }
+}
+if (require.main === module) {
+  setTimeout(accountSweep, 60 * 1000).unref();
+  setInterval(accountSweep, accounts.DAY_MS).unref();
+}
 
 if (require.main === module) ready.then(start);
 module.exports = { app, server, start, db };

@@ -84,11 +84,8 @@ async function sendBrevo({ to, subject, text }) {
   return true;
 }
 
-// Sends a 6-digit code. Resolves with the mode used; rejects with an Error whose .code says why.
-async function sendCode({ to, code, purpose, log }) {
-  const what = purpose === 'link' ? 'ربط الإيميل بحسابك' : 'استعادة كلمة السر';
-  const subject = `وصلة: كود ${what}`;
-  const text = `كود التأكيد: ${code}\nالكود صالح لمدة 10 دقايق. لو مش انت اللي طلبته، اتجاهل الرسالة.`;
+// Delivers one plain-text email with the first configured sender. Resolves with the mode used; rejects with an Error whose .code says why.
+async function deliver({ to, subject, text }) {
   const m = mode();
   if (m === 'brevo') {
     await sendBrevo({ to, subject, text });
@@ -105,10 +102,26 @@ async function sendCode({ to, code, purpose, log }) {
     }
     return m;
   }
-  // Production without a sender must not pretend a code was sent.
+  // Production without a sender must not pretend a message was sent.
   if (process.env.NODE_ENV === 'production') throw mailError('not_configured');
-  if (log) log(`[وصلة - وضع الكونسول] كود ${what}: ${code} (صالح 10 دقايق)`);
   return 'console';
 }
 
-module.exports = { configured, mode, sendCode, mailError };
+// Sends a 6-digit code. Resolves with the mode used; rejects with an Error whose .code says why.
+async function sendCode({ to, code, purpose, log }) {
+  const what = purpose === 'link' ? 'ربط الإيميل بحسابك' : 'استعادة كلمة السر';
+  const subject = `وصلة: كود ${what}`;
+  const text = `كود التأكيد: ${code}\nالكود صالح لمدة 10 دقايق. لو مش انت اللي طلبته، اتجاهل الرسالة.`;
+  const m = await deliver({ to, subject, text });
+  if (m === 'console' && log) log(`[وصلة - وضع الكونسول] كود ${what}: ${code} (صالح 10 دقايق)`);
+  return m;
+}
+
+// Warning that an inactive account will be deleted. Sent once per inactive period.
+async function sendWarning({ to, days }) {
+  const subject = 'وصلة: حسابك هيتمسح لو مفتحتهوش';
+  const text = `حسابك في وصلة متفتحش من فترة، وهيتمسح بكل محتواه بعد ${days} أيام لو مفتحتهوش.\nافتح التطبيق عشان يفضل محفوظ.`;
+  return deliver({ to, subject, text });
+}
+
+module.exports = { configured, mode, sendCode, sendWarning, mailError };
