@@ -713,6 +713,68 @@ function saveMusic(buf, mime) {
   return { name, type: String(mime).slice(0, 80) };
 }
 function musicAdmin(req) { return req.me && req.me.username === MUSIC_ADMIN_USERNAME; }
+
+// ---------- music library seeding from the repo ----------
+// The owner publishes songs by committing audio files to the "music/" folder in
+// this repository (see music/README.md). Every deploy imports them into the
+// shared library automatically: no admin login or upload from the site needed.
+const MUSIC_SEED_DIR = path.join(__dirname, 'music');
+const MUSIC_SEED_MIME = { '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.wav': 'audio/wav', '.aac': 'audio/aac', '.flac': 'audio/flac', '.opus': 'audio/ogg' };
+function seedGitMusic() {
+  try {
+    if (!fs.existsSync(MUSIC_SEED_DIR)) return;
+    const manifestPath = path.join(MUSIC_SEED_DIR, 'tracks.json');
+    let entries = null;
+    if (fs.existsSync(manifestPath)) {
+      const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      const list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.tracks) ? parsed.tracks : []);
+      entries = list.map(t => ({
+        file: path.basename(String((t && t.file) || '')),
+        title: String((t && t.title) || '').trim().slice(0, 120),
+        artist: String((t && t.artist) || '').trim().slice(0, 120),
+        lyrics: String((t && t.lyrics) || '').trim().slice(0, 10000),
+      })).filter(t => t.file);
+    } else {
+      // No manifest: import every audio file in the folder, title from the filename.
+      entries = fs.readdirSync(MUSIC_SEED_DIR)
+        .filter(f => MUSIC_SEED_MIME[path.extname(f).toLowerCase()])
+        .map(f => ({ file: f, title: f.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim(), artist: 'وصلة', lyrics: '' }));
+    }
+    let added = 0;
+    const wantedNames = new Set();
+    for (const e of entries) {
+      if (!e.title) e.title = e.file.replace(/\.[^.]+$/, '');
+      const src = path.join(MUSIC_SEED_DIR, e.file);
+      if (!fs.existsSync(src)) { log('music seed: ملف مش موجود', e.file); continue; }
+      const mime = MUSIC_SEED_MIME[path.extname(e.file).toLowerCase()] || 'audio/mpeg';
+      const name = crypto.createHash('md5').update(e.file).digest('hex') + '.mus';
+      wantedNames.add(name);
+      const existing = db.get('SELECT id, active FROM music_tracks WHERE title = ? AND artist = ?', e.title, e.artist)
+        || db.get('SELECT id, active FROM music_tracks WHERE file = ?', name);
+      if (existing) { if (!existing.active) db.run('UPDATE music_tracks SET active = 1 WHERE id = ?', existing.id); continue; }
+      const buf = fs.readFileSync(src);
+      if (!buf.length || buf.length > MUSIC_MAX) { log('music seed: ملف فاضي أو أكبر من الحد', e.file); continue; }
+      fs.mkdirSync(UPLOAD_ABS, { recursive: true });
+      try { fs.writeFileSync(path.join(UPLOAD_ABS, name), buf, { flag: 'wx', mode: 0o640 }); }
+      catch (err) { if (err.code !== 'EEXIST') throw err; }
+      db.run('INSERT INTO music_tracks (title, artist, lyrics, file, mime, created_at, active) VALUES (?, ?, ?, ?, ?, ?, 1)',
+        e.title, e.artist, e.lyrics, name, mime, Date.now());
+      added++;
+    }
+    // With a manifest as the source of truth: a track dropped from it is hidden,
+    // even if its audio file is still in the folder.
+    if (fs.existsSync(manifestPath)) {
+      for (const r of db.all('SELECT id, file FROM music_tracks WHERE active = 1')) {
+        if (wantedNames.has(r.file) && !entries.some(e => crypto.createHash('md5').update(e.file).digest('hex') + '.mus' === r.file)) {
+          db.run('UPDATE music_tracks SET active = 0 WHERE id = ?', r.id);
+        }
+      }
+    }
+    if (added) log(`music seed: اتضافت ${added} أغنية من مجلد music`);
+  } catch (e) {
+    log('music seed failed:', e.message);
+  }
+}
 function storyAudienceAllows(ownerId, viewerId, audience = 'all') {
   if (ownerId === viewerId) return true;
   if (isBlockedEither(ownerId, viewerId)) return false;
@@ -1033,443 +1095,3 @@ app.patch('/api/messages/:id', requireUser, (req, res) => {
   if (!text) return res.status(400).json({ error: 'bad_text' });
   db.run('UPDATE messages SET text = ?, edited_at = ? WHERE id = ?', text, Date.now(), m.id);
   const row = db.get(`${MSG_SQL} WHERE m.id = ?`, m.id);
-  sendTo(row.from_id, { type: 'edit', msg: viewFor(row, row.from_id) });
-  sendTo(row.to_id, { type: 'edit', msg: viewFor(row, row.to_id) });
-  res.json({ msg: viewFor(row, req.me.id) });
-});
-app.delete('/api/messages/:id', requireUser, (req, res) => {
-  const m = ownMessage(req, res);
-  if (!m) return;
-  if (m.deleted_at) return res.json({ ok: true });
-  db.tx(() => {
-    db.run('UPDATE messages SET text = ?, file = NULL, deleted_at = ?, edited_at = NULL WHERE id = ?', '', Date.now(), m.id);
-    db.run('DELETE FROM reactions WHERE message_id = ?', m.id);
-    db.run('DELETE FROM message_likes WHERE message_id = ?', m.id);
-  });
-  removeBlob(m.file);
-  const row = db.get(`${MSG_SQL} WHERE m.id = ?`, m.id);
-  [row.from_id, row.to_id].forEach(u => sendTo(u, { type: 'deleted', msg: viewFor(row, u) }));
-  res.json({ ok: true });
-});
-
-// One reaction per member per message. The same emoji again removes it; a different one replaces it.
-app.post('/api/messages/:id/react', requireUser, (req, res) => {
-  const id = validId(req.params.id);
-  const m = id ? db.get('SELECT id, from_id, to_id, deleted_at FROM messages WHERE id = ?', id) : null;
-  if (!m || (m.from_id !== req.me.id && m.to_id !== req.me.id)) return res.status(404).json({ error: 'not_found' });
-  if (m.deleted_at) return res.status(409).json({ error: 'deleted' });
-  const emoji = req.body && req.body.emoji;
-  if (!REACTIONS.includes(emoji)) return res.status(400).json({ error: 'bad_emoji' });
-  db.tx(() => {
-    const mine = db.get('SELECT emoji FROM reactions WHERE message_id = ? AND user_id = ?', m.id, req.me.id);
-    if (mine && mine.emoji === emoji) db.run('DELETE FROM reactions WHERE message_id = ? AND user_id = ?', m.id, req.me.id);
-    else db.run('INSERT OR REPLACE INTO reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)', m.id, req.me.id, emoji, Date.now());
-  });
-  for (const u of [m.from_id, m.to_id]) sendTo(u, { type: 'reaction', id: m.id, reactions: reactionsFor([m.id], u).get(m.id) });
-  res.json({ id: m.id, reactions: reactionsFor([m.id], req.me.id).get(m.id) });
-});
-
-// Disappearing messages for one chat: off, 24 hours or 7 days. Applies to messages sent from now on.
-app.put('/api/chats/:username/timer', requireUser, (req, res) => {
-  const other = db.get('SELECT id, username FROM users WHERE username = ? AND is_bot = 0', cleanUsername(req.params.username));
-  if (!other || !isContact(req.me.id, other.id)) return res.status(404).json({ error: 'user_not_found' });
-  const seconds = req.body && req.body.seconds;
-  if (!TIMERS.has(seconds)) return res.status(400).json({ error: 'bad_timer' });
-  const lo = Math.min(req.me.id, other.id), hi = Math.max(req.me.id, other.id);
-  db.run('INSERT INTO chat_timers (lo_id, hi_id, seconds) VALUES (?, ?, ?) ON CONFLICT(lo_id, hi_id) DO UPDATE SET seconds = excluded.seconds', lo, hi, seconds);
-  sendTo(req.me.id, { type: 'timer', with: other.username, seconds });
-  sendTo(other.id, { type: 'timer', with: req.me.username, seconds });
-  res.json({ seconds });
-});
-
-// Private account. Turning it off accepts every waiting request.
-app.put('/api/me/privacy', requireUser, (req, res) => {
-  const priv = req.body && req.body.private;
-  if (typeof priv !== 'boolean') return res.status(400).json({ error: 'bad_value' });
-  db.tx(() => {
-    db.run('UPDATE users SET is_private = ? WHERE id = ?', priv ? 1 : 0, req.me.id);
-    if (!priv) {
-      const waiting = db.all('SELECT requester_id FROM follow_requests WHERE target_id = ?', req.me.id);
-      for (const r of waiting) db.run('INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at) VALUES (?, ?, ?)', r.requester_id, req.me.id, Date.now());
-      db.run('DELETE FROM follow_requests WHERE target_id = ?', req.me.id);
-    }
-  });
-  res.json({ private: priv });
-});
-app.get('/api/follow-requests', requireUser, (req, res) => {
-  const rows = db.all('SELECT u.username, u.name, u.avatar, r.created_at FROM follow_requests r JOIN users u ON u.id = r.requester_id WHERE r.target_id = ? ORDER BY r.created_at DESC LIMIT 200', req.me.id);
-  res.json({ requests: rows.map(r => ({ ...userBrief(r), ts: r.created_at })) });
-});
-function waitingFrom(req) {
-  const u = targetUser(req);
-  if (!u) return null;
-  return db.get('SELECT 1 AS x FROM follow_requests WHERE requester_id = ? AND target_id = ?', u.id, req.me.id) ? u : null;
-}
-app.post('/api/follow-requests/:username/approve', requireUser, (req, res) => {
-  const u = waitingFrom(req);
-  if (!u) return res.status(404).json({ error: 'not_found' });
-  db.tx(() => {
-    db.run('DELETE FROM follow_requests WHERE requester_id = ? AND target_id = ?', u.id, req.me.id);
-    db.run('INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at) VALUES (?, ?, ?)', u.id, req.me.id, Date.now());
-  });
-  res.json({ ok: true });
-});
-app.post('/api/follow-requests/:username/deny', requireUser, (req, res) => {
-  const u = waitingFrom(req);
-  if (!u) return res.status(404).json({ error: 'not_found' });
-  db.run('DELETE FROM follow_requests WHERE requester_id = ? AND target_id = ?', u.id, req.me.id);
-  res.json({ ok: true });
-});
-
-// Change password. The browser sends the private key re-wrapped with the new password; the server stores it and
-// signs out every other device. The old password must match.
-app.post('/api/password/change', requireUser, async (req, res) => {
-  const key = 'pw:' + req.me.id;
-  if (pwChangeByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
-  const body = req.body || {};
-  if (!validPassword(body.newPassword)) return res.status(400).json({ error: 'bad_password' });
-  if (typeof body.oldPassword !== 'string' || !body.oldPassword) return res.status(400).json({ error: 'bad_password' });
-  const row = db.get('SELECT pass_hash, pub_key FROM users WHERE id = ?', req.me.id);
-  const wrapped = body.wrappedKey ? cleanKeyJson(body.wrappedKey) : '';
-  if (row && row.pub_key && !wrapped) return res.status(400).json({ error: 'bad_keys' });
-  pwChangeByUser.hit(key);
-  if (!row || !(await verifyPassword(body.oldPassword, row.pass_hash))) return res.status(403).json({ error: 'wrong_password' });
-  const hash = await hashPassword(body.newPassword);
-  const tok = parseCookies(req.headers.cookie)[COOKIE];
-  db.tx(() => {
-    if (row.pub_key) db.run('UPDATE users SET pass_hash = ?, wrapped_key = ? WHERE id = ?', hash, wrapped, req.me.id);
-    else db.run('UPDATE users SET pass_hash = ? WHERE id = ?', hash, req.me.id);
-    db.run('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?', req.me.id, tok ? tokenHash(tok) : '');
-  });
-  res.json({ ok: true });
-});
-
-app.get('/api/voice/:name', requireUser, (req, res) => {
-  const name = req.params.name;
-  if (!VOICE_RE.test(name)) return res.status(404).json({ error: 'not_found' });
-  const ok = db.get('SELECT 1 AS x FROM messages WHERE file = ? AND (from_id = ? OR to_id = ?) LIMIT 1', name, req.me.id, req.me.id);
-  const p = path.join(UPLOAD_ABS, name);
-  if (!ok || !fs.existsSync(p)) return res.status(404).json({ error: 'not_found' });
-  res.setHeader('Content-Type', 'application/octet-stream');
-  res.setHeader('Cache-Control', 'private, max-age=3600');
-  res.sendFile(p);
-});
-
-// Files removed from disk after a deletion (the database rows are already gone).
-function removeFiles(files) {
-  for (const f of files) {
-    const p = f.endsWith('.bin') ? (VOICE_RE.test(f) ? path.join(UPLOAD_ABS, f) : null) : f.endsWith('.aud') ? storyAudioPath(f) : uploads.filePath(UPLOAD_ABS, f);
-    if (p) fs.rm(p, { force: true }, () => {});
-  }
-}
-function closeSockets(userId) {
-  for (const ws of sockets.get(userId) || []) ws.close();
-}
-// Deletes an account and everything it owns, posts included, then its files and open sockets.
-function removeAccountData(userId) {
-  removeFiles(accounts.deleteAccount(db, userId));
-  closeSockets(userId);
-}
-
-// Account delete (owner). Live rule: needs the current password; any account with or without an email.
-app.delete('/api/account', requireUser, async (req, res) => {
-  const key = 'del:' + req.me.id;
-  if (deleteByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
-  const u = db.get('SELECT email, is_bot, pass_hash FROM users WHERE id = ?', req.me.id);
-  if (!u || u.is_bot) return res.status(404).json({ error: 'not_found' });
-  // Deleting the account needs the current password, so a stolen session alone cannot do it.
-  const body = req.body && typeof req.body === 'object' ? req.body : {};
-  const password = typeof body.password === 'string' ? body.password : '';
-  if (!password || password.length > 128) return res.status(403).json({ error: 'wrong_password' });
-  deleteByUser.hit(key);
-  if (!(await verifyPassword(password, u.pass_hash))) return res.status(403).json({ error: 'wrong_password' });
-  deleteByUser.reset(key);
-  removeAccountData(req.me.id); // cascades: sessions, contacts, messages, posts, likes, comments, stories
-  clearSessionCookie(res);
-  res.json({ ok: true });
-});
-
-app.post('/api/posts/:id/comments', requireUser, (req, res) => {
-  const id = validId(req.params.id);
-  if (!id || !postExists(id) || !canViewPost(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
-  const key = 'comment:' + req.me.id;
-  if (commentByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
-  const body = cleanBody(req.body && req.body.body, 300);
-  if (!body) return res.status(400).json({ error: 'bad_text' });
-  commentByUser.hit(key);
-  const now = Date.now();
-  const info = db.run('INSERT INTO post_comments (post_id, user_id, body, created_at) VALUES (?, ?, ?, ?)', id, req.me.id, body, now);
-  const postOwner = db.get('SELECT user_id FROM posts WHERE id = ?', id);
-  if (postOwner) notify(postOwner.user_id, req.me.id, 'comment', id);
-  const me = db.get('SELECT username, name, avatar FROM users WHERE id = ?', req.me.id);
-  res.status(201).json({ comment: { id: Number(info.lastInsertRowid), body, ts: now, author: userBrief(me), mine: true } });
-});
-
-// ---------- follow, block, report, notifications, delete own content ----------
-function isFollowing(followerId, followeeId) {
-  return !!db.get('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?', followerId, followeeId);
-}
-function targetUser(req) {
-  return db.get('SELECT id, username, is_bot, is_private FROM users WHERE username = ?', cleanUsername(req.params.username));
-}
-
-app.post('/api/follow/:username', requireUser, (req, res) => {
-  const u = targetUser(req);
-  if (!u || u.is_bot) return res.status(404).json({ error: 'user_not_found' });
-  if (u.id === req.me.id) return res.status(400).json({ error: 'bad_target' });
-  if (isBlockedEither(req.me.id, u.id)) return res.status(403).json({ error: 'blocked' });
-  // Following a public account never needs approval. Following a private account is a request, except when the
-  // follower owns a public account: that follow goes through at once.
-  const meRow = db.get('SELECT is_private FROM users WHERE id = ?', req.me.id);
-  const followerIsPublic = !!meRow && !meRow.is_private;
-  let state = 'none'; // followed | requested | none
-  db.tx(() => {
-    if (isFollowing(req.me.id, u.id)) { db.run('DELETE FROM follows WHERE follower_id = ? AND followee_id = ?', req.me.id, u.id); return; }
-    const pending = db.get('SELECT 1 AS x FROM follow_requests WHERE requester_id = ? AND target_id = ?', req.me.id, u.id);
-    if (pending) { db.run('DELETE FROM follow_requests WHERE requester_id = ? AND target_id = ?', req.me.id, u.id); return; }
-    if (u.is_private && !followerIsPublic) { db.run('INSERT INTO follow_requests (requester_id, target_id, created_at) VALUES (?, ?, ?)', req.me.id, u.id, Date.now()); state = 'requested'; }
-    else { db.run('INSERT INTO follows (follower_id, followee_id, created_at) VALUES (?, ?, ?)', req.me.id, u.id, Date.now()); state = 'followed'; }
-  });
-  if (state === 'followed') notify(u.id, req.me.id, 'follow', null);
-  if (state === 'requested') notify(u.id, req.me.id, 'follow_request', null);
-  const followers = db.get('SELECT COUNT(*) AS n FROM follows WHERE followee_id = ?', u.id).n;
-  res.json({ followed: state === 'followed', requested: state === 'requested', followers });
-});
-
-app.post('/api/block/:username', requireUser, (req, res) => {
-  const u = targetUser(req);
-  if (!u || u.is_bot) return res.status(404).json({ error: 'user_not_found' });
-  if (u.id === req.me.id) return res.status(400).json({ error: 'bad_target' });
-  let blocked = false;
-  db.tx(() => {
-    const had = db.get('SELECT 1 AS x FROM blocks WHERE blocker_id = ? AND blocked_id = ?', req.me.id, u.id);
-    if (had) db.run('DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ?', req.me.id, u.id);
-    else {
-      db.run('INSERT INTO blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, ?)', req.me.id, u.id, Date.now());
-      db.run('DELETE FROM follows WHERE (follower_id = ? AND followee_id = ?) OR (follower_id = ? AND followee_id = ?)', req.me.id, u.id, u.id, req.me.id);
-    db.run('DELETE FROM follow_requests WHERE (requester_id = ? AND target_id = ?) OR (requester_id = ? AND target_id = ?)', req.me.id, u.id, u.id, req.me.id);
-      blocked = true;
-    }
-  });
-  res.json({ blocked });
-});
-
-app.post('/api/report/:username', requireUser, (req, res) => {
-  const u = targetUser(req);
-  if (!u || u.is_bot) return res.status(404).json({ error: 'user_not_found' });
-  if (u.id === req.me.id) return res.status(400).json({ error: 'bad_target' });
-  const reason = cleanBody(req.body && req.body.reason, 300);
-  if (!reason) return res.status(400).json({ error: 'bad_text' });
-  db.run('INSERT INTO reports (reporter_id, target_id, reason, created_at) VALUES (?, ?, ?, ?)', req.me.id, u.id, reason, Date.now());
-  res.status(201).json({ ok: true });
-});
-
-app.get('/api/notifications', requireUser, (req, res) => {
-  const rows = db.all(
-    `SELECT n.id, n.kind, n.ref_id, n.read, n.created_at, u.username, u.name, u.avatar FROM notifications n
-     JOIN users u ON u.id = n.actor_id WHERE n.user_id = ? ORDER BY n.id DESC LIMIT 50`, req.me.id);
-  const unread = db.get('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read = 0', req.me.id).n;
-  res.json({ unread, items: rows.map(r => ({ id: r.id, kind: r.kind, refId: r.ref_id, read: !!r.read, ts: r.created_at, actor: userBrief(r) })) });
-});
-
-app.post('/api/notifications/read', requireUser, (req, res) => {
-  db.run('UPDATE notifications SET read = 1 WHERE user_id = ? AND read = 0', req.me.id);
-  res.json({ ok: true });
-});
-
-app.delete('/api/posts/:id', requireUser, (req, res) => {
-  const id = validId(req.params.id);
-  const p = id ? db.get('SELECT user_id, file FROM posts WHERE id = ?', id) : null;
-  if (!p) return res.status(404).json({ error: 'not_found' });
-  if (p.user_id !== req.me.id) return res.status(403).json({ error: 'not_yours' });
-  db.run('DELETE FROM posts WHERE id = ?', id); // cascades likes and comments
-  const filePath = p.file ? uploads.filePath(UPLOAD_ABS, p.file) : null;
-  if (filePath) fs.rm(filePath, { force: true }, () => {});
-  res.json({ ok: true });
-});
-
-app.delete('/api/comments/:id', requireUser, (req, res) => {
-  const id = validId(req.params.id);
-  const c = id ? db.get('SELECT user_id FROM post_comments WHERE id = ?', id) : null;
-  if (!c) return res.status(404).json({ error: 'not_found' });
-  if (c.user_id !== req.me.id) return res.status(403).json({ error: 'not_yours' });
-  db.run('DELETE FROM post_comments WHERE id = ?', id);
-  res.json({ ok: true });
-});
-
-// Static client. Unknown API paths get JSON, not the page.
-app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
-app.use(express.static(path.join(__dirname, 'public'), {
-  index: 'index.html', dotfiles: 'ignore', maxAge: 0,
-  setHeaders: (res, file) => {
-    if (file.endsWith('.html') || file.endsWith('/app.js')) res.setHeader('Cache-Control', 'no-cache, must-revalidate');
-  },
-}));
-app.use((req, res) => res.status(404).type('text/plain; charset=utf-8').send('غير موجود'));
-app.use((err, req, res, next) => {
-  if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'bad_json' });
-  if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'too_large' });
-  log('error', err && err.message);
-  res.status(500).json({ error: 'server_error' });
-});
-
-// ---------- WebSocket ----------
-const server = http.createServer(app);
-const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
-
-function originAllowed(req) {
-  const origin = req.headers.origin;
-  if (!origin) return true; // non-browser clients (tests, scripts); the session cookie still must match
-  try {
-    const host = new URL(origin).host;
-    // Behind a proxy (Render, Hugging Face) the public host may arrive in X-Forwarded-Host.
-    const seen = [req.headers.host, req.headers['x-forwarded-host']]
-      .filter(Boolean).map(h => String(h).split(',')[0].trim());
-    return seen.includes(host) || ALLOWED_ORIGINS.includes(origin);
-  } catch (e) { return false; }
-}
-
-server.on('upgrade', (req, socket, head) => {
-  if (req.url.split('?')[0] !== '/ws') return socket.destroy();
-  if (!originAllowed(req)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); return socket.destroy(); }
-  const me = userFromToken(parseCookies(req.headers.cookie)[COOKIE]);
-  if (!me) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); return socket.destroy(); }
-  wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req, me));
-});
-
-wss.on('connection', (ws, req, me) => {
-  ws.userId = me.id; ws.username = me.username; ws.alive = true;
-  ws.msgTimes = [];
-  let set = sockets.get(me.id);
-  if (!set) { set = new Set(); sockets.set(me.id, set); }
-  set.add(ws);
-
-  ws.send(JSON.stringify({ type: 'hello', me: { username: me.username, name: me.name } }));
-
-  ws.on('pong', () => { ws.alive = true; });
-  ws.on('message', raw => {
-    const now = Date.now();
-    ws.msgTimes = ws.msgTimes.filter(t => now - t < 10000);
-    ws.msgTimes.push(now);
-    if (ws.msgTimes.length > 40) return ws.send(JSON.stringify({ type: 'error', code: 'rate_limited' }));
-    let data;
-    try { data = JSON.parse(String(raw)); } catch (e) { return ws.send(JSON.stringify({ type: 'error', code: 'bad_json' })); }
-    if (!data || typeof data !== 'object') return;
-
-    if (data.type === 'message') {
-      const toU = cleanUsername(data.to);
-      const cid = typeof data.cid === 'string' && data.cid.length <= 64 ? data.cid : null;
-      const target = db.get('SELECT id FROM users WHERE username = ?', toU);
-      if (!target || !isContact(me.id, target.id)) return ws.send(JSON.stringify({ type: 'error', code: 'not_contact', cid }));
-      if (isBlockedEither(me.id, target.id)) return ws.send(JSON.stringify({ type: 'error', code: 'blocked', cid }));
-      const isBot = target.id === botId;
-      const enc = data.enc === 1 || data.enc === true;
-      // Humans only receive ciphertext. The demo bot has no key, so it gets plain text.
-      if (isBot === enc) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
-      const voice = data.kind === 'voice';
-      const photo = data.kind === 'photo';
-      const blobKind = voice || photo;
-      if (blobKind && (isBot || !enc)) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
-      const text = enc ? cleanCipher(data.text) : cleanText(data.text);
-      if (!text) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
-      let file = null;
-      if (blobKind) {
-        file = typeof data.file === 'string' && VOICE_RE.test(data.file) ? data.file : null;
-        const blob = file ? db.get('SELECT attached FROM blobs WHERE name = ? AND user_id = ?', file, me.id) : null;
-        if (!blob || blob.attached) return ws.send(JSON.stringify({ type: 'error', code: 'bad_voice', cid }));
-      }
-      let replyTo = null;
-      if (data.replyTo != null) {
-        replyTo = validId(data.replyTo);
-        const parent = replyTo ? db.get('SELECT id FROM messages WHERE id = ? AND deleted_at IS NULL AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?))', replyTo, me.id, target.id, target.id, me.id) : null;
-        if (!parent) return ws.send(JSON.stringify({ type: 'error', code: 'bad_reply', cid }));
-      }
-      const timerSec = timerFor(me.id, target.id);
-      const expiresAt = timerSec ? Date.now() + timerSec * 1000 : null;
-      const { row, dup } = storeMessage(me.id, target.id, text, cid, photo ? 'photo' : voice ? 'voice' : 'text', file, enc, { replyTo, expiresAt });
-      if (blobKind && !dup) db.run('UPDATE blobs SET attached = 1 WHERE name = ?', file);
-      sendTo(me.id, { type: 'ack', cid, msg: viewFor(row, me.id) });
-      if (dup) return;
-      if (isBot) return botHandle(me.id, row);
-      notify(target.id, me.id, 'message', row.id);
-      sendTo(target.id, { type: 'message', msg: viewFor(row, target.id) });
-      return;
-    }
-    if (data.type === 'typing') {
-      const target = db.get('SELECT id FROM users WHERE username = ?', cleanUsername(data.to));
-      if (target && target.id !== botId && isContact(me.id, target.id) && !isBlockedEither(me.id, target.id)) sendTo(target.id, { type: 'typing', from: me.username });
-      return;
-    }
-    if (data.type === 'ping') ws.send(JSON.stringify({ type: 'pong' }));
-  });
-
-  ws.on('close', () => {
-    const s = sockets.get(me.id);
-    if (s) {
-      s.delete(ws);
-      if (s.size === 0) {
-        sockets.delete(me.id);
-      }
-    }
-  });
-  ws.on('error', () => { /* closed by client; close handler does cleanup */ });
-});
-
-// Drop dead connections (phones going to sleep, lost networks).
-const heartbeat = setInterval(() => {
-  for (const set of sockets.values()) for (const ws of set) {
-    if (!ws.alive) { ws.terminate(); continue; }
-    ws.alive = false;
-    ws.ping();
-  }
-}, 25000);
-
-// ---------- start ----------
-const ready = ensureBot().catch(e => log('bot setup failed', e.message));
-
-function start() {
-  const started = () => {
-    const shownHost = !HOST || HOST === '0.0.0.0' ? 'localhost' : net.isIP(HOST) === 6 ? `[${HOST}]` : HOST;
-    log(`وصلة شغالة على http://${shownHost}:${PORT} (db: ${db.engine}, bot: ${BOT_ENABLED ? 'on' : 'off'})`);
-  };
-  if (HOST) server.listen(PORT, HOST, started);
-  else server.listen(PORT, started);
-}
-function shutdown() {
-  log('shutting down');
-  clearInterval(heartbeat);
-  for (const set of sockets.values()) for (const ws of set) ws.terminate();
-  wss.close();
-  server.close(() => { db.close(); process.exit(0); });
-  setTimeout(() => process.exit(0), 3000).unref();
-}
-process.on('SIGTERM', shutdown);
-process.on('SIGINT', shutdown);
-
-// Inactivity job. ACCOUNT_SWEEP: 'dry' (default) only logs what would happen; 'on' warns and deletes; 'off' disables it.
-const ACCOUNT_SWEEP = process.env.ACCOUNT_SWEEP || 'dry';
-let sweepRunning = false;
-async function accountSweep() {
-  if (ACCOUNT_SWEEP === 'off' || sweepRunning) return;
-  sweepRunning = true;
-  try {
-    const report = await accounts.runInactivitySweep(db, {
-      dryRun: ACCOUNT_SWEEP !== 'on',
-      sendWarning: ({ to, days }) => mail.sendWarning({ to, days }),
-      onDelete: (id, files) => { removeFiles(files); closeSockets(id); },
-      log: msg => log(msg),
-    });
-    log('account check', ACCOUNT_SWEEP, JSON.stringify(report));
-  } catch (e) {
-    log('account check failed');
-  } finally {
-    sweepRunning = false;
-  }
-}
-if (require.main === module) {
-  setTimeout(accountSweep, 60 * 1000).unref();
-  setInterval(accountSweep, accounts.DAY_MS).unref();
-}
-
-if (require.main === module) ready.then(start);
-module.exports = { app, server, start, db };
