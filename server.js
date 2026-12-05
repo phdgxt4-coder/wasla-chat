@@ -1117,7 +1117,7 @@ app.get('/api/feed', requireUser, (req, res) => {
 // لأن صاحب الموقع طلب إن أي فيديو ينزل يبان للكل.
 app.get('/api/videos', requireUser, (req, res) => {
   const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 20));
-  const rows = db.all(`${FEED_SQL} WHERE p.kind = 'video' AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) ORDER BY p.id DESC LIMIT ?`, req.me.id, req.me.id, limit);
+  const rows = db.all(`${FEED_SQL} WHERE p.kind = 'video' AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) ORDER BY p.id DESC LIMIT ?`, req.me.id, req.me.id, req.me.id, limit);
   res.json({ videos: rows.map(r => viewPost(r, req.me.id)) });
 });
 
