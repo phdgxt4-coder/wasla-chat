@@ -18,6 +18,7 @@ const USER_COLUMNS = {
   // inactivity warning email was sent (cleared when the member is active again).
   last_active: 'INTEGER',
   warned_at: 'INTEGER',
+  title: 'TEXT',           // لقب العضو من مكتبة الألقاب (بادج جنب الاسم)
   recovery_key: 'TEXT',  // private key wrapped with the recovery key passphrase (JSON blob), so a password reset can keep old messages readable
 };
 

@@ -445,6 +445,9 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 .prof-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin:14px 0 0}
 .prof-tile{display:block;aspect-ratio:1/1;overflow:hidden;background:var(--av)}
 .prof-tile img{display:block;width:100%;height:100%;object-fit:cover}
+.ttl-badge{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:.72rem;font-weight:700;margin-inline-start:6px;vertical-align:middle;border:1px solid;line-height:1.5}
+.ttl-badge.gold{color:#f5d98b;border-color:rgba(233,196,106,.55);background:rgba(233,196,106,.12)}
+.ttl-badge.teal{color:#7ff0dd;border-color:rgba(45,212,191,.5);background:rgba(45,212,191,.12)}
 </style>
 <link rel="stylesheet" href="/redesign.css">
 <link rel="stylesheet" href="/entry.css">
@@ -758,7 +761,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
         <div id="profAv" class="prof-av"></div>
         <div class="prof-txt">
           <b id="profDisplay" class="prof-display hidden"></b>
-          <b id="profName"></b>
+          <b id="profName"></b><span id="profTitle" class="ttl-badge hidden"></span>
           <small id="profMeta"></small>
           <p id="profBio" class="prof-bio muted hidden"></p>
         </div>

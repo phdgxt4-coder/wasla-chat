@@ -1,4 +1,5 @@
 'use strict';
+const { TITLES, titleOf, cleanTitle } = require('./titles');
 // لوحة الإدارة المخفية.
 // - مفيش أي لينك أو زرار ليها في الموقع.
 // - المسار فيه توكن سري من متغير بيئة (ADMIN_PATH) مش موجود في الكود ولا في GitHub.
@@ -69,12 +70,12 @@ function mount(app, { db, requireUser, removeAccountData }) {
   app.get(base + '/api/users', gate, (req, res) => {
     const q = String(req.query.q || '').trim().toLowerCase();
     const rows = db.all(
-      `SELECT u.id, u.username, u.name, u.email, u.created_at,
+      `SELECT u.id, u.username, u.name, u.email, u.created_at, u.title,
               (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id = u.id) AS last_seen
        FROM users u WHERE u.is_bot = 0 AND (? = '' OR lower(u.username) LIKE ?) ORDER BY u.id DESC LIMIT 200`,
       q, '%' + q + '%'
     );
-    res.json({ users: rows.map(r => ({ ...r, admin: ADMINS.includes(String(r.username).toLowerCase()) })) });
+    res.json({ users: rows.map(r => ({ ...r, admin: ADMINS.includes(String(r.username).toLowerCase()) })), titles: TITLES });
   });
 
   app.get(base + '/api/groups', gate, (req, res) => {
@@ -144,6 +145,18 @@ function mount(app, { db, requireUser, removeAccountData }) {
   });
 
   // حذف حساب من اللوحة (الواجهة بتسأل تأكيد قبلها).
+  // إعطاء لقب لعضو (بادج جنب الاسم) أو شيله
+  app.post(base + '/api/users/:id/title', gate, (req, res) => {
+    const id = Number(req.params.id) || 0;
+    const u = db.get('SELECT id, username FROM users WHERE id = ? AND is_bot = 0', id);
+    if (!u) return res.status(404).json({ error: 'not_found' });
+    const raw = req.body && req.body.title;
+    const title = raw ? cleanTitle(raw) : null;
+    if (raw && !title) return res.status(400).json({ error: 'bad_title' });
+    db.run('UPDATE users SET title = ? WHERE id = ?', title, u.id);
+    res.json({ ok: true, username: u.username, title: titleOf(title) });
+  });
+
   app.delete(base + '/api/users/:id', gate, (req, res) => {
     const id = Number(req.params.id) || 0;
     const u = db.get('SELECT id, username FROM users WHERE id = ? AND is_bot = 0', id);

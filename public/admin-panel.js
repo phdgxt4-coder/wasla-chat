@@ -30,11 +30,15 @@
       if (x.s !== 200) { $('users').innerHTML = '<p class="err">مش راجع (' + x.s + ')</p>'; return; }
       var rows = (x.d.users || []).map(function (u) {
         var del = u.admin ? '<small>أدمن</small>' : '<button class="danger mini" data-del="' + u.id + '|' + esc(u.username) + '">حذف الحساب</button>';
+        var opts = '<option value="">بدون لقب</option>' + (x.d.titles || []).map(function (t) {
+          return '<option value="' + t.id + '"' + (u.title === t.id ? ' selected' : '') + '>' + esc(t.label) + '</option>';
+        }).join('');
+        var ttl = '<select class="mini" data-ttl="' + u.id + '">' + opts + '</select>';
         return '<tr><td>' + u.id + '</td><td>' + esc(u.username) + (u.admin ? ' <small>(أدمن)</small>' : '') +
-          '</td><td>' + esc(u.email || '-') + '</td><td>' + dt(u.created_at) + '</td><td>' + dt(u.last_seen) + '</td><td>' + del + '</td></tr>';
+          '</td><td>' + ttl + '</td><td>' + esc(u.email || '-') + '</td><td>' + dt(u.created_at) + '</td><td>' + dt(u.last_seen) + '</td><td>' + del + '</td></tr>';
       }).join('');
-      $('users').innerHTML = '<table><tr><th>#</th><th>الاسم</th><th>الإيميل</th><th>اتعمل</th><th>آخر ظهور</th><th></th></tr>' +
-        (rows || '<tr><td colspan="6">مفيش نتائج</td></tr>') + '</table>';
+      $('users').innerHTML = '<table><tr><th>#</th><th>الاسم</th><th>اللقب</th><th>الإيميل</th><th>اتعمل</th><th>آخر ظهور</th><th></th></tr>' +
+        (rows || '<tr><td colspan="7">مفيش نتائج</td></tr>') + '</table>';
     });
   }
 
@@ -184,5 +188,12 @@
 
   $('reload').onclick = all;
   $('q').oninput = users;
+  document.addEventListener('change', function (e) {
+    var sel = e.target.closest && e.target.closest('[data-ttl]');
+    if (!sel) return;
+    api('/users/' + sel.getAttribute('data-ttl') + '/title', { method: 'POST', body: JSON.stringify({ title: sel.value }) }).then(function (x) {
+      if (x.s !== 200) alert('مش اتحفظ: ' + x.s);
+    });
+  });
   all();
 })();

@@ -4,6 +4,7 @@ const http = require('http');
 const net = require('net');
 const fs = require('fs');
 const path = require('path');
+const { titleOf: TITLE_OF } = require('./src/titles');
 const crypto = require('crypto');
 const express = require('express');
 const { WebSocketServer, WebSocket } = require('ws');
@@ -418,10 +419,11 @@ app.post('/api/logout', (req, res) => {
 
 // What the browser needs after sign-in: name, Gmail state and the end-to-end key blobs (still locked by the password).
 function meView(id) {
-  const r = db.get('SELECT username, name, email, pub_key, wrapped_key, recovery_key FROM users WHERE id = ?', id);
+  const r = db.get('SELECT username, name, email, pub_key, wrapped_key, recovery_key, title FROM users WHERE id = ?', id);
   return {
     id, username: r.username, name: r.name, emailLinked: !!r.email,
     hasRecovery: !!r.recovery_key,
+    title: TITLE_OF(r.title),
     keys: r.pub_key && r.wrapped_key ? { publicKey: JSON.parse(r.pub_key), wrapped: JSON.parse(r.wrapped_key) } : null,
   };
 }
@@ -581,7 +583,7 @@ const maskEmail = e => e.split('@')[0].slice(0, 2) + '***@' + e.split('@')[1];
 const newCode = () => String(crypto.randomInt(0, 1000000)).padStart(6, '0');
 const hashCode = (userId, purpose, code) => tokenHash(`${userId}|${purpose}|${code}`);
 const validId = v => { const n = Number(v); return Number.isSafeInteger(n) && n > 0 ? n : 0; };
-const userBrief = r => ({ username: r.username, name: r.name, avatar: photoUrl(r.avatar) });
+const userBrief = r => ({ username: r.username, name: r.name, avatar: photoUrl(r.avatar), title: TITLE_OF(r.title) });
 
 function uploadError(res, e) {
   const map = { empty_file: [400, 'empty_file'], too_large: [413, 'too_large'], not_image: [415, 'not_image'] };
@@ -758,7 +760,7 @@ app.post('/api/password/reset/confirm', async (req, res) => {
 
 // Profile: name, profile photo and cover photo.
 app.get('/api/profile/:username', requireUser, (req, res) => {
-  const u = db.get('SELECT id, username, name, bio, avatar, cover, created_at, is_private FROM users WHERE username = ? AND is_bot = 0 AND username <> \'deleted-account\'', cleanUsername(req.params.username));
+  const u = db.get('SELECT id, username, name, bio, avatar, cover, created_at, is_private, title FROM users WHERE username = ? AND is_bot = 0 AND username <> \'deleted-account\'', cleanUsername(req.params.username));
   if (!u) return res.status(404).json({ error: 'user_not_found' });
   const posts = db.get('SELECT COUNT(*) AS n FROM posts WHERE user_id = ?', u.id).n;
   const items = db.all(`${FEED_SQL} WHERE p.user_id = ? ORDER BY p.id DESC LIMIT 30`, req.me.id, u.id).map(r => viewPost(r, req.me.id));
@@ -774,7 +776,7 @@ app.get('/api/profile/:username', requireUser, (req, res) => {
   // A member who was blocked by the viewer sees only the name: no photos and no counts.
   const hide = blockedMe;
   res.json({ profile: { username: u.username, name: u.name, avatar: hide ? null : photoUrl(u.avatar), cover: hide ? null : photoUrl(u.cover),
-    name: u.name || u.username, bio: u.bio || '',
+    name: u.name || u.username, bio: u.bio || '', title: hide ? null : TITLE_OF(u.title),
     posts: hide ? 0 : posts, isMe, joined: hide ? null : u.created_at,
     followers: hide ? 0 : followers, following: hide ? 0 : following, followed, blocked: blockedByMe, private: !!u.is_private, locked, requested }, items: visibleItems });
 });

@@ -1473,6 +1473,11 @@ async function openProfile(username) {
     $('#profAv').replaceChildren();
     $('#profAv').append(p.avatar ? el('img', { src: p.avatar, alt: '' }) : el('span', { text: initial(p.username) }));
     $('#profName').textContent = atUser(p.username);
+    const ttlEl = $('#profTitle');
+    if (ttlEl) {
+      if (p.title && p.title.label) { ttlEl.textContent = p.title.label; ttlEl.className = 'ttl-badge ' + (p.title.tone || 'gold'); }
+      else { ttlEl.textContent = ''; ttlEl.className = 'ttl-badge hidden'; }
+    }
     $('#profMeta').textContent = 'عضو من ' + fmtDay(p.joined);
     const dn = $('#profDisplay');
     dn.textContent = p.name || p.username;
