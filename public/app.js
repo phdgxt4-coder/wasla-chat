@@ -20,6 +20,7 @@ const ERR = {
   user_not_found: 'مش لاقيين الشخص ده',
   not_contact: 'الشخص ده مش في جهات اتصالك',
   bad_text: 'الكلام فاضي أو مش مقبول',
+  bad_name: 'اكتب اسمك (حرفين على الأقل، وبحد أقصى 30 حرف)',
   bad_voice: 'الرسالة الصوتية مش جاهزة، سجلها تاني',
   bad_keys: 'مفاتيح الشات مش صح، جرب تاني',
   keys_exist: 'مفاتيح الشات موجودة بالفعل',
@@ -42,6 +43,16 @@ const errText = e => (e && e.network) ? 'مفيش اتصال بالإنترنت'
 // ---------- helpers ----------
 /* @username بيتعرض كوحدة LTR جوه أي سطر عربي، فال@ مكانه ما يتلخبطش */
 function atUser(u){ return '\u2066@' + u + '\u2069'; }
+/* أرقام قصيرة بالعربي: أقل من ألف زي ما هي، وبعد كده ١٢.٤ ألف و١.٢ مليون */
+const AR_DIGITS = ['\u0660','\u0661','\u0662','\u0663','\u0664','\u0665','\u0666','\u0667','\u0668','\u0669'];
+function arNum(v){ return String(v).replace(/\d/g, d => AR_DIGITS[+d]); }
+function fmtCount(n){
+  n = Number(n) || 0;
+  if (n < 1000) return arNum(n);
+  const short = v => arNum((v >= 100 ? Math.round(v) : Math.round(v * 10) / 10).toString().replace(/\.0$/, ''));
+  if (n < 1000000) return short(n / 1000) + ' ألف';
+  return short(n / 1000000) + ' مليون';
+}
 function el(tag, attrs = {}, kids = []) {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -283,6 +294,7 @@ function setMode(mode) {
   $('#resetBox').classList.add('hidden');
   $('#mailStep').classList.add('hidden');
   $('#authForm').classList.remove('hidden');
+  $('#aNameField').classList.toggle('hidden', mode !== 'signup');
   $('#aEmailField').classList.toggle('hidden', mode !== 'signup');
   $('#aExplain').classList.toggle('hidden', mode !== 'signup');
   $('#aEmail').value = mode === 'signup' ? $('#aEmail').value : '';
@@ -361,6 +373,8 @@ function showAuth() {
 async function afterSignIn(user, password) {
   S.meId = user.id;
   S.me = user.username;
+  S.meName = user.name || '';
+  S.meNeedsName = user.named === false;
   S.meKeys = user.keys;
   if (typeof user.emailLinked === 'boolean') S.meEmail = user.emailLinked;
   if (!user.keys) {
@@ -391,10 +405,35 @@ function showUnlock(mode) {
   setTimeout(() => $('#unlockPass').focus(), 50);
 }
 
+/* حساب قديم من غير اسم: شاشة مش بتتقفل غير لما يكتب اسمه. */
+function showNameGate() {
+  const g = $('#nameGate'); if (!g) return;
+  $('#ngErr').textContent = '';
+  g.classList.remove('hidden');
+  setTimeout(() => { try { $('#ngName').focus(); } catch (e) {} }, 60);
+}
+async function submitNameGate() {
+  const v = ($('#ngName').value || '').trim().replace(/\s+/g, ' ');
+  if ([...v].length < 2) { $('#ngErr').textContent = ERR.bad_name; return; }
+  const btn = $('#ngGo'); if (btn.disabled) return;
+  btn.disabled = true;
+  try {
+    const r = await api('POST', '/api/me/name', { name: v });
+    S.meName = r.user.name; S.meNeedsName = false;
+    $('#nameGate').classList.add('hidden');
+    renderContacts();
+    if ($('#meName')) $('#meName').textContent = S.meName;
+    toast('تمام، اسمك بقى ' + r.user.name);
+  } catch (e) { $('#ngErr').textContent = errText(e); }
+  finally { btn.disabled = false; }
+}
+
 function enterApp() {
   showOnly('app');
   const getApp = $('#getAppBtn');
   if (getApp) getApp.classList.toggle('hidden', !/android/i.test(navigator.userAgent || ''));
+
+  if (S.meNeedsName) showNameGate();
   $('#meName').textContent = atUser(S.me);
   $('#logoutHint').textContent = S.meEmail
     ? 'تسجيل الخروج ينهي الجلسة ويحفظ الحساب وبياناته.'
@@ -471,6 +510,8 @@ async function submitAuth(ev) {
   err.classList.remove('flash');
   if (!checkUser(username)) return authErr(ERR.bad_username);
   if (S.mode === 'signup' && !checkPass(password)) return authErr(ERR.bad_password);
+  const name = S.mode === 'signup' ? ($('#aName').value || '').trim().replace(/\s+/g, ' ') : '';
+  if (S.mode === 'signup' && [...name].length < 2) return authErr(ERR.bad_name);
   if (S.mode === 'login' && !password) return authErr(ERR.invalid_credentials);
   const email = S.mode === 'signup' ? $('#aEmail').value.trim() : '';
   const btn = $('#aGo');
@@ -486,9 +527,11 @@ async function submitAuth(ev) {
       // Recovery key: generated here, shown once, stored wrapped on the server. Old messages stay readable after a password reset.
       const recKey = WaslaWrap.generateRecoveryKey();
       const recBlob = await WaslaWrap.rewrap(password, recKey, k.wrapped);
-      const r = await api('POST', '/api/signup', { username, password, publicKey: JSON.stringify(k.pubJwk), wrappedKey: JSON.stringify(k.wrapped), recovery: JSON.stringify(recBlob) });
+      const r = await api('POST', '/api/signup', { username, name, password, publicKey: JSON.stringify(k.pubJwk), wrappedKey: JSON.stringify(k.wrapped), recovery: JSON.stringify(recBlob) });
       S.meId = r.user.id;
       S.me = r.user.username;
+      S.meName = r.user.name || name;
+      S.meNeedsName = false;
       S.priv = k.priv;
       await saveLocalKey(k.priv);
       S.meKeys = r.user.keys;
@@ -738,7 +781,7 @@ function renderContacts() {
       const row = el('button', { class: 'contact' + (S.chat === c.username ? ' on' : ''), type: 'button', onclick: () => openChat(c.username) }, [
         el('span', { class: 'avatar', onclick: (e) => { e.stopPropagation(); openProfile(c.username); } }, c.avatar ? [el('img', { src: c.avatar, alt: '' })] : [initial(c.name)]),
         el('span', { class: 'cinfo' }, [
-          el('b', { text: atUser(c.username) + (c.isBot ? ' (بوت)' : ''), onclick: (e) => { e.stopPropagation(); openProfile(c.username); } }),
+          el('b', { text: (c.name || atUser(c.username)) + (c.isBot ? ' (بوت)' : ''), onclick: (e) => { e.stopPropagation(); openProfile(c.username); } }),
           el('small', { text: previewOf(c) }),
         ]),
         el('span', { class: 'cmeta' }, [
@@ -882,7 +925,7 @@ function buildMsg(m) {
     m.expiresAt ? el('span', { class: 'timer-dot', text: '⏱', 'aria-label': 'الرسالة دي هتتمسح', title: 'الرسالة دي هتتمسح' }) : null,
     el('span', { class: 'time', text: fmtTime(m.ts) }),
     mine && tk.t ? el('span', { class: 'tick ' + tk.c, text: tk.t, 'aria-label': tk.c === 'fail' ? 'فشل الإرسال' : 'جارٍ الإرسال' }) : null,
-    m.deleted ? null : el('button', { class: 'like', type: 'button', onclick: () => toggleMsgLike(m) }, [el('span', { text: '♥' }), el('span', { class: 'n', text: String(m.likes || 0) })]),
+    m.deleted ? null : el('button', { class: 'like', type: 'button', onclick: () => toggleMsgLike(m) }, [el('span', { text: '♥' }), el('span', { class: 'n', text: fmtCount(m.likes || 0) })]),
   ]));
   if (m.id && !m.deleted) bubble.append(msgActions(m, mine));
   const row = el('div', { class: 'row ' + (mine ? 'mine' : 'theirs') }, [bubble]);
@@ -898,7 +941,7 @@ function patchMsg(node, m) {
     like.classList.toggle('on', !!m.liked);
     like.setAttribute('aria-pressed', String(!!m.liked));
     like.disabled = !m.id;
-    like.querySelector('.n').textContent = String(m.likes || 0);
+    like.querySelector('.n').textContent = fmtCount(m.likes || 0);
   }
 }
 function patchMsgById(id) {
@@ -1167,8 +1210,8 @@ function buildPost(p) {
   if (p.photo) card.append(el('img', { class: 'post-img', src: p.photo, alt: 'صورة من ' + name, loading: 'lazy', decoding: 'async' }));
   if (p.video) card.append(el('video', { class: 'post-video', src: p.video, controls: '', playsinline: '', preload: 'metadata' }));
   card.append(el('div', { class: 'actions' }, [
-    el('button', { class: 'act like-post', type: 'button', onclick: () => togglePostLike(card) }, [el('span', { text: '♥ ' }), el('span', { class: 'n', text: String(p.likes) })]),
-    el('button', { class: 'act cmt', type: 'button', onclick: () => toggleComments(card) }, [el('span', { text: 'تعليق ' }), el('span', { class: 'n', text: String(p.comments) })]),
+    el('button', { class: 'act like-post', type: 'button', onclick: () => togglePostLike(card) }, [el('span', { text: '♥ ' }), el('span', { class: 'n', text: fmtCount(p.likes) })]),
+    el('button', { class: 'act cmt', type: 'button', onclick: () => toggleComments(card) }, [el('span', { text: 'تعليق ' }), el('span', { class: 'n', text: fmtCount(p.comments) })]),
     ...(p.mine ? [el('button', { class: 'act del', type: 'button', text: 'امسح', onclick: () => deletePost(card) })] : []),
   ]));
   card.append(el('div', { class: 'comments hidden' }));
@@ -1178,8 +1221,8 @@ function patchPost(card, p) {
   const lk = card.querySelector('.like-post');
   lk.classList.toggle('on', !!p.liked);
   lk.setAttribute('aria-pressed', String(!!p.liked));
-  lk.querySelector('.n').textContent = String(p.likes);
-  card.querySelector('.cmt .n').textContent = String(p.comments);
+  lk.querySelector('.n').textContent = fmtCount(p.likes);
+  card.querySelector('.cmt .n').textContent = fmtCount(p.comments);
 }
 function avatarNode(author, size) {
   const cls = 'avatar ' + (size || '');
@@ -1325,7 +1368,7 @@ async function drawComments(card) {
           c.liked = r.liked; c.likes = r.likes;
           await drawComments(card);
         } catch (e) { toast(errText(e)); }
-      } }, [el('span', { text: '♥ ' }), el('span', { text: String(c.likes) })]),
+      } }, [el('span', { text: '♥ ' }), el('span', { text: fmtCount(c.likes) })]),
       ...(c.mine ? [delComment(c)] : [])]),
     ]),
   ]));
@@ -1576,9 +1619,9 @@ async function openProfile(username) {
     const bioEl = $('#profBio');
     bioEl.textContent = p.bio || '';
     bioEl.classList.toggle('hidden', !p.bio);
-    $('#stPosts').textContent = String(p.posts);
-    $('#stFollowers').textContent = String(p.followers);
-    $('#stFollowing').textContent = String(p.following);
+    $('#stPosts').textContent = fmtCount(p.posts);
+    $('#stFollowers').textContent = fmtCount(p.followers);
+    $('#stFollowing').textContent = fmtCount(p.following);
     $('#stFollowers').parentElement.onclick = () => openPeopleList('followers', p.username);
     $('#stFollowing').parentElement.onclick = () => openPeopleList('following', p.username);
     $('#profFollow').textContent = p.followed ? 'شيل المتابعة' : 'تابع';
@@ -1988,7 +2031,7 @@ function reelCard(m) {
     v.onplay = () => { if (play) play.style.display = 'none'; };
     v.onpause = () => { if (play) play.style.display = ''; };
     holder.append(v, play);
-    owner.textContent = atUser((p.author && p.author.username) || '');
+    owner.textContent = (p.author && (p.author.name || p.author.username)) || '';
     const t = String(p.body || '').trim();
     cap.textContent = t.length > 70 ? t.slice(0, 70) + '…' : t;
     openBtn.onclick = () => { if (window.WaslaReels && window.WaslaReels.openAt) window.WaslaReels.openAt(p.id); };
@@ -2001,6 +2044,30 @@ function reelCard(m) {
     owner.remove(); cap.remove(); openBtn.remove();
   });
   return box;
+}
+
+/* المحفوظات: كل اللي الشخص حفظه، وبيتفتح من الريلز لو كان فيديو. */
+async function openSaved() {
+  const box = $('#savedList'); if (!box) return;
+  $('#savedScreen').classList.remove('hidden');
+  box.textContent = 'بنحمّل…';
+  try {
+    const r = await api('GET', '/api/saved');
+    const items = r.posts || [];
+    box.replaceChildren();
+    if (!items.length) { box.append(el('p', { class: 'muted', text: 'لسه محفظتش حاجة. اضغط علامة الحفظ في أي ريل.' })); return; }
+    for (const p of items) {
+      const b = el('button', { class: 'saved-item', type: 'button' }, [
+        p.kind === 'video' ? el('video', { src: p.video || '', muted: 'muted', playsinline: '', preload: 'metadata' }) : el('img', { src: p.photo || '', alt: '' }),
+        el('span', {}, [
+          el('b', { text: (p.author && (p.author.name || p.author.username)) || '' }),
+          el('small', { text: p.kind === 'video' ? 'ريل' : 'منشور' }),
+        ]),
+      ]);
+      b.onclick = () => { $('#savedScreen').classList.add('hidden'); if (p.kind === 'video' && window.WaslaReels) window.WaslaReels.openAt(p.id); else if (p.author) openProfile(p.author.username); };
+      box.append(b);
+    }
+  } catch (e) { box.textContent = errText(e); }
 }
 
 async function sendReel(peer, postId) {
@@ -2016,7 +2083,7 @@ async function sendReel(peer, postId) {
   renderMessages(true);
   try {
     local.text = await seal(peer, { t: '', r: String(id) });
-    wsSend({ type: 'message', to: peer, text: local.text, enc: 1, kind: 'reel', cid, replyTo });
+    wsSend({ type: 'message', to: peer, text: local.text, enc: 1, kind: 'reel', cid, replyTo, postId: id });
     toast('اتبعت');
   } catch (e) {
     local.failed = true;
@@ -2335,6 +2402,8 @@ async function linkConfirm() {
 
 // ---------- navigation ----------
 function showTab(name) {
+  // شريط التابات بيفضل ظاهر فوق الريلز، فأي تاب بيقفل الريل ويرجع للتطبيق.
+  if (window.WaslaReels && document.getElementById('reels') && !document.getElementById('reels').classList.contains('hidden')) window.WaslaReels.close();
   if (name !== 'settings') S.tab = name;
   for (const b of $$('[data-tab]')) b.classList.toggle('on', b.dataset.tab === name);
   for (const p of $$('.pane')) p.classList.toggle('on', p.id === 'pane' + name[0].toUpperCase() + name.slice(1));
@@ -2345,6 +2414,9 @@ function showTab(name) {
 // ---------- wire up ----------
 function wire() {
   $('#switchBtn').onclick = () => setMode(S.mode === 'login' ? 'signup' : 'login');
+  const savedOpenBtn = $('#savedOpen'); if (savedOpenBtn) savedOpenBtn.onclick = openSaved;
+  const savedBackBtn = $('#savedBack'); if (savedBackBtn) savedBackBtn.onclick = () => $('#savedScreen').classList.add('hidden');
+  const ngBtn = $('#ngGo'); if (ngBtn) ngBtn.onclick = submitNameGate;
   $('#authForm').addEventListener('submit', submitAuth);
   $('#forgotBtn').onclick = () => { $('#resetBox').classList.remove('hidden'); $('#authForm').classList.add('hidden'); $('#forgot').classList.add('hidden'); $('#rUser').value = $('#aUser').value.trim(); };
   $('#rGo1').onclick = resetStart;
@@ -2541,5 +2613,5 @@ boot();
 // استكشاف بيستخدم نفس كروت المنشورات ونفس صفحة البروفايل، مش نسخة تانية منهم.
 window.WaslaApp = {
   api, el, toast, errText, openProfile, buildPost, avatarNode, fmtDay, fmtTime,
-  state: S, showTab, loadContacts, openChat, setFeedFilter, sendReel,
+  state: S, showTab, loadContacts, openChat, setFeedFilter, sendReel, fmtCount, arNum, openSaved,
 };

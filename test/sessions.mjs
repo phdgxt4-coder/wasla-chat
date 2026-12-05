@@ -58,7 +58,7 @@ async function call(method, path, body, cookie, origin) {
 
 try {
   await start();
-  const signup = await call('POST', '/api/signup', { username: 'remember_test', password: PASS });
+  const signup = await call('POST', '/api/signup', { username: 'remember_test', name: 'اسم تجريبي', password: PASS });
   check(signup.status === 201 && signup.cookie && !/max-age=/i.test(signup.setCookie), 'sign-up sets a browser-session cookie without Max-Age');
   check(/HttpOnly/i.test(signup.setCookie) && /SameSite=Lax/i.test(signup.setCookie) && /Secure/i.test(signup.setCookie), 'session cookie has HttpOnly, SameSite=Lax and Secure in production');
 
@@ -86,7 +86,7 @@ try {
   dbAfterLogout.close();
   check(removed === 1, 'unlinked logout keeps the account');
 
-  const expirySignup = await call('POST', '/api/signup', { username: 'expiry_test', password: PASS });
+  const expirySignup = await call('POST', '/api/signup', { username: 'expiry_test', name: 'اسم تجريبي', password: PASS });
   const expiryLogin = await call('POST', '/api/login', { username: 'expiry_test', password: PASS, remember: true });
   const expiryToken = decodeURIComponent(expiryLogin.cookie.split('=')[1]);
   const db2 = new Database(dbFile);

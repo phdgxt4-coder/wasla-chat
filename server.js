@@ -11,7 +11,7 @@ const express = require('express');
 const { WebSocketServer, WebSocket } = require('ws');
 const { openDatabase } = require('./src/db');
 const { hashPassword, verifyPassword, newToken, tokenHash, makeLimiter } = require('./src/auth');
-const { cleanUsername, validUsername, validPassword, cleanText, cleanBody, cleanCode, cleanEmail, cleanCipher, cleanKeyJson } = require('./src/validate');
+const { cleanUsername, validUsername, validPassword, cleanName, cleanText, cleanBody, cleanCode, cleanEmail, cleanCipher, cleanKeyJson } = require('./src/validate');
 const uploads = require('./src/uploads');
 const mail = require('./src/mail');
 const accounts = require('./src/accounts');
@@ -62,6 +62,8 @@ const postByUser = makeLimiter({ limit: 20, windowMs: 10 * 60 * 1000 });
 const uploadByUser = makeLimiter({ limit: 30, windowMs: 60 * 60 * 1000 });
 const commentByUser = makeLimiter({ limit: 40, windowMs: 10 * 60 * 1000 });
 const likeByUser = makeLimiter({ limit: 120, windowMs: 10 * 60 * 1000 });
+const saveByUser = makeLimiter({ limit: 120, windowMs: 10 * 60 * 1000 });
+const nameByUser = makeLimiter({ limit: 10, windowMs: 60 * 60 * 1000 });
 const CODE_TTL_MS = 10 * 60 * 1000;
 const CODE_MAX_TRIES = 5;
 const STORY_TTL_MS = 24 * 60 * 60 * 1000;
@@ -239,8 +241,8 @@ function storeMessage(fromId, toId, text, cid, kind, file, enc, extra = {}) {
   }
   const ts = Date.now();
   const info = db.run(
-    'INSERT INTO messages (from_id, to_id, text, ts, cid, kind, file, enc, reply_to, expires_at, fwd_from) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    fromId, toId, text, ts, cid || null, kind || 'text', file || null, enc ? 1 : 0, extra.replyTo || null, extra.expiresAt || null, extra.fwdFrom || null
+    'INSERT INTO messages (from_id, to_id, text, ts, cid, kind, file, enc, reply_to, expires_at, fwd_from, reel_post_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    fromId, toId, text, ts, cid || null, kind || 'text', file || null, enc ? 1 : 0, extra.replyTo || null, extra.expiresAt || null, extra.fwdFrom || null, extra.reelPostId || null
   );
   return { row: db.get(`${MSG_SQL} WHERE m.id = ?`, Number(info.lastInsertRowid)), dup: false };
 }
@@ -356,11 +358,13 @@ app.post('/api/signup', async (req, res) => {
   if (!req.body || typeof req.body !== 'object') return res.status(400).json({ error: 'bad_request' });
   if (signupByIp.blocked(req.ip)) return res.status(429).json({ error: 'too_many' });
   const username = cleanUsername(req.body.username);
-  const name = username; // username and password only; the name shown is the username
+  // The display name is required: an account cannot be created without one.
+  const name = cleanName(req.body.name);
   const password = req.body.password;
   const pub = cleanKeyJson(req.body.publicKey);
   const wrapped = cleanKeyJson(req.body.wrappedKey);
   if (!validUsername(username)) return res.status(400).json({ error: 'bad_username' });
+  if (!name) return res.status(400).json({ error: 'bad_name' });
   if (!validPassword(password)) return res.status(400).json({ error: 'bad_password' });
   if (RESERVED.has(username) || db.get('SELECT 1 AS x FROM users WHERE username = ?', username)) {
     // Same time as a real sign-up, so a taken name cannot be told apart by how fast the answer comes back.
@@ -372,7 +376,7 @@ app.post('/api/signup', async (req, res) => {
   const recovery = cleanKeyJson(req.body.recovery);
   let id;
   try {
-    const info = db.run('INSERT INTO users (username, name, pass_hash, is_bot, created_at, pub_key, wrapped_key, recovery_key) VALUES (?, ?, ?, 0, ?, ?, ?, ?)',
+    const info = db.run('INSERT INTO users (username, name, named, pass_hash, is_bot, created_at, pub_key, wrapped_key, recovery_key) VALUES (?, ?, 1, ?, 0, ?, ?, ?, ?)',
       username, name, hash, Date.now(), pub && wrapped ? pub : null, pub && wrapped ? wrapped : null, pub && wrapped && recovery ? recovery : null);
     id = Number(info.lastInsertRowid);
     log(`signup ok id=${id} pid=${process.pid} users_now=${db.get('SELECT COUNT(*) AS n FROM users').n}`);
@@ -420,15 +424,26 @@ app.post('/api/logout', (req, res) => {
 
 // What the browser needs after sign-in: name, Gmail state and the end-to-end key blobs (still locked by the password).
 function meView(id) {
-  const r = db.get('SELECT username, name, email, pub_key, wrapped_key, recovery_key, title FROM users WHERE id = ?', id);
+  const r = db.get('SELECT username, name, named, email, pub_key, wrapped_key, recovery_key, title FROM users WHERE id = ?', id);
   return {
-    id, username: r.username, name: r.name, emailLinked: !!r.email,
+    id, username: r.username, name: r.name, named: !!r.named, emailLinked: !!r.email,
     hasRecovery: !!r.recovery_key,
     title: TITLE_OF(r.title),
     keys: r.pub_key && r.wrapped_key ? { publicKey: JSON.parse(r.pub_key), wrapped: JSON.parse(r.wrapped_key) } : null,
   };
 }
 app.get('/api/me', requireUser, (req, res) => res.json({ user: meView(req.me.id) }));
+
+// An account that has no display name yet picks one here before it can use the app.
+app.post('/api/me/name', requireUser, (req, res) => {
+  const key = 'name:' + req.me.id;
+  if (nameByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const name = cleanName(req.body && req.body.name);
+  if (!name) return res.status(400).json({ error: 'bad_name' });
+  nameByUser.hit(key);
+  db.run('UPDATE users SET name = ?, named = 1 WHERE id = ?', name, req.me.id);
+  res.json({ user: meView(req.me.id) });
+});
 
 // ---------- devices (signed-in sessions) ----------
 app.get('/api/me/sessions', requireUser, (req, res) => {
@@ -1082,8 +1097,12 @@ const FEED_SQL = `SELECT p.id, p.user_id, p.kind, p.body, p.file, p.video_url, p
 const viewPost = (r, meId) => ({
   video: r.video_url || null,
   videoHost: r.video_host || null,
-  id: r.id, kind: r.kind, body: r.body, photo: photoUrl(r.file), ts: r.created_at, author: userBrief(r),
+  id: r.id, kind: r.kind, body: r.body, photo: photoUrl(r.file), ts: r.created_at,
+  author: { ...userBrief(r), following: isFollowing(meId, r.user_id) },
   likes: r.likes, liked: r.liked > 0, comments: r.comments, mine: r.user_id === meId,
+  saves: db.get('SELECT COUNT(*) AS n FROM post_saves WHERE post_id = ?', r.id).n,
+  saved: !!db.get('SELECT 1 AS x FROM post_saves WHERE post_id = ? AND user_id = ?', r.id, meId),
+  shares: r.shares || 0,
   music: r.mid ? { id: String(r.mid), name: r.mtitle, artist: r.martist, lyrics: r.mlyrics || '', url: '/api/music/' + r.mid } : null,
 });
 function postMusicId(v) {
@@ -1170,6 +1189,29 @@ app.post('/api/posts/video', requireUser, rawVideo, async (req, res) => {
   postByUser.hit(key);
   const info = db.run("INSERT INTO posts (user_id, kind, body, file, video_url, video_host, surface, created_at) VALUES (?, 'video', ?, NULL, ?, ?, ?, ?)", req.me.id, caption || '', up.url, up.provider, surface, Date.now());
   res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
+});
+
+// Save (bookmark) a post into the person's saved list. Tapping again removes it.
+app.post('/api/posts/:id/save', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  if (!id || !postExists(id) || !canViewPost(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
+  const key = 'save:' + req.me.id;
+  if (saveByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  saveByUser.hit(key);
+  let saved = false;
+  db.tx(() => {
+    const had = db.get('SELECT 1 AS x FROM post_saves WHERE post_id = ? AND user_id = ?', id, req.me.id);
+    if (had) db.run('DELETE FROM post_saves WHERE post_id = ? AND user_id = ?', id, req.me.id);
+    else db.run('INSERT INTO post_saves (post_id, user_id, created_at) VALUES (?, ?, ?)', id, req.me.id, Date.now());
+    saved = !had;
+  });
+  const saves = db.get('SELECT COUNT(*) AS n FROM post_saves WHERE post_id = ?', id).n;
+  res.json({ saved, saves });
+});
+
+app.get('/api/saved', requireUser, (req, res) => {
+  const rows = db.all(`${FEED_SQL} JOIN post_saves sv ON sv.post_id = p.id AND sv.user_id = ? ORDER BY sv.created_at DESC LIMIT 50`, req.me.id, req.me.id);
+  res.json({ posts: rows.map(r => viewPost(r, req.me.id)) });
 });
 
 app.post('/api/posts/:id/like', requireUser, (req, res) => {
@@ -2040,7 +2082,9 @@ wss.on('connection', (ws, req, me) => {
         const src = srcId ? db.get('SELECT id, from_id, to_id, kind, deleted_at FROM messages WHERE id = ?', srcId) : null;
         if (src && !src.deleted_at && src.kind === 'text' && (src.from_id === me.id || src.to_id === me.id)) fwdFrom = src.from_id;
       }
-      const { row, dup } = storeMessage(me.id, target.id, text, cid, reel ? 'reel' : photo ? 'photo' : voice ? 'voice' : 'text', file, enc, { replyTo, expiresAt, fwdFrom });
+      const reelPostId = reel ? validId(data.postId) : null;
+      const { row, dup } = storeMessage(me.id, target.id, text, cid, reel ? 'reel' : photo ? 'photo' : voice ? 'voice' : 'text', file, enc, { replyTo, expiresAt, fwdFrom, reelPostId });
+      if (reelPostId && !dup && postExists(reelPostId)) db.run('UPDATE posts SET shares = COALESCE(shares, 0) + 1 WHERE id = ?', reelPostId);
       if (blobKind && !dup) db.run('UPDATE blobs SET attached = 1 WHERE name = ?', file);
       sendTo(me.id, { type: 'ack', cid, msg: viewFor(row, me.id) });
       if (dup) return;

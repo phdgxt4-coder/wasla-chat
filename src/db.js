@@ -14,6 +14,7 @@ const USER_COLUMNS = {
   pub_key: 'TEXT',       // end-to-end public key (JSON JWK). The server never sees the private key.
   wrapped_key: 'TEXT',   // private key wrapped with a key derived from the password (JSON: salt, iv, ct)
   is_private: 'INTEGER NOT NULL DEFAULT 0', // private account: posts and photos only for followers
+  named: 'INTEGER NOT NULL DEFAULT 0', // 1 = the person picked their own display name (not the username)
   // Account lifecycle: last time the member opened the app (a signed-in request or a sign-in), and the time the
   // inactivity warning email was sent (cleared when the member is active again).
   last_active: 'INTEGER',
@@ -27,6 +28,7 @@ const POST_COLUMNS = {
   surface: 'TEXT',
   video_url: 'TEXT',
   video_host: 'TEXT',
+  shares: 'INTEGER NOT NULL DEFAULT 0', // how many times the reel was sent in a message
 };
 
 // Message columns added later: kind (text or voice), file (voice blob name), enc (1 = end-to-end ciphertext).
@@ -35,6 +37,7 @@ const MESSAGE_COLUMNS = {
   file: 'TEXT',
   enc: 'INTEGER NOT NULL DEFAULT 0',
   reply_to: 'INTEGER',   // id of the message this one answers (same chat)
+  reel_post_id: 'INTEGER', // the reel shared in this message, so the post counts a share
   edited_at: 'INTEGER',  // last edit time (text messages only)
   deleted_at: 'INTEGER', // set when the sender deletes it; text and file are cleared
   expires_at: 'INTEGER', // disappearing messages: removed by the sweep after this time
@@ -122,6 +125,12 @@ function openDatabase(file) {
     );
     CREATE INDEX IF NOT EXISTS posts_id ON posts(id);
     CREATE TABLE IF NOT EXISTS post_likes (
+      post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (post_id, user_id)
+    );
+    CREATE TABLE IF NOT EXISTS post_saves (
       post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       created_at INTEGER NOT NULL,

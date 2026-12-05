@@ -125,7 +125,7 @@ img{max-width:100%}
 .icon-btn .badge{top:-5px;inset-inline-end:-5px}
 .pane{display:none;flex:1;min-height:0;overflow:hidden}
 .pane.on{display:flex;flex-direction:column}
-.tabbar{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;align-items:center;padding:8px 10px calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg2)}
+.tabbar{position:relative;z-index:130;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;align-items:center;padding:8px 10px calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg2)}
 .tabbar .plus-btn{justify-self:center;align-self:center;width:56px;height:56px;min-height:56px;padding:0;border-radius:50%;background:var(--accent);color:var(--accent-ink);box-shadow:0 8px 22px var(--glow);transform:translateY(-14px)}
 .tabbar .plus-btn svg{width:26px;height:26px;stroke-width:2.4}
 .tabbar .plus-btn:active{transform:translateY(-12px) scale(.96)}
@@ -456,7 +456,11 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 .reels-feed{flex:1;overflow-y:auto;scroll-snap-type:y mandatory;-webkit-overflow-scrolling:touch}
 .reel{position:relative;height:100%;min-height:100%;scroll-snap-align:start;display:flex;align-items:center;justify-content:center;background:#000}
 .reel-video{width:100%;height:100%;object-fit:cover;background:#000}
-.reel-side{position:absolute;inset-inline-end:12px;bottom:96px;display:flex;flex-direction:column;gap:14px;align-items:center}
+.reel-side{position:absolute;left:10px;right:auto;bottom:calc(176px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px;align-items:center;z-index:4}
+.reel-avatar{position:relative;width:48px;height:48px;border-radius:50%;border:2px solid #fff;background:rgba(255,255,255,.18);color:#fff;display:grid;place-items:center;font-weight:800;font-size:17px;padding:0;overflow:visible}
+.reel-avatar img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+.reel-follow{position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);width:22px;height:22px;padding:0;border:0;border-radius:50%;background:#ff2d55;color:#fff;font-size:15px;font-weight:800;line-height:1;display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.reel-count{display:block;margin-top:3px;font-size:11.5px;color:#fff;opacity:.95;font-variant-numeric:tabular-nums;text-align:center}
 .reel-btn{background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:999px;width:52px;height:52px;font-size:11px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;line-height:1;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .reel-btn svg{width:24px;height:24px;margin-bottom:1px}
 .reel-btn.on svg{fill:currentColor}
@@ -465,12 +469,26 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 .reel-top{position:absolute;top:calc(12px + env(safe-area-inset-top));inset-inline-start:12px;z-index:4}
 .reel-control{width:44px;height:44px;border:1px solid rgba(255,255,255,.28);border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.42);color:#fff;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .reel-control svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.reel-meta{position:absolute;inset-inline:14px;bottom:28px;color:#fff;text-align:start;max-width:78%}
+.reel-meta{position:absolute;left:72px;right:14px;bottom:calc(94px + env(safe-area-inset-bottom));color:#fff;text-align:start;max-width:none}
+.reel-meta b{display:inline-block;margin-bottom:4px;font-size:1rem;font-weight:800}
+.reel-meta p{margin:0;font-size:.9rem;opacity:.94;line-height:1.5;overflow-wrap:anywhere}
+.reel-meta .reel-sound-line{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:.82rem;opacity:.9}
+.reel-meta .reel-sound-line svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;flex:none}
+.name-gate{position:fixed;inset:0;z-index:200;background:rgba(6,10,20,.82);display:grid;place-items:center;padding:20px}
+.name-gate-card{width:100%;max-width:400px;border-radius:20px;padding:22px 18px;display:grid;gap:12px}
+.name-gate-card h2{margin:0;font-size:1.25rem}
+.name-gate-card p{margin:0;font-size:.9rem;line-height:1.5}
+.saved-screen{position:fixed;inset:0;z-index:150;background:var(--bg);display:flex;flex-direction:column}
+.saved-list{flex:1;overflow-y:auto;padding:12px;display:grid;gap:10px;align-content:start}
+.saved-item{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:8px;text-align:start;color:var(--ink);font:inherit}
+.saved-item img,.saved-item video{width:64px;height:64px;border-radius:10px;object-fit:cover;flex:none;background:var(--bg2)}
+.saved-item b{font-size:.92rem;display:block}
+.saved-item small{color:var(--muted);font-size:.78rem}
 .reel-meta b{display:inline-block;margin-bottom:4px}
 .reel-meta p{margin:0;font-size:.9rem;opacity:.92;line-height:1.5}
 .reel-state{display:block;color:rgba(255,255,255,.72);font-size:.76rem;margin-top:3px}
 .reel.failed .reel-state{color:#ffb4ab}
-.reel-progress{position:absolute;z-index:4;left:12px;right:12px;bottom:12px;height:3px;border-radius:9px;background:rgba(255,255,255,.28);overflow:hidden}
+.reel-progress{position:absolute;z-index:4;left:12px;right:12px;bottom:calc(74px + env(safe-area-inset-bottom));height:3px;border-radius:9px;background:rgba(255,255,255,.28);overflow:hidden}
 .reel-progress i{display:block;width:0;height:100%;background:var(--accent);transition:width .12s linear}
 .reels-post{position:absolute;top:12px;inset-inline-end:12px;z-index:5;width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.28);display:grid;place-items:center;font-size:24px;line-height:1;backdrop-filter:blur(8px)}
 .reels-x{position:absolute;top:calc(10px + env(safe-area-inset-top));inset-inline-end:12px;z-index:3;width:40px;height:40px;border-radius:50%;border:0;background:rgba(0,0,0,.5);color:#fff;font-size:22px}
@@ -579,6 +597,10 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
         <div class="field">
           <label for="aUser">اسم المستخدم</label>
           <div class="input"><input id="aUser" class="ltr" name="username" placeholder="@username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required></div>
+        </div>
+        <div id="aNameField" class="field hidden">
+          <label for="aName">اسمك (هيظهر للناس)</label>
+          <div class="input"><input id="aName" name="name" placeholder="مثال: عمر" maxlength="30" autocomplete="name" required></div>
         </div>
         <div class="field">
           <label for="aPass">الباسورد</label>
@@ -813,6 +835,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
       <div id="profMine" class="prof-actions">
         <label>غيّر صورتي<input id="avatarFile" type="file" accept="image/jpeg,image/png,image/gif,image/webp"></label>
         <label>غيّر صورة الغلاف<input id="coverFile" type="file" accept="image/jpeg,image/png,image/gif,image/webp"></label>
+        <button id="savedOpen" class="mini" type="button">المحفوظات</button>
       </div>
       <div id="profOther" class="prof-actions hidden">
         <button id="profFollow" class="mini" type="button">تابع</button>
@@ -1085,6 +1108,23 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
     <small id="postPhotoName" class="muted"></small>
     <small id="cpCount" class="muted">0/500</small>
   </footer>
+</div>
+<div id="nameGate" class="name-gate hidden" role="dialog" aria-modal="true" aria-labelledby="ngTitle">
+  <div class="name-gate-card glass">
+    <h2 id="ngTitle">اسمك إيه؟</h2>
+    <p class="muted">الاسم ده هو اللي هيظهر لأصحابك في وصلة. مش هينفع تكمّل من غيره.</p>
+    <label class="sr" for="ngName">اسمك</label>
+    <input id="ngName" class="input" maxlength="30" autocomplete="name" placeholder="اكتب اسمك">
+    <p id="ngErr" class="err" aria-live="polite"></p>
+    <button id="ngGo" class="btn" type="button">يلا نبدأ</button>
+  </div>
+</div>
+<div id="savedScreen" class="saved-screen hidden" role="dialog" aria-modal="true" aria-label="المحفوظات">
+  <header class="set-head">
+    <button id="savedBack" class="set-back" type="button" aria-label="ارجع"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <h2>المحفوظات</h2>
+  </header>
+  <div id="savedList" class="saved-list"></div>
 </div>
 <script src="/explore.js" defer></script>
 <script src="/app.js" defer></script>
