@@ -1319,10 +1319,17 @@ app.post('/api/import/photo', importAuth, rawImage, (req, res) => {
 });
 
 // فيديو: بيرفع على مستضيف الفيديو وبيرجع لينك البوست (الريلز افتراضيًا).
+// إصلاح فيديو موجود: نفس التوكن، وبيغير لينك الفيديو بس. البوست ونمرته وتعليقاته ولايكاته مابتتلمسش.
 app.post('/api/import/video', importAuth, rawVideo, async (req, res) => {
   const buf = req.body;
   if (!Buffer.isBuffer(buf) || buf.length < 2048) return res.status(400).json({ error: 'bad_video' });
   if (buf.length > 50 * 1024 * 1024) return res.status(413).json({ error: 'too_large' });
+  const repairId = validId(req.query.post);
+  let repair = null;
+  if (repairId) {
+    repair = db.get("SELECT id, user_id, kind FROM posts WHERE id = ?", repairId);
+    if (!repair || repair.kind !== 'video' || repair.user_id !== req.importUserId) return res.status(404).json({ error: 'not_found' });
+  }
   const caption = cleanBody(typeof req.query.caption === 'string' ? req.query.caption : '', 200);
   if (caption === null) return res.status(400).json({ error: 'bad_text' });
   const surface = req.query.surface === 'feed' ? 'feed' : 'reels';
@@ -1335,9 +1342,24 @@ app.post('/api/import/video', importAuth, rawVideo, async (req, res) => {
     log('import video upload failed: ' + ((e && (e.detail || e.message)) || 'unknown'));
     return res.status(502).json({ error: 'video_upload_failed' });
   }
+  if (repair) {
+    db.run("UPDATE posts SET video_url = ?, video_host = ? WHERE id = ?", up.url, up.provider, repair.id);
+    log('import video repaired: post ' + repair.id + ' -> ' + up.provider);
+    return res.json({ repaired: repair.id, post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.importUserId, repair.id), req.importUserId) });
+  }
   const info = db.run("INSERT INTO posts (user_id, kind, body, file, video_url, video_host, surface, created_at) VALUES (?, 'video', ?, NULL, ?, ?, ?, ?)", req.importUserId, caption || '', up.url, up.provider, surface, Date.now());
   postTags.saveTags(db, Number(info.lastInsertRowid), caption || '');
   res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.importUserId, Number(info.lastInsertRowid)), req.importUserId) });
+});
+
+// جرد الفيديوهات المستوردة: أي بوست مش رابط فيديو حقيقي بيتطلع بالاسم عشان يتصلح (قراءة بس).
+const VIDEO_URL_RE = /\.(mp4|m4v|mov|webm|ogv)(\?|$)/i;
+app.get('/api/import/audit', importAuth, (req, res) => {
+  const rows = db.all("SELECT id, kind, video_url, video_host, body, created_at FROM posts WHERE user_id = ? AND kind = 'video' ORDER BY id", req.importUserId);
+  const bad = rows.filter(r => !VIDEO_URL_RE.test(String(r.video_url || '')));
+  const hosts = {};
+  rows.forEach(r => { const h = String(r.video_host || 'none'); hosts[h] = (hosts[h] || 0) + 1; });
+  res.json({ videos: rows.length, hosts, bad: bad.map(r => ({ id: r.id, video_url: r.video_url, body: r.body, created_at: r.created_at })) });
 });
 
 // Save (bookmark) a post into the person's saved list. Tapping again removes it.
