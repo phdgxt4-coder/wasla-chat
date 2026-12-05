@@ -1160,7 +1160,7 @@ function voicePlayer(m) {
         dur.textContent = fmtDur(audio.currentTime) + ' / ' + fmtDur(d);
       });
       audio.addEventListener('ended', () => { playBtn.classList.remove('playing'); audio.currentTime = 0; paintBars(0); dur.textContent = fmtDur(a.d); });
-      if (window.WaslaAudio) window.WaslaAudio.watch(barBox, () => audio);
+      // مش بنوقف الأغنية لما البوست يخرج من الشاشة: الأغنية بتكمل وانت بتعمل سكرول.
       return audio;
     })();
     return loading;
@@ -1389,16 +1389,64 @@ function cpSync() {
 let cpUrl = '';
 let cpTrack = null;
 let publishAbort = null;
+let cpStart = 0, cpLen = 30, cpDur = 0, cpAu = null;
+function cpClipLabel() {
+  const end = cpDur ? Math.min(cpDur, cpStart + cpLen) : cpStart + cpLen;
+  return fmtDur(cpStart) + ' – ' + fmtDur(end);
+}
+function cpPaintClip() {
+  const row = $('#cpClip');
+  if (!row) return;
+  row.classList.toggle('hidden', !cpTrack);
+  if (!cpTrack) return;
+  const s = $('#cpClipStart');
+  const maxStart = Math.max(0, Math.floor((cpDur || 0) - 1));
+  s.max = String(maxStart);
+  if (cpStart > maxStart) cpStart = maxStart;
+  s.value = String(Math.floor(cpStart));
+  $('#cpClipLen').value = String(cpLen);
+  $('#cpClipLbl').textContent = cpClipLabel();
+}
 function cpPaintMusic() {
   $('#cpMusic').classList.toggle('hidden', !cpTrack);
   $('#cpMusicName').textContent = cpTrack ? cpTrack.name + (cpTrack.artist ? ' · ' + cpTrack.artist : '') : '';
+  cpPaintClip();
+}
+async function cpLoadDur(trackId) {
+  cpDur = 0;
+  try {
+    if (cpAu) { cpAu.pause(); cpAu = null; }
+    cpAu = new Audio('/api/music/' + trackId);
+    cpAu.preload = 'metadata';
+    await new Promise((res, rej) => {
+      cpAu.addEventListener('loadedmetadata', res, { once: true });
+      cpAu.addEventListener('error', rej, { once: true });
+      setTimeout(rej, 6000);
+    });
+    cpDur = isFinite(cpAu.duration) ? cpAu.duration : 0;
+  } catch (e) { cpDur = 0; }
+  cpPaintClip();
+}
+// تجربة المقطع: بيشغّل من البداية المختارة ويقف عند آخرها.
+function cpPlayClip() {
+  if (!cpTrack) return;
+  if (!cpAu || cpAu.getAttribute('data-t') !== String(cpTrack.id)) {
+    cpAu = new Audio('/api/music/' + cpTrack.id);
+    cpAu.setAttribute('data-t', String(cpTrack.id));
+    cpAu.preload = 'auto';
+  }
+  if (window.WaslaAudio) window.WaslaAudio.own(cpAu);
+  const end = cpStart + cpLen;
+  try { cpAu.currentTime = cpStart; } catch (e) {}
+  cpAu.ontimeupdate = () => { if (cpAu.currentTime >= end) { cpAu.pause(); try { cpAu.currentTime = cpStart; } catch (e) {} } };
+  cpAu.play().catch(() => toast('مش قادر يشغل الأغنية'));
 }
 async function cpLoadTracks(q) {
   const box = $('#cpPickList');
   try {
     const r = await api('GET', '/api/stories/music' + (q ? '?q=' + encodeURIComponent(q) : ''));
     if (!r.tracks.length) { box.replaceChildren(el('p', { class: 'muted', text: 'مفيش أغاني في المكتبة لسه.' })); return; }
-    box.replaceChildren(...r.tracks.map(t => el('button', { type: 'button', class: 'cp-track', onclick: () => { cpTrack = { id: t.id, name: t.name, artist: t.artist }; cpPaintMusic(); $('#cpPick').classList.add('hidden'); } }, [
+    box.replaceChildren(...r.tracks.map(t => el('button', { type: 'button', class: 'cp-track', onclick: () => { cpTrack = { id: t.id, name: t.name, artist: t.artist }; cpStart = 0; cpLen = 30; cpPaintMusic(); cpLoadDur(t.id); $('#cpPick').classList.add('hidden'); } }, [
       el('b', { text: t.name }), el('small', { text: t.artist || '' }),
     ])));
   } catch (e) { toast(errText(e)); }
@@ -1432,6 +1480,7 @@ function buildPostMusic(m) {
   ]);
   if (plain) ly.textContent = plain;
   let au = null, pendingFrac = null;
+  const segStart = Number(m.start) || 0, segLen = Number(m.len) || 0;
   const stopOthers = () => { if (window.WaslaAudio) window.WaslaAudio.own(au); else if (postAudio && postAudio !== au) { postAudio.pause(); } };
   const fs_ = x => Math.floor(x / 60) + ':' + String(Math.floor(x % 60)).padStart(2, '0');
   const ensure = () => {
@@ -1442,6 +1491,7 @@ function buildPostMusic(m) {
       if (pendingFrac !== null && au.duration) { au.currentTime = pendingFrac * au.duration; pendingFrac = null; }
     });
     au.addEventListener('timeupdate', () => {
+      if (segLen && au.currentTime >= segStart + segLen) { try { au.currentTime = segStart; } catch (e) {} }
       if (au.duration && !bar.matches(':active')) bar.value = String((au.currentTime / au.duration) * 100);
       tm.textContent = fs_(au.currentTime) + (au.duration ? ' / ' + fs_(au.duration) : '');
       if (lrc.length > 1) {
@@ -1463,7 +1513,10 @@ function buildPostMusic(m) {
   bar.oninput = () => seekFrac(Number(bar.value) / 100);
   play.onclick = () => {
     const a = ensure();
-    if (a.paused) { stopOthers(); postAudio = a; if (lrc.length > 1) ly.hidden = false; a.play().catch(() => toast('مش قادر يشغل الأغنية')); } else a.pause();
+    if (a.paused) {
+      if (segLen && (a.currentTime < segStart || a.currentTime >= segStart + segLen)) { try { a.currentTime = segStart; } catch (e) {} }
+      stopOthers(); postAudio = a; if (lrc.length > 1) ly.hidden = false; a.play().catch(() => toast('مش قادر يشغل الأغنية'));
+    } else a.pause();
   };
   box._stop = () => { if (au) au.pause(); };
   return box;
@@ -1514,10 +1567,10 @@ async function publishPost() {
       const r = await uploadRaw('/api/posts/video?caption=' + encodeURIComponent(body) + '&surface=reels', vfile, p => { btn.textContent = p + '%'; cpSetStatus('رفع الفيديو ' + p + '%'); }, publishAbort.signal);
       if (window.WaslaReels && window.WaslaReels.openAt) setTimeout(() => window.WaslaReels.openAt(r.post.id), 400);
     } else if (file) {
-      const r = await uploadRaw('/api/posts/photo?caption=' + encodeURIComponent(body) + (cpTrack ? '&music_id=' + encodeURIComponent(cpTrack.id) : ''), file, p => { btn.textContent = p + '%'; cpSetStatus('رفع الصورة ' + p + '%'); }, publishAbort.signal);
+      const r = await uploadRaw('/api/posts/photo?caption=' + encodeURIComponent(body) + (cpTrack ? '&music_id=' + encodeURIComponent(cpTrack.id) + '&music_start=' + cpStart + '&music_len=' + cpLen : ''), file, p => { btn.textContent = p + '%'; cpSetStatus('رفع الصورة ' + p + '%'); }, publishAbort.signal);
       S.feed.unshift(r.post);
     } else {
-      const r = await api('POST', '/api/posts', cpTrack ? { body, music_id: cpTrack.id } : { body });
+      const r = await api('POST', '/api/posts', cpTrack ? { body, music_id: cpTrack.id, music_start: cpStart, music_len: cpLen } : { body });
       S.feed.unshift(r.post);
     }
     ta.value = '';
@@ -1593,11 +1646,39 @@ async function openPeopleList(kind, username) {
   }
 }
 
+let profReturnTab = null;
+function closeProfile() {
+  const box = $('#profBox'), pane = $('#paneMe'), screen = $('#profScreen');
+  if (screen) screen.classList.add('hidden');
+  if (box && pane) pane.appendChild(box);
+  document.body.style.overflow = '';
+  S.profileUser = null;
+  showTab(profReturnTab || 'explore');
+  profReturnTab = null;
+}
 async function openProfile(username) {
   S.profileUser = username;
   const chatCol = $('#chatCol');
-  if (chatCol) chatCol.classList.remove('open'); // على الموبايل الشات طبقة فوق الشاشة، لازم تتقفل قبل ما البروفايل يفتح
-  showTab('me');
+  if (chatCol) chatCol.classList.remove('open');
+  const mine = String(username || '').toLowerCase() === String(S.me || '').toLowerCase();
+  const box = $('#profBox'), host = $('#profHost'), screen = $('#profScreen');
+  if (!mine && box && host && screen) {
+    if (screen.classList.contains('hidden')) profReturnTab = S.tab || 'explore';
+    host.appendChild(box);
+    screen.classList.remove('hidden');
+    screen.scrollTop = 0;
+    document.body.style.overflow = 'hidden';
+    const t = $('#profBackTitle'); if (t) t.textContent = atUser(username);
+    const bk = $('#profBack'); if (bk) bk.onclick = closeProfile;
+  } else {
+    if (box && screen) {
+      const pane0 = $('#paneMe');
+      if (pane0 && box.parentElement !== pane0) pane0.appendChild(box);
+      screen.classList.add('hidden');
+      document.body.style.overflow = '';
+    }
+    showTab('me');
+  }
   const pane = $('#paneMe');
   pane.dataset.user = username;
   try {
@@ -2453,7 +2534,13 @@ function wire() {
   };
   $('#cpMusicBtn').onclick = () => { $('#cpPick').classList.remove('hidden'); $('#cpPickQ').value = ''; cpLoadTracks(''); };
   $('#cpPickX').onclick = () => $('#cpPick').classList.add('hidden');
-  $('#cpMusicRm').onclick = () => { cpTrack = null; cpPaintMusic(); };
+  $('#cpMusicRm').onclick = () => { cpTrack = null; cpStart = 0; cpLen = 30; if (cpAu) { cpAu.pause(); cpAu = null; } cpPaintMusic(); };
+  const clipS = $('#cpClipStart');
+  if (clipS) clipS.addEventListener('input', () => { cpStart = Number(clipS.value) || 0; $('#cpClipLbl').textContent = cpClipLabel(); });
+  const clipL = $('#cpClipLen');
+  if (clipL) clipL.addEventListener('change', () => { cpLen = Number(clipL.value) || 30; $('#cpClipLbl').textContent = cpClipLabel(); });
+  const clipT = $('#cpClipTry');
+  if (clipT) clipT.onclick = () => cpPlayClip();
   let cpT = 0; $('#cpPickQ').addEventListener('input', () => { clearTimeout(cpT); cpT = setTimeout(() => cpLoadTracks($('#cpPickQ').value.trim()), 250); });
   $('#cpRm').onclick = () => { $('#postPhoto').value = ''; cpSync(); };
   $('#postText').addEventListener('input', cpSync);
@@ -2486,6 +2573,25 @@ function wire() {
       const b = $('#profBio');
       if (b) { b.textContent = r.bio || ''; b.classList.toggle('hidden', !r.bio); }
     } catch (e) { note.textContent = errText(e); }
+  };
+  const unSave = $('#unSave');
+  if (unSave) unSave.onclick = async () => {
+    const note = $('#unNote');
+    const next = $('#unInput').value.trim().replace(/^@+/, '');
+    const pw = $('#unPass').value;
+    note.textContent = '';
+    if (!next) { note.textContent = 'اكتب اسم المستخدم الجديد'; return; }
+    if (!pw) { note.textContent = 'اكتب الباسورد الحالي'; return; }
+    unSave.disabled = true;
+    try {
+      const r = await api('POST', '/api/me/username', { username: next, password: pw });
+      note.textContent = 'اتغير. بنعيد تحميل الصفحة…';
+      S.me = r.user.username;
+      setTimeout(() => location.reload(), 900);
+    } catch (e) {
+      note.textContent = e.message === 'taken' ? 'الاسم ده محجوز، جرب غيره' : e.message === 'bad_username' ? 'الاسم مش مسموح (حروف وأرقام إنجليزي، من غير مسافات)' : errText(e);
+      unSave.disabled = false;
+    }
   };
   $('#fwdClose').onclick = closeForward;
 

@@ -217,7 +217,8 @@
   }
   function playM(url, start, len) {
     if (!au) { au = new Audio(); au.preload = 'metadata'; au.addEventListener('timeupdate', updateMusicProgress); au.addEventListener('timeupdate', tickLy); }
-    if (!url || muted) { au.pause(); return; }
+    if (!url) { au.pause(); return; }
+    au.muted = muted;
     clipStart = Number(start) || 0; clipLen = Math.max(1, Math.min(30, Number(len) || 30)); freeSeek = false; hold = false;
     if (au.getAttribute('data-u') !== url) { au.src = url; au.setAttribute('data-u', url); }
     try { au.currentTime = clipStart; } catch (e) {}
@@ -250,7 +251,14 @@
     for (var i = 0; i < LRC.length; i++) { if (LRC[i].t <= pos + 0.15) cur = LRC[i].x; else break; }
     var box = $('wsLy'); if (box.textContent !== cur) box.textContent = cur;
   }
-  function toggleMute() { muted = !muted; $('wsMu').textContent = muted ? '🔇' : '🔊'; var s = U.stories[si]; muted ? au && au.pause() : playM(s.music_url); }
+  function toggleMute() {
+    // الكتم بغيّر الصوت بس: مفيش إعادة تحميل ولا رجوع لأول الأغنية.
+    muted = !muted;
+    $('wsMu').textContent = muted ? '🔇' : '🔊';
+    if (au) au.muted = muted;
+    var s = U && U.stories ? U.stories[si] : null;
+    if (!muted && s && s.music_url && (!au || !au.getAttribute('data-u'))) playM(s.music_url);
+  }
 
   /* ----------------------------- العارض ----------------------------- */
   function setP(k, v) {

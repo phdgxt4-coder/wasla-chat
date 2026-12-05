@@ -322,6 +322,12 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
+// صفحة «عن وصلة»
+app.get('/about', (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache');
+  res.sendFile(path.join(__dirname, 'public', 'about.html'));
+});
+
 app.get('/healthz', (req, res) => {
   const out = { ok: true, host: require('os').hostname(), started: BOOT_AT, pid: process.pid };
   if (req.query.diag === '1') {
@@ -1088,7 +1094,7 @@ app.delete('/api/stories/:id', requireUser, (req, res) => {
 });
 
 // Feed: public text posts and photo posts. Likes and comments on both.
-const FEED_SQL = `SELECT p.id, p.user_id, p.kind, p.body, p.file, p.video_url, p.video_host, p.shares, p.created_at, u.username, u.name, u.avatar,
+const FEED_SQL = `SELECT p.id, p.user_id, p.kind, p.body, p.file, p.video_url, p.video_host, p.shares, p.created_at, u.username, u.name, u.avatar, p.music_start AS mstart, p.music_len AS mlen,
   m.id AS mid, m.title AS mtitle, m.artist AS martist, m.lyrics AS mlyrics,
   (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id) AS likes,
   (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id AND l.user_id = ?) AS liked,
@@ -1103,7 +1109,7 @@ const viewPost = (r, meId) => ({
   saves: db.get('SELECT COUNT(*) AS n FROM post_saves WHERE post_id = ?', r.id).n,
   saved: !!db.get('SELECT 1 AS x FROM post_saves WHERE post_id = ? AND user_id = ?', r.id, meId),
   shares: r.shares || 0,
-  music: r.mid ? { id: String(r.mid), name: r.mtitle, artist: r.martist, lyrics: r.mlyrics || '', url: '/api/music/' + r.mid } : null,
+  music: r.mid ? { id: String(r.mid), name: r.mtitle, artist: r.martist, lyrics: r.mlyrics || '', url: '/api/music/' + r.mid, start: Number(r.mstart) || 0, len: Number(r.mlen) || 30 } : null,
 });
 function postMusicId(v) {
   const id = validId(v);
@@ -1140,6 +1146,12 @@ app.get('/api/videos', requireUser, (req, res) => {
   res.json({ videos: rows.map(r => viewPost(r, req.me.id)) });
 });
 
+// المقطع المختار من الأغنية: البداية بالثانية والطول (٣٠ ثانية كحد أقصى).
+const postClip = (start, len) => ({
+  start: Math.max(0, Math.min(3600, Math.round(Number(start) || 0))),
+  len: Math.max(1, Math.min(30, Math.round(Number(len) || 30))),
+});
+
 app.post('/api/posts', requireUser, (req, res) => {
   const key = 'post:' + req.me.id;
   if (postByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
@@ -1148,7 +1160,8 @@ app.post('/api/posts', requireUser, (req, res) => {
   if (req.body && req.body.music_id && !musicId) return res.status(400).json({ error: 'music_not_found' });
   if (!body && !musicId) return res.status(400).json({ error: 'bad_text' });
   postByUser.hit(key);
-  const info = db.run("INSERT INTO posts (user_id, kind, body, file, created_at, music_track_id) VALUES (?, 'text', ?, NULL, ?, ?)", req.me.id, body || '', Date.now(), musicId);
+  const clip = postClip(req.body && req.body.music_start, req.body && req.body.music_len);
+  const info = db.run("INSERT INTO posts (user_id, kind, body, file, created_at, music_track_id, music_start, music_len) VALUES (?, 'text', ?, NULL, ?, ?, ?, ?)", req.me.id, body || '', Date.now(), musicId, clip.start, clip.len);
   res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
 });
 
@@ -1162,7 +1175,8 @@ app.post('/api/posts/photo', requireUser, rawImage, (req, res) => {
   let saved;
   try { saved = uploads.saveImage(UPLOAD_ABS, req.body); } catch (e) { return uploadError(res, e); }
   uploadByUser.hit(key);
-  const info = db.run("INSERT INTO posts (user_id, kind, body, file, created_at, music_track_id) VALUES (?, 'photo', ?, ?, ?, ?)", req.me.id, caption, saved.name, Date.now(), musicId);
+  const clip = postClip(req.query.music_start, req.query.music_len);
+  const info = db.run("INSERT INTO posts (user_id, kind, body, file, created_at, music_track_id, music_start, music_len) VALUES (?, 'photo', ?, ?, ?, ?, ?, ?)", req.me.id, caption, saved.name, Date.now(), musicId, clip.start, clip.len);
   res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
 });
 
@@ -1423,6 +1437,27 @@ app.put('/api/chats/:username/timer', requireUser, (req, res) => {
 });
 
 // Private account. Turning it off accepts every waiting request.
+// تغيير اسم المستخدم نفسه (مش اسم العرض). بيتطلب الباسورد الحالي، والاسم لازم يكون فاضي ومش محجوز.
+const usernameByUser = makeLimiter({ limit: 5, windowMs: 60 * 60 * 1000 });
+app.post('/api/me/username', requireUser, async (req, res) => {
+  const key = 'un:' + req.me.id;
+  if (usernameByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const next = cleanUsername(body.username);
+  const password = typeof body.password === 'string' ? body.password : '';
+  if (!password || password.length > 128) return res.status(403).json({ error: 'wrong_password' });
+  usernameByUser.hit(key);
+  const row = db.get('SELECT pass_hash FROM users WHERE id = ?', req.me.id);
+  if (!row || !(await verifyPassword(password, row.pass_hash))) return res.status(403).json({ error: 'wrong_password' });
+  if (!validUsername(next) || next === BOT_USER) return res.status(400).json({ error: 'bad_username' });
+  if (next === String(req.me.username).toLowerCase()) return res.status(400).json({ error: 'same' });
+  if (db.get('SELECT id FROM users WHERE username = ?', next)) return res.status(409).json({ error: 'taken' });
+  try { db.run('UPDATE users SET username = ? WHERE id = ?', next, req.me.id); }
+  catch (e) { return res.status(409).json({ error: 'taken' }); }
+  usernameByUser.reset(key);
+  res.json({ user: meView(req.me.id) });
+});
+
 app.put('/api/me/privacy', requireUser, (req, res) => {
   const priv = req.body && req.body.private;
   if (typeof priv !== 'boolean') return res.status(400).json({ error: 'bad_value' });

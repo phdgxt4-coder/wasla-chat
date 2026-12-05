@@ -819,7 +819,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
   </section>
 
   <section id="paneMe" class="pane" aria-label="البروفايل">
-    <div class="prof">
+    <div class="prof" id="profBox">
       <div id="profCover" class="cover"></div>
       <div class="prof-head">
         <div id="profAv" class="prof-av"></div>
@@ -912,6 +912,12 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
             <textarea id="bioInput" class="input" style="padding:10px 14px;min-height:70px" maxlength="160" placeholder="نبذة عنك في سطرين"></textarea>
             <button id="dnSave" class="mini" type="button">حفظ</button>
             <p id="dnNote" class="muted" style="margin:0"></p>
+            <h4 class="sec-h">اسم المستخدم</h4>
+            <p class="muted" style="margin:0 0 6px">ده اللي الناس بتلاقيك بيه (@). لو غيرته، الاسم القديم بيبقى متاح لغيره.</p>
+            <input id="unInput" class="input" style="padding:10px 14px" type="text" maxlength="20" dir="ltr" placeholder="اسم المستخدم الجديد">
+            <input id="unPass" class="input" style="padding:10px 14px" type="password" maxlength="128" dir="ltr" placeholder="الباسورد الحالي">
+            <button id="unSave" class="mini" type="button">تغيير اسم المستخدم</button>
+            <p id="unNote" class="muted" style="margin:0"></p>
           </div>
         </details>
         <details class="set-row">
@@ -970,6 +976,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
             <div id="devList"></div>
           </div>
         </details>
+        <a class="set-row set-sum" href="/about"><span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg></span><span class="set-t">عن وصلة</span><svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
         <a class="set-row set-sum" href="/privacy.html"><span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></span><span class="set-t">عن وصلة وسياسة الخصوصية</span><svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
       </div>
       <p id="logoutHint" class="hint-txt" aria-live="polite"></p>
@@ -986,6 +993,11 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
       </div>
     </div>
   </section>
+
+  <div id="profScreen" class="prof-screen hidden" aria-label="بروفايل">
+    <div class="prof-bar"><button id="profBack" type="button" aria-label="رجوع">→</button><b id="profBackTitle"></b></div>
+    <div id="profHost"></div>
+  </div>
 
   <nav class="tabbar" aria-label="التنقل">
     <button type="button" data-tab="explore" title="استكشاف"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2.2 5.3-5.3 2.2 2.2-5.3z"/></svg><span>استكشاف</span></button>
@@ -1057,6 +1069,20 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 .reel-card-cap{font-size:.8rem;color:var(--muted);line-height:1.35}
 .reel-card-open{width:100%;border:0;background:none;color:#2dd4bf;font:inherit;font-size:.82rem;font-weight:700;text-align:start;padding:8px 10px 10px;cursor:pointer}
 .reel-card-broken{display:flex;align-items:center;justify-content:center;height:100%;min-height:160px;color:var(--muted);font-size:.85rem}
+
+/* اختيار مقطع الأغنية في منشور الصورة */
+.cp-clip{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;margin:8px 0 0;border:1px solid var(--line);border-radius:14px;background:var(--bg2);font-size:.85rem;color:var(--muted)}
+.cp-clip input[type=range]{flex:1;min-width:110px}
+.cp-clip select{background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:4px 6px;font:inherit}
+.cp-clip #cpClipLbl{color:var(--ink);font-variant-numeric:tabular-nums}
+.cp-clip #cpClipTry{border:1px solid var(--line);background:var(--card);color:#2dd4bf;border-radius:10px;padding:4px 10px;font:inherit;font-weight:700}
+
+/* البروفايل كشاشة لوحدها */
+.prof-screen{position:fixed;inset:0;z-index:120;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch}
+.prof-screen.hidden{display:none}
+.prof-bar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--bg);border-bottom:1px solid var(--line)}
+.prof-bar button{width:40px;height:40px;min-width:40px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:1.05rem}
+.prof-bar b{font-size:.95rem}
 </style>
   <header class="grp-bar">
     <button id="grpBack" class="back" type="button" aria-label="رجوع"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
@@ -1098,6 +1124,13 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
     <label class="sr" for="postText">اكتب منشور</label>
     <textarea id="postText" maxlength="500" placeholder="إيه اللي في بالك؟"></textarea>
     <div id="cpMusic" class="cp-music hidden"><span>🎵</span><b id="cpMusicName"></b><button type="button" id="cpMusicRm" aria-label="شيل الأغنية">✕</button></div>
+    <div id="cpClip" class="cp-clip hidden">
+      <span class="cp-clip-t">المقطع</span>
+      <input id="cpClipStart" type="range" min="0" max="0" step="1" value="0" aria-label="بداية المقطع">
+      <select id="cpClipLen" aria-label="طول المقطع"><option value="10">10 ث</option><option value="15">15 ث</option><option value="20">20 ث</option><option value="25">25 ث</option><option value="30" selected>30 ث</option></select>
+      <small id="cpClipLbl"></small>
+      <button type="button" id="cpClipTry">جرّب</button>
+    </div>
     <div id="cpPrev" class="cp-prev hidden"><img id="cpImg" alt=""><button type="button" id="cpRm" aria-label="شيل الصورة">✕</button></div>
   </div>
   <div id="cpPick" class="cp-pick hidden">

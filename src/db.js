@@ -26,6 +26,8 @@ const USER_COLUMNS = {
 // Post columns added later: video posts keep only an external link.
 const POST_COLUMNS = {
   surface: 'TEXT',
+  music_start: 'INTEGER NOT NULL DEFAULT 0',
+  music_len: 'INTEGER NOT NULL DEFAULT 30',
   video_url: 'TEXT',
   video_host: 'TEXT',
   shares: 'INTEGER NOT NULL DEFAULT 0', // how many times the reel was sent in a message
