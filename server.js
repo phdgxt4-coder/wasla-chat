@@ -2217,7 +2217,7 @@ app.post('/api/_cleanup_test_reels', (req, res) => {
   if (String(req.headers['x-cleanup'] || '') !== 'F4y47UBUSjYBjIyX2EFyKq') return res.status(404).type('text/plain').send('غير موجود');
   const ids = [228, 229, 230, 231, 232, 233, 234, 235, 236];
   const gone = [];
-  const tx = db.transaction(() => {
+  db.tx(() => {
     for (const id of ids) {
       const p = db.get('SELECT id, file FROM posts WHERE id = ?', id);
       if (!p) continue;
@@ -2225,7 +2225,6 @@ app.post('/api/_cleanup_test_reels', (req, res) => {
       gone.push(p.id);
     }
   });
-  tx();
   res.json({ deleted: gone });
 });
 
