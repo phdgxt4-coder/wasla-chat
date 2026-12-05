@@ -1012,19 +1012,18 @@ app.get('/api/music/:id', requireUser, (req, res) => {
 // ---------- بوستر الفيديو ----------
 // صورة كارت الفيديو: بنجيب أول فريم من كلاوديناري من السيرفر (المتصفح بيترفض عندهم بسبب referrers)
 // وبنكاشه على الديسك، وبيرجّع بلاسهولدر لو حصل أي خطأ — عشان الكارت مايفضلش أسود أبدًا.
-const POSTER_DIR = path.join(UPLOAD_ABS, '.posters');
-app.get('/api/poster/:id', requireUser, async (req, res) => {
+// كنس مجلد الكاش القديم بتاع البوسترات لو موجود من نسخة سابقة — مفيش كاش قدام كلاوديناري خلاص.
+try { fs.rmSync(path.join(UPLOAD_ABS, '.posters'), { recursive: true, force: true }); } catch (e) { /* ignore */ }
+
+// بوستر الفيديو: بنرجّع تحويل (302) لرابط أول فريم على كلاوديناري نفسه.
+// مفيش سحب ولا كاش على سيرفرنا — المتصفح بيجيب الصورة من الـCDN بتاعهم مباشرة.
+app.get('/api/poster/:id', requireUser, (req, res) => {
   const id = validId(req.params.id);
   const row = id ? db.get('SELECT video_url FROM posts WHERE id = ?', id) : null;
-  const out = await cloudinaryHost.fetchPoster(row && row.video_url, { dir: POSTER_DIR });
-  const immutable = out.type === 'image/jpeg';
-  res.set({
-    'Content-Type': out.type,
-    'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=3600',
-    'X-Content-Type-Options': 'nosniff',
-  });
-  if (out.key) res.set('ETag', '"' + out.key + '"');
-  res.send(out.body);
+  const url = row ? cloudinaryHost.posterUrlFor(row.video_url) : null;
+  if (!url) return res.status(404).json({ error: 'no_poster' });
+  res.set('Cache-Control', 'private, max-age=3600');
+  res.redirect(302, url);
 });
 
 app.post('/api/stories/music', requireUser, (req, res) => {

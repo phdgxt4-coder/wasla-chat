@@ -1,15 +1,14 @@
-// بوستر الفيديو: بناء الرابط المسموح بس، الكاش على الديسك، والبلاسهولدر لما كلاوديناري يفشل.
+// بوستر الفيديو: بنبني رابط أول فريم على كلاوديناري بس، والمتصفح بيجيبه منهم مباشرة.
+// مفيش بروكسي ولا كاش على سيرفرنا (سياسة استخدام كلاوديناري بند 4.2).
 import { createRequire } from 'node:module';
-import { mkdtempSync, existsSync, readdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 let failures = 0;
-function ok(cond, label) {
-  console.log((cond ? 'PASS ' : 'FAIL ') + label);
-  if (!cond) failures++;
-}
+const ok = (c, l) => { console.log((c ? 'PASS ' : 'FAIL ') + l); if (!c) failures++; };
 
 const env = { CLOUDINARY_ACCOUNTS: 'acc1:p1,acc2:p2' };
 const c = require('../src/video-hosts/cloudinary.js');
@@ -21,20 +20,16 @@ ok(c.posterUrlFor('https://example.com/x.mp4', env) === null, 'بيرفض أي �
 ok(c.posterUrlFor('https://res.cloudinary.com/acc1/video/upload/../etc/passwd.mp4', env) === null, 'بيرفض مسار فيه رجوع لفوق');
 ok(c.posterUrlFor('https://res.cloudinary.com/acc1/image/upload/v1/x.jpg', env) === null, 'بيرفض مسار صورة مش فيديو');
 ok(c.posterUrlFor('', env) === null, 'بيرفض الفاضي');
+ok(typeof c.fetchPoster === 'undefined', 'مفيش دالة بتنزّل الصورة على سيرفرنا خلاص');
 
-const dir = mkdtempSync(join(tmpdir(), 'posters-'));
-let calls = 0;
-const good = async () => { calls++; return { ok: true, status: 200, arrayBuffer: async () => new Uint8Array([0xff, 0xd8, 0xff, 1, 2, 3]).buffer }; };
-const one = await c.fetchPoster('https://res.cloudinary.com/acc1/video/upload/v1/abc.mp4', { env, dir, fetch: good });
-ok(one.type === 'image/jpeg' && one.body.length === 6 && !one.cached, 'أول طلب بيجيب الصورة من كلاوديناري');
-const two = await c.fetchPoster('https://res.cloudinary.com/acc1/video/upload/v1/abc.mp4', { env, dir, fetch: good });
-ok(two.type === 'image/jpeg' && two.cached && calls === 1, 'تاني طلب بيتقدّم من الكاش على الديسك');
-ok(readdirSync(dir).length === 1, 'الكاش بيتخزن كملف واحد');
-const bad = await c.fetchPoster('https://res.cloudinary.com/acc1/video/upload/v1/zzz.mp4', { env, dir, fetch: async () => ({ ok: false, status: 403 }) });
-ok(bad.type === 'image/svg+xml' && String(bad.body).indexOf('<svg') === 0, 'لو كلاوديناري رفض، بيرجع بلاسهولدر SVG');
-const blocked = await c.fetchPoster('https://res.cloudinary.com/evil/video/upload/v1/x.mp4', { env, dir, fetch: good });
-ok(blocked.type === 'image/svg+xml', 'حساب مش بتاعنا ما بيوصلش للشبكة أصلًا');
-ok(existsSync(join(dir, readdirSync(dir)[0])), 'ملف الكاش موجود على الديسك');
+const cloud = readFileSync(join(ROOT, 'src/video-hosts/cloudinary.js'), 'utf8');
+ok(!/writeFile|createWriteStream/.test(cloud), 'مفيش كاش على الديسك في موديول كلاوديناري');
+
+const srv = readFileSync(join(ROOT, 'server.js'), 'utf8');
+const route = (srv.match(/app\.get\('\/api\/poster\/:id'[\s\S]*?\n\}\);/) || [''])[0];
+ok(route.length > 0, 'راوت البوستر موجود');
+ok(/res\.redirect\(302, url\)/.test(route), 'الراوت بيرجّع تحويل لرابط كلاوديناري مش بايتس');
+ok(!/posterDir|\.posters|fetchPoster/.test(srv), 'مفيش مجلد كاش للبوسترات في السيرفر');
 
 if (failures) { console.log('FAILURES ' + failures); process.exit(1); }
 console.log('ALL PASS');

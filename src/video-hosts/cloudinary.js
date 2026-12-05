@@ -87,6 +87,8 @@ async function uploadTo(account, buffer, { mimetype = 'video/mp4', filename = 'v
 function allowedClouds(env) {
   return new Set(parseAccounts(env).map(a => String(a.cloud).toLowerCase()));
 }
+// بنبني رابط أول فريم ونرجّعه للمتصفح يطلبه من كلاوديناري مباشرة — مفيش بروكسي ولا كاش عندنا،
+// عشان مايبقاش فيه طبقة كاش قدام CDN بتاعهم (سياسة الاستخدام، بند 4.2).
 function posterUrlFor(videoUrl, env) {
   const u = String(videoUrl || '').trim();
   const m = u.match(/^https:\/\/res\.cloudinary\.com\/([A-Za-z0-9_-]+)\/video\/upload\/(.+)$/);
@@ -100,38 +102,8 @@ function posterUrlFor(videoUrl, env) {
   if (!rest) return null;
   return 'https://res.cloudinary.com/' + cloud + '/video/upload/so_0/' + rest + '.jpg';
 }
-const PLACEHOLDER_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 16" width="9" height="16">' +
-  '<rect width="9" height="16" fill="#0e1420"/>' +
-  '<circle cx="4.5" cy="8" r="1.6" fill="#2dd4bf" opacity=".55"/></svg>';
-// بيرجّع { body, type, cached } — ومابيرميش أبدًا: أي فشل بيرجع البلاسهولدر.
-async function fetchPoster(videoUrl, opts) {
-  const env = (opts && opts.env) || process.env;
-  const dir = opts && opts.dir;
-  const target = posterUrlFor(videoUrl, env);
-  if (!target) return { body: Buffer.from(PLACEHOLDER_SVG), type: 'image/svg+xml', cached: false };
-  const fs = require('fs');
-  const path = require('path');
-  const crypto = require('crypto');
-  const key = crypto.createHash('sha256').update(target).digest('hex');
-  const file = dir ? path.join(dir, key + '.jpg') : null;
-  if (file) {
-    try { const buf = fs.readFileSync(file); if (buf.length) return { body: buf, type: 'image/jpeg', cached: true, key }; } catch (_) {}
-  }
-  try {
-    const doFetch = (opts && opts.fetch) || fetch;
-    const r = await doFetch(target, { headers: { 'user-agent': 'WaslaPoster/1.0', accept: 'image/jpeg,image/*' } });
-    if (!r || !r.ok) throw new Error('poster_status_' + (r && r.status));
-    const buf = Buffer.from(await r.arrayBuffer());
-    if (!buf.length || buf.length > 4 * 1024 * 1024) throw new Error('poster_size');
-    if (file) { try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, buf); } catch (_) {} }
-    return { body: buf, type: 'image/jpeg', cached: false, key };
-  } catch (_) {
-    return { body: Buffer.from(PLACEHOLDER_SVG), type: 'image/svg+xml', cached: false, key };
-  }
-}
-
 module.exports = {
-  posterUrlFor, fetchPoster, PLACEHOLDER_SVG,
+  posterUrlFor,
   name: 'cloudinary',
   accounts: parseAccounts,
   enabled(env) { return parseAccounts(env).length > 0; },
