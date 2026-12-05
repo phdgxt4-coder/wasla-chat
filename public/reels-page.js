@@ -38,6 +38,19 @@ function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return
 function tagsOf(body){
   return esc(body).replace(/(^|\s)(#[\p{L}\p{N}_]+)/gu,function(m,a,t){return a+'<span class="tags">'+t+'</span>'});
 }
+// الرقم تحت الزر بيظهر بس لما يكون فيه رقم فعلاً. صفر = مفيش عنصر خالص (مش "٠" صغيرة باينة كأنها نقطة).
+function num(v,extra){
+  var n=Number(v)||0;
+  return n>0?('<span class="n'+(extra?' '+extra:'')+'">'+nf.format(n)+'</span>'):'';
+}
+function setN(btn,v,extra){
+  if(!btn)return;
+  var n=Number(v)||0;
+  var el=btn.querySelector('.n');
+  if(!n){if(el)el.remove();return}
+  if(!el){el=document.createElement('span');el.className='n'+(extra?' '+extra:'');btn.appendChild(el)}
+  el.textContent=nf.format(n);
+}
 function reelHtml(p,idx){
   var a=p.author||{},u=a.username||"",nm=a.name||u,mine=!!p.mine;
   var fol=!!a.following;
@@ -50,12 +63,12 @@ function reelHtml(p,idx){
       '<div class="av'+(fol?" fol":"")+'"><div class="pic">'+av+'</div>'+
         (mine||fol?"":'<button class="plus" data-a="fol" aria-label="متابعة">'+I.pl+'</button>')+
       '</div>'+
-      '<button class="act'+(p.liked?" on":"")+'" data-a="like" aria-label="إعجاب"><span class="ic">'+I.heart+'</span><span class="n">'+nf.format(p.likes||0)+'</span></button>'+
-      '<button class="act" data-a="cm" aria-label="التعليقات"><span class="ic">'+I.cm+'</span><span class="n cn">'+nf.format(p.comments||0)+'</span></button>'+
+      '<button class="act'+(p.liked?" on":"")+'" data-a="like" aria-label="إعجاب"><span class="ic">'+I.heart+'</span>'+num(p.likes)+'</button>'+
+      '<button class="act" data-a="cm" aria-label="التعليقات"><span class="ic">'+I.cm+'</span>'+num(p.comments,'cn')+'</button>'+
       '<button class="act'+(p.saved?" on":"")+'" data-a="save" aria-label="حفظ"><span class="ic">'+I.bk+'</span><span>حفظ</span></button>'+
-      '<button class="act" data-a="share" aria-label="مشاركة"><span class="ic">'+I.sh+'</span><span class="n">'+nf.format(p.shares||0)+'</span></button>'+
+      '<button class="act" data-a="share" aria-label="مشاركة"><span class="ic">'+I.sh+'</span>'+num(p.shares)+'</button>'+
     '</div>'+
-    '<div class="info"><div class="who">@'+esc(u)+
+    '<div class="info"><div class="who"><span class="un">@'+esc(u)+'</span>'+
       (mine?'':'<button class="fbtn'+(fol?" on":"")+'" data-a="fol">'+(fol?"أتابعه":"متابعة")+'</button>')+
       '</div>'+
       '<div class="cap" data-a="more">'+tagsOf(p.body||"")+'</div>'+
@@ -122,7 +135,7 @@ async function load(which){
 async function like(r,s){
   var d=await api('/api/posts/'+s.id+'/like',{method:'POST'});
   var a=r.querySelector('[data-a="like"]');
-  a.classList.toggle("on",!!d.liked);a.querySelector(".n").textContent=nf.format(d.likes||0);
+  a.classList.toggle("on",!!d.liked);setN(a,d.likes);
 }
 async function save(r,s){
   var d=await api('/api/posts/'+s.id+'/save',{method:'POST'});
@@ -221,7 +234,7 @@ $("#snd").onclick=function(){
   api('/api/posts/'+pid+'/comments',{method:'POST',body:{body:t}}).then(function(){
     addC($("#list"),(ME&&ME.name)||"أنا",t);$("#inp").value="";
     var s=state.find(function(x){return String(x.id)===String(pid)});
-    if(s){s.comments=(s.comments||0)+1;var r=reel(active);if(r){var cn=r.querySelector(".cn");if(cn)cn.textContent=nf.format(s.comments)}}
+    if(s){s.comments=(s.comments||0)+1;var r=reel(active);if(r)setN(r.querySelector('[data-a="cm"]'),s.comments,'cn')}
     $("#shT").textContent="التعليقات · "+nf.format((s&&s.comments)||0);
   },function(){toast("التعليق مش متاح دلوقتي")});
 };

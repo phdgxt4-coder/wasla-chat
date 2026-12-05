@@ -455,10 +455,10 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 .ttl-badge.gold{color:#f5d98b;border-color:rgba(233,196,106,.55);background:rgba(233,196,106,.12)}
 .ttl-badge.teal{color:#7ff0dd;border-color:rgba(45,212,191,.5);background:rgba(45,212,191,.12)}
 .post-video{width:100%;border-radius:14px;display:block;background:#000;max-height:70vh}
-.reels{position:fixed;inset:0;z-index:120;background:#000;display:flex;flex-direction:column}
+.reels{position:fixed;inset:0;z-index:120;background:#000;display:flex;flex-direction:column;min-height:0}
 .reels.hidden{display:none}
 /* الريلز جوه التطبيق: نفس الشاشة الجديدة بس من غير صفحة جديدة ولا إعادة تحميل ولا سبلاش. */
-.reels-frame{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;z-index:5}
+.reels-frame{position:relative;flex:1 1 auto;min-height:0;width:100%;height:100%;border:0;background:#000;z-index:5;display:block}
 .reels.embedded>#reelsFrame{display:block}
 .reels.embedded>:not(#reelsFrame):not(.tabbar){display:none!important}
 .reels-feed{flex:1;overflow-y:auto;scroll-snap-type:y mandatory;-webkit-overflow-scrolling:touch}
@@ -527,6 +527,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 </style>
 <link rel="stylesheet" href="/redesign.css">
 <link rel="stylesheet" href="/modern.css">
+<link rel="stylesheet" href="/perf.css">
 <link rel="stylesheet" href="/entry.css">
 <link rel="stylesheet" href="/intro.css">
 </head>
@@ -1178,6 +1179,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 </div>
 <script src="/explore.js" defer></script>
 <script src="/app.js" defer></script>
+<script src="/perf.js" defer></script>
 <script src="/tags.js" defer></script>
 <section id="reels" class="reels hidden" role="dialog" aria-modal="true" aria-label="فيديوهات">
   <iframe id="reelsFrame" class="reels-frame" title="ريلز" src="about:blank" allow="autoplay; fullscreen; encrypted-media" referrerpolicy="same-origin"></iframe>
