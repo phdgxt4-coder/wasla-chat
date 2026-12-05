@@ -14,6 +14,8 @@ html,body{height:100%;margin:0;background:#000;color:var(--ink);font-family:Cair
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .app{position:relative;height:100%;max-width:480px;margin:0 auto;overflow:hidden;background:#000}
+/* جوه التطبيق الريل بيملا الشاشة كلها مهما كان عرضها (تابلت كمان): مفيش أعمدة سودا على الجناب. */
+html.embed .app{max-width:none}
 .feed{position:absolute;inset:0;overflow-y:scroll;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:none}
 .feed::-webkit-scrollbar{display:none}
 .reel{position:relative;height:100%;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden;user-select:none;-webkit-user-select:none}
@@ -82,8 +84,8 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .nv .pl{width:44px;height:30px;border-radius:12px;background:var(--acc);color:#04201c;display:grid;place-items:center}
 .nv .pl svg{width:20px;height:20px;stroke-width:3}
 .bdg{position:absolute;top:-4px;inset-inline-start:calc(50% + 4px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--acc);color:#04201c;font-size:11px;font-weight:800;display:grid;place-items:center}
-.pill{position:absolute;top:calc(env(safe-area-inset-top,0px) + 66px);left:50%;transform:translateX(-50%);z-index:6;padding:7px 16px;border-radius:99px;background:var(--acc);color:#04201c;font-size:13px;font-weight:800;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .25s}
-.pill.show{opacity:1}
+.pill{position:absolute;top:calc(env(safe-area-inset-top,0px) + 60px);left:50%;transform:translateX(-50%);z-index:6;padding:5px 12px;border-radius:99px;background:rgba(4,32,28,.82);color:#dff7f2;font-size:11.5px;font-weight:700;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .3s;max-width:80%}
+.pill.show{opacity:.94}
 .sheet.share .send{display:none}
 .row{align-items:center;justify-content:space-between}
 .row button{padding:6px 16px;border-radius:99px;background:var(--glass);border:1px solid var(--glass-b);font-size:13px;font-weight:600}

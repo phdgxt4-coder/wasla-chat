@@ -185,7 +185,15 @@ function openShare(s,r){
 }
 var WA=(function(){
   var cur=null,epoch=0,want=false,uP=false,muted=false,blocked=false,unAt=0,me=Math.random().toString(36).slice(2);
-  function pill(on){var p=document.getElementById("pill");if(p)p.classList.toggle("show",on)}
+  // التنبيه بيظهر مرة أو مرتين بسرعة ويختفي لوحده، ومش بيفضل فوق الفيديو.
+  var pillN=0,pillT=0;
+  function pill(on){
+    var p=document.getElementById("pill");if(!p)return;
+    if(!on){clearTimeout(pillT);p.classList.remove("show");return}
+    if(pillN>=2){p.classList.remove("show");return}
+    pillN++;p.classList.add("show");
+    clearTimeout(pillT);pillT=setTimeout(function(){p.classList.remove("show")},2400);
+  }
   function stop(){var c=cur;if(!c)return;c.els.forEach(function(e){try{e.pause()}catch(x){}});cur=null;want=false}
   function claim(o,list){epoch++;stop();if(EMBED){try{window.parent.postMessage({wasla:"audio"},location.origin)}catch(x){}}cur={o:o,els:list.filter(Boolean)};want=true;uP=false;return epoch}
   function play(){

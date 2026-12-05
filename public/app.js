@@ -1249,7 +1249,7 @@ function buildPost(p) {
   if (p.music) card.append(buildPostMusic(p.music));
   if (p.photo) card.append(el('img', { class: 'post-img', src: p.photo, alt: 'صورة من ' + name, loading: 'lazy', decoding: 'async' }));
   if (p.video) {
-    const v = el('video', { class: 'post-video', src: p.video, controls: '', playsinline: '', preload: 'metadata' });
+    const v = el('video', { class: 'post-video', src: p.video, controls: '', playsinline: '', preload: 'none' });
     // أول ما الفيديو يشتغل فعلاً بنسجله متفرج عليه، عشان يختفي في الجلسة الجديدة.
     v.addEventListener('playing', () => markWatched(p.id), { once: true });
     card.append(v);
@@ -1296,6 +1296,13 @@ function renderFeed() {
   const box = $('#feed');
   if (!box) return;
   const view = feedView();
+  // أول تحميل: هيكل بحجم البطاقة بدل شاشة فاضية أو رسالة "مفيش منشورات" بتروح وتيجي.
+  if (!view.length && S.feedBusy && window.WaslaSkeleton) {
+    box.innerHTML = window.WaslaSkeleton(3);
+    $('#feedEmpty').classList.add('hidden');
+    $('#feedMore').classList.add('hidden');
+    return;
+  }
   // مع فلتر مشوي، بنفضي القايمة الأول عشان المنشورات اللي مش مطابقة تختفي فعلاً.
   if ((S.feedFilter || 'all') !== 'all') box.replaceChildren();
   syncList(box, view, p => 'p' + p.id, postSig, buildPost);
@@ -1313,7 +1320,7 @@ function renderFeed() {
     end.textContent = 'وصلت لآخر المنشورات هنا.';
     end.classList.toggle('hidden', S.feedMore || empty);
   }
-  $('#feedEmpty').classList.toggle('hidden', view.length > 0);
+  $('#feedEmpty').classList.toggle('hidden', view.length > 0 || S.feedBusy);
   $('#feedEmpty').textContent = S.feed.length && !view.length
     ? 'مفيش منشورات بالفلتر ده.'
     : (S.feedScope === 'following' ? 'لسه مفيش منشورات من الناس اللي بتتابعهم.' : 'لسه مفيش منشورات. كن أول واحد.');
@@ -1747,9 +1754,17 @@ async function openProfile(username) {
   }
   const pane = $('#paneMe');
   pane.dataset.user = username;
+  const cachedProf = profCache[String(username || '').toLowerCase()];
+  if (cachedProf) paintProfile(cachedProf.p, cachedProf.items);
   try {
     const r = await api('GET', '/api/profile/' + encodeURIComponent(username));
     const p = r.profile;
+    profCache[String(username || '').toLowerCase()] = { p, items: r.items };
+    paintProfile(p, r.items);
+  } catch (e) { toast(errText(e)); }
+}
+// رسم البروفايل منفصل عن الجلب: نفس الشكل بالظبط، بس بيترسم فورًا من الكاش وبعدها بيتحدّث.
+function paintProfile(p, items) {
     $('#profCover').style.backgroundImage = p.cover ? `url("${p.cover}")` : '';
     $('#profCover').classList.toggle('has', !!p.cover);
     $('#profAv').replaceChildren();
@@ -1778,18 +1793,18 @@ async function openProfile(username) {
     $('#profMine').classList.toggle('hidden', !p.isMe);
     $('#profOther').classList.toggle('hidden', p.isMe);
     $('#profAdd').onclick = async () => { await addContact(p.username); showTab('chat'); };
-    const photos = r.items.filter(it => it.photo);
+    const photos = (items || []).filter(it => it.photo);
     $('#profGrid').replaceChildren(...photos.map(it => el('a', { class: 'prof-tile', href: it.photo, target: '_blank', rel: 'noopener' }, [
       el('img', { src: it.photo, alt: 'صورة من ' + p.username, loading: 'lazy', decoding: 'async' }),
     ])));
     $('#profGrid').classList.toggle('hidden', photos.length === 0);
-    $('#profItems').replaceChildren(...(r.items.length ? r.items.map(it => {
+    $('#profItems').replaceChildren(...(items && items.length ? items.map(it => {
       const c = buildPost(it);
       patchPost(c, it);
       return c;
     }) : [el('p', { class: 'muted', text: 'مفيش منشورات لسه' })]));
-  } catch (e) { toast(errText(e)); }
 }
+const profCache = {};
 async function deletePost(card) {
   const p = card._p;
   if (!confirm('تمسح البوست ده؟')) return;
@@ -2596,13 +2611,29 @@ function closeOverlays() {
     S.profileUser = null;
   }
 }
+// كل تاب بيفتكر مكان السكرول بتاعه، فمش بيرجع لأول القايمة كل ما تتنقل بين التابات.
+const SCROLLERS = { chat: '.contacts', explore: '.post-wrap', me: '.prof', settings: '.set' };
+const scrollMem = {};
+function paneScroller(name) {
+  const pane = document.getElementById('pane' + String(name || '')[0].toUpperCase() + String(name || '').slice(1));
+  if (!pane) return null;
+  return pane.querySelector(SCROLLERS[name] || '.prof') || pane;
+}
 function showTab(name) {
   // شريط التابات بيفضل ظاهر فوق الريلز، فأي تاب بيقفل الريل ويرجع للتطبيق.
+  const prevName = S.tab;
+  if (prevName && prevName !== name) {
+    const prevSc = paneScroller(prevName);
+    if (prevSc) scrollMem[prevName] = prevSc.scrollTop;
+  }
   if (window.WaslaReels && document.getElementById('reels') && !document.getElementById('reels').classList.contains('hidden')) window.WaslaReels.close();
   closeOverlays();
   if (name !== 'settings') S.tab = name;
   for (const b of $$('[data-tab]')) b.classList.toggle('on', b.dataset.tab === name);
   for (const p of $$('.pane')) p.classList.toggle('on', p.id === 'pane' + name[0].toUpperCase() + name.slice(1));
+  // الشاشة بترجع لنفس المكان اللي سبتها فيه، مش لأول القايمة.
+  const nextSc = paneScroller(name);
+  if (nextSc && scrollMem[name] != null) requestAnimationFrame(() => { try { nextSc.scrollTop = scrollMem[name]; } catch (e) {} });
   if (name === 'explore') { renderFeed(); if (!S.feed.length) loadFeed(true); }
   if (name === 'me' && !S.profileUser) openProfile(S.me);
 }
