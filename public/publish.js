@@ -3,7 +3,7 @@
 (function () {
   var $ = function (s) { return document.querySelector(s); };
   var embed = /(^|&)embed=1(&|$)/.test(location.search.slice(1));
-  var state = { type: 'post', img: null, vid: null, bg: 0, track: null, start: 0, len: 30, dur: 0, busy: false, abort: null, cancelled: false };
+  var state = { type: 'post', img: null, vid: null, bg: 0, track: null, start: 0, len: 30, dur: 0, busy: false, abort: null, cancelled: false, token: '' };
   var audio = null;
   var HINT = {
     post: 'منشور نصي، أو صورة مع كلامك.',
@@ -37,6 +37,7 @@
       xhr.open('POST', path, true);
       xhr.withCredentials = true;
       xhr.setRequestHeader('content-type', mime || blob.type || 'application/octet-stream');
+      if (state.token) xhr.setRequestHeader('x-upload-token', state.token);
       xhr.upload.onprogress = function (e) { if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100)); };
       xhr.onload = function () {
         state.abort = null;
@@ -204,6 +205,7 @@
     var text = $('#pubText').value.trim();
     var btn = $('#pubGo'), cancel = $('#pubCancel');
     state.busy = true; state.cancelled = false; btn.disabled = true; btn.textContent = '…';
+    state.token = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
     cancel.classList.remove('hidden');
     cancel.textContent = 'إلغاء';
     try {
@@ -282,6 +284,8 @@
     $('#pubGo').onclick = publish;
     $('#pubCancel').onclick = function () {
       state.cancelled = true;
+      // بنبلّغ السيرفر بالتوكن عشان لو الرفع كان خلص مايعملش البوست أصلًا.
+      if (state.token) { try { api('/api/uploads/' + state.token + '/cancel', { method: 'POST' }).catch(function () {}); } catch (e) {} }
       if (state.abort) { try { state.abort.abort(); } catch (e) {} return; }
       // مفيش رفع شغال دلوقتي (بنضغط/بنجهّز) — بنعلّم الإلغاء ونعرض إنه هيحصل حالًا.
       if (state.busy) { status('بنلغي…', 'bad'); $('#pubGo').textContent = 'إلغاء…'; }

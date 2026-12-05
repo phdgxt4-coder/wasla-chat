@@ -90,7 +90,7 @@ const songStory = ((after.groups || []).find(g => g.user && g.user.username === 
 ok(songStory && songStory.music_name === 'أغنية تجربة' && songStory.music_start === 4 && songStory.music_len === 15, 'the song and its clip are stored on the story');
 ok(songStory && songStory.music_url, 'the story carries a playable music url');
 const videoSrc = readFileSync(join(ROOT, 'server.js'), 'utf8');
-ok(/api\/posts\/video[\s\S]{0,1600}music_track_id/.test(videoSrc), 'reel uploads store the song too');
+ok(/api\/posts\/video[\s\S]{0,2600}music_track_id/.test(videoSrc), 'reel uploads store the song too');
 
 server.kill('SIGKILL');
 console.log(failures ? `\n${failures} FAIL` : '\nALL PASS');

@@ -1275,6 +1275,20 @@ app.post('/api/posts', requireUser, (req, res) => {
   res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
 });
 
+// إلغاء الرفع: العميل بيبعت توكن مع الرفع، ولو دوّس إلغاء بينادي /api/uploads/:token/cancel.
+// الرفع نفسه بياخد وقت (كلاوديناري)، فالتوكن بيوصل قبل ما البوست يتعمل وبنمنع إنشاؤه.
+const cancelledUploads = new Map();
+setInterval(() => {
+  const cut = Date.now() - 10 * 60 * 1000;
+  for (const [k, t] of cancelledUploads) if (t < cut) cancelledUploads.delete(k);
+}, 60 * 1000).unref();
+const uploadToken = (req) => String(req.headers['x-upload-token'] || '').slice(0, 64);
+app.post('/api/uploads/:token/cancel', requireUser, (req, res) => {
+  const t = String(req.params.token || '').slice(0, 64);
+  if (t) cancelledUploads.set(t, Date.now());
+  res.json({ ok: true });
+});
+
 app.post('/api/posts/photo', requireUser, rawImage, (req, res) => {
   const key = 'up:' + req.me.id;
   if (uploadByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
@@ -1286,6 +1300,8 @@ app.post('/api/posts/photo', requireUser, rawImage, (req, res) => {
   try { saved = uploads.saveImage(UPLOAD_ABS, req.body); } catch (e) { return uploadError(res, e); }
   uploadByUser.hit(key);
   const clip = postClip(req.query.music_start, req.query.music_len);
+  const pt = uploadToken(req);
+  if (pt && cancelledUploads.has(pt)) { cancelledUploads.delete(pt); return log('photo upload cancelled by client, post skipped: ' + req.me.id); }
   const info = db.run("INSERT INTO posts (user_id, kind, body, file, created_at, music_track_id, music_start, music_len) VALUES (?, 'photo', ?, ?, ?, ?, ?, ?)", req.me.id, caption, saved.name, Date.now(), musicId, clip.start, clip.len);
   postTags.saveTags(db, Number(info.lastInsertRowid), caption);
   res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
@@ -1315,6 +1331,8 @@ app.post('/api/posts/video', requireUser, rawVideo, async (req, res) => {
   const musicId = req.query.music_id ? postMusicId(req.query.music_id) : null;
   if (req.query.music_id && !musicId) return res.status(400).json({ error: 'music_not_found' });
   const clip = postClip(req.query.music_start, req.query.music_len);
+  const vt = uploadToken(req);
+  if (vt && cancelledUploads.has(vt)) { cancelledUploads.delete(vt); return log('video upload cancelled by client, post skipped: ' + req.me.id); }
   const info = db.run("INSERT INTO posts (user_id, kind, body, file, video_url, video_host, surface, created_at, music_track_id, music_start, music_len) VALUES (?, 'video', ?, NULL, ?, ?, ?, ?, ?, ?, ?)", req.me.id, caption || '', up.url, up.provider, surface, Date.now(), musicId, clip.start, clip.len);
   postTags.saveTags(db, Number(info.lastInsertRowid), caption || '');
   res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
