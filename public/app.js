@@ -1160,16 +1160,29 @@ function avatarNode(author, size) {
   return el('span', { class: cls, text: initial(author.username) });
 }
 
+// فلتر تبويب استكشاف: نفس قايمة المنشورات، بس مقصوصة أو مرتبة حسب الشريحة المختارة.
+function feedView() {
+  const f = S.feedFilter || 'all';
+  let list = S.feed.slice();
+  if (f === 'images') list = list.filter(p => p.photo);
+  else if (f === 'links') list = list.filter(p => /https?:\/\//i.test(p.body || ''));
+  else if (f === 'top') list.sort((a, b) => (b.likes + b.comments * 2) - (a.likes + a.comments * 2) || b.id - a.id);
+  return list;
+}
 function renderFeed() {
   const box = $('#feed');
-  syncList(box, S.feed, p => 'p' + p.id, postSig, buildPost);
-  for (const p of S.feed) {
+  if (!box) return;
+  const view = feedView();
+  syncList(box, view, p => 'p' + p.id, postSig, buildPost);
+  for (const p of view) {
     const card = box.querySelector(`[data-key="p${p.id}"]`);
     if (card) { card._p = p; patchPost(card, p); }
   }
-  $('#feedMore').classList.toggle('hidden', !S.feedMore || S.feed.length === 0);
-  $('#feedEmpty').classList.toggle('hidden', S.feed.length > 0);
-  $('#feedEmpty').textContent = S.feedScope === 'following' ? 'لسه مفيش منشورات من الناس اللي بتتابعهم.' : 'لسه مفيش منشورات. كن أول واحد.';
+  $('#feedMore').classList.toggle('hidden', !S.feedMore || view.length === 0);
+  $('#feedEmpty').classList.toggle('hidden', view.length > 0);
+  $('#feedEmpty').textContent = S.feed.length && !view.length
+    ? 'مفيش منشورات بالفلتر ده.'
+    : (S.feedScope === 'following' ? 'لسه مفيش منشورات من الناس اللي بتتابعهم.' : 'لسه مفيش منشورات. كن أول واحد.');
 }
 async function loadFeed(first) {
   if (S.feedBusy && !first) return;
@@ -1188,6 +1201,15 @@ async function loadFeed(first) {
     renderFeed();
   } catch (e) { if (seq === S.feedSeq) toast(errText(e)); }
   finally { if (seq === S.feedSeq) S.feedBusy = false; }
+}
+function setFeedFilter(f) {
+  S.feedFilter = f;
+  for (const b of $$('#exFilters [data-efilter]')) {
+    const on = b.dataset.efilter === f;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', String(on));
+  }
+  renderFeed();
 }
 function setFeedScope(scope) {
   if (S.feedScope === scope) return;
@@ -1407,7 +1429,7 @@ async function publishPost() {
     cpTrack = null;
     cpSync();
     closeComposer();
-    showTab('feed');
+    showTab('explore');
     renderFeed();
     toast('اتنشر');
   } catch (e) { toast(errText(e)); }
@@ -2184,7 +2206,7 @@ function showTab(name) {
   if (name !== 'settings') S.tab = name;
   for (const b of $$('[data-tab]')) b.classList.toggle('on', b.dataset.tab === name);
   for (const p of $$('.pane')) p.classList.toggle('on', p.id === 'pane' + name[0].toUpperCase() + name.slice(1));
-  if (name === 'feed') renderFeed();
+  if (name === 'explore') { renderFeed(); if (!S.feed.length) loadFeed(true); }
   if (name === 'me' && !S.profileUser) openProfile(S.me);
 }
 
@@ -2320,7 +2342,7 @@ function wire() {
       markChatViewed(S.chat);
       if (S.loaded.has(S.chat)) loadHistory(S.chat);
     }
-    if ($('#paneFeed').classList.contains('on')) loadFeed(true);
+    if ($('#paneExplore').classList.contains('on')) loadFeed(true);
     refreshBell();
   });
 }
@@ -2355,5 +2377,5 @@ boot();
 // استكشاف بيستخدم نفس كروت المنشورات ونفس صفحة البروفايل، مش نسخة تانية منهم.
 window.WaslaApp = {
   api, el, toast, errText, openProfile, buildPost, avatarNode, fmtDay, fmtTime,
-  state: S, showTab, loadContacts, openChat,
+  state: S, showTab, loadContacts, openChat, setFeedFilter,
 };

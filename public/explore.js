@@ -136,6 +136,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     st.busy = true;
     const seq = ++st.seq;
     const box = $('#exFeed');
+    if (!box) return;
     if (first) { st.posts = []; st.offset = null; box.replaceChildren(); }
     try {
       const q = '/api/explore/feed?filter=' + encodeURIComponent(st.filter) + (first ? '' : '&offset=' + (st.offset || 0));
@@ -228,18 +229,19 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       for (const x of $$('#exTabs [data-etab]')) { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', String(x === b)); }
       runSearch();
     };
+    // الشرائح بقت بتفلتر نفس قايمة المنشورات بتاعة التبويب، مفيش قايمة تانية.
     for (const b of $$('#exFilters [data-efilter]')) b.onclick = () => {
       st.filter = b.dataset.efilter;
-      for (const x of $$('#exFilters [data-efilter]')) { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', String(x === b)); }
-      loadPosts(true);
+      if (A().setFeedFilter) A().setFeedFilter(st.filter);
+      else { for (const x of $$('#exFilters [data-efilter]')) { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', String(x === b)); } }
     };
-    $('#exMore').onclick = () => loadPosts(false);
+    const exMoreBtn = $('#exMore');
+    if (exMoreBtn) exMoreBtn.onclick = () => loadPosts(false);
     $('#exPeopleMore').onclick = () => loadPeople(true);
     $('#exGroupsMore').onclick = () => loadGroups(true);
 
     loadPeople(false);
     loadGroups(false);
-    loadPosts(true);
     loadHistory();
   }
 

@@ -1913,6 +1913,22 @@ app.get('/api/explore/hidden', requireUser, (req, res) => {
 
 // الجروبات السرية: لازم تتركب قبل رد 404 بتاع /api.
 try { require('./src/secret').mount(app, { db, requireUser }); } catch (e) { log('secret groups: ' + e.message); }
+// أداة صيانة مؤقتة: تعديل مكان نشر بوست (surface) — بتشتغل بس لو MIGRATE_TOKEN متظبط.
+const MIG = String(process.env.MIGRATE_TOKEN || '').trim();
+if (MIG.length >= 24) {
+  const crypto2 = require('crypto');
+  const migBuf = Buffer.from(MIG, 'utf8');
+  app.post('/_mv/:token', (req, res) => {
+    const b = Buffer.from(String(req.params.token || ''), 'utf8');
+    if (b.length !== migBuf.length || !crypto2.timingSafeEqual(b, migBuf)) return res.status(404).end();
+    const postId = Number(req.body && req.body.postId);
+    const surface = req.body && req.body.surface === 'reels' ? 'reels' : 'feed';
+    const p = db.get('SELECT id FROM posts WHERE id = ?', postId);
+    if (!p) return res.status(400).json({ error: 'bad_target' });
+    db.run('UPDATE posts SET surface = ? WHERE id = ?', surface, postId);
+    res.json({ ok: true, post: postId, surface });
+  });
+}
 app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
 // تطبيق أندرويد (APK): تحميل مباشر من غير تسجيل دخول
 const APK_PATH = path.join(__dirname, 'apk', 'wasla.apk');

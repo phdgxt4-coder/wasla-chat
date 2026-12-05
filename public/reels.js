@@ -35,7 +35,7 @@
     load();
   }
   function restoreTab() {
-    var cur = (window.WaslaApp && WaslaApp.state && WaslaApp.state.tab) || 'feed';
+    var cur = (window.WaslaApp && WaslaApp.state && WaslaApp.state.tab) || 'explore';
     var bs = document.querySelectorAll('[data-tab]');
     for (var i = 0; i < bs.length; i++) bs[i].classList.toggle('on', bs[i].dataset.tab === cur);
   }
