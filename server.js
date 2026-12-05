@@ -41,6 +41,7 @@ const RESERVED = new Set([BOT_USER, 'admin', 'system']);
 const MUSIC_ADMIN_USERNAME = cleanUsername(process.env.MUSIC_ADMIN_USERNAME || 'admin');
 
 const db = openDatabase(path.join(DATA_DIR, 'wasla.db'));
+videoHosts.init(db); // حسابات كلاوديناري: بتتقرا من البيئة وبتتضاف لوحدها
 // Accounts that existed before this release start their inactivity clock now.
 accounts.backfillActivity(db, Date.now());
 const log = (...a) => console.log(new Date().toISOString(), ...a);
@@ -1301,7 +1302,8 @@ app.post('/api/import/video', importAuth, rawVideo, async (req, res) => {
   const surface = req.query.surface === 'feed' ? 'feed' : 'reels';
   let up;
   try {
-    up = await videoHosts.upload(buf, { mimetype: String(req.headers['content-type'] || 'video/mp4').split(';')[0], filename: 'video.mp4' });
+    // الاستيراد بالجملة بياخد من غير النسبة المحفوظة للناس العاديين.
+    up = await videoHosts.upload(buf, { mimetype: String(req.headers['content-type'] || 'video/mp4').split(';')[0], filename: 'video.mp4', reserve: true });
   } catch (e) {
     if (e && e.code === 'no_video_host') return res.status(503).json({ error: 'video_host_missing' });
     log('import video upload failed: ' + ((e && (e.detail || e.message)) || 'unknown'));
