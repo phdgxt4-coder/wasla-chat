@@ -11,7 +11,7 @@
   mp.style.strokeDasharray=Lp+' '+Lp;mp.style.strokeDashoffset=Lp;
   function nearest(x,y,a,b){var best=1e9,bl=a;for(var l=a;l<=b;l+=3){var p=mp.getPointAtLength(l),d=Math.hypot(p.x-x,p.y-y);if(d<best){best=d;bl=l}}return bl}
   var fc=nearest(705,362,Lp*.3,Lp*.8)/Lp, fx=nearest(518,288,0,fc*Lp)/Lp;   // الوصول للشخص التاني / أول مرور في النص
-  var T0=1500,D1=1500,D2=1300,hd=$('hd'),cross=document.querySelector('.cross'),lit=false,crossed=false,t0=null;
+  var T0=600,D1=800,D2=600,hd=$('hd'),cross=document.querySelector('.cross'),lit=false,crossed=false,t0=null;
   function ease(u){return u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2}
   function out(u){return 1-Math.pow(1-u,3)}
   function setP(p){mp.style.strokeDashoffset=Lp*(1-p);var q=mp.getPointAtLength(p*Lp);hd.setAttribute('cx',q.x);hd.setAttribute('cy',q.y)}
@@ -52,7 +52,7 @@
     close();
   }
   setInterval(check,250);
-  document.querySelector('.sw').addEventListener('animationend',function(){setTimeout(function(){ready=true;check()},1800)});
-  setTimeout(function(){ready=true},9000);
+  document.querySelector('.sw').addEventListener('animationend',function(){setTimeout(function(){ready=true;check()},600)});
+  setTimeout(function(){ready=true},3200);
   s.addEventListener('click',function(){ready=true;check()});
 })();
