@@ -2072,9 +2072,9 @@ async function openSaved() {
 
 async function sendReel(peer, postId) {
   const id = Number(postId) || 0;
-  if (!id || !peer) return;
+  if (!id || !peer) return false;
   const info = S.contactInfo.get(peer);
-  if (info && info.isBot) { toast('البوت مش بيشوف الفيديوهات'); return; }
+  if (info && info.isBot) { toast('البوت مش بيشوف الفيديوهات'); return false; }
   const cid = uid();
   const replyTo = takeReplyId();
   const local = { key: 'c' + cid, cid, from: S.me, to: peer, text: '', ts: Date.now(), kind: 'reel', enc: true, likes: 0, liked: false, mine: true, replyTo };
@@ -2085,10 +2085,12 @@ async function sendReel(peer, postId) {
     local.text = await seal(peer, { t: '', r: String(id) });
     wsSend({ type: 'message', to: peer, text: local.text, enc: 1, kind: 'reel', cid, replyTo, postId: id });
     toast('اتبعت');
+    return true;
   } catch (e) {
     local.failed = true;
     renderMessages(false);
     toast(e.nokey ? 'الشخص ده لسه مش جاهز للشات المشفر' : errText(e));
+    return false;
   }
 }
 
