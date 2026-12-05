@@ -363,6 +363,7 @@ function enterApp() {
     : 'حسابك غير مربوط ببريد مؤكد؛ تسجيل الخروج سيحذف الحساب وبياناته نهائيًا بعد تأكيدك.';
   connect();
   loadContacts();
+  if (window.WaslaGroups) window.WaslaGroups.init();
   loadStories();
   if (!S.feed.length) loadFeed(true);
   if (!S.chat) renderContacts();
@@ -599,7 +600,9 @@ function onEvent(d) {
       if (m) { m.likes = d.likes; patchMsgById(d.id); }
       break;
     }
-    default: break;
+    default:
+      if (typeof d.type === 'string' && d.type.startsWith('group_') && window.WaslaGroups) window.WaslaGroups.onEvent(d);
+      break;
   }
 }
 

@@ -1471,6 +1471,9 @@ app.delete('/api/comments/:id', requireUser, (req, res) => {
   res.json({ ok: true });
 });
 
+// Encrypted groups (routes under /api/groups).
+require('./src/groups').mount(app, { db, requireUser, sendTo, isContact, isBlockedEither });
+
 // Static client. Unknown API paths get JSON, not the page.
 app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
 app.use(express.static(path.join(__dirname, 'public'), {

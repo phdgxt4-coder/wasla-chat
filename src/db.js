@@ -290,6 +290,7 @@ function openDatabase(file) {
     try { const r = fn(); db.exec('COMMIT'); return r; }
     catch (e) { try { db.exec('ROLLBACK'); } catch (_) { /* already closed */ } throw e; }
   };
+  db.exec(require('./groups').SCHEMA); // encrypted groups (tables are only added, never changed)
   return {
     engine,
     run: (sql, ...p) => stmt(sql).run(...p),

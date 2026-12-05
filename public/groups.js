@@ -1,0 +1,368 @@
+'use strict';
+// وصلة: الجروبات المشفرة. بتستخدم دوال app.js (S, api, el, seal, openSealed...).
+// كل جروب له مفتاح AES-GCM بيتعمل على جهاز اللي أنشأه، ومتغلف لكل عضو بنفس طريقة الشات الخاص.
+// السيرفر مش بيشوف المفتاح ولا الرسايل. لما حد يخرج أو يتشال، أي عضو بيعمل مفتاح جديد للباقيين.
+(function () {
+  const G = {
+    list: [], detail: new Map(), raw: new Map(), aes: new Map(), msgs: new Map(), last: new Map(),
+    open: null, busy: new Set(), ready: false,
+  };
+  const GERR = {
+    bad_name: 'اكتب اسم للجروب', bad_members: 'اختار أعضاء من جهات الاتصال بس', bad_keys: 'حصلت مشكلة في المفاتيح، جرب تاني',
+    forbidden: 'ده للأدمن بس', not_found: 'الجروب ده مش موجود', bad_link: 'الرابط ده مش شغال', group_full: 'الجروب اتملى',
+    bad_member: 'مينفعش تضيف الشخص ده', already_member: 'هو موجود في الجروب', too_many: 'محاولات كتير، استنى شوية',
+    needs_rotation: 'بنجهز مفتاح جديد للجروب', stale_epoch: 'المفتاح اتغير، جرب تاني', no_keys: 'افتح الشات المشفر الأول',
+    cannot_remove_admin: 'مينفعش تشيل أدمن',
+  };
+  const gErr = e => (e && e.network) ? 'مفيش اتصال بالإنترنت' : (GERR[e && e.data && e.data.error] || 'حصلت مشكلة، جرب تاني');
+  const $g = id => document.getElementById(id);
+
+  // ----- keys -----
+  // A wrapped key records who sealed it, because the opener needs that person's public key.
+  async function wrapFor(username, rawK) {
+    const sealed = await seal(username, { k: b64(rawK) });
+    return b64(enc_.encode(JSON.stringify({ by: S.me, c: sealed })));
+  }
+  async function unwrap(w) {
+    const o = JSON.parse(dec_.decode(unb64(w)));
+    const r = await openSealed(o.by, o.c);
+    return unb64(r.k);
+  }
+  const newKey = () => crypto.getRandomValues(new Uint8Array(32));
+  const aesFrom = raw => crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+  async function storeKeys(id, keys) {
+    if (!G.raw.has(id)) { G.raw.set(id, new Map()); G.aes.set(id, new Map()); }
+    for (const k of keys) {
+      if (G.raw.get(id).has(k.epoch)) continue;
+      try {
+        const raw = await unwrap(k.wrapped);
+        G.raw.get(id).set(k.epoch, raw);
+        G.aes.get(id).set(k.epoch, await aesFrom(raw));
+      } catch (e) { /* this epoch cannot be opened on this device */ }
+    }
+  }
+  async function sealText(id, epoch, text) {
+    const key = G.aes.get(id) && G.aes.get(id).get(epoch);
+    if (!key) throw new Error('nokey');
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc_.encode(JSON.stringify({ t: text }))));
+    return b64(concat(iv, ct));
+  }
+  async function openText(id, m) {
+    if (m.deleted) return '';
+    const key = G.aes.get(id) && G.aes.get(id).get(m.epoch);
+    if (!key) return null;
+    try {
+      const raw = unb64(m.text);
+      const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12) }, key, raw.slice(12));
+      return JSON.parse(dec_.decode(pt)).t;
+    } catch (e) { return null; }
+  }
+
+  // ----- loading -----
+  async function loadList() {
+    try { G.list = (await api('GET', '/api/groups')).groups; } catch (e) { return; }
+    renderList();
+    for (const g of G.list) if (!g.pending && g.last && !G.last.has(g.id)) loadDetail(g.id).then(() => previewOf(g)).catch(() => {});
+  }
+  async function loadDetail(id) {
+    const d = await api('GET', '/api/groups/' + id);
+    G.detail.set(id, d);
+    await storeKeys(id, d.keys || []);
+    if (d.needsRotation && !d.pending) rotate(id);
+    return d;
+  }
+  async function previewOf(g) {
+    if (!g.last) return;
+    const t = await openText(g.id, g.last);
+    G.last.set(g.id, g.last.deleted ? 'الرسالة اتمسحت' : (t === null ? 'رسالة مشفرة' : t));
+    renderList();
+  }
+
+  // ----- sidebar list -----
+  function renderList() {
+    const box = $g('groupList');
+    if (!box) return;
+    box.replaceChildren(...G.list.map(g => el('button', { class: 'contact group-item' + (G.open === g.id ? ' on' : ''), type: 'button', onclick: () => openGroup(g.id) }, [
+      el('span', { class: 'avatar', text: initial(g.name) }),
+      el('span', { class: 'cinfo' }, [
+        el('b', { text: g.name }),
+        el('small', { text: g.pending ? 'في انتظار موافقة الأدمن' : (G.last.get(g.id) || (g.last ? 'رسالة مشفرة' : g.members + ' عضو')) }),
+      ]),
+      el('span', { class: 'cmeta' }, [g.last ? el('small', { text: fmtTime(g.last.ts) }) : null, g.unread ? el('span', { class: 'badge', text: String(g.unread) }) : null]),
+    ])));
+  }
+
+  // ----- create -----
+  function openCreate() {
+    const list = $g('grpPick');
+    list.replaceChildren();
+    const people = S.contacts.filter(c => !c.isBot);
+    if (!people.length) list.append(el('p', { class: 'muted', text: 'ضيف جهات اتصال الأول، وبعدين اعمل جروب.' }));
+    for (const c of people) list.append(el('label', { class: 'grp-pick-row' }, [el('input', { type: 'checkbox', value: c.username }), el('span', { text: '@' + c.username })]));
+    $g('grpName').value = '';
+    $g('grpCreateErr').textContent = '';
+    $g('grpCreate').classList.remove('hidden');
+    $g('grpName').focus();
+  }
+  async function doCreate() {
+    const name = $g('grpName').value.trim();
+    const members = [...$g('grpPick').querySelectorAll('input:checked')].map(i => i.value);
+    const err = $g('grpCreateErr');
+    if (!name) { err.textContent = GERR.bad_name; return; }
+    if (!members.length) { err.textContent = 'اختار عضو واحد على الأقل'; return; }
+    $g('grpCreateGo').disabled = true;
+    try {
+      const K = newKey();
+      const keys = {};
+      for (const u of [S.me, ...members]) keys[u] = await wrapFor(u, K);
+      const r = await api('POST', '/api/groups', { name, members, keys });
+      $g('grpCreate').classList.add('hidden');
+      await loadList();
+      openGroup(r.id);
+    } catch (e) { err.textContent = e.nokey ? 'واحد من الأعضاء لسه مش جاهز للشات المشفر' : gErr(e); }
+    $g('grpCreateGo').disabled = false;
+  }
+
+  // ----- chat view -----
+  async function openGroup(id) {
+    G.open = id;
+    $g('grpView').classList.remove('hidden');
+    $g('grpMsgs').dataset.scrolled = '';
+    $g('grpMsgs').replaceChildren(el('p', { class: 'muted', text: '...' }));
+    renderList();
+    let d;
+    try { d = await loadDetail(id); } catch (e) { toast(gErr(e)); closeGroup(); return; }
+    $g('grpTitle').textContent = d.name;
+    $g('grpSub').textContent = d.pending ? 'في انتظار موافقة الأدمن' : d.members.filter(m => !m.pending).length + ' عضو';
+    $g('grpComposer').classList.toggle('hidden', !!d.pending);
+    $g('grpInfoBtn').classList.toggle('hidden', !!d.pending);
+    if (d.pending) { $g('grpMsgs').replaceChildren(el('p', { class: 'muted', text: 'طلبك اتبعت. أول ما الأدمن يوافق هتشوف الرسايل.' })); return; }
+    await loadMessages(id);
+    markRead(id);
+    setTimeout(() => $g('grpInput').focus({ preventScroll: true }), 60);
+  }
+  function closeGroup() {
+    G.open = null;
+    $g('grpView').classList.add('hidden');
+    $g('grpMembers').classList.add('hidden');
+    renderList();
+  }
+  async function loadMessages(id) {
+    const r = await api('GET', `/api/groups/${id}/messages?limit=100`);
+    const out = [];
+    for (const m of r.messages) out.push({ ...m, dec: await openText(id, m) });
+    G.msgs.set(id, out);
+    if (G.open === id) renderMessages();
+  }
+  function renderMessages() {
+    const id = G.open;
+    const box = $g('grpMsgs');
+    const list = G.msgs.get(id) || [];
+    const near = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+    box.replaceChildren(...list.map(m => {
+      const mine = m.from === S.me;
+      const bubble = el('div', { class: 'bubble' });
+      if (!mine) bubble.append(el('small', { class: 'grp-from', text: '@' + m.from }));
+      const text = m.deleted ? (mine ? 'مسحت الرسالة دي' : 'الرسالة دي اتمسحت') : (m.dec === null ? 'الرسالة دي مش مفتوحة على الجهاز ده' : m.dec);
+      bubble.append(el('p', { class: 'txt' + (m.deleted ? ' gone-txt' : ''), text }));
+      bubble.append(el('div', { class: 'meta' }, [
+        el('span', { class: 'time', text: fmtTime(m.ts) }),
+        mine && !m.deleted && m.id ? el('button', { class: 'like', type: 'button', 'aria-label': 'امسح الرسالة', onclick: () => delMsg(m) }, [el('span', { text: 'مسح' })]) : null,
+        mine && !m.id ? el('span', { class: 'tick ' + (m.failed ? 'fail' : 'pending'), text: m.failed ? '!' : '◷' }) : null,
+      ]));
+      return el('div', { class: 'row ' + (mine ? 'mine' : 'theirs') }, [bubble]);
+    }));
+    if (near || !box.dataset.scrolled) { box.scrollTop = box.scrollHeight; box.dataset.scrolled = '1'; }
+  }
+  async function markRead(id) {
+    try { const r = await api('POST', `/api/groups/${id}/read`); const g = G.list.find(x => x.id === id); if (g) { g.unread = r.unread; renderList(); } } catch (e) { /* ignore */ }
+  }
+  async function send() {
+    const id = G.open;
+    const input = $g('grpInput');
+    const text = input.value.trim();
+    if (!id || !text) return;
+    input.value = '';
+    const cid = uid();
+    const local = { cid, from: S.me, text: '', epoch: 0, ts: Date.now(), dec: text, id: 0 };
+    if (!G.msgs.has(id)) G.msgs.set(id, []);
+    G.msgs.get(id).push(local);
+    renderMessages();
+    try {
+      let tries = 0;
+      for (;;) {
+        const d = G.detail.get(id);
+        try {
+          const ct = await sealText(id, d.epoch, text);
+          const r = await api('POST', `/api/groups/${id}/messages`, { text: ct, epoch: d.epoch, cid });
+          Object.assign(local, r.message, { dec: text });
+          break;
+        } catch (e) {
+          const code = e && e.data && e.data.error;
+          if (++tries > 2 || (code !== 'stale_epoch' && code !== 'needs_rotation')) throw e;
+          if (code === 'needs_rotation') await rotate(id);
+          await loadDetail(id);
+        }
+      }
+    } catch (e) { local.failed = true; toast(e.message === 'nokey' ? 'المفتاح مش على الجهاز ده' : gErr(e)); }
+    renderMessages();
+  }
+  async function delMsg(m) {
+    try { await api('DELETE', `/api/groups/${G.open}/messages/${m.id}`); m.deleted = true; m.dec = ''; renderMessages(); }
+    catch (e) { toast(gErr(e)); }
+  }
+
+  // ----- key rotation (after someone leaves or is removed) -----
+  async function rotate(id) {
+    if (G.busy.has(id)) return;
+    G.busy.add(id);
+    try {
+      const d = await api('GET', '/api/groups/' + id);
+      if (!d.needsRotation || d.pending) return;
+      const K = newKey();
+      const keys = {};
+      for (const m of d.members) if (!m.pending) keys[m.username] = await wrapFor(m.username, K);
+      await api('POST', `/api/groups/${id}/rotate`, { keys });
+      await loadDetail(id);
+    } catch (e) { /* another member may have done it first */ }
+    finally { G.busy.delete(id); }
+  }
+
+  // ----- members sheet -----
+  const btn = (label, fn, ghost) => el('button', { class: 'mini' + (ghost ? ' ghost' : ''), type: 'button', onclick: fn }, [el('span', { text: label })]);
+  async function openMembers() {
+    const id = G.open;
+    if (!id) return;
+    let d;
+    try { d = await loadDetail(id); } catch (e) { toast(gErr(e)); return; }
+    const admin = d.role === 'admin';
+    const parts = d.members.map(m => el('div', { class: 'grp-mem' }, [
+      el('span', { class: 'avatar sm', text: initial(m.username) }),
+      el('b', { text: '@' + m.username + (m.role === 'admin' && !m.pending ? ' (أدمن)' : '') + (m.pending ? ' (طلب انضمام)' : '') }),
+      admin && m.pending ? btn('قبول', () => approve(m)) : null,
+      admin && m.pending ? btn('رفض', () => removeMember(m.username), true) : null,
+      admin && !m.pending && m.role !== 'admin' ? btn('خليه أدمن', () => makeAdmin(m.username), true) : null,
+      admin && !m.pending && m.role !== 'admin' ? btn('شيله', () => removeMember(m.username), true) : null,
+    ]));
+    if (admin) {
+      const here = new Set(d.members.map(m => m.username));
+      const options = S.contacts.filter(c => !c.isBot && !here.has(c.username));
+      if (options.length) {
+        const sel = el('select', { class: 'input' }, options.map(c => el('option', { value: c.username, text: '@' + c.username })));
+        parts.push(el('div', { class: 'grp-add' }, [sel, btn('ضيف', () => addMember(sel.value))]));
+      }
+      parts.push(el('div', { class: 'grp-add' }, [btn('اعمل رابط دعوة', makeLink), btn('غيّر الاسم', renameGroup, true)]));
+      parts.push(el('p', { id: 'grpLinkOut', class: 'muted ltr', style: 'word-break:break-all' }));
+    }
+    parts.push(el('button', { class: 'danger-btn', type: 'button', onclick: leave }, [el('span', { text: 'اخرج من الجروب' })]));
+    $g('grpMembersBody').replaceChildren(...parts);
+    $g('grpMembers').classList.remove('hidden');
+  }
+  async function wrapAllEpochs(id, username) {
+    const keys = {};
+    for (const [epoch, raw] of G.raw.get(id) || []) keys[String(epoch)] = await wrapFor(username, raw);
+    return keys;
+  }
+  const nokeyMsg = e => (e.nokey ? 'الشخص ده لسه مش جاهز للشات المشفر' : gErr(e));
+  async function addMember(username) {
+    if (!username) return;
+    try { await api('POST', `/api/groups/${G.open}/members`, { username, keys: await wrapAllEpochs(G.open, username) }); await afterChange(); }
+    catch (e) { toast(nokeyMsg(e)); }
+  }
+  async function approve(m) {
+    try { await api('POST', `/api/groups/${G.open}/members/${encodeURIComponent(m.username)}/approve`, { keys: await wrapAllEpochs(G.open, m.username) }); await afterChange(); }
+    catch (e) { toast(nokeyMsg(e)); }
+  }
+  async function removeMember(username) {
+    try { await api('DELETE', `/api/groups/${G.open}/members/${encodeURIComponent(username)}`); await rotate(G.open); await afterChange(); }
+    catch (e) { toast(gErr(e)); }
+  }
+  async function makeAdmin(username) {
+    try { await api('POST', `/api/groups/${G.open}/admins/${encodeURIComponent(username)}`); await afterChange(); }
+    catch (e) { toast(gErr(e)); }
+  }
+  async function renameGroup() {
+    const name = (prompt('الاسم الجديد للجروب') || '').trim();
+    if (!name) return;
+    try { await api('PUT', '/api/groups/' + G.open, { name }); await afterChange(); } catch (e) { toast(gErr(e)); }
+  }
+  async function makeLink() {
+    try {
+      const r = await api('POST', `/api/groups/${G.open}/link`);
+      const url = location.origin + '/#join=' + r.token;
+      $g('grpLinkOut').textContent = url;
+      try { await navigator.clipboard.writeText(url); toast('الرابط اتنسخ'); } catch (e) { toast('الرابط ظهر تحت، انسخه'); }
+    } catch (e) { toast(gErr(e)); }
+  }
+  async function leave() {
+    if (!confirm('تخرج من الجروب؟')) return;
+    const id = G.open;
+    try { await api('DELETE', `/api/groups/${id}/members/${encodeURIComponent(S.me)}`); closeGroup(); await loadList(); }
+    catch (e) { toast(gErr(e)); }
+  }
+  async function afterChange() {
+    await loadDetail(G.open);
+    await loadList();
+    if (!$g('grpMembers').classList.contains('hidden')) await openMembers();
+    const d = G.detail.get(G.open);
+    if (d) { $g('grpTitle').textContent = d.name; $g('grpSub').textContent = d.members.filter(m => !m.pending).length + ' عضو'; }
+  }
+
+  // ----- join by link -----
+  async function joinWith(token) {
+    token = String(token || '').trim();
+    const m = token.match(/join=([A-Za-z0-9_-]+)/);
+    if (m) token = m[1];
+    if (!token) return;
+    try {
+      const r = await api('POST', '/api/groups/join', { token });
+      toast(r.pending ? 'طلبك اتبعت للأدمن' : 'إنت في الجروب ده بالفعل');
+      await loadList();
+    } catch (e) { toast(gErr(e)); }
+  }
+
+  // ----- socket events -----
+  async function onEvent(d) {
+    if (d.type === 'group_message') {
+      const id = d.msg.groupId;
+      const m = { ...d.msg, dec: null };
+      if (!(G.aes.get(id) && G.aes.get(id).has(m.epoch))) { try { await loadDetail(id); } catch (e) { /* ignore */ } }
+      m.dec = await openText(id, m);
+      if (!G.msgs.has(id)) G.msgs.set(id, []);
+      if (!G.msgs.get(id).some(x => x.id === m.id)) G.msgs.get(id).push(m);
+      G.last.delete(id);
+      if (G.open === id && document.visibilityState === 'visible') { renderMessages(); markRead(id); }
+      else loadList();
+    } else if (d.type === 'group_message_deleted') {
+      const m = (G.msgs.get(d.groupId) || []).find(x => x.id === d.id);
+      if (m) { m.deleted = true; m.dec = ''; if (G.open === d.groupId) renderMessages(); }
+    } else if (d.type === 'group_event') {
+      if (d.event === 'removed') { if (G.open === d.groupId) closeGroup(); G.detail.delete(d.groupId); }
+      await loadList();
+      if (G.open === d.groupId && d.event !== 'removed') {
+        try { await loadDetail(d.groupId); if (d.event === 'added' || d.event === 'rotated') await loadMessages(d.groupId); } catch (e) { /* ignore */ }
+        if (!$g('grpMembers').classList.contains('hidden')) openMembers();
+      }
+    }
+  }
+
+  function init() {
+    if (G.ready) { loadList(); return; }
+    G.ready = true;
+    $g('newGroupBtn').addEventListener('click', openCreate);
+    $g('grpCancel').addEventListener('click', () => $g('grpCreate').classList.add('hidden'));
+    $g('grpCreateGo').addEventListener('click', doCreate);
+    $g('grpBack').addEventListener('click', closeGroup);
+    $g('grpInfoBtn').addEventListener('click', openMembers);
+    $g('grpMembersClose').addEventListener('click', () => $g('grpMembers').classList.add('hidden'));
+    $g('grpSend').addEventListener('click', send);
+    $g('grpInput').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+    $g('grpJoinGo').addEventListener('click', () => { const i = $g('grpJoinIn'); joinWith(i.value); i.value = ''; });
+    loadList();
+    const h = location.hash.match(/join=([A-Za-z0-9_-]+)/);
+    if (h) { history.replaceState(null, '', location.pathname + location.search); joinWith(h[1]); }
+  }
+
+  window.WaslaGroups = { init, onEvent };
+})();

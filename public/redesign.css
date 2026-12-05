@@ -1037,3 +1037,32 @@ html[data-theme="light"] .stories-shell .ws-c { box-shadow: 0 15px 32px rgba(23,
 .fwd-row { width: 100%; text-align: right; display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 10px; border: 0; background: rgba(23,111,99,.06); cursor: pointer; }
 .fwd-row:hover { background: rgba(23,111,99,.14); }
 .dev-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- groups ---------- */
+.grp-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 6px 4px}
+.grp-join{display:flex;gap:8px;padding:0 6px 8px}
+.grp-join .input{flex:1;min-width:0;padding:8px 12px}
+.grp-dlg{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(5,10,20,.6);padding:16px}
+.grp-dlg.hidden,.grp-view.hidden{display:none}
+.grp-box{width:min(440px,100%);max-height:86vh;overflow:auto;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:18px;display:grid;gap:10px}
+.grp-box h3{margin:0}
+.grp-pick{display:grid;gap:6px;max-height:34vh;overflow:auto}
+.grp-pick-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:var(--av);min-height:44px}
+.grp-actions,.grp-add{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grp-mem{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 0}
+.grp-mem b{flex:1;min-width:120px}
+.grp-view{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;background:var(--bg);color:var(--ink)}
+.grp-bar{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.grp-titles{flex:1;display:grid;min-width:0}
+.grp-titles small{color:var(--muted)}
+.grp-view .msgs{flex:1;overflow:auto}
+.grp-composer{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}
+.grp-composer .input{flex:1;min-width:0}
+.grp-from{display:block;color:var(--gold);font-weight:700;margin-bottom:2px}
+/* The group screens always use the dark chat look so bubbles stay readable in both themes. */
+.grp-view,.grp-dlg{--bg:#0B1220;--card:#141C2E;--line:#223049;--field:#2B3A57;--av:#1E2A44;--ink:#F1F5F9;--muted:#94A3B8;color-scheme:dark}
+.grp-view .input,.grp-dlg .input{background:var(--av);color:var(--ink);border:1px solid var(--field);border-radius:14px;padding:10px 14px;min-height:44px}
+.grp-view .mini.ghost,.grp-dlg .mini.ghost{background:var(--av);color:var(--ink);border:1px solid var(--field)}
+.grp-view .row.theirs .bubble{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.grp-view .row.theirs .bubble .txt{color:var(--ink)}
+.grp-view .back{color:var(--ink);background:var(--av);border:0;border-radius:12px;width:40px;height:40px;display:grid;place-items:center}

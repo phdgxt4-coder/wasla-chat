@@ -1,0 +1,375 @@
+'use strict';
+// Encrypted groups. The server never sees a group key or a message text.
+// Design: the client makes one random AES-GCM group key per "epoch". It wraps that key for every member with the
+// same ECDH seal used for private chats and uploads one wrapped copy per member. When someone leaves or is removed,
+// any remaining member starts a new epoch with fresh wrapped keys for the people still in. Old messages keep their
+// epoch, so history stays readable for current members. Joining by link makes a "pending" member, and an existing
+// member's device wraps the key for them (the server cannot).
+// Only text messages in groups for now (no voice or photos).
+const crypto = require('crypto');
+const { cleanUsername, cleanCipher } = require('./validate');
+const { tokenHash } = require('./auth');
+
+const MAX_MEMBERS = 50;
+const MAX_NAME = 40;
+const PAGE = 50;
+
+const SCHEMA = `
+    CREATE TABLE IF NOT EXISTS chat_groups (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      creator_id INTEGER,
+      key_epoch INTEGER NOT NULL DEFAULT 1,
+      needs_rotation INTEGER NOT NULL DEFAULT 0,
+      invite_hash TEXT,
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS group_members (
+      group_id INTEGER NOT NULL REFERENCES chat_groups(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      role TEXT NOT NULL DEFAULT 'member',
+      pending INTEGER NOT NULL DEFAULT 0,
+      joined_at INTEGER NOT NULL,
+      PRIMARY KEY (group_id, user_id)
+    );
+    CREATE INDEX IF NOT EXISTS group_members_user ON group_members(user_id);
+    -- Anyone leaving, removed or deleted (also by account deletion) means the next message needs a new key epoch.
+    CREATE TRIGGER IF NOT EXISTS group_members_left AFTER DELETE ON group_members WHEN OLD.pending = 0
+    BEGIN UPDATE chat_groups SET needs_rotation = 1 WHERE id = OLD.group_id; END;
+    CREATE TABLE IF NOT EXISTS group_keys (
+      group_id INTEGER NOT NULL REFERENCES chat_groups(id) ON DELETE CASCADE,
+      epoch INTEGER NOT NULL,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      wrapped TEXT NOT NULL,
+      PRIMARY KEY (group_id, epoch, user_id)
+    );
+    CREATE TABLE IF NOT EXISTS group_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      group_id INTEGER NOT NULL REFERENCES chat_groups(id) ON DELETE CASCADE,
+      from_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      text TEXT NOT NULL,
+      epoch INTEGER NOT NULL,
+      cid TEXT,
+      ts INTEGER NOT NULL,
+      deleted_at INTEGER,
+      UNIQUE (from_id, cid)
+    );
+    CREATE INDEX IF NOT EXISTS group_messages_group ON group_messages(group_id, id);
+    CREATE TABLE IF NOT EXISTS group_reads (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      group_id INTEGER NOT NULL REFERENCES chat_groups(id) ON DELETE CASCADE,
+      last_message_id INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (user_id, group_id)
+    );
+`;
+
+function mount(app, deps) {
+  const { db, requireUser, sendTo, isContact, isBlockedEither } = deps;
+
+  const cleanName = v => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME) : '');
+  const gid = v => { const n = Number(v); return Number.isSafeInteger(n) && n > 0 ? n : 0; };
+  const member = (groupId, userId) => db.get('SELECT role, pending FROM group_members WHERE group_id = ? AND user_id = ?', groupId, userId);
+  const activeMember = (groupId, userId) => { const m = member(groupId, userId); return m && !m.pending ? m : null; };
+  const activeIds = groupId => db.all('SELECT user_id FROM group_members WHERE group_id = ? AND pending = 0', groupId).map(r => r.user_id);
+  const userByName = name => db.get('SELECT id, username, name, pub_key FROM users WHERE username = ? AND is_bot = 0', cleanUsername(name));
+  const wsAll = (groupId, payload, exceptId) => { for (const id of activeIds(groupId)) if (id !== exceptId) sendTo(id, payload); };
+  const wsAdmins = (groupId, payload) => {
+    for (const r of db.all("SELECT user_id FROM group_members WHERE group_id = ? AND pending = 0 AND role = 'admin'", groupId)) sendTo(r.user_id, payload);
+  };
+
+  function unread(userId, groupId) {
+    const c = db.get('SELECT last_message_id FROM group_reads WHERE user_id = ? AND group_id = ?', userId, groupId);
+    return db.get('SELECT COUNT(*) AS n FROM group_messages WHERE group_id = ? AND from_id != ? AND id > ? AND deleted_at IS NULL', groupId, userId, c ? c.last_message_id : 0).n;
+  }
+  const msgView = r => ({
+    id: r.id, groupId: r.group_id, from: r.from_u, text: r.deleted_at ? '' : r.text, epoch: r.epoch,
+    ts: r.ts, cid: r.cid, deleted: !!r.deleted_at,
+  });
+  const MSG_SQL = 'SELECT m.id, m.group_id, m.text, m.epoch, m.cid, m.ts, m.deleted_at, u.username AS from_u FROM group_messages m JOIN users u ON u.id = m.from_id';
+
+  // Wrapped keys must come only for users in the allowed set, one per user, all valid ciphertext strings.
+  function checkWraps(wraps, allowedIds) {
+    if (!wraps || typeof wraps !== 'object' || Array.isArray(wraps)) return null;
+    const out = new Map();
+    for (const [name, w] of Object.entries(wraps)) {
+      const u = userByName(name);
+      const clean = cleanCipher(w);
+      if (!u || !clean || !allowedIds.has(u.id)) return null;
+      out.set(u.id, clean);
+    }
+    for (const id of allowedIds) if (!out.has(id)) return null;
+    return out;
+  }
+
+  // Create a group. The creator is the first admin. Members must be the creator's contacts.
+  app.post('/api/groups', requireUser, (req, res) => {
+    const name = cleanName(req.body && req.body.name);
+    if (!name) return res.status(400).json({ error: 'bad_name' });
+    const names = Array.isArray(req.body.members) ? [...new Set(req.body.members.map(cleanUsername))] : [];
+    if (names.length < 1 || names.length + 1 > MAX_MEMBERS) return res.status(400).json({ error: 'bad_members' });
+    const others = [];
+    for (const n of names) {
+      const u = userByName(n);
+      if (!u || u.id === req.me.id || !u.pub_key || !isContact(req.me.id, u.id) || isBlockedEither(req.me.id, u.id)) return res.status(400).json({ error: 'bad_members' });
+      others.push(u);
+    }
+    const ids = new Set([req.me.id, ...others.map(u => u.id)]);
+    const wraps = checkWraps(req.body.keys, ids);
+    if (!wraps) return res.status(400).json({ error: 'bad_keys' });
+    const now = Date.now();
+    const id = db.tx(() => {
+      const g = Number(db.run('INSERT INTO chat_groups (name, creator_id, key_epoch, created_at) VALUES (?, ?, 1, ?)', name, req.me.id, now).lastInsertRowid);
+      db.run("INSERT INTO group_members (group_id, user_id, role, pending, joined_at) VALUES (?, ?, 'admin', 0, ?)", g, req.me.id, now);
+      for (const u of others) db.run("INSERT INTO group_members (group_id, user_id, role, pending, joined_at) VALUES (?, ?, 'member', 0, ?)", g, u.id, now);
+      for (const [uid, w] of wraps) db.run('INSERT INTO group_keys (group_id, epoch, user_id, wrapped) VALUES (?, 1, ?, ?)', g, uid, w);
+      return g;
+    });
+    for (const u of others) sendTo(u.id, { type: 'group_event', groupId: id, event: 'added' });
+    res.json({ id });
+  });
+
+  app.get('/api/groups', requireUser, (req, res) => {
+    const rows = db.all(
+      `SELECT g.id, g.name, g.key_epoch, g.needs_rotation, gm.role, gm.pending FROM chat_groups g
+       JOIN group_members gm ON gm.group_id = g.id WHERE gm.user_id = ? ORDER BY g.id DESC`, req.me.id);
+    res.json({
+      groups: rows.map(g => {
+        const last = g.pending ? null : db.get(`${MSG_SQL} WHERE m.group_id = ? ORDER BY m.id DESC LIMIT 1`, g.id);
+        return {
+          id: g.id, name: g.name, role: g.role, pending: !!g.pending, epoch: g.key_epoch, needsRotation: !!g.needs_rotation,
+          unread: g.pending ? 0 : unread(req.me.id, g.id), last: last ? msgView(last) : null,
+          members: db.get('SELECT COUNT(*) AS n FROM group_members WHERE group_id = ? AND pending = 0', g.id).n,
+        };
+      }),
+    });
+  });
+
+  // Group details: members, and this member's wrapped copy of every epoch key.
+  app.get('/api/groups/:id', requireUser, (req, res) => {
+    const id = gid(req.params.id);
+    const me = id ? member(id, req.me.id) : null;
+    if (!me) return res.status(404).json({ error: 'not_found' });
+    const g = db.get('SELECT id, name, key_epoch, needs_rotation FROM chat_groups WHERE id = ?', id);
+    const members = db.all(
+      `SELECT u.username, u.name, gm.role, gm.pending, u.pub_key FROM group_members gm JOIN users u ON u.id = gm.user_id
+       WHERE gm.group_id = ? ORDER BY gm.role, u.username`, id)
+      .filter(m => !m.pending || me.role === 'admin');
+    const keys = me.pending ? [] : db.all('SELECT epoch, wrapped FROM group_keys WHERE group_id = ? AND user_id = ? ORDER BY epoch', id, req.me.id);
+    res.json({
+      id: g.id, name: g.name, epoch: g.key_epoch, needsRotation: !!g.needs_rotation, role: me.role, pending: !!me.pending, keys,
+      members: me.pending ? [] : members.map(m => ({ username: m.username, name: m.name, role: m.role, pending: !!m.pending, publicKey: m.pub_key ? JSON.parse(m.pub_key) : null })),
+    });
+  });
+
+  app.get('/api/groups/:id/messages', requireUser, (req, res) => {
+    const id = gid(req.params.id);
+    if (!id || !activeMember(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
+    const before = Number(req.query.before) || Number.MAX_SAFE_INTEGER;
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || PAGE));
+    const rows = db.all(`${MSG_SQL} WHERE m.group_id = ? AND m.id < ? ORDER BY m.id DESC LIMIT ?`, id, before, limit);
+    res.json({ messages: rows.reverse().map(msgView) });
+  });
+
+  app.post('/api/groups/:id/messages', requireUser, (req, res) => {
+    const id = gid(req.params.id);
+    if (!id || !activeMember(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
+    const g = db.get('SELECT key_epoch, needs_rotation FROM chat_groups WHERE id = ?', id);
+    if (g.needs_rotation) return res.status(409).json({ error: 'needs_rotation' });
+    const text = cleanCipher(req.body && req.body.text);
+    const epoch = Number(req.body && req.body.epoch);
+    const cid = typeof (req.body && req.body.cid) === 'string' && req.body.cid.length <= 64 ? req.body.cid : null;
+    if (!text) return res.status(400).json({ error: 'bad_text' });
+    if (epoch !== g.key_epoch) return res.status(409).json({ error: 'stale_epoch', epoch: g.key_epoch });
+    if (cid) {
+      const dup = db.get(`${MSG_SQL} WHERE m.from_id = ? AND m.cid = ?`, req.me.id, cid);
+      if (dup) return res.json({ message: msgView(dup), dup: true });
+    }
+    const r = db.run('INSERT INTO group_messages (group_id, from_id, text, epoch, cid, ts) VALUES (?, ?, ?, ?, ?, ?)', id, req.me.id, text, epoch, cid, Date.now());
+    const row = db.get(`${MSG_SQL} WHERE m.id = ?`, Number(r.lastInsertRowid));
+    wsAll(id, { type: 'group_message', msg: msgView(row) }, req.me.id);
+    res.json({ message: msgView(row) });
+  });
+
+  // Delete your own message (a tombstone stays so the chat keeps its order).
+  app.delete('/api/groups/:id/messages/:mid', requireUser, (req, res) => {
+    const id = gid(req.params.id), mid = gid(req.params.mid);
+    if (!id || !mid || !activeMember(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
+    const m = db.get('SELECT id, from_id FROM group_messages WHERE id = ? AND group_id = ?', mid, id);
+    if (!m) return res.status(404).json({ error: 'not_found' });
+    if (m.from_id !== req.me.id) return res.status(403).json({ error: 'forbidden' });
+    db.run("UPDATE group_messages SET deleted_at = ?, text = 'AA==' WHERE id = ?", Date.now(), mid);
+    wsAll(id, { type: 'group_message_deleted', groupId: id, id: mid }, req.me.id);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/groups/:id/read', requireUser, (req, res) => {
+    const id = gid(req.params.id);
+    if (!id || !activeMember(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
+    const row = db.get('SELECT MAX(id) AS id FROM group_messages WHERE group_id = ?', id);
+    if (row && row.id) {
+      db.run(`INSERT INTO group_reads (user_id, group_id, last_message_id) VALUES (?, ?, ?)
+        ON CONFLICT(user_id, group_id) DO UPDATE SET last_message_id = MAX(group_reads.last_message_id, excluded.last_message_id)`, req.me.id, id, row.id);
+    }
+    res.json({ ok: true, unread: unread(req.me.id, id) });
+  });
+
+  // Admin adds a contact. The admin's device sends the wrapped copy of every epoch key for the new member
+  // (the keys map is epoch -> wrapped string), so the new member can read history from the start.
+  app.post('/api/groups/:id/members', requireUser, (req, res) => {
+    const id = gid(req.params.id);
+    const me = id ? activeMember(id, req.me.id) : null;
+    if (!me) return res.status(404).json({ error: 'not_found' });
+    if (me.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
+    const u = userByName(req.body && req.body.username);
+    if (!u || !u.pub_key || !isContact(req.me.id, u.id) || isBlockedEither(req.me.id, u.id)) return res.status(400).json({ error: 'bad_member' });
+    if (member(id, u.id) && !member(id, u.id).pending) return res.status(409).json({ error: 'already_member' });
+    if (activeIds(id).length >= MAX_MEMBERS) return res.status(400).json({ error: 'group_full' });
+    const err = giveKeys(id, u.id, req.body.keys);
+    if (err) return res.status(400).json({ error: err });
+    sendTo(u.id, { type: 'group_event', groupId: id, event: 'added' });
+    wsAll(id, { type: 'group_event', groupId: id, event: 'members' }, req.me.id);
+    res.json({ ok: true });
+  });
+
+  // Stores the wrapped keys for a member and activates them. keys: { "<epoch>": "<wrapped>" } for epochs 1..current.
+  function giveKeys(groupId, userId, keys) {
+    const g = db.get('SELECT key_epoch FROM chat_groups WHERE id = ?', groupId);
+    if (!keys || typeof keys !== 'object' || Array.isArray(keys)) return 'bad_keys';
+    const clean = [];
+    for (let e = 1; e <= g.key_epoch; e++) {
+      // Epochs the member already has a copy of are kept; an earlier epoch is skipped when it was never wrapped (joined later).
+      const w = cleanCipher(keys[String(e)]);
+      if (w) clean.push([e, w]);
+    }
+    if (!clean.some(([e]) => e === g.key_epoch)) return 'bad_keys';
+    db.tx(() => {
+      for (const [e, w] of clean) db.run('INSERT OR REPLACE INTO group_keys (group_id, epoch, user_id, wrapped) VALUES (?, ?, ?, ?)', groupId, e, userId, w);
+      db.run("INSERT INTO group_members (group_id, user_id, role, pending, joined_at) VALUES (?, ?, 'member', 0, ?) ON CONFLICT(group_id, user_id) DO UPDATE SET pending = 0", groupId, userId, Date.now());
+    });
+    return null;
+  }
+
+  // Admin approves a pending link joiner.
+  app.post('/api/groups/:id/members/:username/approve', requireUser, (req, res) => {
+    const id = gid(req.params.id);
+    const me = id ? activeMember(id, req.me.id) : null;
+    if (!me) return res.status(404).json({ error: 'not_found' });
+    if (me.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
+    const u = userByName(req.params.username);
+    const m = u ? member(id, u.id) : null;
+    if (!m || !m.pending || !u.pub_key) return res.status(404).json({ error: 'not_found' });
+    if (isBlockedEither(req.me.id, u.id)) return res.status(400).json({ error: 'bad_member' });
+    if (activeIds(id).length >= MAX_MEMBERS) return res.status(400).json({ error: 'group_full' });
+    const err = giveKeys(id, u.id, req.body && req.body.keys);
+    if (err) return res.status(400).json({ error: err });
+    sendTo(u.id, { type: 'group_event', groupId: id, event: 'added' });
+    wsAll(id, { type: 'group_event', groupId: id, event: 'members' }, req.me.id);
+    res.json({ ok: true });
+  });
+
+  // Reject a pending joiner (admin), remove a member (admin), or leave (yourself).
+  // The group then needs a new key epoch before anyone can send again (see /rotate).
+  app.delete('/api/groups/:id/members/:username', requireUser, (req, res) => {
+    const id = gid(req.params.id);
+    const me = id ? member(id, req.me.id) : null;
+    if (!me) return res.status(404).json({ error: 'not_found' });
+    const u = userByName(req.params.username);
+    const target = u ? member(id, u.id) : null;
+    if (!target) return res.status(404).json({ error: 'not_found' });
+    const self = u.id === req.me.id;
+    if (!self && (me.pending || me.role !== 'admin')) return res.status(403).json({ error: 'forbidden' });
+    if (!self && target.role === 'admin' && !target.pending) return res.status(403).json({ error: 'cannot_remove_admin' });
+    db.tx(() => {
+      db.run('DELETE FROM group_members WHERE group_id = ? AND user_id = ?', id, u.id);
+      db.run('DELETE FROM group_keys WHERE group_id = ? AND user_id = ?', id, u.id);
+      db.run('DELETE FROM group_reads WHERE group_id = ? AND user_id = ?', id, u.id);
+      if (!target.pending) db.run('UPDATE chat_groups SET needs_rotation = 1 WHERE id = ?', id);
+      // The last admin leaving hands the role to the longest-standing member; an empty group is removed.
+      const left = db.all('SELECT user_id, role FROM group_members WHERE group_id = ? AND pending = 0 ORDER BY joined_at, user_id', id);
+      if (!left.length) db.run('DELETE FROM chat_groups WHERE id = ?', id);
+      else if (!left.some(r => r.role === 'admin')) db.run("UPDATE group_members SET role = 'admin' WHERE group_id = ? AND user_id = ?", id, left[0].user_id);
+    });
+    if (!self) sendTo(u.id, { type: 'group_event', groupId: id, event: 'removed' });
+    wsAll(id, { type: 'group_event', groupId: id, event: 'members' }, req.me.id);
+    res.json({ ok: true });
+  });
+
+  // Any current member can start the next epoch after a leave or removal: one wrapped key for each remaining member.
+  app.post('/api/groups/:id/rotate', requireUser, (req, res) => {
+    const id = gid(req.params.id);
+    if (!id || !activeMember(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
+    const g = db.get('SELECT key_epoch, needs_rotation FROM chat_groups WHERE id = ?', id);
+    if (!g.needs_rotation) return res.status(409).json({ error: 'not_needed', epoch: g.key_epoch });
+    const wraps = checkWraps(req.body && req.body.keys, new Set(activeIds(id)));
+    if (!wraps) return res.status(400).json({ error: 'bad_keys' });
+    const next = g.key_epoch + 1;
+    db.tx(() => {
+      for (const [uid, w] of wraps) db.run('INSERT INTO group_keys (group_id, epoch, user_id, wrapped) VALUES (?, ?, ?, ?)', id, next, uid, w);
+      db.run('UPDATE chat_groups SET key_epoch = ?, needs_rotation = 0, invite_hash = NULL WHERE id = ?', next, id);
+    });
+    wsAll(id, { type: 'group_event', groupId: id, event: 'rotated' }, req.me.id);
+    res.json({ ok: true, epoch: next });
+  });
+
+  app.put('/api/groups/:id', requireUser, (req, res) => {
+    const id = gid(req.params.id);
+    const me = id ? activeMember(id, req.me.id) : null;
+    if (!me) return res.status(404).json({ error: 'not_found' });
+    if (me.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
+    const name = cleanName(req.body && req.body.name);
+    if (!name) return res.status(400).json({ error: 'bad_name' });
+    db.run('UPDATE chat_groups SET name = ? WHERE id = ?', name, id);
+    wsAll(id, { type: 'group_event', groupId: id, event: 'members' }, req.me.id);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/groups/:id/admins/:username', requireUser, (req, res) => {
+    const id = gid(req.params.id);
+    const me = id ? activeMember(id, req.me.id) : null;
+    if (!me) return res.status(404).json({ error: 'not_found' });
+    if (me.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
+    const u = userByName(req.params.username);
+    if (!u || !activeMember(id, u.id)) return res.status(404).json({ error: 'not_found' });
+    db.run("UPDATE group_members SET role = 'admin' WHERE group_id = ? AND user_id = ?", id, u.id);
+    res.json({ ok: true });
+  });
+
+  // Invite link: the token is shown once and only its hash is kept. Making a new one replaces the old one.
+  app.post('/api/groups/:id/link', requireUser, (req, res) => {
+    const id = gid(req.params.id);
+    const me = id ? activeMember(id, req.me.id) : null;
+    if (!me) return res.status(404).json({ error: 'not_found' });
+    if (me.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
+    const token = crypto.randomBytes(18).toString('base64url');
+    db.run('UPDATE chat_groups SET invite_hash = ? WHERE id = ?', tokenHash(token), id);
+    res.json({ token });
+  });
+  app.delete('/api/groups/:id/link', requireUser, (req, res) => {
+    const id = gid(req.params.id);
+    const me = id ? activeMember(id, req.me.id) : null;
+    if (!me) return res.status(404).json({ error: 'not_found' });
+    if (me.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
+    db.run('UPDATE chat_groups SET invite_hash = NULL WHERE id = ?', id);
+    res.json({ ok: true });
+  });
+  const joinTries = new Map();
+  app.post('/api/groups/join', requireUser, (req, res) => {
+    const now = Date.now();
+    const t = (joinTries.get(req.me.id) || []).filter(x => now - x < 60000);
+    if (t.length >= 10) return res.status(429).json({ error: 'too_many' });
+    t.push(now); joinTries.set(req.me.id, t);
+    const token = typeof (req.body && req.body.token) === 'string' ? req.body.token.trim().slice(0, 100) : '';
+    const g = token ? db.get('SELECT id, name FROM chat_groups WHERE invite_hash = ?', tokenHash(token)) : null;
+    if (!g) return res.status(404).json({ error: 'bad_link' });
+    const mine = db.get('SELECT pub_key FROM users WHERE id = ?', req.me.id);
+    if (!mine || !mine.pub_key) return res.status(400).json({ error: 'no_keys' });
+    const already = member(g.id, req.me.id);
+    if (already) return res.json({ id: g.id, name: g.name, pending: !!already.pending });
+    // A blocked pair between the joiner and any admin does not stop the join, but admins decide on approval.
+    db.run("INSERT INTO group_members (group_id, user_id, role, pending, joined_at) VALUES (?, ?, 'member', 1, ?)", g.id, req.me.id, now);
+    wsAdmins(g.id, { type: 'group_event', groupId: g.id, event: 'join_request' });
+    res.json({ id: g.id, name: g.name, pending: true });
+  });
+}
+
+module.exports = { mount, SCHEMA, MAX_MEMBERS };

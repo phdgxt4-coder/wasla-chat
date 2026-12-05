@@ -567,6 +567,15 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
         <button type="button" role="tab" data-filter="voice" aria-selected="false">صوتية</button>
       </div>
       <div id="findRes" class="find-res"></div>
+      <div id="groupHead" class="grp-head">
+        <b>الجروبات</b>
+        <button id="newGroupBtn" class="mini" type="button">جروب جديد</button>
+      </div>
+      <div class="grp-join">
+        <input id="grpJoinIn" class="input ltr" type="text" placeholder="الصق رابط جروب" autocapitalize="none" maxlength="200" aria-label="رابط جروب">
+        <button id="grpJoinGo" class="mini ghost" type="button">انضم</button>
+      </div>
+      <div id="groupList" class="contacts"></div>
       <div id="contacts" class="contacts"></div>
       <p id="contactsEmpty" class="empty-list hidden">لسه مفيش جهات اتصال. ابحث عن اسم مستخدم وضيفه.</p>
     </aside>
@@ -823,8 +832,35 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
   <p id="storyMeta"></p>
 </div>
 
+<div id="grpCreate" class="grp-dlg hidden" role="dialog" aria-modal="true" aria-label="جروب جديد">
+  <div class="grp-box">
+    <h3>جروب جديد</h3>
+    <input id="grpName" class="input" type="text" maxlength="40" placeholder="اسم الجروب" aria-label="اسم الجروب">
+    <p class="muted">اختار الأعضاء من جهات الاتصال</p>
+    <div id="grpPick" class="grp-pick"></div>
+    <p id="grpCreateErr" class="err" aria-live="polite"></p>
+    <div class="grp-actions"><button id="grpCreateGo" class="mini" type="button">اعمل الجروب</button><button id="grpCancel" class="mini ghost" type="button">إلغاء</button></div>
+  </div>
+</div>
+<section id="grpView" class="grp-view hidden" role="dialog" aria-modal="true" aria-label="الجروب">
+  <header class="grp-bar">
+    <button id="grpBack" class="back" type="button" aria-label="رجوع"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    <span class="grp-titles"><b id="grpTitle"></b><small id="grpSub"></small></span>
+    <button id="grpInfoBtn" class="mini ghost" type="button">الأعضاء</button>
+  </header>
+  <div id="grpMsgs" class="msgs" role="log" aria-live="polite"></div>
+  <div id="grpComposer" class="grp-composer">
+    <input id="grpInput" type="text" class="input" autocomplete="off" maxlength="2000" placeholder="اكتب رسالة..." aria-label="رسالة">
+    <button id="grpSend" class="mini" type="button">ابعت</button>
+  </div>
+  <div id="grpMembers" class="grp-dlg hidden" role="dialog" aria-label="أعضاء الجروب">
+    <div class="grp-box"><h3>الأعضاء</h3><div id="grpMembersBody"></div>
+      <div class="grp-actions"><button id="grpMembersClose" class="mini ghost" type="button">اقفل</button></div></div>
+  </div>
+</section>
 <script src="/keywrap.js"></script>
 <script src="/stories.js" defer></script>
+<script src="/groups.js" defer></script>
 <script src="/app.js" defer></script>
 </body>
 </html>
