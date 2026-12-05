@@ -1250,7 +1250,9 @@ function buildPost(p) {
   if (p.music) card.append(buildPostMusic(p.music));
   if (p.photo) card.append(el('img', { class: 'post-img', src: p.photo, alt: 'صورة من ' + name, loading: 'lazy', decoding: 'async' }));
   if (p.video) {
-    const v = el('video', { class: 'post-video', src: p.video, controls: '', playsinline: '', preload: 'none' });
+    // بوستر حقيقي من أول فريم (كلاوديناري so_0 + .jpg)، فالكارت بيبان صورة مش مربع أسود.
+    const poster = reelPoster(p.video);
+    const v = el('video', { class: 'post-video', src: p.video, controls: '', playsinline: '', preload: poster ? 'none' : 'metadata', ...(poster ? { poster } : {}) });
     // أول ما الفيديو يشتغل فعلاً بنسجله متفرج عليه، عشان يختفي في الجلسة الجديدة.
     v.addEventListener('playing', () => markWatched(p.id), { once: true });
     card.append(v);
