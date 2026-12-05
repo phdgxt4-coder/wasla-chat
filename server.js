@@ -45,6 +45,8 @@ const signupByIp = makeLimiter({ limit: 20, windowMs: 60 * 60 * 1000 });
 const codeByUser = makeLimiter({ limit: 5, windowMs: 15 * 60 * 1000 });   // code requests per member
 const codeTryByUser = makeLimiter({ limit: 5, windowMs: 10 * 60 * 1000 }); // wrong code tries
 const resetByIp = makeLimiter({ limit: 10, windowMs: 60 * 60 * 1000 });
+const confirmByIp = makeLimiter({ limit: 20, windowMs: 15 * 60 * 1000 }); // reset-code confirm attempts per IP
+const deleteByUser = makeLimiter({ limit: 5, windowMs: 15 * 60 * 1000 }); // account delete password tries
 const postByUser = makeLimiter({ limit: 20, windowMs: 10 * 60 * 1000 });
 const uploadByUser = makeLimiter({ limit: 30, windowMs: 60 * 60 * 1000 });
 const commentByUser = makeLimiter({ limit: 40, windowMs: 10 * 60 * 1000 });
@@ -328,8 +330,11 @@ app.post('/api/signup', async (req, res) => {
   const wrapped = cleanKeyJson(req.body.wrappedKey);
   if (!validUsername(username)) return res.status(400).json({ error: 'bad_username' });
   if (!validPassword(password)) return res.status(400).json({ error: 'bad_password' });
-  if (RESERVED.has(username)) return res.status(409).json({ error: 'username_taken' });
-  if (db.get('SELECT 1 AS x FROM users WHERE username = ?', username)) return res.status(409).json({ error: 'username_taken' });
+  if (RESERVED.has(username) || db.get('SELECT 1 AS x FROM users WHERE username = ?', username)) {
+    // Same time as a real sign-up, so a taken name cannot be told apart by how fast the answer comes back.
+    await hashPassword(password);
+    return res.status(409).json({ error: 'username_taken' });
+  }
   signupByIp.hit(req.ip);
   const hash = await hashPassword(password);
   let id;
@@ -421,6 +426,10 @@ app.get('/api/contacts', requireUser, (req, res) => {
     req.me.id
   );
   const out = rows.map(c => {
+    // A blocked pair (either direction) sees the name only: no status, unread count or last message.
+    if (isBlockedEither(req.me.id, c.id)) {
+      return { username: c.username, name: c.name, isBot: !!c.is_bot, online: false, unread: 0, last: null };
+    }
     const last = db.get(`${MSG_SQL} WHERE (m.from_id = ? AND m.to_id = ?) OR (m.from_id = ? AND m.to_id = ?) ORDER BY m.id DESC LIMIT 1`, req.me.id, c.id, c.id, req.me.id);
     const unread = db.get("SELECT COUNT(*) AS n FROM messages WHERE from_id = ? AND to_id = ? AND status != 'read'", c.id, req.me.id).n;
     return {
@@ -436,7 +445,8 @@ app.post('/api/contacts', requireUser, (req, res) => {
   if (!validUsername(username) && username !== BOT_USER) return res.status(400).json({ error: 'bad_username' });
   if (username === req.me.username) return res.status(400).json({ error: 'self' });
   const other = db.get('SELECT id, username, name, is_bot FROM users WHERE username = ?', username);
-  if (!other) return res.status(404).json({ error: 'user_not_found' });
+  // A blocked pair gets the same answer as an unknown name, so a block cannot be detected this way.
+  if (!other || (other.id !== req.me.id && isBlockedEither(req.me.id, other.id))) return res.status(404).json({ error: 'user_not_found' });
   const now = Date.now();
   db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?)', req.me.id, other.id, now);
   db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?)', other.id, req.me.id, now);
@@ -446,11 +456,9 @@ app.post('/api/contacts', requireUser, (req, res) => {
 app.get('/api/messages', requireUser, (req, res) => {
   const withU = cleanUsername(req.query.with);
   const other = db.get('SELECT id FROM users WHERE username = ?', withU);
-  if (!other) return res.status(404).json({ error: 'user_not_found' });
   // Message history is private even when a member guesses another username.
-  // Keep the response indistinguishable from a missing conversation for
-  // non-contacts and blocked pairs.
-  if (other.id !== req.me.id && (!isContact(req.me.id, other.id) || isBlockedEither(req.me.id, other.id))) return res.status(404).json({ error: 'not_found' });
+  // A missing user, a non-contact and a blocked pair all get the same answer.
+  if (!other || (other.id !== req.me.id && (!isContact(req.me.id, other.id) || isBlockedEither(req.me.id, other.id)))) return res.status(404).json({ error: 'not_found' });
   const before = Number(req.query.before) || Number.MAX_SAFE_INTEGER;
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
   const rows = db.all(
@@ -482,8 +490,8 @@ function uploadError(res, e) {
 
 // Checks a typed code against the newest unused code of that purpose. Wrong tries are counted;
 // after CODE_MAX_TRIES the code is void and a new one must be requested.
-function checkCode(userId, purpose, code) {
-  const key = 'try:' + purpose + ':' + userId;
+function checkCode(userId, purpose, code, keyOverride) {
+  const key = keyOverride || 'try:' + purpose + ':' + userId;
   if (codeTryByUser.blocked(key)) return { err: 429, error: 'too_many', retryAfterSec: codeTryByUser.retryAfterSec(key) };
   const r = db.get(
     'SELECT id, code_hash, target, attempts FROM email_codes WHERE user_id = ? AND purpose = ? AND used = 0 AND expires_at > ? ORDER BY id DESC LIMIT 1',
@@ -569,12 +577,9 @@ app.post('/api/password/reset/start', async (req, res) => {
       codeByUser.hit(key);
       const code = newCode();
       storeCode(u.id, 'reset', code, u.email);
-      try { await mail.sendCode({ to: u.email, code, purpose: 'reset', log }); }
-      catch (e) {
-        // Tell the member the code did not go out, so they do not wait for an email that never comes.
-        log('mail failed', e.code || 'unknown');
-        return res.status(502).json({ error: 'mail_failed' });
-      }
+      // Sent in the background so a real account and an unknown name take the same time to answer.
+      // A failed send is logged only; the member sees the same answer either way.
+      mail.sendCode({ to: u.email, code, purpose: 'reset', log }).catch(e => log('mail failed', (e && e.code) || 'unknown'));
     }
   }
   // Unknown usernames and accounts without a linked email get the same answer as a real send.
@@ -582,15 +587,19 @@ app.post('/api/password/reset/start', async (req, res) => {
 });
 
 app.post('/api/password/reset/confirm', async (req, res) => {
-  if (resetByIp.blocked(req.ip)) return res.status(429).json({ error: 'too_many' });
+  if (resetByIp.blocked(req.ip) || confirmByIp.blocked(req.ip)) return res.status(429).json({ error: 'too_many' });
+  confirmByIp.hit(req.ip);
   const username = cleanUsername(req.body && req.body.username);
   const code = cleanCode(req.body && req.body.code);
   const password = req.body && req.body.password;
   if (!validPassword(password)) return res.status(400).json({ error: 'bad_password' });
+  // Tries are counted per username whether or not the account exists, and every failure gets the same answer.
+  const tryKey = 'try:reset:' + username;
+  if (codeTryByUser.blocked(tryKey)) return res.status(429).json({ error: 'too_many', retryAfterSec: codeTryByUser.retryAfterSec(tryKey) });
   const u = username && code ? db.get('SELECT id FROM users WHERE username = ? AND is_bot = 0 AND email IS NOT NULL', username) : null;
-  if (!u) return res.status(400).json({ error: 'bad_code' });
-  const r = checkCode(u.id, 'reset', code);
-  if (!r.ok) return res.status(r.err).json({ error: r.error, left: r.left, retryAfterSec: r.retryAfterSec });
+  const r = u ? checkCode(u.id, 'reset', code, tryKey) : { err: 400, error: 'bad_code' };
+  if (!u) codeTryByUser.hit(tryKey);
+  if (!r.ok) return res.status(400).json({ error: 'bad_code' });
   const hash = await hashPassword(password);
   db.tx(() => {
     db.run('UPDATE users SET pass_hash = ?, pub_key = NULL, wrapped_key = NULL WHERE id = ?', hash, u.id); // old private key is lost with the old password
@@ -615,8 +624,11 @@ app.get('/api/profile/:username', requireUser, (req, res) => {
   const locked = !isMe && !!u.is_private && !followed;
   const requested = !isMe && !followed && !!db.get('SELECT 1 AS x FROM follow_requests WHERE requester_id = ? AND target_id = ?', req.me.id, u.id);
   const visibleItems = blockedByMe || blockedMe || locked ? [] : items;
-  res.json({ profile: { username: u.username, name: u.name, avatar: photoUrl(u.avatar), cover: photoUrl(u.cover), posts, isMe, joined: u.created_at,
-    followers, following, followed, blocked: blockedByMe, private: !!u.is_private, locked, requested }, items: visibleItems });
+  // A member who was blocked by the viewer sees only the name: no photos and no counts.
+  const hide = blockedMe;
+  res.json({ profile: { username: u.username, name: u.name, avatar: hide ? null : photoUrl(u.avatar), cover: hide ? null : photoUrl(u.cover),
+    posts: hide ? 0 : posts, isMe, joined: hide ? null : u.created_at,
+    followers: hide ? 0 : followers, following: hide ? 0 : following, followed, blocked: blockedByMe, private: !!u.is_private, locked, requested }, items: visibleItems });
 });
 
 function photoRoute(column) {
@@ -648,8 +660,9 @@ app.post('/api/stories', requireUser, rawImage, (req, res) => {
 app.get('/api/stories', requireUser, (req, res) => {
   const rows = db.all(
     `SELECT s.id, s.file, s.created_at, s.expires_at, u.username, u.name, u.avatar FROM stories s
-     JOIN users u ON u.id = s.user_id WHERE s.expires_at > ? AND u.is_bot = 0 AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id)) ORDER BY s.created_at DESC LIMIT 300`,
-    Date.now(), req.me.id, req.me.id
+     JOIN users u ON u.id = s.user_id WHERE s.expires_at > ? AND u.is_bot = 0 AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))
+     AND (u.id = ? OR NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))) ORDER BY s.created_at DESC LIMIT 300`,
+    Date.now(), req.me.id, req.me.id, req.me.id, req.me.id, req.me.id
   );
   const groups = new Map();
   for (const r of rows) {
@@ -960,9 +973,18 @@ function accountFiles(userId) {
   db.all('SELECT file FROM messages WHERE (from_id = ? OR to_id = ?) AND file IS NOT NULL', userId, userId).forEach(r => names.push(r.file));
   return names.filter(Boolean);
 }
-app.delete('/api/account', requireUser, (req, res) => {
-  const u = db.get('SELECT email, is_bot FROM users WHERE id = ?', req.me.id);
+app.delete('/api/account', requireUser, async (req, res) => {
+  const key = 'del:' + req.me.id;
+  if (deleteByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const u = db.get('SELECT email, is_bot, pass_hash FROM users WHERE id = ?', req.me.id);
   if (!u || u.is_bot) return res.status(404).json({ error: 'not_found' });
+  // Deleting the account needs the current password, so a stolen session alone cannot do it.
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const password = typeof body.password === 'string' ? body.password : '';
+  if (!password || password.length > 128) return res.status(403).json({ error: 'wrong_password' });
+  deleteByUser.hit(key);
+  if (!(await verifyPassword(password, u.pass_hash))) return res.status(403).json({ error: 'wrong_password' });
+  deleteByUser.reset(key);
   if (u.email) return res.status(403).json({ error: 'email_linked' });
   const files = accountFiles(req.me.id);
   db.run('DELETE FROM users WHERE id = ?', req.me.id); // cascades: sessions, contacts, messages, posts, likes, comments, stories
@@ -1127,11 +1149,11 @@ wss.on('connection', (ws, req, me) => {
   if (!set) { set = new Set(); sockets.set(me.id, set); }
   set.add(ws);
 
-  const onlineContacts = contactIds(me.id).filter(id => isOnline(id)).map(usernameOf).filter(Boolean);
+  const onlineContacts = contactIds(me.id).filter(id => isOnline(id) && !isBlockedEither(me.id, id)).map(usernameOf).filter(Boolean);
   ws.send(JSON.stringify({ type: 'hello', me: { username: me.username, name: me.name }, online: onlineContacts }));
   deliverWaiting(me.id);
   if (firstSocket) {
-    contactIds(me.id).forEach(cid => sendTo(cid, { type: 'presence', user: me.username, online: true }));
+    contactIds(me.id).forEach(cid => { if (!isBlockedEither(me.id, cid)) sendTo(cid, { type: 'presence', user: me.username, online: true }); });
   }
 
   ws.on('pong', () => { ws.alive = true; });
@@ -1203,7 +1225,7 @@ wss.on('connection', (ws, req, me) => {
       s.delete(ws);
       if (s.size === 0) {
         sockets.delete(me.id);
-        contactIds(me.id).forEach(cid => sendTo(cid, { type: 'presence', user: me.username, online: false }));
+        contactIds(me.id).forEach(cid => { if (!isBlockedEither(me.id, cid)) sendTo(cid, { type: 'presence', user: me.username, online: false }); });
       }
     }
   });

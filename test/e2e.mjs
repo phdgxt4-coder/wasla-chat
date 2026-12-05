@@ -383,11 +383,15 @@ async function extraChecks(linkedCookie) {
   const cl = await call('GET', `/api/posts/${pid}/comments`, undefined, m.cookie);
   ok(cl.data.comments[0].likes === 0 && cl.data.comments[0].liked === false, 'comment list shows the like state');
 
-  const del = await call('DELETE', '/api/account', undefined, kareem.cookie);
-  ok(del.status === 200, 'an account with no Gmail linked can be deleted');
+  const badDel = await call('DELETE', '/api/account', { password: 'wrong-pass-123' }, kareem.cookie);
+  ok(badDel.status === 403 && badDel.data.error === 'wrong_password', 'account delete is refused without the right password');
+  const noPassDel = await call('DELETE', '/api/account', undefined, kareem.cookie);
+  ok(noPassDel.status === 403, 'account delete without a password is refused');
+  const del = await call('DELETE', '/api/account', { password: PASS }, kareem.cookie);
+  ok(del.status === 200, 'an account with no Gmail linked can be deleted with the password');
   const gone = await call('POST', '/api/login', { username: 'kareem_e2e', password: PASS });
   ok(gone.status === 401, 'a deleted account cannot sign in');
-  const keep = await call('DELETE', '/api/account', undefined, linkedCookie);
+  const keep = await call('DELETE', '/api/account', { password: 'newpass5678' }, linkedCookie); // layla's password after the reset above
   ok(keep.status === 403 && keep.data.error === 'email_linked', 'an account with Gmail linked is kept');
   const still = await call('GET', '/api/me', undefined, linkedCookie);
   ok(still.status === 200, 'the linked account stays signed in after the refused delete');
