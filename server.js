@@ -292,6 +292,7 @@ app.use((req, res, next) => {
     "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
     "font-src 'self' data:", "img-src 'self' data: blob:", "media-src 'self' blob:", "connect-src 'self'",
     "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
+    "worker-src 'self'", "manifest-src 'self'",
   ].join('; '));
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
@@ -1876,6 +1877,11 @@ app.use(express.static(path.join(__dirname, 'public'), {
   index: 'index.html', dotfiles: 'ignore', maxAge: 0,
   setHeaders: (res, file) => {
     if (file.endsWith('.html') || file.endsWith('/app.js')) res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    if (file.endsWith('/sw.js') || file.endsWith('.webmanifest')) {
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+      res.setHeader('Service-Worker-Allowed', '/');
+    }
+    if (file.endsWith('.webmanifest')) res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
   },
 }));
 // لوحة الإدارة المخفية: بتتركب قبل 404، وأي طلب مش مطابق بيرجع نفس رد 404 بالظبط.
