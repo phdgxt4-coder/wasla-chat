@@ -1,18 +1,52 @@
-/* صفحة النشر: هي المكان الوحيد للنشر في وصلة. منشور أو ريل أو قصة، وكلها على نفس الشكل. */
-[hidden], .hidden { display: none !important; }
-.pub-page { min-height: 100vh; background: var(--bg); color: var(--ink); }
-.pub-shell { max-width: 640px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
-.pub-shell .cp-body { flex: 1; }
-.pub-hint { padding: 0 14px; font-size: .86rem; }
-.pub-vid { position: relative; margin: 8px 14px; border-radius: 14px; overflow: hidden; background: #000; }
+/* صفحة النشر: هي المكان الوحيد للنشر في وصلة. منشور أو ريل أو قصة، بنفس هوية الموقع الداكنة. */
+.pub-page { min-height: 100dvh; background: var(--bg); color: var(--ink); font-family: var(--font); }
+.pub-shell { max-width: 640px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; }
+
+/* شريط علوي بنفس مقاسات شريط الموقع */
+.pub-top { display: flex; align-items: center; gap: 10px; min-height: 66px; padding: 10px 18px; border-bottom: 1px solid var(--line); background: rgba(13, 24, 40, .98); position: sticky; top: 0; z-index: 5; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.pub-top .brand { margin: 0; font-size: 1.35rem; font-weight: 900; color: var(--ink); }
+.pub-top .brand em { color: var(--accent); font-style: normal; }
+.pub-top .icon-btn { width: 42px; height: 42px; min-width: 42px; min-height: 42px; border: 1px solid var(--line); border-radius: 13px; background: #152238; color: var(--ink); display: inline-flex; align-items: center; justify-content: center; }
+.pub-top .icon-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pub-top .cp-status { margin-inline-start: auto; color: var(--muted); font-size: .85rem; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pub-go { border: 0; border-radius: 14px; background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: .95rem; padding: 10px 20px; min-height: 44px; box-shadow: 0 8px 22px var(--glow); }
+.pub-go:disabled { opacity: .6; }
+.pub-go:active { transform: scale(.97); }
+
+.pub-body { flex: 1; padding: 14px 14px 4px; display: flex; flex-direction: column; gap: 10px; }
+.cp-me { display: flex; align-items: center; gap: 10px; color: var(--ink); }
+.cp-me .cp-av { width: 38px; height: 38px; min-width: 38px; border-radius: 50%; background: var(--av); color: var(--accent); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; text-transform: uppercase; }
+.pub-kind { margin-inline-start: auto; color: var(--muted); font-size: .85rem; font-weight: 700; }
+
+.pub-types { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pub-types .cp-type { min-height: 44px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--muted); font-weight: 800; font-size: .95rem; }
+.pub-types .cp-type.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); box-shadow: 0 8px 20px var(--glow); }
+
+#pubText { width: 100%; min-height: 128px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--field); color: var(--ink); resize: vertical; font-size: 1rem; }
+#pubText::placeholder { color: var(--faint); }
+#pubText:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.pub-vid { position: relative; border-radius: 16px; overflow: hidden; background: #000; border: 1px solid var(--line); }
 .pub-vid video { width: 100%; max-height: 46vh; display: block; object-fit: contain; }
-.pub-vid button { position: absolute; top: 8px; inset-inline-start: 8px; width: 34px; height: 34px; border-radius: 50%; border: 0; background: rgba(0,0,0,.55); color: #fff; font-size: 1rem; }
-.pub-bg { display: flex; gap: 8px; padding: 6px 14px 12px; flex-wrap: wrap; }
-.pub-bg button { width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; }
-.pub-bg button.on { border-color: var(--accent); }
-.pub-bg button[data-bg="0"] { background: #0b1015; }
+.pub-vid button { position: absolute; top: 8px; inset-inline-start: 8px; width: 34px; height: 34px; border-radius: 50%; border: 0; background: rgba(0, 0, 0, .55); color: #fff; font-size: 1rem; }
+
+.pub-bg { display: flex; gap: 8px; flex-wrap: wrap; padding: 2px 0 4px; }
+.pub-bg button { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--line); }
+.pub-bg button.on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--glow); }
+.pub-bg button[data-bg="0"] { background: #0b1220; }
 .pub-bg button[data-bg="1"] { background: #1e3a8a; }
 .pub-bg button[data-bg="2"] { background: #065f46; }
 .pub-bg button[data-bg="3"] { background: #7c2d12; }
 .pub-bg button[data-bg="4"] { background: #4c1d95; }
 .pub-bg button[data-bg="5"] { background: #831843; }
+
+.pub-hint { padding: 0; font-size: .86rem; margin: 0; color: var(--muted); }
+
+.pub-foot { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); background: var(--bg2); }
+.pub-foot .file-pick { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); color: var(--ink); font-weight: 700; font-size: .9rem; cursor: pointer; }
+.pub-foot .file-pick input { display: none; }
+.pub-foot #pubFile { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; }
+.pub-foot #pubCount { margin: 0; color: var(--muted); font-size: .85rem; }
+
+.pub-page .tabbar { position: sticky; bottom: 0; z-index: 6; }
+.pub-page .tabbar .plus-btn.on { box-shadow: 0 8px 22px var(--glow); }

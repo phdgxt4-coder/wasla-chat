@@ -433,6 +433,9 @@ function enterApp() {
   showOnly('app');
   const getApp = $('#getAppBtn');
   if (getApp) getApp.classList.toggle('hidden', !/android/i.test(navigator.userAgent || ''));
+  // A screen can be opened straight from a link (?tab=explore|reels|chat|me), like the tab bar on /publish.
+  const wantTab = new URLSearchParams(location.search).get('tab');
+  if (wantTab && /^(explore|reels|chat|me)$/.test(wantTab)) { try { showTab(wantTab); } catch (e) { /* keep the default tab */ } }
 
   if (S.meNeedsName) showNameGate();
   $('#meName').textContent = atUser(S.me);

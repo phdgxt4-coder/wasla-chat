@@ -144,6 +144,9 @@
     $('#pubVidRm').onclick = function () { state.vid = null; $('#pubVidFile').value = ''; $('#pubFile').textContent = ''; paintVid(); };
     $('#pubText').addEventListener('input', function () { $('#pubCount').textContent = $('#pubText').value.length + '/500'; });
     $('#pubGo').onclick = publish;
+    document.querySelectorAll('.pub-page .tabbar [data-tab]').forEach(function (b) {
+      b.onclick = function () { location.href = '/?tab=' + encodeURIComponent(b.dataset.tab); };
+    });
     $('#pubBack').onclick = function () { location.replace('/'); };
     setType(q.get('type') || 'post');
     try {
