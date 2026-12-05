@@ -1128,6 +1128,7 @@ function buildPost(p) {
     ]),
   ]));
   if (p.body) card.append(el('p', { class: 'post-body', text: p.body }));
+  if (p.music) card.append(buildPostMusic(p.music));
   if (p.photo) card.append(el('img', { class: 'post-img', src: p.photo, alt: 'صورة من ' + name, loading: 'lazy', decoding: 'async' }));
   card.append(el('div', { class: 'actions' }, [
     el('button', { class: 'act like-post', type: 'button', onclick: () => togglePostLike(card) }, [el('span', { text: '♥ ' }), el('span', { class: 'n', text: String(p.likes) })]),
@@ -1274,8 +1275,70 @@ function cpSync() {
   $('#cpCount').textContent = $('#postText').value.length + '/500';
 }
 let cpUrl = '';
+let cpTrack = null;
+function cpPaintMusic() {
+  $('#cpMusic').classList.toggle('hidden', !cpTrack);
+  $('#cpMusicName').textContent = cpTrack ? cpTrack.name + (cpTrack.artist ? ' · ' + cpTrack.artist : '') : '';
+}
+async function cpLoadTracks(q) {
+  const box = $('#cpPickList');
+  try {
+    const r = await api('GET', '/api/stories/music' + (q ? '?q=' + encodeURIComponent(q) : ''));
+    if (!r.tracks.length) { box.replaceChildren(el('p', { class: 'muted', text: 'مفيش أغاني في المكتبة لسه.' })); return; }
+    box.replaceChildren(...r.tracks.map(t => el('button', { type: 'button', class: 'cp-track', onclick: () => { cpTrack = { id: t.id, name: t.name, artist: t.artist }; cpPaintMusic(); $('#cpPick').classList.add('hidden'); } }, [
+      el('b', { text: t.name }), el('small', { text: t.artist || '' }),
+    ])));
+  } catch (e) { toast(errText(e)); }
+}
+let postAudio = null, postAudioBtn = null;
+function parseLrc(t) {
+  const out = [], re = /\[(\d+):(\d+(?:\.\d+)?)\]/g;
+  String(t || '').split(/\r?\n/).forEach(ln => {
+    let m, last = 0; const times = []; re.lastIndex = 0;
+    while ((m = re.exec(ln))) { times.push(Number(m[1]) * 60 + Number(m[2])); last = re.lastIndex; }
+    const tx = ln.slice(last).trim(); if (times.length && tx) times.forEach(x => out.push({ t: x, x: tx }));
+  });
+  return out.sort((a, b) => a.t - b.t);
+}
+function buildPostMusic(m) {
+  const lrc = parseLrc(m.lyrics);
+  const plain = lrc.length > 1 ? '' : String(m.lyrics || '').replace(/\[[^\]]*\]/g, '').trim();
+  const play = el('button', { type: 'button', class: 'pm-play', 'aria-label': 'تشغيل', text: '▶' });
+  const bar = el('input', { type: 'range', min: '0', max: '100', step: '0.1', value: '0', class: 'pm-bar', 'aria-label': 'موضع الأغنية' });
+  const ly = el('div', { class: 'pm-ly' + (lrc.length > 1 ? ' lrc' : ''), hidden: '' });
+  ly.hidden = true;
+  const box = el('div', { class: 'post-music' }, [
+    el('div', { class: 'pm-row' }, [play, el('div', { class: 'pm-info' }, [el('b', { text: m.name }), el('small', { text: m.artist || '' })]), bar,
+      ...(m.lyrics ? [el('button', { type: 'button', class: 'pm-lyb', text: 'كلمات', onclick: () => { ly.hidden = !ly.hidden; } })] : [])]),
+    ly,
+  ]);
+  if (plain) ly.textContent = plain;
+  let au = null;
+  const stopOthers = () => { if (postAudio && postAudio !== au) { postAudio.pause(); } };
+  play.onclick = () => {
+    if (!au) {
+      au = new Audio(m.url);
+      au.preload = 'metadata';
+      au.addEventListener('timeupdate', () => {
+        if (au.duration) bar.value = String((au.currentTime / au.duration) * 100);
+        if (lrc.length > 1) {
+          let cur = ''; for (const l of lrc) { if (l.t <= au.currentTime + 0.15) cur = l.x; else break; }
+          if (ly.textContent !== cur) ly.textContent = cur;
+        }
+      });
+      au.addEventListener('pause', () => { play.textContent = '▶'; });
+      au.addEventListener('play', () => { play.textContent = '⏸'; });
+      au.addEventListener('ended', () => { play.textContent = '▶'; bar.value = '0'; });
+      bar.oninput = () => { if (au.duration) au.currentTime = (Number(bar.value) / 100) * au.duration; };
+    }
+    if (au.paused) { stopOthers(); postAudio = au; if (lrc.length > 1) ly.hidden = false; au.play().catch(() => toast('مش قادر يشغل الأغنية')); } else au.pause();
+  };
+  box._stop = () => { if (au) au.pause(); };
+  return box;
+}
 function openComposer() {
   S.profileUser = null;
+  cpPaintMusic();
   $('#cpName').textContent = S.me || '';
   $('#cpAv').textContent = String(S.me || '؟').trim().charAt(0);
   $('#composePage').classList.remove('hidden');
@@ -1284,6 +1347,7 @@ function openComposer() {
   setTimeout(() => $('#postText').focus(), 50);
 }
 function closeComposer() {
+  $('#cpPick').classList.add('hidden');
   $('#composePage').classList.add('hidden');
   document.body.classList.remove('cp-open');
 }
@@ -1293,20 +1357,21 @@ async function publishPost() {
   const ta = $('#postText');
   const body = ta.value.trim();
   const file = $('#postPhoto').files[0];
-  if (!file && !body) return toast('اكتب حاجة الأول');
+  if (!file && !body && !cpTrack) return toast('اكتب حاجة الأول');
   const btn = $('#postGo');
   btn.disabled = true;
   try {
     if (file) {
-      const r = await api('POST', '/api/posts/photo?caption=' + encodeURIComponent(body), file);
+      const r = await api('POST', '/api/posts/photo?caption=' + encodeURIComponent(body) + (cpTrack ? '&music_id=' + encodeURIComponent(cpTrack.id) : ''), file);
       S.feed.unshift(r.post);
     } else {
-      const r = await api('POST', '/api/posts', { body });
+      const r = await api('POST', '/api/posts', cpTrack ? { body, music_id: cpTrack.id } : { body });
       S.feed.unshift(r.post);
     }
     ta.value = '';
     $('#postPhoto').value = '';
     $('#postPhotoName').textContent = '';
+    cpTrack = null;
     cpSync();
     closeComposer();
     showTab('feed');
@@ -1935,8 +2000,16 @@ function wire() {
   $('#unlockOut').onclick = askLogout;
 
   for (const b of $$('[data-tab]')) b.addEventListener('click', () => { S.profileUser = b.dataset.tab === 'me' ? S.profileUser : null; showTab(b.dataset.tab); });
+  document.querySelectorAll('.side-tabs button').forEach(b => b.onclick = () => {
+    $('#sideBox').dataset.view = b.dataset.view;
+    document.querySelectorAll('.side-tabs button').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', String(on)); });
+  });
   $('#newPostBtn').onclick = openComposer;
   $('#cpClose').onclick = closeComposer;
+  $('#cpMusicBtn').onclick = () => { $('#cpPick').classList.remove('hidden'); $('#cpPickQ').value = ''; cpLoadTracks(''); };
+  $('#cpPickX').onclick = () => $('#cpPick').classList.add('hidden');
+  $('#cpMusicRm').onclick = () => { cpTrack = null; cpPaintMusic(); };
+  let cpT = 0; $('#cpPickQ').addEventListener('input', () => { clearTimeout(cpT); cpT = setTimeout(() => cpLoadTracks($('#cpPickQ').value.trim()), 250); });
   $('#cpRm').onclick = () => { $('#postPhoto').value = ''; cpSync(); };
   $('#postText').addEventListener('input', cpSync);
   $('#acctBtn').onclick = openSettings;

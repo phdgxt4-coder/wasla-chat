@@ -1114,3 +1114,35 @@ body.cp-open { overflow: hidden; }
   .stories-shell .ws-add u { top: calc(68% - 13px); left: calc(50% - 13px); width: 26px; height: 26px; line-height: 20px; font-size: 17px; }
   .stories-shell .ws-n { bottom: 34px; font-size: .62rem; }
 }
+
+/* chat tab: Chats / Groups switch so groups never push the conversation list down */
+.side-tabs { display: flex; gap: 6px; padding: 8px 10px 2px; }
+.side-tabs button { flex: 1; min-height: 38px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-weight: 700; }
+.side-tabs button.on { background: var(--surface-selected, rgba(45,212,191,.14)); color: var(--accent); border-color: transparent; }
+#sideBox[data-view="chats"] #groupHead, #sideBox[data-view="chats"] .grp-join, #sideBox[data-view="chats"] #groupList, #sideBox[data-view="chats"] #groupEmpty { display: none; }
+#sideBox[data-view="groups"] .find, #sideBox[data-view="groups"] .chat-filters, #sideBox[data-view="groups"] #findRes, #sideBox[data-view="groups"] #contacts, #sideBox[data-view="groups"] #contactsEmpty { display: none; }
+#groupEmpty.hidden { display: none !important; }
+
+/* music on posts */
+.cp-music { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 14px; background: var(--surface-selected, rgba(45,212,191,.14)); }
+.cp-music b { flex: 1; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-music button { border: 0; background: transparent; color: inherit; font-size: 1rem; }
+.cp-musicbtn { border: 0; border-radius: 999px; padding: 9px 16px; background: var(--surface-selected, rgba(127,127,127,.12)); color: var(--accent); font: inherit; font-weight: 700; }
+.cp-pick { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; background: var(--bg); }
+.cp-pick.hidden { display: none; }
+.cp-pick-top { display: flex; gap: 8px; padding: 10px 12px; padding-top: calc(10px + env(safe-area-inset-top)); border-bottom: 1px solid var(--line); }
+.cp-pick-top input { flex: 1; min-width: 0; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--ink); padding: 0 16px; min-height: 42px; font: inherit; }
+.cp-pick-list { flex: 1; overflow-y: auto; padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; }
+.cp-track { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: start; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; }
+.cp-track small { color: var(--muted); }
+.post-music { margin: 4px 14px 10px; padding: 10px 12px; border-radius: 16px; background: var(--surface-selected, rgba(45,212,191,.12)); }
+.pm-row { display: flex; align-items: center; gap: 10px; }
+.pm-play { flex: none; width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); font-size: 1rem; }
+.pm-info { display: flex; flex-direction: column; min-width: 0; max-width: 34%; }
+.pm-info b, .pm-info small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pm-info small { color: var(--muted); }
+.pm-bar { flex: 1; min-width: 40px; accent-color: var(--accent); direction: ltr; }
+.pm-lyb { flex: none; border: 0; background: transparent; color: var(--accent); font: inherit; font-weight: 700; font-size: .82rem; }
+.pm-ly { margin-top: 8px; padding: 10px; white-space: pre-wrap; text-align: center; line-height: 1.9; max-height: 220px; overflow: auto; border-top: 1px solid var(--line); }
+.pm-ly.lrc { font-weight: 700; max-height: none; min-height: 2.4em; }
+.pm-ly[hidden] { display: none; }

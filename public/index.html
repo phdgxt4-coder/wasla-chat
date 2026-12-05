@@ -556,7 +556,11 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
   </header>
 
   <section id="paneChat" class="pane on" aria-label="الشات">
-    <aside class="side">
+    <aside class="side" id="sideBox" data-view="chats">
+      <div class="seg side-tabs" role="tablist" aria-label="الشات والجروبات">
+        <button type="button" role="tab" data-view="chats" class="on" aria-selected="true">المحادثات</button>
+        <button type="button" role="tab" data-view="groups" aria-selected="false">الجروبات</button>
+      </div>
       <div class="find">
         <label class="sr" for="findInput">ابحث عن حد</label>
         <input id="findInput" type="search" placeholder="ابحث باسم المستخدم" autocapitalize="none" maxlength="20">
@@ -568,7 +572,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
       </div>
       <div id="findRes" class="find-res"></div>
       <div id="groupHead" class="grp-head">
-        <b>الجروبات</b>
+        <b>جروباتك</b>
         <button id="newGroupBtn" class="mini" type="button">جروب جديد</button>
       </div>
       <div class="grp-join">
@@ -576,6 +580,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
         <button id="grpJoinGo" class="mini ghost" type="button">انضم</button>
       </div>
       <div id="groupList" class="contacts"></div>
+      <p id="groupEmpty" class="empty-list">لسه مفيش جروبات. اعمل جروب جديد أو انضم برابط.</p>
       <div id="contacts" class="contacts"></div>
       <p id="contactsEmpty" class="empty-list hidden">لسه مفيش جهات اتصال. ابحث عن اسم مستخدم وضيفه.</p>
     </aside>
@@ -859,10 +864,16 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
     <div class="cp-me"><span id="cpAv" class="cp-av"></span><b id="cpName"></b></div>
     <label class="sr" for="postText">اكتب منشور</label>
     <textarea id="postText" maxlength="500" placeholder="إيه اللي في بالك؟"></textarea>
+    <div id="cpMusic" class="cp-music hidden"><span>🎵</span><b id="cpMusicName"></b><button type="button" id="cpMusicRm" aria-label="شيل الأغنية">✕</button></div>
     <div id="cpPrev" class="cp-prev hidden"><img id="cpImg" alt=""><button type="button" id="cpRm" aria-label="شيل الصورة">✕</button></div>
+  </div>
+  <div id="cpPick" class="cp-pick hidden">
+    <div class="cp-pick-top"><input id="cpPickQ" type="search" placeholder="ابحث عن أغنية أو كلمات" maxlength="40"><button type="button" id="cpPickX" class="icon-btn" aria-label="إغلاق">✕</button></div>
+    <div id="cpPickList" class="cp-pick-list"></div>
   </div>
   <footer class="cp-foot">
     <label class="file-pick"><span>📷 صورة</span><input id="postPhoto" type="file" accept="image/jpeg,image/png,image/gif,image/webp"></label>
+    <button type="button" id="cpMusicBtn" class="cp-musicbtn">🎵 أغنية</button>
     <small id="postPhotoName" class="muted"></small>
     <small id="cpCount" class="muted">0/500</small>
   </footer>

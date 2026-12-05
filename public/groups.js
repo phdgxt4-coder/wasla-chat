@@ -83,6 +83,7 @@
   function renderList() {
     const box = $g('groupList');
     if (!box) return;
+    const ge = $g('groupEmpty'); if (ge) ge.classList.toggle('hidden', G.list.length > 0);
     box.replaceChildren(...G.list.map(g => el('button', { class: 'contact group-item' + (G.open === g.id ? ' on' : ''), type: 'button', onclick: () => openGroup(g.id) }, [
       el('span', { class: 'avatar', text: initial(g.name) }),
       el('span', { class: 'cinfo' }, [

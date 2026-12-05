@@ -259,6 +259,8 @@ function openDatabase(file) {
   for (const [col, type] of Object.entries(STORY_COLUMNS)) {
     if (!sHave.has(col)) db.exec(`ALTER TABLE stories ADD COLUMN ${col} ${type}`);
   }
+  const pHave = new Set(all0(db, 'PRAGMA table_info(posts)').map(r => r.name));
+  if (!pHave.has('music_track_id')) db.exec('ALTER TABLE posts ADD COLUMN music_track_id INTEGER');
   // Sessions remember the device name and the last activity for the "الأجهزة" screen.
   const sesHave = new Set(all0(db, 'PRAGMA table_info(sessions)').map(r => r.name));
   for (const [col, type] of Object.entries({ ua: 'TEXT', last_seen: 'INTEGER' })) {

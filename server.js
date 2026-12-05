@@ -1021,14 +1021,20 @@ app.delete('/api/stories/:id', requireUser, (req, res) => {
 
 // Feed: public text posts and photo posts. Likes and comments on both.
 const FEED_SQL = `SELECT p.id, p.user_id, p.kind, p.body, p.file, p.created_at, u.username, u.name, u.avatar,
+  m.id AS mid, m.title AS mtitle, m.artist AS martist, m.lyrics AS mlyrics,
   (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id) AS likes,
   (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id AND l.user_id = ?) AS liked,
   (SELECT COUNT(*) FROM post_comments c WHERE c.post_id = p.id) AS comments
-  FROM posts p JOIN users u ON u.id = p.user_id`;
+  FROM posts p JOIN users u ON u.id = p.user_id LEFT JOIN music_tracks m ON m.id = p.music_track_id AND m.active = 1`;
 const viewPost = (r, meId) => ({
   id: r.id, kind: r.kind, body: r.body, photo: photoUrl(r.file), ts: r.created_at, author: userBrief(r),
   likes: r.likes, liked: r.liked > 0, comments: r.comments, mine: r.user_id === meId,
+  music: r.mid ? { id: String(r.mid), name: r.mtitle, artist: r.martist, lyrics: r.mlyrics || '', url: '/api/music/' + r.mid } : null,
 });
+function postMusicId(v) {
+  const id = validId(v);
+  return id && db.get('SELECT id FROM music_tracks WHERE id = ? AND active = 1', id) ? id : null;
+}
 const postExists = id => db.get('SELECT id FROM posts WHERE id = ?', id);
 function canViewPost(postId, viewerId) {
   const post = db.get('SELECT p.user_id, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?', postId);
@@ -1053,9 +1059,11 @@ app.post('/api/posts', requireUser, (req, res) => {
   const key = 'post:' + req.me.id;
   if (postByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
   const body = cleanBody(req.body && req.body.body);
-  if (!body) return res.status(400).json({ error: 'bad_text' });
+  const musicId = req.body && req.body.music_id ? postMusicId(req.body.music_id) : null;
+  if (req.body && req.body.music_id && !musicId) return res.status(400).json({ error: 'music_not_found' });
+  if (!body && !musicId) return res.status(400).json({ error: 'bad_text' });
   postByUser.hit(key);
-  const info = db.run("INSERT INTO posts (user_id, kind, body, file, created_at) VALUES (?, 'text', ?, NULL, ?)", req.me.id, body, Date.now());
+  const info = db.run("INSERT INTO posts (user_id, kind, body, file, created_at, music_track_id) VALUES (?, 'text', ?, NULL, ?, ?)", req.me.id, body || '', Date.now(), musicId);
   res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
 });
 
@@ -1064,10 +1072,12 @@ app.post('/api/posts/photo', requireUser, rawImage, (req, res) => {
   if (uploadByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
   const caption = cleanBody(typeof req.query.caption === 'string' ? req.query.caption : '', 200);
   if (caption === null) return res.status(400).json({ error: 'bad_text' });
+  const musicId = req.query.music_id ? postMusicId(req.query.music_id) : null;
+  if (req.query.music_id && !musicId) return res.status(400).json({ error: 'music_not_found' });
   let saved;
   try { saved = uploads.saveImage(UPLOAD_ABS, req.body); } catch (e) { return uploadError(res, e); }
   uploadByUser.hit(key);
-  const info = db.run("INSERT INTO posts (user_id, kind, body, file, created_at) VALUES (?, 'photo', ?, ?, ?)", req.me.id, caption, saved.name, Date.now());
+  const info = db.run("INSERT INTO posts (user_id, kind, body, file, created_at, music_track_id) VALUES (?, 'photo', ?, ?, ?, ?)", req.me.id, caption, saved.name, Date.now(), musicId);
   res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
 });
 
@@ -1636,6 +1646,7 @@ seedGitMusic();
 function start() {
   const started = () => {
     const shownHost = !HOST || HOST === '0.0.0.0' ? 'localhost' : net.isIP(HOST) === 6 ? `[${HOST}]` : HOST;
+    try { log(`data on disk: users=${db.get('SELECT COUNT(*) AS n FROM users').n} stories=${db.get('SELECT COUNT(*) AS n FROM stories').n} posts=${db.get('SELECT COUNT(*) AS n FROM posts').n} dir=${DATA_DIR}`); } catch (_) {}
     log(`وصلة شغالة على http://${shownHost}:${PORT} (db: ${db.engine}, bot: ${BOT_ENABLED ? 'on' : 'off'})`);
   };
   if (HOST) server.listen(PORT, HOST, started);
