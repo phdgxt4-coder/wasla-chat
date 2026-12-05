@@ -16,7 +16,9 @@ const require = createRequire(import.meta.url);
 const Database = require('better-sqlite3');
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = 3900 + Math.floor(Math.random() * 500);
+// Keep the temporary server on a high, fetch-safe port. Some low ports in
+// the old range are rejected by Node's fetch as unsafe ports.
+const PORT = 48000 + Math.floor(Math.random() * 1000);
 const BASE = `http://127.0.0.1:${PORT}`;
 const DATA_DIR = mkdtempSync(join(tmpdir(), 'wasla-feat-'));
 const PASS = 'test1234pass';
@@ -241,9 +243,16 @@ async function main() {
   ok(priv.status === 200 && priv.data.private === true, 'a member can make the account private');
   const badPriv = await call('PUT', '/api/me/privacy', { private: 'yes' }, cara.cookie);
   ok(badPriv.status === 400, 'a privacy value must be true or false');
-  await call('POST', '/api/posts', { body: 'سر خاص' }, cara.cookie);
+  const privatePost = await call('POST', '/api/posts', { body: 'سر خاص' }, cara.cookie);
+  const privatePostId = privatePost.data.post.id;
   const feedBefore = await call('GET', '/api/feed', undefined, ann.cookie);
   ok(!feedBefore.data.posts.some(p => p.body === 'سر خاص'), 'a private member post is hidden from non-followers in the feed');
+  const directPrivateComments = await call('GET', `/api/posts/${privatePostId}/comments`, undefined, ann.cookie);
+  const directPrivateLike = await call('POST', `/api/posts/${privatePostId}/like`, undefined, ann.cookie);
+  const directPrivateComment = await call('POST', `/api/posts/${privatePostId}/comments`, { body: 'محاولة مباشرة' }, ann.cookie);
+  ok(directPrivateComments.status === 404 && directPrivateLike.status === 404 && directPrivateComment.status === 404, 'private post actions are refused before approval');
+  const hiddenHistory = await call('GET', '/api/messages?with=cara_f', undefined, ann.cookie);
+  ok(hiddenHistory.status === 404, 'message history for a non-contact is refused');
   const req1 = await call('POST', '/api/follow/cara_f', undefined, ann.cookie);
   ok(req1.status === 200 && req1.data.requested === true && req1.data.followed === false, 'following a private account sends a request instead');
   const profLocked = await call('GET', '/api/profile/cara_f', undefined, ann.cookie);

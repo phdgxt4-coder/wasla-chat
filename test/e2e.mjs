@@ -15,7 +15,9 @@ import WebSocket from 'ws';
 import { randomBytes } from 'node:crypto';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = 3400 + Math.floor(Math.random() * 500);
+// Keep the temporary server on a high, fetch-safe port. Some low ports in
+// the old range are rejected by Node's fetch as unsafe ports.
+const PORT = 47000 + Math.floor(Math.random() * 1000);
 const BASE = `http://127.0.0.1:${PORT}`;
 const DATA_DIR = mkdtempSync(join(tmpdir(), 'wasla-test-'));
 const PASS = 'test1234pass';
@@ -440,6 +442,12 @@ async function socialChecks(mc, nc, M, N) {
 
   const b1 = await call('POST', '/api/block/nour_e2e', undefined, mc);
   ok(b1.status === 200 && b1.data.blocked === true, 'a member can block another member');
+  const blockedPost = await call('POST', '/api/posts', { body: 'بوست بعد الحظر' }, nc);
+  const blockedPostId = blockedPost.data.post.id;
+  const blockedHistory = await call('GET', '/api/messages?with=nour_e2e', undefined, mc);
+  const blockedComments = await call('GET', `/api/posts/${blockedPostId}/comments`, undefined, mc);
+  const blockedLike = await call('POST', `/api/posts/${blockedPostId}/like`, undefined, mc);
+  ok(blockedHistory.status === 404 && blockedComments.status === 404 && blockedLike.status === 404, 'blocked members cannot access private messages or posts by direct id');
   const hidden = await call('GET', '/api/users?q=mona_e2e', undefined, nc);
   ok(hidden.status === 200 && !hidden.data.users.some(u => u.username === 'mona_e2e'), 'a blocked member is hidden from search both ways');
   const followBlocked = await call('POST', '/api/follow/mona_e2e', undefined, nc);

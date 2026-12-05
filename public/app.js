@@ -1755,7 +1755,14 @@ function wire() {
 
   $('#avatarFile').addEventListener('change', e => uploadPhoto('avatar', e.target));
   $('#coverFile').addEventListener('change', e => uploadPhoto('cover', e.target));
-  $('#profChat').onclick = () => { const u = S.profileUser; if (!u) return; S.profileUser = null; showTab('chat'); openChat(u); };
+  $('#profChat').onclick = () => {
+    const u = S.profileUser;
+    if (!u) return;
+    if (!S.contactInfo.has(u)) return toast('ضيفه لجهات الاتصال الأول عشان تقدر تبعتله رسالة');
+    S.profileUser = null;
+    showTab('chat');
+    openChat(u);
+  };
   $('#profFollow').onclick = followToggle;
   $('#profBlock').onclick = blockToggle;
   $('#profReport').onclick = reportUser;

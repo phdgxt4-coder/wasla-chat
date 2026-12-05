@@ -447,6 +447,10 @@ app.get('/api/messages', requireUser, (req, res) => {
   const withU = cleanUsername(req.query.with);
   const other = db.get('SELECT id FROM users WHERE username = ?', withU);
   if (!other) return res.status(404).json({ error: 'user_not_found' });
+  // Message history is private even when a member guesses another username.
+  // Keep the response indistinguishable from a missing conversation for
+  // non-contacts and blocked pairs.
+  if (other.id !== req.me.id && (!isContact(req.me.id, other.id) || isBlockedEither(req.me.id, other.id))) return res.status(404).json({ error: 'not_found' });
   const before = Number(req.query.before) || Number.MAX_SAFE_INTEGER;
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
   const rows = db.all(
@@ -667,6 +671,11 @@ const viewPost = (r, meId) => ({
   likes: r.likes, liked: r.liked > 0, comments: r.comments, mine: r.user_id === meId,
 });
 const postExists = id => db.get('SELECT id FROM posts WHERE id = ?', id);
+function canViewPost(postId, viewerId) {
+  const post = db.get('SELECT p.user_id, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?', postId);
+  if (!post || isBlockedEither(viewerId, post.user_id)) return false;
+  return post.user_id === viewerId || !post.is_private || isFollowing(viewerId, post.user_id);
+}
 
 app.get('/api/feed', requireUser, (req, res) => {
   const before = validId(req.query.before) || Number.MAX_SAFE_INTEGER;
@@ -705,7 +714,7 @@ app.post('/api/posts/photo', requireUser, rawImage, (req, res) => {
 
 app.post('/api/posts/:id/like', requireUser, (req, res) => {
   const id = validId(req.params.id);
-  if (!id || !postExists(id)) return res.status(404).json({ error: 'not_found' });
+  if (!id || !postExists(id) || !canViewPost(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
   const key = 'like:' + req.me.id;
   if (likeByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
   likeByUser.hit(key);
@@ -722,7 +731,7 @@ app.post('/api/posts/:id/like', requireUser, (req, res) => {
 
 app.get('/api/posts/:id/comments', requireUser, (req, res) => {
   const id = validId(req.params.id);
-  if (!id || !postExists(id)) return res.status(404).json({ error: 'not_found' });
+  if (!id || !postExists(id) || !canViewPost(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
   const rows = db.all(
     `SELECT c.id, c.user_id, c.body, c.created_at, u.username, u.name, u.avatar,
       (SELECT COUNT(*) FROM comment_likes cl WHERE cl.comment_id = c.id) AS likes,
@@ -735,7 +744,8 @@ app.get('/api/posts/:id/comments', requireUser, (req, res) => {
 // Like toggle on a comment: click once to like, again to remove.
 app.post('/api/comments/:id/like', requireUser, (req, res) => {
   const id = validId(req.params.id);
-  if (!id || !db.get('SELECT 1 AS x FROM post_comments WHERE id = ?', id)) return res.status(404).json({ error: 'not_found' });
+  const comment = id ? db.get('SELECT post_id FROM post_comments WHERE id = ?', id) : null;
+  if (!comment || !canViewPost(comment.post_id, req.me.id)) return res.status(404).json({ error: 'not_found' });
   const key = 'like:' + req.me.id;
   if (likeByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
   likeByUser.hit(key);
@@ -967,7 +977,7 @@ app.delete('/api/account', requireUser, (req, res) => {
 
 app.post('/api/posts/:id/comments', requireUser, (req, res) => {
   const id = validId(req.params.id);
-  if (!id || !postExists(id)) return res.status(404).json({ error: 'not_found' });
+  if (!id || !postExists(id) || !canViewPost(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
   const key = 'comment:' + req.me.id;
   if (commentByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
   const body = cleanBody(req.body && req.body.body, 300);
