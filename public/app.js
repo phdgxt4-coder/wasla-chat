@@ -1250,12 +1250,21 @@ function buildPost(p) {
   if (p.music) card.append(buildPostMusic(p.music));
   if (p.photo) card.append(el('img', { class: 'post-img', src: p.photo, alt: 'صورة من ' + name, loading: 'lazy', decoding: 'async' }));
   if (p.video) {
-    // بوستر حقيقي من أول فريم (كلاوديناري so_0 + .jpg)، فالكارت بيبان صورة مش مربع أسود.
+    // الكارت صورة مش مشغّل: صورة أول فريم فوق، والفيديو نفسه مستخبي لحد ما المستخدم يدوس.
     const poster = reelPoster(p.video);
-    const v = el('video', { class: 'post-video', src: p.video, controls: '', playsinline: '', preload: poster ? 'none' : 'metadata', ...(poster ? { poster } : {}) });
+    const wrap = el('div', { class: 'post-video-wrap' });
+    const v = el('video', { class: 'post-video hidden', src: p.video, controls: '', playsinline: '', preload: 'none' });
     // أول ما الفيديو يشتغل فعلاً بنسجله متفرج عليه، عشان يختفي في الجلسة الجديدة.
     v.addEventListener('playing', () => markWatched(p.id), { once: true });
-    card.append(v);
+    if (poster) {
+      const im = el('img', { class: 'post-poster', src: poster, alt: 'فيديو', loading: 'lazy', decoding: 'async' });
+      const play = el('button', { class: 'post-poster-play', type: 'button', text: '▶', 'aria-label': 'تشغيل الفيديو' });
+      const start = () => { im.remove(); play.remove(); v.classList.remove('hidden'); const q = v.play(); if (q && q.catch) q.catch(() => {}); };
+      im.onclick = start; play.onclick = start;
+      wrap.append(im, play);
+    } else { v.classList.remove('hidden'); }
+    wrap.append(v);
+    card.append(wrap);
   }
   card.append(el('div', { class: 'actions' }, [
     el('button', { class: 'act like-post', type: 'button', onclick: () => togglePostLike(card) }, [el('span', { text: '♥ ' }), el('span', { class: 'n', text: fmtCount(p.likes) })]),
