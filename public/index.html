@@ -282,6 +282,8 @@ img.avatar{display:block;object-fit:cover}
 .cmt-in input{flex:1;min-width:0;min-height:42px;border-radius:12px;border:1px solid var(--field);background:var(--av);padding:0 12px;outline:0}
 #feedMore{margin:4px auto 0}
 #feedEmpty{text-align:center}
+.feed-end{margin:2px auto 0;padding:9px 14px;color:var(--muted);font-size:.82rem;text-align:center}
+.feed-end::before{content:'•';color:var(--accent);margin-inline-end:6px}
 
 /* stories: teal and gold ring, dashed add circle */
 .stories{display:flex;gap:14px;overflow-x:auto;padding:6px 2px 10px;min-width:0}
@@ -781,6 +783,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
           <div id="feed" class="feed"></div>
           <p id="feedEmpty" class="muted hidden">لسه مفيش منشورات. كن أول واحد.</p>
           <button id="feedMore" class="mini hidden" type="button">منشورات أكتر</button>
+          <p id="feedEnd" class="feed-end hidden" role="status">وصلت لآخر المنشورات هنا.</p>
         </div>
         <div id="exPeopleBlock">
           <div class="ex-sec-head"><b>أشخاص مقترحين</b><button id="exPeopleMore" class="mini ghost" type="button">أشخاص أكتر</button></div>
