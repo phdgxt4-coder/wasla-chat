@@ -2060,7 +2060,21 @@ async function createRecovery() {
     $('#recHave').classList.remove('hidden');
     const w = $('#recWarn'); if (w) w.classList.remove('hidden');
     const g = $('#recGo'); g.textContent = 'إنشاء مفتاح استرجاع جديد';
-    showRecoveryStep(recKey, () => showTab('settings'));
+    // المفتاح بيتعرض جوه الإعدادات نفسها، مش في شاشة التسجيل (اللي مش ظاهرة هنا).
+    const box = $('#recBox');
+    let out = $('#recOut');
+    if (!out) { out = el('div', { id: 'recOut' }); box.append(out); }
+    out.replaceChildren(
+      el('p', { class: 'muted', style: 'margin:8px 0 6px', text: 'ده مفتاحك الجديد. احفظه في مكان آمن، مش هيظهر تاني.' }),
+      el('div', { class: 'rec-key ltr', dir: 'ltr', text: recKey }),
+      el('div', { class: 'grp-actions', style: 'margin-top:8px' }, [
+        el('button', { class: 'mini', type: 'button', text: 'انسخ المفتاح', onclick: async () => {
+          try { await navigator.clipboard.writeText(recKey); toast('اتنسخ'); } catch (e) { toast('حدد المفتاح وانسخه'); }
+        } }),
+        el('button', { class: 'mini ghost', type: 'button', text: 'حفظته', onclick: () => out.remove() }),
+      ])
+    );
+    out.scrollIntoView({ block: 'center' });
   } catch (e) {
     note.textContent = e && e.data && e.data.error === 'bad_password' ? 'كلمة السر غلط' : errText(e);
   } finally { btn.disabled = false; }
