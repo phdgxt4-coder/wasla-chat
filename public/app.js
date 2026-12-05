@@ -1443,6 +1443,8 @@ async function openPeopleList(kind, username) {
 
 async function openProfile(username) {
   S.profileUser = username;
+  const chatCol = $('#chatCol');
+  if (chatCol) chatCol.classList.remove('open'); // على الموبايل الشات طبقة فوق الشاشة، لازم تتقفل قبل ما البروفايل يفتح
   showTab('me');
   const pane = $('#paneMe');
   pane.dataset.user = username;
