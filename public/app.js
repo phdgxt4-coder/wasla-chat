@@ -1510,8 +1510,9 @@ async function publishPost() {
   cpSetStatus(vfile || file ? 'تحضير الرفع…' : 'بننشر…');
   try {
     if (vfile) {
-      const r = await uploadRaw('/api/posts/video?caption=' + encodeURIComponent(body), vfile, p => { btn.textContent = p + '%'; cpSetStatus('رفع الفيديو ' + p + '%'); }, publishAbort.signal);
-      S.feed.unshift(r.post);
+      // الفيديو مكانه الريلز بس: مش بينزل في الاستكشاف.
+      const r = await uploadRaw('/api/posts/video?caption=' + encodeURIComponent(body) + '&surface=reels', vfile, p => { btn.textContent = p + '%'; cpSetStatus('رفع الفيديو ' + p + '%'); }, publishAbort.signal);
+      if (window.WaslaReels && window.WaslaReels.openAt) setTimeout(() => window.WaslaReels.openAt(r.post.id), 400);
     } else if (file) {
       const r = await uploadRaw('/api/posts/photo?caption=' + encodeURIComponent(body) + (cpTrack ? '&music_id=' + encodeURIComponent(cpTrack.id) : ''), file, p => { btn.textContent = p + '%'; cpSetStatus('رفع الصورة ' + p + '%'); }, publishAbort.signal);
       S.feed.unshift(r.post);
@@ -1528,7 +1529,7 @@ async function publishPost() {
     closeComposer();
     showTab('explore');
     renderFeed();
-    toast(vfile ? 'الفيديو اتنشر في الاستكشاف' : file ? 'الصورة اتنشرت في الاستكشاف' : 'المنشور اتنشر في الاستكشاف');
+    toast(vfile ? 'الفيديو اتنشر في الريلز' : file ? 'الصورة اتنشرت في الاستكشاف' : 'المنشور اتنشر في الاستكشاف');
   } catch (e) {
     if (e.aborted) cpSetStatus('الرفع اتلغى', 'bad');
     else { cpSetStatus('فشل النشر — جرّب تاني', 'bad'); toast(errText(e)); }
