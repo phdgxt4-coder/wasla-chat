@@ -219,7 +219,9 @@ function setMode(mode) {
   S.mode = mode;
   $('#switchQ').textContent = mode === 'login' ? 'معندكش حساب؟' : 'عندك حساب؟';
   $('#switchBtn').textContent = mode === 'login' ? 'سجّل دلوقتي' : 'ادخل';
+  $('#authTitle').textContent = mode === 'login' ? 'أهلاً بيك تاني' : 'اعمل حساب جديد';
   $('#authSub').textContent = 'خصوصيتك أولاً.. وكل ناسك في مكان واحد';
+  $('#forgot').classList.remove('hidden');
   $('#aGo').textContent = mode === 'login' ? 'دخول' : 'اعمل حسابي';
   $('#aPass').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
   $('#aHint').textContent = mode === 'login' ? '' : 'اسم المستخدم من 3 لـ 20 حرف (إنجليزي صغير، أرقام أو _). الباسورد 8 حروف على الأقل فيه حروف وأرقام.';
@@ -230,7 +232,7 @@ function setMode(mode) {
   $('#aEmailField').classList.toggle('hidden', mode !== 'signup');
   $('#aExplain').classList.toggle('hidden', mode !== 'signup');
   $('#aEmail').value = mode === 'signup' ? $('#aEmail').value : '';
-  $('#forgotBtn').style.visibility = mode === 'login' ? '' : 'hidden';
+  $('#forgotBtn').classList.toggle('hidden', mode !== 'login');
 }
 
 // After sign-up: the account exists and the session is open. Offer the optional email code step.
@@ -266,33 +268,7 @@ async function mailConfirm() {
 function showAuth() {
   stopSocket();
   setMode('login');
-  if (!introSeen()) {
-    if (reducedMotion()) markIntroSeen();
-    else return playIntro();
-  }
   showOnly('auth');
-}
-
-// The intro plays once on the first open (flag in localStorage). Reduced motion skips it.
-let introTimer = null;
-function introSeen() { try { return localStorage.getItem('wasla-intro-seen') === '1'; } catch (e) { return false; } }
-function markIntroSeen() { try { localStorage.setItem('wasla-intro-seen', '1'); } catch (e) { /* private mode: fine */ } }
-function reducedMotion() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
-function playIntro() {
-  $('#intro').classList.remove('leaving');
-  showOnly('intro');
-  clearTimeout(introTimer);
-}
-function endIntro() {
-  const intro = $('#intro');
-  if (intro.classList.contains('hidden') || intro.classList.contains('leaving')) return;
-  clearTimeout(introTimer);
-  markIntroSeen();
-  // Smooth handoff: the login screen is shown underneath, and the intro fades out over it.
-  for (const s of $$('.screen')) s.classList.toggle('hidden', s.id !== 'auth' && s.id !== 'intro');
-  setMode('login');
-  intro.classList.add('leaving');
-  setTimeout(() => { intro.classList.remove('leaving'); intro.classList.add('hidden'); }, 850);
 }
 
 async function afterSignIn(user, password) {
@@ -1702,13 +1678,11 @@ function showTab(name) {
 // ---------- wire up ----------
 function wire() {
   $('#switchBtn').onclick = () => setMode(S.mode === 'login' ? 'signup' : 'login');
-  $('#introLogin').onclick = endIntro;
-  $('#skipIntro').onclick = endIntro;
   $('#authForm').addEventListener('submit', submitAuth);
   $('#forgotBtn').onclick = () => { $('#resetBox').classList.remove('hidden'); $('#authForm').classList.add('hidden'); $('#forgot').classList.add('hidden'); $('#rUser').value = $('#aUser').value.trim(); };
   $('#rGo1').onclick = resetStart;
   $('#rGo2').onclick = resetConfirm;
-  $('#rBack').onclick = () => { $('#resetBox').classList.add('hidden'); $('#authForm').classList.remove('hidden'); };
+  $('#rBack').onclick = () => { $('#resetBox').classList.add('hidden'); $('#authForm').classList.remove('hidden'); $('#forgot').classList.remove('hidden'); };
   $('#unlockForm').addEventListener('submit', submitUnlock);
   $('#unlockOut').onclick = async () => { await forgetKey(); S.me = null; try { await api('POST', '/api/logout'); } catch (e) { /* ignore */ } showAuth(); };
 
