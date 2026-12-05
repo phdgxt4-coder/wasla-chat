@@ -55,7 +55,7 @@
 .ws-ly{position:absolute;top:140px;bottom:90px;inset-inline:18px;z-index:4;overflow:auto;padding:16px;border-radius:22px;white-space:pre-wrap;text-align:center;font-size:18px;line-height:2;${GL};background:rgba(0,0,0,.45)}
 .ws-ly[hidden]{display:none}
 .ws-ly.lrc{top:auto;bottom:70px;max-height:120px;overflow:hidden;font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center}
-.ws-mus .ws-ic{width:28px;height:28px;font-size:14px}
+.ws-mus .ws-ic{width:28px;height:28px;font-size:14px}.ws-mus #wsMB,.ws-mus #wsMF10{width:34px;font-size:11px;direction:ltr;unicode-bidi:isolate}
 .ws-mus::before{content:"\\1F4BF";animation:wsp 3s linear infinite;display:inline-block;font-size:18px}
 @keyframes wsp{to{transform:rotate(360deg)}}
 .ws-ps .ws-mus::before{animation-play-state:paused}
@@ -414,8 +414,8 @@
     sheet('<h3>✂️ اختار المقطع (لحد ٣٠ ثانية)</h3><div class="ws-it"><div><b>' + esc(tr.name) + '</b><small id="wsCLs"></small></div></div>' +
       '<small>بداية المقطع</small><input type="range" id="wsCR" min="0" max="0" step="1" value="0" style="width:100%;direction:ltr;accent-color:#8cc0ff">' +
       '<small>طول المقطع: <span id="wsCLn">30</span> ثانية</small><input type="range" id="wsCL" min="1" max="30" step="1" value="30" style="width:100%;direction:ltr;accent-color:#8cc0ff">' +
-      '<div style="display:flex;gap:8px;margin-top:10px"><button class="ws-it" id="wsCB" style="flex:0 0 auto;justify-content:center">-10</button><button class="ws-it" id="wsCP" style="flex:1;justify-content:center">▶ جرّب المقطع</button><button class="ws-it" id="wsCF" style="flex:0 0 auto;justify-content:center">+10</button></div>' +
-      '<button class="ws-it" id="wsCOk" style="width:100%;justify-content:center;margin-top:8px">تمام ✓</button>', function () {
+      '<div style="display:flex;gap:8px;margin-top:12px"><button type="button" id="wsCB" style="direction:ltr;unicode-bidi:isolate;border:0;border-radius:14px;padding:12px 14px;background:rgba(255,255,255,.14);color:#fff;font:inherit;font-weight:700;cursor:pointer">-10</button><button type="button" id="wsCP" style="flex:1;border:0;border-radius:14px;padding:12px 14px;background:rgba(255,255,255,.14);color:#fff;font:inherit;font-weight:700;cursor:pointer">▶ جرّب المقطع</button><button type="button" id="wsCF" style="direction:ltr;unicode-bidi:isolate;border:0;border-radius:14px;padding:12px 14px;background:rgba(255,255,255,.14);color:#fff;font:inherit;font-weight:700;cursor:pointer">+10</button></div>' +
+      '<button type="button" id="wsCOk" style="width:100%;margin-top:10px;border:0;border-radius:14px;padding:12px 14px;background:rgba(255,255,255,.14);color:#fff;font:inherit;font-weight:700;cursor:pointer;background:#2f80ff">تمام ✓</button>', function () {
       var r = $('wsCR'), l = $('wsCL');
       function lab() { var v = Number(r.value) || 0, n = Number(l.value) || 30; $('wsCLn').textContent = n; $('wsCLs').textContent = 'من ' + fmtSec(v) + ' إلى ' + fmtSec(v + n) + (dur ? ' (طول الأغنية ' + fmtSec(dur) + ')' : ''); }
       function fit() { if (!dur) return; var n = Math.max(1, Math.min(30, Number(l.value) || 30)); r.max = Math.max(0, Math.floor(dur) - n); if (Number(r.value) > Number(r.max)) r.value = r.max; }
