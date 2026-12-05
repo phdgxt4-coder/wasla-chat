@@ -1305,8 +1305,9 @@ function renderFeed() {
   // خلص الجديد اللي لسه ماتفرجش عليه: رسالة النهاية بتقول كده، والفيد مابيبانش فاضي.
   const allWatched = !S.feedMore && (S.watchedCount || 0) > 0;
   if (end) {
-    end.textContent = allWatched ? 'خلصت الفيديوهات الجديدة اللي لسه ماتفرجتش عليها.' : 'وصلت لآخر المنشورات هنا.';
-    end.classList.toggle('hidden', S.feedMore || (empty && !allWatched));
+    // رسالة "خلصت الفيديوهات" مكانها الريلز بس، مش الاستكشاف.
+    end.textContent = 'وصلت لآخر المنشورات هنا.';
+    end.classList.toggle('hidden', S.feedMore || empty);
   }
   $('#feedEmpty').classList.toggle('hidden', view.length > 0);
   $('#feedEmpty').textContent = S.feed.length && !view.length

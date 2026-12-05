@@ -1166,9 +1166,28 @@ app.get('/api/feed', requireUser, (req, res) => {
 // فيديوهات الفيد العامودي (ريلز): كل فيديو بيظهر لكل الناس، مش للمتابعين بس.
 // الاستثناء الوحيد هو الحظر المتبادل، وبرضه مش بنستبعد الحسابات المقفولة (is_private)
 // لأن صاحب الموقع طلب إن أي فيديو ينزل يبان للكل.
+// ترتيب الريلز بيتلخبط لكل حساب: كل واحد بيشوف ترتيب مختلف، والترتيب بيثبت في نفس الجلسة
+// (مش بيتغير مع كل تحديث للصفحة) لأنه متبني على رقم الحساب + بصمة الجلسة.
+function reelsSeed(me) {
+  const base = String(me.id) + '|' + String(me.sessionHash || '');
+  let h = 2166136261;
+  for (let i = 0; i < base.length; i++) { h ^= base.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+function reelsShuffle(rows, seed) {
+  const out = rows.slice();
+  let s = seed >>> 0;
+  for (let i = out.length - 1; i > 0; i--) {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    const j = s % (i + 1);
+    const t = out[i]; out[i] = out[j]; out[j] = t;
+  }
+  return out;
+}
 app.get('/api/videos', requireUser, (req, res) => {
   const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 20));
-  const rows = db.all(`${FEED_SQL} WHERE p.kind = 'video' AND COALESCE(p.surface, 'feed') = 'reels' AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) ORDER BY p.id DESC LIMIT ?`, req.me.id, req.me.id, req.me.id, limit);
+  const pool = db.all(`${FEED_SQL} WHERE p.kind = 'video' AND COALESCE(p.surface, 'feed') = 'reels' AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) ORDER BY p.id DESC LIMIT 400`, req.me.id, req.me.id, req.me.id);
+  const rows = reelsShuffle(pool, reelsSeed(req.me)).slice(0, limit);
   res.json({ videos: rows.map(r => viewPost(r, req.me.id)) });
 });
 

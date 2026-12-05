@@ -143,6 +143,8 @@
   }
   function slide(p, i) {
     var s = h('article', 'reel'); s.dataset.index = String(i);
+    // الفيديو في مسرح لوحده، والكابشن تحته في شريط مستقل — مش فوق الصورة.
+    var stage = h('div', 'reel-stage');
     var v = document.createElement('video');
     v.className = 'reel-video'; v.dataset.src = p.video; v.loop = true; v.muted = true;
     v.setAttribute('playsinline', ''); v.setAttribute('aria-label', 'فيديو ريلز'); v.preload = i < 2 ? 'auto' : 'none';
@@ -152,13 +154,13 @@
       if (!v.paused && v.muted && !soundOn) { v.muted = false; soundOn = true; updateAudioButton(); return; }
       togglePlay(v);
     };
-    s.appendChild(v); bindVideo(v, s);
+    stage.appendChild(v); bindVideo(v, s);
     // زرار تشغيل واضح بيظهر وقت الإيقاف، وبيختفي وقت التشغيل.
     var ov = h('button', 'reel-play', '');
     ov.type = 'button'; ov.setAttribute('aria-label', 'تشغيل');
     ov.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>';
     ov.onclick = function (e) { e.stopPropagation(); togglePlay(v); };
-    s.appendChild(ov);
+    stage.appendChild(ov);
     v.addEventListener('play', function () {
       s.classList.remove('paused');
       // صوت واحد بس في التطبيق: أي فيديو أو قصة أو أغنية تانية بتقف.
@@ -168,7 +170,7 @@
 
     var top = h('div', 'reel-top');
     var sound = h('button', 'reel-control reel-sound', ''); sound.type = 'button'; sound.onclick = function (e) { e.stopPropagation(); var active = videos()[cur]; if (!active) return; active.muted = !active.muted; soundOn = !active.muted; if (!active.muted) { var q = active.play(); if (q && q.catch) q.catch(function () {}); } updateAudioButton(); };
-    top.appendChild(sound); s.appendChild(top);
+    top.appendChild(sound); stage.appendChild(top);
 
     var author = p.author || {};
     var uname = author.username || '';
@@ -219,21 +221,37 @@
     var sdN = h('small', 'reel-count', fmt(shares)); sd.appendChild(sdN); sd.setAttribute('aria-label', 'إرسال للرسائل');
     sd.onclick = function (e) { e.stopPropagation(); share(p, function () { shares += 1; sdN.textContent = fmt(shares); }); };
     side.appendChild(sd);
-    s.appendChild(side);
+    stage.appendChild(side);
 
     // تحت الفيديو: الاسم الظاهر، ثم الكابشن بالهاشتاجات، ثم سطر الصوت
+    s.appendChild(stage); // المسرح الأول، والكابشن بعده تحته
     var meta = h('div', 'reel-meta');
     var who = h('b', '', dname);
     who.onclick = function () { close(); if (A.openProfile && uname) A.openProfile(uname); };
     meta.appendChild(who);
-    if (p.body) meta.appendChild(h('p', '', p.body));
+    var bodyText = String(p.body || '');
+    if (bodyText) {
+      meta.appendChild(h('p', '', bodyText));
+      // الكابشن مقفول على سطرين، وزرار عرض المزيد/أقل لو النص طويل.
+      if (bodyText.length > 90) {
+        meta.classList.add('can-more');
+        var more = h('button', 'reel-more', 'عرض المزيد');
+        more.type = 'button';
+        more.onclick = function (e) {
+          e.stopPropagation();
+          var open = meta.classList.toggle('open');
+          more.textContent = open ? 'أقل' : 'عرض المزيد';
+        };
+        meta.appendChild(more);
+      }
+    }
     var line = h('div', 'reel-sound-line');
     line.innerHTML = icon('M9 18V6l10-2v12M9 18a3 3 0 1 1-3-3');
     line.appendChild(h('span', '', p.music && p.music.name ? (p.music.name + (p.music.artist ? ' · ' + p.music.artist : '')) : ('الصوت الأصلي · ' + dname)));
     meta.appendChild(line);
     meta.appendChild(h('small', 'reel-state', 'اضغط لإيقاف الفيديو'));
     s.appendChild(meta);
-    var progress = h('div', 'reel-progress'); progress.setAttribute('aria-hidden', 'true'); progress.appendChild(h('i')); s.appendChild(progress);
+    var progress = h('div', 'reel-progress'); progress.setAttribute('aria-hidden', 'true'); progress.appendChild(h('i')); stage.appendChild(progress);
     return s;
   }
 
