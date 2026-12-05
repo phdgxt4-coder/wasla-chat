@@ -1991,8 +1991,9 @@ function shutdown() {
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
 
-// Inactivity job. ACCOUNT_SWEEP: 'dry' (default) only logs what would happen; 'on' warns and deletes; 'off' disables it.
-const ACCOUNT_SWEEP = process.env.ACCOUNT_SWEEP || 'dry';
+// Inactivity job. It only logs what would happen: deleting is off inside the code itself, not by an environment
+// variable, so no deploy setting can remove a member's account until the owner decides what he wants.
+const ACCOUNT_SWEEP = 'dry';
 let sweepRunning = false;
 async function accountSweep() {
   if (ACCOUNT_SWEEP === 'off' || sweepRunning) return;
