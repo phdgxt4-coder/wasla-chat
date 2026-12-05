@@ -1088,7 +1088,7 @@ app.delete('/api/stories/:id', requireUser, (req, res) => {
 });
 
 // Feed: public text posts and photo posts. Likes and comments on both.
-const FEED_SQL = `SELECT p.id, p.user_id, p.kind, p.body, p.file, p.video_url, p.video_host, p.created_at, u.username, u.name, u.avatar,
+const FEED_SQL = `SELECT p.id, p.user_id, p.kind, p.body, p.file, p.video_url, p.video_host, p.shares, p.created_at, u.username, u.name, u.avatar,
   m.id AS mid, m.title AS mtitle, m.artist AS martist, m.lyrics AS mlyrics,
   (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id) AS likes,
   (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id AND l.user_id = ?) AS liked,
