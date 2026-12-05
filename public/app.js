@@ -334,15 +334,28 @@ function askLogout() {
   // The warning sits below the buttons on the settings page; bring it into view so the member sees it.
   $('#warn').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
+// The member types the password again; the server checks it before anything is removed.
+function resetWarn() {
+  $('#warnPass').value = '';
+  $('#warnErr').textContent = '';
+}
 async function confirmDelete() {
-  $('#warn').classList.add('hidden');
+  const pass = $('#warnPass').value;
+  const note = $('#warnErr');
+  note.textContent = '';
+  if (!pass) return (note.textContent = 'اكتب الباسورد الأول');
+  $('#warnYes').disabled = true;
   try {
-    await api('DELETE', '/api/account');
+    await api('DELETE', '/api/account', { password: pass });
+    $('#warn').classList.add('hidden');
+    resetWarn();
     toast('الحساب اتحذف');
     await forgetKey();
     S.me = null; S.priv = null;
     showAuth();
-  } catch (e) { toast(errText(e)); }
+  } catch (e) {
+    note.textContent = errText(e);
+  } finally { $('#warnYes').disabled = false; }
 }
 
 // ---------- auth form ----------
@@ -1637,6 +1650,7 @@ async function openSettings() {
   loadRequests();
   showTab('settings');
   $('#warn').classList.add('hidden');
+  resetWarn();
   $('#acctName').textContent = '@' + S.me;
   $('#setAv').textContent = (S.me || '?').slice(0, 1).toUpperCase();
   try {
@@ -1692,7 +1706,7 @@ function wire() {
   $('#settingsBack').onclick = () => showTab(S.tab || 'chat');
   $('#logoutBtn').onclick = askLogout;
   $('#warnYes').onclick = confirmDelete;
-  $('#warnNo').onclick = () => $('#warn').classList.add('hidden');
+  $('#warnNo').onclick = () => { $('#warn').classList.add('hidden'); resetWarn(); };
   $('#linkGo1').onclick = linkStart;
   $('#mailGo').onclick = mailConfirm;
   $('#mailResend').onclick = mailResend;

@@ -718,7 +718,9 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
       </div>
       <button id="logoutBtn" class="danger-btn set-out" type="button">تسجيل الخروج</button>
       <div id="warn" class="warn-box hidden" role="alertdialog">
-        <p>انت مش رابط حسابك بإيميل، كل اللي فيه هيتحذف. موافق تحذف؟</p>
+        <p>انت مش رابط حسابك بإيميل، كل اللي فيه هيتحذف. موافق تحذف؟ اكتب الباسورد عشان تأكد.</p>
+        <div class="input"><label class="sr" for="warnPass">الباسورد</label><input id="warnPass" class="ltr" type="password" autocomplete="current-password" maxlength="128" placeholder="الباسورد"></div>
+        <p id="warnErr" class="err" aria-live="polite"></p>
         <div class="warn-row">
           <button id="warnYes" class="warn-yes" type="button">موافق، احذف</button>
           <button id="warnNo" class="warn-no" type="button">لأ، خليني داخل</button>
