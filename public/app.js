@@ -451,6 +451,7 @@ async function logoutNow() {
   try { await api('POST', '/api/logout', {}); }
   catch (e) { toast('تعذر إنهاء الجلسة الآن. تحقق من الاتصال وحاول مرة أخرى.'); return; }
   await forgetKey();
+  if (window.WaslaCache) window.WaslaCache.clearMedia();
   S.me = null; S.meId = null; S.meEmail = false; S.priv = null; S.contacts = []; S.msgs.clear(); S.loaded.clear(); S.byId.clear(); S.queue = [];
   S.shared.clear(); S.peerPub.clear(); S.chat = null; S.feed = []; S.openComments.clear();
   $('#contacts').replaceChildren(); $('#feed').replaceChildren(); $('#msgs').replaceChildren();

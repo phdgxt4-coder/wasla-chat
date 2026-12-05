@@ -1,12 +1,43 @@
-// Wasla service worker: keeps the app installable and usable on a weak network.
-// Everything stays fresh while online (network first); the cache is only a fallback.
-const V = 'wasla-v1';
+// Wasla service worker: keeps the app installable and fast on weak networks.
+const V = 'wasla-v2';
+const MEDIA_CACHE = 'wasla-media-v1';
+const MAX_MEDIA_ENTRIES = 80;
 const SHELL = [
-  '/', '/index.html',
-  '/redesign.css', '/entry.css',
-  '/theme.js', '/app.js', '/groups.js', '/stories.js', '/audio.js', '/explore.js', '/links.js', '/keywrap.js',
-  '/icons/icon-192.png', '/icons/icon-512.png'
+  '/', '/index.html', '/redesign.css', '/entry.css', '/theme.js', '/media.js',
+  '/pwa.js', '/sw.js', '/manifest.webmanifest', '/app.js', '/groups.js', '/stories.js', '/audio.js', '/explore.js', '/links.js', '/keywrap.js',
+  '/reels.js', '/tags.js', '/icons/icon-192.png', '/icons/icon-512.png'
 ];
+
+function isMediaRequest(req, url) {
+  if (req.method !== 'GET' || req.headers.has('range')) return false;
+  if (url.origin === self.location.origin) {
+    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/voice/') || url.pathname.startsWith('/media/')) return false;
+    return url.pathname.startsWith('/uploads/') || /\.(?:avif|gif|jpe?g|png|webp|mp4|m4v|mov|webm)(?:$|\?)/i.test(url.pathname);
+  }
+  return url.hostname === 'res.cloudinary.com' && /\/(?:image|video)\/upload\//.test(url.pathname);
+}
+
+function cacheableMedia(res) {
+  if (!res || res.status !== 200) return false;
+  const type = (res.headers.get('content-type') || '').toLowerCase();
+  const cacheControl = (res.headers.get('cache-control') || '').toLowerCase();
+  return (type.startsWith('image/') || type.startsWith('video/')) && !cacheControl.includes('no-store') && !cacheControl.includes('private');
+}
+
+async function trimMediaCache(cache) {
+  const keys = await cache.keys();
+  if (keys.length <= MAX_MEDIA_ENTRIES) return;
+  await Promise.all(keys.slice(0, keys.length - MAX_MEDIA_ENTRIES).map((key) => cache.delete(key)));
+}
+
+async function updateMedia(cache, req) {
+  const res = await fetch(req);
+  if (cacheableMedia(res)) {
+    await cache.put(req, res.clone());
+    await trimMediaCache(cache);
+  }
+  return res;
+}
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
@@ -18,9 +49,15 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== V).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== V && k !== MEDIA_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
+});
+
+self.addEventListener('message', (e) => {
+  if (e.data && e.data.type === 'CLEAR_MEDIA_CACHE') {
+    e.waitUntil(caches.delete(MEDIA_CACHE));
+  }
 });
 
 self.addEventListener('fetch', (e) => {
@@ -28,12 +65,26 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   let url;
   try { url = new URL(req.url); } catch (_) { return; }
+
+  if (isMediaRequest(req, url)) {
+    e.respondWith(
+      caches.open(MEDIA_CACHE).then(async (cache) => {
+        const hit = await cache.match(req);
+        const refresh = updateMedia(cache, req).catch(() => null);
+        if (hit) {
+          e.waitUntil(refresh);
+          return hit;
+        }
+        const fresh = await refresh;
+        return fresh || new Response('', { status: 504, statusText: 'Media unavailable' });
+      })
+    );
+    return;
+  }
+
   if (url.origin !== self.location.origin) return;
-  // Never cache anything private or live.
-  if (url.pathname.startsWith('/api/')) return;
-  if (url.pathname.startsWith('/a/')) return;
-  if (url.pathname.startsWith('/voice/')) return;
-  if (url.pathname.startsWith('/media/')) return;
+  // Never cache private APIs, encrypted attachments, or range requests.
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/a/') || url.pathname.startsWith('/voice/') || url.pathname.startsWith('/media/') || req.headers.has('range')) return;
 
   e.respondWith(
     fetch(req).then((res) => {
@@ -48,6 +99,5 @@ self.addEventListener('fetch', (e) => {
         .then((hit) => hit || new Response('انت مش متصل بالنت', {
           status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' }
         }))
-    )
-  );
+  ));
 });

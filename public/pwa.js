@@ -4,6 +4,13 @@
     window.addEventListener('load', function () {
       navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {});
     });
+    window.WaslaCache = {
+      clearMedia: function () {
+        try {
+          if (navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_MEDIA_CACHE' });
+        } catch (_) {}
+      }
+    };
   }
 
   function runningAsApp() {
