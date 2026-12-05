@@ -808,7 +808,23 @@ function seedGitMusic() {
       // No manifest: import every audio file in the folder, title from the filename.
       entries = fs.readdirSync(MUSIC_SEED_DIR)
         .filter(f => MUSIC_SEED_MIME[path.extname(f).toLowerCase()])
-        .map(f => ({ file: f, title: f.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim(), artist: 'وصلة', lyrics: '' }));
+        .map(f => ({ file: f, title: '', artist: '', lyrics: '' }));
+    }
+    // Filename "Artist - Title.mp3" gives artist and title; a sibling .lrc or .txt
+    // with the same base name gives the lyrics. tracks.json values win when present.
+    for (const e of entries) {
+      const base = e.file.replace(/\.[^.]+$/, '');
+      if (!e.title) {
+        const m = base.split(/\s+-\s+/);
+        if (m.length >= 2) { if (!e.artist) e.artist = m[0].trim().slice(0, 120); e.title = m.slice(1).join(' - ').trim().slice(0, 120); }
+        else e.title = base.replace(/[_]+/g, ' ').trim().slice(0, 120);
+      }
+      if (!e.artist) e.artist = 'وصلة';
+      if (!e.lyrics) {
+        for (const ext of ['.lrc', '.txt']) {
+          try { const lp = path.join(MUSIC_SEED_DIR, base + ext); if (fs.existsSync(lp)) { e.lyrics = fs.readFileSync(lp, 'utf8').replace(/^\uFEFF/, '').trim().slice(0, 10000); break; } } catch (_) {}
+        }
+      }
     }
     let added = 0;
     const wantedNames = new Set();
@@ -821,7 +837,11 @@ function seedGitMusic() {
       wantedNames.add(name);
       const existing = db.get('SELECT id, active FROM music_tracks WHERE title = ? AND artist = ?', e.title, e.artist)
         || db.get('SELECT id, active FROM music_tracks WHERE file = ?', name);
-      if (existing) { if (!existing.active) db.run('UPDATE music_tracks SET active = 1 WHERE id = ?', existing.id); continue; }
+      if (existing) {
+        if (!existing.active) db.run('UPDATE music_tracks SET active = 1 WHERE id = ?', existing.id);
+        if (e.lyrics) db.run('UPDATE music_tracks SET lyrics = ? WHERE id = ? AND lyrics <> ?', e.lyrics, existing.id, e.lyrics);
+        continue;
+      }
       const buf = fs.readFileSync(src);
       if (!buf.length || buf.length > MUSIC_MAX) { log('music seed: ملف فاضي أو أكبر من الحد', e.file); continue; }
       fs.mkdirSync(UPLOAD_ABS, { recursive: true });
@@ -862,7 +882,7 @@ function storyView(row, viewerId) {
   return {
     id: String(row.id), kind: row.kind || (row.file ? 'photo' : 'text'), bg: Math.max(0, Math.min(5, Number(row.bg_idx) || 0)),
     text: row.text || null, caption: row.caption || null, audience: row.audience === 'followers' ? 'followers' : 'all',
-    media, music_name: row.music_name || null, music_url: musicUrl, created_at: row.created_at,
+    media, music_name: row.music_name || null, music_lyrics: row.music_lyrics || null, music_url: musicUrl, created_at: row.created_at,
     viewed: row.user_id === viewerId || !!row.viewed, view_count: row.user_id === viewerId ? Number(row.view_count || 0) : undefined,
   };
 }
@@ -942,6 +962,7 @@ app.post('/api/stories', requireUser, rawImage, (req, res) => {
 app.get('/api/stories', requireUser, (req, res) => {
   const rows = db.all(`
     SELECT s.id, s.user_id, s.file, s.kind, s.bg_idx, s.text, s.caption, s.audience, s.audio_file, s.music_name, s.music_track_id, s.created_at, s.expires_at,
+      (SELECT m.lyrics FROM music_tracks m WHERE m.id = s.music_track_id) AS music_lyrics,
       u.username, u.name, u.avatar, u.is_private,
       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id) AS view_count,
       EXISTS(SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.viewer_id = ?) AS viewed

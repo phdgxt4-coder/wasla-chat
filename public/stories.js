@@ -52,6 +52,10 @@
 .ws-mus{position:absolute;top:96px;left:50%;transform:translateX(-50%);z-index:4;display:flex;gap:8px;align-items:center;white-space:nowrap;max-width:92%;padding:7px 14px;border-radius:22px;font-size:13px;${GL}}
 .ws-mus input{width:112px;accent-color:#8cc0ff;direction:ltr}.ws-mus output{font-size:11px;opacity:.78;direction:ltr;min-width:35px;text-align:center}
 .ws-mus[hidden]{display:none}
+.ws-ly{position:absolute;top:140px;bottom:90px;inset-inline:18px;z-index:4;overflow:auto;padding:16px;border-radius:22px;white-space:pre-wrap;text-align:center;font-size:18px;line-height:2;${GL};background:rgba(0,0,0,.45)}
+.ws-ly[hidden]{display:none}
+.ws-ly.lrc{top:auto;bottom:70px;max-height:120px;overflow:hidden;font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.ws-mus .ws-ic{width:28px;height:28px;font-size:14px}
 .ws-mus::before{content:"\\1F4BF";animation:wsp 3s linear infinite;display:inline-block;font-size:18px}
 @keyframes wsp{to{transform:rotate(360deg)}}
 .ws-ps .ws-mus::before{animation-play-state:paused}
@@ -130,7 +134,7 @@
     root.innerHTML =
       '<div class="ws-L" id="wsV"><div class="ws-stg" id="wsS"><div class="ws-img" id="wsI"></div><div class="ws-txt" id="wsX"></div><div class="ws-bars" id="wsB"></div>' +
       '<div class="ws-vh"><div class="ws-av" id="wsA"></div><div><span id="wsN"></span><small id="wsM"></small></div><div class="ws-sp"><button id="wsMu">🔊</button><button id="wsMo">⋯</button><button id="wsCl">✕</button></div></div>' +
-      '<div class="ws-mus" id="wsMs" hidden><span id="wsMt"></span><input id="wsMP" type="range" min="0" max="30" step="0.1" value="0" aria-label="موضع مقطع الأغنية"><output id="wsMO">0:00</output></div><div class="ws-cap" id="wsC"></div></div>' +
+      '<div class="ws-mus" id="wsMs" hidden><span id="wsMt"></span><input id="wsMP" type="range" min="0" max="30" step="0.1" value="0" aria-label="موضع مقطع الأغنية"><output id="wsMO">0:00</output><button type="button" id="wsLyB" hidden class="ws-ic" aria-label="الكلمات">📝</button></div><div class="ws-ly" id="wsLy" hidden></div><div class="ws-cap" id="wsC"></div></div>' +
       '<div class="ws-bt" id="wsBt"><div class="ws-em" id="wsEm"></div><input class="ws-rep" id="wsR" autocomplete="off"></div>' +
       '<div class="ws-bt ws-mine" id="wsMine"><button id="wsVw">👁 <span id="wsVc">0</span> مشاهدة</button><button id="wsDl">🗑 حذف</button></div></div>' +
       '<div class="ws-L" id="wsE"><div class="ws-stg" id="wsES"><div class="ws-img" id="wsEI"></div><div class="ws-et"><button class="ws-ic" id="wsEX">✕</button><div class="ws-sp"><button class="ws-ic" id="wsEM">🎵</button></div></div>' +
@@ -204,11 +208,36 @@
     if (Number(au.currentTime) >= MUSIC_WINDOW) au.pause();
   }
   function playM(url, start) {
-    if (!au) { au = new Audio(); au.preload = 'metadata'; au.addEventListener('timeupdate', updateMusicProgress); }
+    if (!au) { au = new Audio(); au.preload = 'metadata'; au.addEventListener('timeupdate', updateMusicProgress); au.addEventListener('timeupdate', tickLy); }
     if (!url || muted) { au.pause(); return; }
     if (au.getAttribute('data-u') !== url) { au.src = url; au.setAttribute('data-u', url); au.currentTime = Number(start) || 0; }
     if (Number.isFinite(au.currentTime) && au.currentTime >= MUSIC_WINDOW) au.currentTime = 0;
     au.play().catch(function () {});
+  }
+  function parseLrc(t) {
+    var out = [], re = /\[(\d+):(\d+(?:\.\d+)?)\]/g;
+    String(t || '').split(/\r?\n/).forEach(function (ln) {
+      var m, times = [], last = 0; re.lastIndex = 0;
+      while ((m = re.exec(ln))) { times.push(Number(m[1]) * 60 + Number(m[2])); last = re.lastIndex; }
+      var tx = ln.slice(last).trim(); if (times.length && tx) times.forEach(function (x) { out.push({ t: x, x: tx }); });
+    });
+    return out.sort(function (a, b) { return a.t - b.t; });
+  }
+  var LRC = null;
+  function showLy(s) {
+    var box = $('wsLy'), b = $('wsLyB'), ly = s.music_url && s.music_lyrics ? String(s.music_lyrics) : '';
+    LRC = null; box.hidden = true; box.classList.remove('lrc'); box.textContent = ''; b.hidden = !ly;
+    if (!ly) return;
+    var parsed = parseLrc(ly);
+    if (parsed.length > 1) { LRC = parsed; box.classList.add('lrc'); box.hidden = false; }
+    else { box.textContent = ly.replace(/\[[^\]]*\]/g, ''); }
+    b.onclick = function () { box.hidden = !box.hidden; };
+  }
+  function tickLy() {
+    if (!LRC || !au) return;
+    var pos = Number(au.currentTime) || 0, cur = '';
+    for (var i = 0; i < LRC.length; i++) { if (LRC[i].t <= pos + 0.15) cur = LRC[i].x; else break; }
+    var box = $('wsLy'); if (box.textContent !== cur) box.textContent = cur;
   }
   function toggleMute() { muted = !muted; $('wsMu').textContent = muted ? '🔇' : '🔊'; var s = U.stories[si]; muted ? au && au.pause() : playM(s.music_url); }
 
@@ -235,6 +264,7 @@
     setAv($('wsA'), U.user); $('wsN').textContent = me ? 'قصتك' : nm(U.user); $('wsM').textContent = ago(s.created_at);
     $('wsR').placeholder = 'رد على ' + nm(U.user) + '...';
     $('wsB').innerHTML = U.stories.map(function (_, k) { return '<div class="ws-bar"><i style="width:' + (k < si ? 100 : 0) + '%"></i></div>'; }).join('');
+    showLy(s);
     $('wsMs').hidden = !s.music_url; if (s.music_url) { $('wsMt').textContent = s.music_name || 'موسيقى'; $('wsMP').value = 0; $('wsMO').textContent = '0:00'; }
     if (me) $('wsVc').textContent = s.view_count || 0;
     else if (!s.viewed) { s.viewed = true; api('/' + s.id + '/view', { method: 'POST' }).catch(function () {}); }

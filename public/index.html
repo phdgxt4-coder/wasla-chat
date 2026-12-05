@@ -636,18 +636,6 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
     </div>
     <div class="post-wrap">
       <div id="stories-slot" class="stories-shell" aria-label="القصص"></div>
-      <div class="compose glass">
-        <label class="sr" for="postText">اكتب منشور</label>
-        <textarea id="postText" maxlength="500" placeholder="إيه اللي في بالك؟"></textarea>
-        <div class="compose-row">
-          <label class="file-pick">
-            <span>صورة</span>
-            <input id="postPhoto" type="file" accept="image/jpeg,image/png,image/gif,image/webp">
-          </label>
-          <small id="postPhotoName" class="muted"></small>
-          <button id="postGo" class="mini" type="button">انشر</button>
-        </div>
-      </div>
       <div id="feed" class="feed"></div>
       <p id="feedEmpty" class="muted hidden">لسه مفيش منشورات. كن أول واحد.</p>
       <button id="feedMore" class="mini hidden" type="button">منشورات أكتر</button>
@@ -861,6 +849,24 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 <script src="/keywrap.js"></script>
 <script src="/stories.js" defer></script>
 <script src="/groups.js" defer></script>
+<div id="composePage" class="cpage hidden" role="dialog" aria-modal="true" aria-label="منشور جديد">
+  <header class="cp-top">
+    <button type="button" id="cpClose" class="icon-btn" aria-label="إغلاق"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <b>منشور جديد</b>
+    <button id="postGo" class="cp-go" type="button">انشر</button>
+  </header>
+  <div class="cp-body">
+    <div class="cp-me"><span id="cpAv" class="cp-av"></span><b id="cpName"></b></div>
+    <label class="sr" for="postText">اكتب منشور</label>
+    <textarea id="postText" maxlength="500" placeholder="إيه اللي في بالك؟"></textarea>
+    <div id="cpPrev" class="cp-prev hidden"><img id="cpImg" alt=""><button type="button" id="cpRm" aria-label="شيل الصورة">✕</button></div>
+  </div>
+  <footer class="cp-foot">
+    <label class="file-pick"><span>📷 صورة</span><input id="postPhoto" type="file" accept="image/jpeg,image/png,image/gif,image/webp"></label>
+    <small id="postPhotoName" class="muted"></small>
+    <small id="cpCount" class="muted">0/500</small>
+  </footer>
+</div>
 <script src="/app.js" defer></script>
 </body>
 </html>

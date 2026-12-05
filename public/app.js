@@ -1264,6 +1264,30 @@ async function drawComments(card) {
   box.replaceChildren(el('div', { class: 'cmt-list' }, items.length ? items : [el('p', { class: 'muted', text: 'مفيش تعليقات لسه' })]), el('div', { class: 'cmt-in' }, [input, send]));
 }
 
+function cpSync() {
+  const f = $('#postPhoto').files[0];
+  $('#postPhotoName').textContent = f ? f.name : '';
+  const prev = $('#cpPrev');
+  if (cpUrl) { URL.revokeObjectURL(cpUrl); cpUrl = ''; }
+  if (f) { cpUrl = URL.createObjectURL(f); $('#cpImg').src = cpUrl; }
+  prev.classList.toggle('hidden', !f);
+  $('#cpCount').textContent = $('#postText').value.length + '/500';
+}
+let cpUrl = '';
+function openComposer() {
+  S.profileUser = null;
+  $('#cpName').textContent = S.me || '';
+  $('#cpAv').textContent = String(S.me || '؟').trim().charAt(0);
+  $('#composePage').classList.remove('hidden');
+  document.body.classList.add('cp-open');
+  cpSync();
+  setTimeout(() => $('#postText').focus(), 50);
+}
+function closeComposer() {
+  $('#composePage').classList.add('hidden');
+  document.body.classList.remove('cp-open');
+}
+
 // Post composer: text post, or a photo post with the text as its caption.
 async function publishPost() {
   const ta = $('#postText');
@@ -1283,6 +1307,9 @@ async function publishPost() {
     ta.value = '';
     $('#postPhoto').value = '';
     $('#postPhotoName').textContent = '';
+    cpSync();
+    closeComposer();
+    showTab('feed');
     renderFeed();
     toast('اتنشر');
   } catch (e) { toast(errText(e)); }
@@ -1908,7 +1935,10 @@ function wire() {
   $('#unlockOut').onclick = askLogout;
 
   for (const b of $$('[data-tab]')) b.addEventListener('click', () => { S.profileUser = b.dataset.tab === 'me' ? S.profileUser : null; showTab(b.dataset.tab); });
-  $('#newPostBtn').onclick = () => { S.profileUser = null; showTab('feed'); $('#postText').focus(); };
+  $('#newPostBtn').onclick = openComposer;
+  $('#cpClose').onclick = closeComposer;
+  $('#cpRm').onclick = () => { $('#postPhoto').value = ''; cpSync(); };
+  $('#postText').addEventListener('input', cpSync);
   $('#acctBtn').onclick = openSettings;
   $('#settingsBack').onclick = () => showTab(S.tab || 'chat');
   for (const button of $$('[data-theme-choice]')) {
@@ -1952,7 +1982,7 @@ function wire() {
   });
 
   $('#postGo').onclick = publishPost;
-  $('#postPhoto').addEventListener('change', () => { const f = $('#postPhoto').files[0]; $('#postPhotoName').textContent = f ? f.name : ''; });
+  $('#postPhoto').addEventListener('change', cpSync);
   $('#feedMore').onclick = () => loadFeed(false);
   for (const b of $$('.feed-tabs [data-scope]')) b.onclick = () => setFeedScope(b.dataset.scope);
   for (const b of $$('.chat-filters [data-filter]')) b.onclick = () => setChatFilter(b.dataset.filter);
