@@ -91,7 +91,7 @@
     s.appendChild(side);
 
     var meta = h('div', 'reel-meta');
-    var who = h('b', '', '@' + (p.author && p.author.username ? p.author.username : ''));
+    var who = h('b', '', '\u2066@' + (p.author && p.author.username ? p.author.username : '') + '\u2069');
     who.style.cursor = 'pointer';
     who.onclick = function () { close(); if (A.openProfile) A.openProfile(p.author.username); };
     meta.appendChild(who);
@@ -147,7 +147,7 @@
       sheet.appendChild(head);
       if (!cs.length) sheet.appendChild(h('p', '', 'مفيش جهات اتصال لسه.'));
       cs.forEach(function (c) {
-        var b = h('button', '', '@' + c.username);
+        var b = h('button', '', '\u2066@' + c.username + '\u2069');
         b.type = 'button';
         b.style.cssText = 'display:block;width:100%;text-align:start;padding:10px;background:none;border:0;border-bottom:1px solid #223049;color:#F1F5F9';
         b.onclick = function () {
