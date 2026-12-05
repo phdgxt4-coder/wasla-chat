@@ -1,0 +1,17 @@
+/* صفحة النشر: هي المكان الوحيد للنشر في وصلة. منشور أو ريل أو قصة، وكلها على نفس الشكل. */
+.pub-page { min-height: 100vh; background: var(--bg); color: var(--ink); }
+.pub-shell { max-width: 640px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
+.pub-shell .cp-body { flex: 1; }
+.pub-hint { padding: 0 14px; font-size: .86rem; }
+.pub-vid { position: relative; margin: 8px 14px; border-radius: 14px; overflow: hidden; background: #000; }
+.pub-vid video { width: 100%; max-height: 46vh; display: block; object-fit: contain; }
+.pub-vid button { position: absolute; top: 8px; inset-inline-start: 8px; width: 34px; height: 34px; border-radius: 50%; border: 0; background: rgba(0,0,0,.55); color: #fff; font-size: 1rem; }
+.pub-bg { display: flex; gap: 8px; padding: 6px 14px 12px; flex-wrap: wrap; }
+.pub-bg button { width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; }
+.pub-bg button.on { border-color: var(--accent); }
+.pub-bg button[data-bg="0"] { background: #0b1015; }
+.pub-bg button[data-bg="1"] { background: #1e3a8a; }
+.pub-bg button[data-bg="2"] { background: #065f46; }
+.pub-bg button[data-bg="3"] { background: #7c2d12; }
+.pub-bg button[data-bg="4"] { background: #4c1d95; }
+.pub-bg button[data-bg="5"] { background: #831843; }

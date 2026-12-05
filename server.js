@@ -623,6 +623,10 @@ app.post('/api/chats/:username/read', requireUser, (req, res) => {
 // ---------- uploads, profile, stories, feed, Gmail link and password reset ----------
 // Every route below needs a signed-in member, except the two password-reset steps.
 const rawImage = express.raw({ type: () => true, limit: uploads.MAX_BYTES });
+// A story is either a raw image body or a JSON body (text story, image data URL, music).
+const storyBody = (req, res, next) => (/^application\/json\b/i.test(String(req.headers['content-type'] || ''))
+  ? express.json({ limit: '256kb' })(req, res, next)
+  : rawImage(req, res, next));
 const UPLOAD_ABS = path.resolve(UPLOAD_DIR);
 const photoUrl = f => (f ? '/uploads/' + f : null);
 const maskEmail = e => e.split('@')[0].slice(0, 2) + '***@' + e.split('@')[1];
@@ -1019,7 +1023,7 @@ app.post('/api/stories/music', requireUser, (req, res) => {
   res.status(201).json({ track: { id: String(info.lastInsertRowid), title, artist, lyrics, preview_seconds: 30 } });
 });
 
-app.post('/api/stories', requireUser, rawImage, (req, res) => {
+app.post('/api/stories', requireUser, storyBody, (req, res) => {
   const key = 'up:' + req.me.id;
   if (uploadByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
   const legacyImage = Buffer.isBuffer(req.body);
@@ -2216,6 +2220,8 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 app.get('/app', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'app.html')));
 app.get('/download', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'app.html')));
 app.get('/reels', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'reels.html')));
+// صفحة النشر الوحيدة: منشور أو ريل أو قصة، وكل مسارات النشر بتروح عليها.
+app.get('/publish', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'publish.html')));
 app.use(express.static(path.join(__dirname, 'public'), {
   index: 'index.html', dotfiles: 'ignore', maxAge: 0,
   setHeaders: (res, file) => {

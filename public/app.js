@@ -2632,7 +2632,8 @@ function wire() {
     $('#sideBox').dataset.view = b.dataset.view;
     document.querySelectorAll('.side-tabs button').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', String(on)); });
   });
-  $('#newPostBtn').onclick = () => { closeOverlays(); openComposer(); };
+  // النشر مكانه صفحة واحدة بس: /publish
+  $('#newPostBtn').onclick = () => { closeOverlays(); location.href = '/publish'; };
   $('#cpClose').onclick = () => { if (publishAbort) { publishAbort.abort(); return; } closeComposer(); };
   $('#cpCancel').onclick = () => { if (publishAbort) publishAbort.abort(); };
   for (const b of $$('.cp-type')) b.onclick = async () => {
@@ -2640,7 +2641,7 @@ function wire() {
     for (const x of $$('.cp-type')) { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', String(on)); }
     if (type === 'post') return;
     closeComposer();
-    if (type === 'reel') return window.WaslaReels && window.WaslaReels.open();
+    if (type === 'reel') return (location.href = '/publish?type=reel');
     const ui = S.storyUi || await loadStories();
     if (ui && ui.create) ui.create(); else toast('القصص لسه بتحمّل، جرّب تاني');
   };

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1015">
+<title>انشر · وصلة</title>
+<link rel="stylesheet" href="/entry.css">
+<link rel="stylesheet" href="/redesign.css">
+<link rel="stylesheet" href="/publish.css">
+</head>
+<body class="pub-page">
+<main class="pub-shell">
+  <header class="cp-top">
+    <button type="button" id="pubBack" class="icon-btn" aria-label="رجوع"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    <b id="pubTitle">انشر</b>
+    <div class="cp-top-actions"><small id="pubStatus" class="cp-status" role="status" aria-live="polite"></small><button id="pubGo" class="cp-go" type="button">انشر</button></div>
+  </header>
+
+  <div class="cp-body">
+    <div class="cp-me"><span id="pubAv" class="cp-av"></span><b id="pubName"></b></div>
+    <div class="cp-types" role="tablist" aria-label="نوع المحتوى">
+      <button type="button" class="cp-type on" data-pub-type="post" role="tab" aria-selected="true">منشور</button>
+      <button type="button" class="cp-type" data-pub-type="reel" role="tab" aria-selected="false">ريل</button>
+      <button type="button" class="cp-type" data-pub-type="story" role="tab" aria-selected="false">قصة</button>
+    </div>
+    <label class="sr" for="pubText">اكتب</label>
+    <textarea id="pubText" maxlength="500" placeholder="إيه اللي في بالك؟"></textarea>
+    <div id="pubPrev" class="cp-prev hidden"><img id="pubImg" alt=""><button type="button" id="pubRm" aria-label="شيل الملف">✕</button></div>
+    <div id="pubVid" class="pub-vid hidden"><video id="pubVidEl" muted playsinline></video><button type="button" id="pubVidRm" aria-label="شيل الفيديو">✕</button></div>
+    <div id="pubBg" class="pub-bg hidden" role="group" aria-label="لون خلفية القصة"></div>
+    <p id="pubHint" class="muted pub-hint">منشور نصي، أو صورة أو فيديو مع كلامك.</p>
+  </div>
+
+  <footer class="cp-foot">
+    <label class="file-pick"><span id="pubPickImgLbl">📷 صورة</span><input id="pubImgFile" type="file" accept="image/jpeg,image/png,image/gif,image/webp"></label>
+    <label class="file-pick" id="pubPickVidWrap"><span>🎬 فيديو</span><input id="pubVidFile" type="file" accept="video/mp4,video/webm,video/quicktime"></label>
+    <small id="pubFile" class="muted"></small>
+    <small id="pubCount" class="muted">0/500</small>
+  </footer>
+</main>
+<script src="/media.js"></script>
+<script src="/publish.js"></script>
+</body>
+</html>

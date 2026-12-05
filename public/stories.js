@@ -371,11 +371,8 @@
 
   /* ----------------------------- الإنشاء ----------------------------- */
   function newSheet() {
-    setP('s', true);
-    sheet('<h3>إنشاء قصة</h3>' + item('n1', '🖼️', 'صورة من المعرض') + item('n2', '📸', 'صوّر دلوقتي') + item('n3', 'Aa', 'قصة نصية'), function () {
-      $('n1').onclick = function () { $('wsFG').click(); }; $('n2').onclick = function () { $('wsFC').click(); };
-      $('n3').onclick = function () { closeSh(); openEd('text'); };
-    });
+    // النشر بقى صفحة واحدة: القصة بتتعمل من /publish زي الريل والمنشور.
+    location.href = '/publish?type=story';
   }
   function loadImg(e) {
     var f = e.target.files[0]; e.target.value = ''; if (!f) return;
