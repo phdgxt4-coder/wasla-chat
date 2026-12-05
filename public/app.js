@@ -1183,6 +1183,8 @@ function renderFeed() {
     if (card) { card._p = p; patchPost(card, p); }
   }
   $('#feedMore').classList.toggle('hidden', !S.feedMore || view.length === 0);
+  const end = $('#feedEnd');
+  if (end) end.classList.toggle('hidden', S.feedMore || view.length === 0);
   $('#feedEmpty').classList.toggle('hidden', view.length > 0);
   $('#feedEmpty').textContent = S.feed.length && !view.length
     ? 'مفيش منشورات بالفلتر ده.'
@@ -1193,6 +1195,8 @@ async function loadFeed(first) {
   const seq = ++S.feedSeq;
   const scope = S.feedScope;
   S.feedBusy = true;
+  const more = $('#feedMore');
+  if (more && !first) { more.disabled = true; more.textContent = 'بنحمّل…'; }
   try {
     const before = !first && S.feed.length ? S.feed[S.feed.length - 1].id : '';
     const q = [];
@@ -1204,7 +1208,10 @@ async function loadFeed(first) {
     S.feedMore = r.posts.length === 15;
     renderFeed();
   } catch (e) { if (seq === S.feedSeq) toast(errText(e)); }
-  finally { if (seq === S.feedSeq) S.feedBusy = false; }
+  finally {
+    if (seq === S.feedSeq) S.feedBusy = false;
+    if (more) { more.disabled = false; more.textContent = 'منشورات أكتر'; }
+  }
 }
 function setFeedFilter(f) {
   S.feedFilter = f;
@@ -2371,6 +2378,27 @@ function wire() {
   $('#postGo').onclick = publishPost;
   $('#postPhoto').addEventListener('change', cpSync);
   $('#feedMore').onclick = () => loadFeed(false);
+  const feedScroll = document.querySelector('#paneExplore .post-wrap');
+  if (feedScroll) {
+    let startY = 0;
+    feedScroll.addEventListener('touchstart', e => {
+      if (feedScroll.scrollTop <= 0 && e.touches[0]) startY = e.touches[0].clientY;
+    }, { passive: true });
+    feedScroll.addEventListener('touchend', e => {
+      const endY = e.changedTouches[0] && e.changedTouches[0].clientY;
+      if (startY && endY && endY - startY > 72 && feedScroll.scrollTop <= 2 && !S.feedBusy) {
+        toast('بنحدّث الاستكشاف…');
+        loadFeed(true);
+      }
+      startY = 0;
+    }, { passive: true });
+    if ('IntersectionObserver' in window) {
+      const feedObserver = new IntersectionObserver(entries => {
+        if (entries.some(e => e.isIntersecting) && S.feedMore && !S.feedBusy && $('#paneExplore').classList.contains('on')) loadFeed(false);
+      }, { root: feedScroll, rootMargin: '220px 0px' });
+      feedObserver.observe($('#feedMore'));
+    }
+  }
   for (const b of $$('.feed-tabs [data-scope]')) b.onclick = () => setFeedScope(b.dataset.scope);
   for (const b of $$('.chat-filters [data-filter]')) b.onclick = () => setChatFilter(b.dataset.filter);
 
