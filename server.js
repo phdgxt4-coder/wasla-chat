@@ -1873,6 +1873,16 @@ app.get('/api/explore/hidden', requireUser, (req, res) => {
 // الجروبات السرية: لازم تتركب قبل رد 404 بتاع /api.
 try { require('./src/secret').mount(app, { db, requireUser }); } catch (e) { log('secret groups: ' + e.message); }
 app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
+// تطبيق أندرويد (APK): تحميل مباشر من غير تسجيل دخول
+const APK_PATH = path.join(__dirname, 'apk', 'wasla.apk');
+app.get('/app/wasla.apk', (req, res) => {
+  res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+  res.setHeader('Content-Disposition', 'attachment; filename="wasla.apk"');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.sendFile(APK_PATH, (err) => {
+    if (err && !res.headersSent) res.status(404).type('text/plain; charset=utf-8').send('غير موجود');
+  });
+});
 app.use(express.static(path.join(__dirname, 'public'), {
   index: 'index.html', dotfiles: 'ignore', maxAge: 0,
   setHeaders: (res, file) => {

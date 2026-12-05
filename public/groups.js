@@ -277,7 +277,9 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       const up = await api('POST', '/api/voice', new Blob([sealed]));
       const marker = await sealText(id, d.epoch, '');
       const r = await api('POST', `/api/groups/${id}/messages`, { text: marker, epoch: d.epoch, cid, kind: kind, file: up.name });
-      Object.assign(local, r.message, { media: local.media, dec: '' });
+      const blobUrl = local.media;
+      Object.assign(local, r.message, { dec: '' });
+      if (local.media && blobUrl) mediaCache.set(local.media, blobUrl);
     } catch (e) {
       local.failed = true;
       toast(e && e.message === 'nokey' ? 'المفتاح مش على الجهاز ده' : gErr(e));
