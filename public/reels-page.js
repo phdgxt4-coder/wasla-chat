@@ -82,17 +82,32 @@ function setActive(i){
   feed.querySelectorAll(".bar i").forEach(function(b){b.style.transform="scaleX(0)"});
   startReel(i);
 }
+/* أغنية الريل: بتشتغل مع صوت الفيديو نفسه، من music_start ولحد music_len، وبتلف على المقطع. */
+var musicEls={};
+function musicFor(p){
+  if(!p||!p.music||!p.music.url)return null;
+  var key=String(p.id),st=Math.max(0,Number(p.music.start)||0),ln=Math.max(1,Number(p.music.len)||30);
+  var a=musicEls[key];
+  if(!a){
+    a=new Audio(p.music.url);a.preload="auto";a.setAttribute("data-start",String(st));a.setAttribute("data-len",String(ln));
+    a.addEventListener("timeupdate",function(){if(a.currentTime>=st+ln-0.15){try{a.currentTime=st}catch(e){}}});
+    musicEls[key]=a;
+  }
+  try{a.currentTime=st}catch(e){}
+  return a;
+}
 function startReel(i){
   var r=reel(i);if(!r)return;
   var v=r.querySelector("video");
-  WA.claim("reel:"+i,[v]);WA.play();
+  var au=musicFor(state[i]);
+  WA.claim("reel:"+i,[v,au]);WA.play();
   var pid=+r.dataset.pid;
   if(pid&&!watched[pid]){
     clearTimeout(watchT);
     watchT=setTimeout(function(){watched[pid]=1;api('/api/posts/'+pid+'/watched',{method:'POST'}).catch(function(){})},2000);
   }
 }
-function togglePause(r){if(WA.justUnlocked())return;paused=WA.toggle();flash(r,paused?"p":"y")}
+function togglePause(r){if(WA.justUnlocked())return;if(!WA.active()){paused=false;WA.reclaim();return}paused=WA.toggle();flash(r,paused?"p":"y")}
 
 window.addEventListener("message",function(e){
   if(e.origin!==location.origin||!e.data)return;
@@ -159,7 +174,7 @@ var WA=(function(){
   var cur=null,epoch=0,want=false,uP=false,muted=false,blocked=false,unAt=0,me=Math.random().toString(36).slice(2);
   function pill(on){var p=document.getElementById("pill");if(p)p.classList.toggle("show",on)}
   function stop(){var c=cur;if(!c)return;c.els.forEach(function(e){try{e.pause()}catch(x){}});cur=null;want=false}
-  function claim(o,list){epoch++;stop();cur={o:o,els:list.filter(Boolean)};want=true;uP=false;return epoch}
+  function claim(o,list){epoch++;stop();if(EMBED){try{window.parent.postMessage({wasla:"audio"},location.origin)}catch(x){}}cur={o:o,els:list.filter(Boolean)};want=true;uP=false;return epoch}
   function play(){
     var my=epoch,c=cur;if(!c)return;
     c.els.forEach(function(e){
@@ -176,7 +191,7 @@ var WA=(function(){
   ["pointerdown","touchend","keydown"].forEach(function(t){document.addEventListener(t,gesture,{passive:true,capture:true})});
   document.addEventListener("play",function(ev){var t=ev.target;if(!t||t.tagName!=="VIDEO")return;if(!cur||cur.els.indexOf(t)<0)t.pause()},true);
   document.addEventListener("visibilitychange",function(){if(!document.hidden&&cur&&want&&!uP)play()});
-  return {claim:claim,play:play,stop:stop,toggle:toggle,setMuted:setMuted,isMuted:function(){return muted},justUnlocked:function(){return Date.now()-unAt<700}};
+  return {active:function(){return !!cur},claim:claim,play:play,stop:stop,toggle:toggle,setMuted:setMuted,isMuted:function(){return muted},justUnlocked:function(){return Date.now()-unAt<700}};
 })();
 window.addEventListener("pagehide",function(){WA.stop()});
 WA.reclaim=function(){if(active>=0)startReel(active)};
@@ -247,3 +262,13 @@ api('/api/me').then(function(d){
     }
   });
 },function(){location.replace('/')});
+
+/* فيديو طولي (9:16) يملا الشاشة، والمربع/العرضي يتعرض كامل بخلفية متدرجة */
+feed.addEventListener("loadedmetadata",function(e){var v=e.target;if(v&&v.tagName==="VIDEO"&&v.videoWidth)v.style.objectFit=v.videoHeight/v.videoWidth>=1.5?"cover":"contain"},true);
+
+/* حالة صوت الريل الحالي (للفحص): الأغنية شغالة ولا لأ ومن أنهي بوست. */
+window.WaslaReelAudio=function(){
+  var k=Object.keys(musicEls);
+  for(var i=0;i<k.length;i++){var a=musicEls[k[i]];if(a&&!a.paused)return{playing:true,post:+k[i],t:Number(a.currentTime.toFixed(1)),start:+a.getAttribute("data-start"),len:+a.getAttribute("data-len")}}
+  return {playing:false};
+};

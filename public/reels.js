@@ -44,36 +44,6 @@
   // الصوت بيفضل مفتوح زي ما المستخدم سيبه: بيتفتح لوحده مع أول فيديو، ولو المتصفح منع الصوت
   // قبل أي لمسة بنبدأ مكتوم وبنفتحه مع أول لمسة، وبعد كده بيفضل مفتوح بين الإيقاف والتشغيل.
   var soundOn = true;
-  // أغنية الريل بتشتغل مع صوت الفيديو نفسه، من music_start ولحد music_len، وبتلف مع الريل.
-  var reelAudio = null, reelAudioFor = 0;
-  function stopReelMusic() {
-    if (reelAudio) { try { reelAudio.pause(); } catch (e) {} }
-    reelAudio = null; reelAudioFor = 0;
-  }
-  function startReelMusic(p) {
-    var id = p ? Number(p.id) || 0 : 0;
-    if (reelAudio && reelAudioFor === id) return;
-    stopReelMusic();
-    if (!p || !p.music || !p.music.url) return;
-    var start = Math.max(0, Number(p.music.start) || 0);
-    var len = Math.max(1, Number(p.music.len) || 30);
-    var a = new Audio(p.music.url);
-    a.preload = 'auto';
-    a.addEventListener('loadedmetadata', function () { try { a.currentTime = start; } catch (e) {} });
-    a.addEventListener('timeupdate', function () {
-      if (a.currentTime >= start + len - 0.15) { try { a.currentTime = start; } catch (e) {} }
-    });
-    reelAudio = a; reelAudioFor = id;
-    syncReelMusic();
-  }
-  // الأغنية بتسمع بس لما صوت الريل مفتوح، وبتقف لما الريل يتوقف أو يتكتم.
-  function syncReelMusic() {
-    if (!reelAudio) return;
-    var v = videos()[cur];
-    if (!v || v.paused || v.muted) { try { reelAudio.pause(); } catch (e) {} return; }
-    var q = reelAudio.play();
-    if (q && q.catch) q.catch(function () {});
-  }
   function playWithSound(v) {
     v.muted = !soundOn;
     var q = v.play();
@@ -90,7 +60,6 @@
     if (!v) return;
     if (v.paused) playWithSound(v);
     else v.pause();
-    syncReelMusic();
   }
   function videos() { return list ? Array.prototype.slice.call(list.querySelectorAll('video')) : []; }
   function activate() {
@@ -104,7 +73,6 @@
       var bar = v.closest('.reel') && v.closest('.reel').querySelector('.reel-progress i');
       if (bar && i !== cur) bar.style.width = '0%';
     });
-    startReelMusic(items[cur]);
     updateAudioButton();
   }
   function updateAudioButton() {
@@ -158,7 +126,6 @@
     document.body.style.overflow = '';
     // الخروج من الريلز بيوقف كل صوت جاي منه: كل فيديو بيتوقف ويتكتم، وأي صوت تاني بيتقفل.
     videos().forEach(function (v) { try { v.pause(); v.muted = true; } catch (e) {} });
-    stopReelMusic();
     if (window.WaslaAudio && window.WaslaAudio.stopAll) window.WaslaAudio.stopAll();
     restoreTab();
   }
@@ -216,7 +183,7 @@
     });
 
     var top = h('div', 'reel-top');
-    var sound = h('button', 'reel-control reel-sound', ''); sound.type = 'button'; sound.onclick = function (e) { e.stopPropagation(); var active = videos()[cur]; if (!active) return; active.muted = !active.muted; soundOn = !active.muted; if (!active.muted) { var q = active.play(); if (q && q.catch) q.catch(function () {}); } syncReelMusic(); updateAudioButton(); };
+    var sound = h('button', 'reel-control reel-sound', ''); sound.type = 'button'; sound.onclick = function (e) { e.stopPropagation(); var active = videos()[cur]; if (!active) return; active.muted = !active.muted; soundOn = !active.muted; if (!active.muted) { var q = active.play(); if (q && q.catch) q.catch(function () {}); } updateAudioButton(); };
     top.appendChild(sound); stage.appendChild(top);
 
     var author = p.author || {};
@@ -334,9 +301,7 @@
   window.WaslaReels = {
     open: function () { return showFrame(0); },
     openAt: function (id) { return showFrame(id); },
-    close: function () { stopFrame(); return close(); },
-    // حالة الأغنية الحالية (للفحص الآلي): بتشتغل ولا لأ ومن فين.
-    musicState: function () { return reelAudio ? { playing: !reelAudio.paused, t: Number(reelAudio.currentTime.toFixed(1)), forPost: reelAudioFor } : null; }
+    close: function () { stopFrame(); return close(); }
   };
   // الشاشة الجديدة بتتفتح جوه التطبيق نفسه: نفس الشل ونفس شريط التابات، من غير أي تنقل.
   function frame() { return document.getElementById('reelsFrame'); }
@@ -371,6 +336,16 @@
     var f = frame(); if (!f || f.dataset.on !== '1') return;
     try { f.contentWindow.postMessage({ wasla: 'stop' }, location.origin); } catch (e) {}
   }
+  // صوت واحد بس: لما الريلز يبدأ صوت، أي صوت تاني في التطبيق (أغنية بوست، قصة، رسالة صوتية) بيقف.
+  window.addEventListener('message', function (e) {
+    if (e.origin !== location.origin || !e.data || e.data.wasla !== 'audio') return;
+    if (window.WaslaAudio && window.WaslaAudio.stopAll) window.WaslaAudio.stopAll();
+  });
+  // والعكس: لو أي صوت بدأ برّه شاشة الريلز وهي مفتوحة، الريلز بيسكت.
+  document.addEventListener('play', function (e) {
+    var r = document.getElementById('reels');
+    if (r && !r.classList.contains('hidden') && !r.contains(e.target)) stopFrame();
+  }, true);
   window.addEventListener('message', function (e) {
     if (e.origin !== location.origin || !e.data || e.data.wasla !== 'share') return;
     var id = Number(e.data.id) || 0;
