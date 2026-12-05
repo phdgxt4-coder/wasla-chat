@@ -1539,7 +1539,8 @@ function msgActions(m, mine) {
   if (mine && m.kind === 'text') kids.push(el('button', { type: 'button', class: 'act', text: 'تعديل', onclick: () => setCtx('edit', m) }));
   if (m.kind === 'text' && !mine) kids.push(el('button', { type: 'button', class: 'act', text: 'تحويل', onclick: () => openForward(m) }));
   if (m.kind === 'text') kids.push(el('button', { type: 'button', class: 'act', text: S.pinnedByPeer.get(S.chat) === m.id ? 'فك التثبيت' : 'تثبيت', onclick: () => togglePin(m) }));
-  if (mine) kids.push(el('button', { type: 'button', class: 'act danger', text: 'امسح', onclick: () => deleteMessage(m) }));
+  kids.push(el('button', { type: 'button', class: 'act danger', text: 'امسح عندي', onclick: () => hideMessage(m) }));
+  kids.push(el('button', { type: 'button', class: 'act danger', text: 'امسح عند الكل', onclick: () => deleteMessage(m) }));
   const palette = el('div', { class: 'palette' }, REACTION_SET.map(e => el('button', { type: 'button', class: 'emo', text: e, 'aria-label': 'تفاعل ' + e, onclick: () => reactTo(m, e) })));
   return el('div', { class: 'msg-acts' }, [palette, el('div', { class: 'act-row' }, kids)]);
 }
@@ -1577,11 +1578,23 @@ async function editMessage(m, text) {
 }
 async function deleteMessage(m) {
   if (!m.id || m.deleted) return;
-  if (!window.confirm('تمسح الرسالة دي؟')) return;
+  if (!window.confirm('تمسح الرسالة دي عند الكل؟')) return;
   try {
     await api('DELETE', '/api/messages/' + m.id);
     markDeleted(m);
     renderMessages(false);
+  } catch (e) { toast(errText(e)); }
+}
+async function hideMessage(m) {
+  if (!m.id) return;
+  if (!window.confirm('تمسح الرسالة دي عندك بس؟ الطرف التاني هيفضل شايفها.')) return;
+  try {
+    await api('POST', '/api/messages/' + m.id + '/hide');
+    S.byId.delete(m.id);
+    const list = S.msgs.get(S.chat);
+    if (list) S.msgs.set(S.chat, list.filter(x => x.id !== m.id));
+    renderMessages(true);
+    loadContacts && loadContacts();
   } catch (e) { toast(errText(e)); }
 }
 async function reactTo(m, emoji) {

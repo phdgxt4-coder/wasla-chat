@@ -494,7 +494,7 @@ app.get('/api/contacts', requireUser, (req, res) => {
     if (isBlockedEither(req.me.id, c.id)) {
       return { username: c.username, name: c.name, isBot: !!c.is_bot, unread: 0, last: null };
     }
-    const last = db.get(`${MSG_SQL} WHERE (m.from_id = ? AND m.to_id = ?) OR (m.from_id = ? AND m.to_id = ?) ORDER BY m.id DESC LIMIT 1`, req.me.id, c.id, c.id, req.me.id);
+    const last = db.get(`${MSG_SQL} WHERE ((m.from_id = ? AND m.to_id = ?) OR (m.from_id = ? AND m.to_id = ?)) AND NOT EXISTS (SELECT 1 FROM hidden_messages h WHERE h.user_id = ? AND h.kind = 'p' AND h.message_id = m.id) ORDER BY m.id DESC LIMIT 1`, req.me.id, c.id, c.id, req.me.id, req.me.id);
     const unread = unreadCount(req.me.id, c.id);
     return {
       username: c.username, name: c.name, isBot: !!c.is_bot, unread,
@@ -526,8 +526,8 @@ app.get('/api/messages', requireUser, (req, res) => {
   const before = Number(req.query.before) || Number.MAX_SAFE_INTEGER;
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
   const rows = db.all(
-    `${MSG_SQL} WHERE ((m.from_id = ? AND m.to_id = ?) OR (m.from_id = ? AND m.to_id = ?)) AND m.id < ? AND (m.expires_at IS NULL OR m.expires_at > ?) ORDER BY m.id DESC LIMIT ?`,
-    req.me.id, other.id, other.id, req.me.id, before, Date.now(), limit
+    `${MSG_SQL} WHERE ((m.from_id = ? AND m.to_id = ?) OR (m.from_id = ? AND m.to_id = ?)) AND m.id < ? AND NOT EXISTS (SELECT 1 FROM hidden_messages h WHERE h.user_id = ? AND h.kind = 'p' AND h.message_id = m.id) AND (m.expires_at IS NULL OR m.expires_at > ?) ORDER BY m.id DESC LIMIT ?`,
+    req.me.id, other.id, other.id, req.me.id, before, req.me.id, Date.now(), limit
   );
   const liked = new Set(rows.length ? db.all(`SELECT message_id FROM message_likes WHERE user_id = ? AND message_id IN (${rows.map(() => '?').join(',')})`, req.me.id, ...rows.map(r => r.id)).map(r => r.message_id) : []);
   const lo = Math.min(req.me.id, other.id), hi = Math.max(req.me.id, other.id);
@@ -1211,9 +1211,11 @@ app.patch('/api/messages/:id', requireUser, (req, res) => {
   sendTo(row.to_id, { type: 'edit', msg: viewFor(row, row.to_id) });
   res.json({ msg: viewFor(row, req.me.id) });
 });
+// Delete for everyone: either person in the chat can do it (like Telegram private chats).
 app.delete('/api/messages/:id', requireUser, (req, res) => {
-  const m = ownMessage(req, res);
-  if (!m) return;
+  const did = validId(req.params.id);
+  const m = did ? db.get(`${MSG_SQL} WHERE m.id = ?`, did) : null;
+  if (!m || (m.from_id !== req.me.id && m.to_id !== req.me.id)) return res.status(404).json({ error: 'not_found' });
   if (m.deleted_at) return res.json({ ok: true });
   db.tx(() => {
     db.run('UPDATE messages SET text = ?, file = NULL, deleted_at = ?, edited_at = NULL WHERE id = ?', '', Date.now(), m.id);
@@ -1228,6 +1230,15 @@ app.delete('/api/messages/:id', requireUser, (req, res) => {
     sendTo(u, { type: 'deleted', msg: viewFor(row, u) });
     sendTo(u, { type: 'pin', with: peerName(u === row.from_id ? row.to_id : row.from_id), id: null });
   });
+  res.json({ ok: true });
+});
+
+// Delete for me: hides one message from my own view only. The other person keeps it.
+app.post('/api/messages/:id/hide', requireUser, (req, res) => {
+  const hid = validId(req.params.id);
+  const m = hid ? db.get('SELECT id, from_id, to_id FROM messages WHERE id = ?', hid) : null;
+  if (!m || (m.from_id !== req.me.id && m.to_id !== req.me.id)) return res.status(404).json({ error: 'not_found' });
+  db.run("INSERT OR IGNORE INTO hidden_messages (user_id, kind, message_id) VALUES (?, 'p', ?)", req.me.id, m.id);
   res.json({ ok: true });
 });
 

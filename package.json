@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node test/e2e.mjs && node test/features.mjs && node test/sessions.mjs && node test/mail.mjs && node test/migrations.mjs && node test/account-rules.mjs && node test/groups.mjs && node test/music-seed.mjs"
+    "test": "node test/e2e.mjs && node test/features.mjs && node test/sessions.mjs && node test/mail.mjs && node test/migrations.mjs && node test/account-rules.mjs && node test/groups.mjs && node test/music-seed.mjs && node test/msg-actions.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^12.2.0",

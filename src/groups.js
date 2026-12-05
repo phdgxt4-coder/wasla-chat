@@ -13,6 +13,7 @@ const { tokenHash } = require('./auth');
 const MAX_MEMBERS = 50;
 const MAX_NAME = 40;
 const PAGE = 50;
+const REACTIONS = ['\u{1F44D}', '\u2764\uFE0F', '\u{1F602}', '\u{1F62E}', '\u{1F622}', '\u{1F64F}'];
 
 const SCHEMA = `
     CREATE TABLE IF NOT EXISTS chat_groups (
@@ -55,6 +56,20 @@ const SCHEMA = `
       UNIQUE (from_id, cid)
     );
     CREATE INDEX IF NOT EXISTS group_messages_group ON group_messages(group_id, id);
+    -- "Delete for me": a message hidden from one member's view only (kind p = private chat, g = group).
+    CREATE TABLE IF NOT EXISTS hidden_messages (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      message_id INTEGER NOT NULL,
+      PRIMARY KEY (user_id, kind, message_id)
+    );
+    CREATE TABLE IF NOT EXISTS group_reactions (
+      message_id INTEGER NOT NULL REFERENCES group_messages(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      emoji TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (message_id, user_id)
+    );
     CREATE TABLE IF NOT EXISTS group_reads (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       group_id INTEGER NOT NULL REFERENCES chat_groups(id) ON DELETE CASCADE,
@@ -85,6 +100,21 @@ function mount(app, deps) {
     id: r.id, groupId: r.group_id, from: r.from_u, text: r.deleted_at ? '' : r.text, epoch: r.epoch,
     ts: r.ts, cid: r.cid, deleted: !!r.deleted_at,
   });
+  function reactionsFor(ids, viewerId) {
+    const out = new Map(ids.map(i => [i, []]));
+    if (!ids.length) return out;
+    const rows = db.all(`SELECT message_id, emoji, user_id FROM group_reactions WHERE message_id IN (${ids.map(() => '?').join(',')})`, ...ids);
+    const agg = new Map();
+    for (const r of rows) {
+      if (!agg.has(r.message_id)) agg.set(r.message_id, new Map());
+      const m = agg.get(r.message_id);
+      const e = m.get(r.emoji) || { emoji: r.emoji, count: 0, mine: false };
+      e.count++; if (r.user_id === viewerId) e.mine = true;
+      m.set(r.emoji, e);
+    }
+    for (const [i, m] of agg) out.set(i, [...m.values()]);
+    return out;
+  }
   const MSG_SQL = 'SELECT m.id, m.group_id, m.text, m.epoch, m.cid, m.ts, m.deleted_at, u.username AS from_u FROM group_messages m JOIN users u ON u.id = m.from_id';
 
   // Wrapped keys must come only for users in the allowed set, one per user, all valid ciphertext strings.
@@ -134,7 +164,7 @@ function mount(app, deps) {
        JOIN group_members gm ON gm.group_id = g.id WHERE gm.user_id = ? ORDER BY g.id DESC`, req.me.id);
     res.json({
       groups: rows.map(g => {
-        const last = g.pending ? null : db.get(`${MSG_SQL} WHERE m.group_id = ? ORDER BY m.id DESC LIMIT 1`, g.id);
+        const last = g.pending ? null : db.get(`${MSG_SQL} WHERE m.group_id = ? AND NOT EXISTS (SELECT 1 FROM hidden_messages h WHERE h.user_id = ? AND h.kind = 'g' AND h.message_id = m.id) ORDER BY m.id DESC LIMIT 1`, g.id, req.me.id);
         return {
           id: g.id, name: g.name, role: g.role, pending: !!g.pending, epoch: g.key_epoch, needsRotation: !!g.needs_rotation,
           unread: g.pending ? 0 : unread(req.me.id, g.id), last: last ? msgView(last) : null,
@@ -167,7 +197,10 @@ function mount(app, deps) {
     const before = Number(req.query.before) || Number.MAX_SAFE_INTEGER;
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || PAGE));
     const rows = db.all(`${MSG_SQL} WHERE m.group_id = ? AND m.id < ? ORDER BY m.id DESC LIMIT ?`, id, before, limit);
-    res.json({ messages: rows.reverse().map(msgView) });
+    const hidden = new Set(db.all("SELECT message_id FROM hidden_messages WHERE user_id = ? AND kind = 'g'", req.me.id).map(r => r.message_id));
+    const list = rows.reverse().filter(r => !hidden.has(r.id));
+    const rx = reactionsFor(list.map(r => r.id), req.me.id);
+    res.json({ messages: list.map(r => ({ ...msgView(r), reactions: r.deleted_at ? [] : rx.get(r.id) })) });
   });
 
   app.post('/api/groups/:id/messages', requireUser, (req, res) => {
@@ -196,10 +229,38 @@ function mount(app, deps) {
     if (!id || !mid || !activeMember(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
     const m = db.get('SELECT id, from_id FROM group_messages WHERE id = ? AND group_id = ?', mid, id);
     if (!m) return res.status(404).json({ error: 'not_found' });
-    if (m.from_id !== req.me.id) return res.status(403).json({ error: 'forbidden' });
+    const me = activeMember(id, req.me.id);
+    // Delete for everyone: your own message, or any message if you are an admin.
+    if (m.from_id !== req.me.id && me.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
     db.run("UPDATE group_messages SET deleted_at = ?, text = 'AA==' WHERE id = ?", Date.now(), mid);
+    db.run('DELETE FROM group_reactions WHERE message_id = ?', mid);
     wsAll(id, { type: 'group_message_deleted', groupId: id, id: mid }, req.me.id);
     res.json({ ok: true });
+  });
+
+  // Delete for me: hide one message from my own view only.
+  app.post('/api/groups/:id/messages/:mid/hide', requireUser, (req, res) => {
+    const id = gid(req.params.id), mid = gid(req.params.mid);
+    if (!id || !mid || !activeMember(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
+    if (!db.get('SELECT id FROM group_messages WHERE id = ? AND group_id = ?', mid, id)) return res.status(404).json({ error: 'not_found' });
+    db.run("INSERT OR IGNORE INTO hidden_messages (user_id, kind, message_id) VALUES (?, 'g', ?)", req.me.id, mid);
+    res.json({ ok: true });
+  });
+
+  // One reaction per member per message; the same emoji again removes it.
+  app.post('/api/groups/:id/messages/:mid/react', requireUser, (req, res) => {
+    const id = gid(req.params.id), mid = gid(req.params.mid);
+    if (!id || !mid || !activeMember(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
+    const m = db.get('SELECT id, deleted_at FROM group_messages WHERE id = ? AND group_id = ?', mid, id);
+    if (!m) return res.status(404).json({ error: 'not_found' });
+    if (m.deleted_at) return res.status(409).json({ error: 'deleted' });
+    const emoji = req.body && req.body.emoji;
+    if (!REACTIONS.includes(emoji)) return res.status(400).json({ error: 'bad_emoji' });
+    const mine = db.get('SELECT emoji FROM group_reactions WHERE message_id = ? AND user_id = ?', mid, req.me.id);
+    if (mine && mine.emoji === emoji) db.run('DELETE FROM group_reactions WHERE message_id = ? AND user_id = ?', mid, req.me.id);
+    else db.run('INSERT OR REPLACE INTO group_reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)', mid, req.me.id, emoji, Date.now());
+    for (const u of activeIds(id)) sendTo(u, { type: 'group_reaction', groupId: id, id: mid, reactions: reactionsFor([mid], u).get(mid) });
+    res.json({ id: mid, reactions: reactionsFor([mid], req.me.id).get(mid) });
   });
 
   app.post('/api/groups/:id/read', requireUser, (req, res) => {

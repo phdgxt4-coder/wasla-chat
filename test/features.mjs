@@ -186,8 +186,8 @@ async function main() {
   // ----- delete -----
   A.send({ type: 'message', to: 'ben_f', text: B64, enc: 1, cid: 'f-4' });
   const m4 = await A.next(e => e.type === 'ack' && e.cid === 'f-4');
-  const delNoAuth = await call('DELETE', `/api/messages/${m4.msg.id}`, undefined, ben.cookie);
-  ok(delNoAuth.status === 404, 'only the sender can delete a message');
+  const delOutsider = await call('DELETE', '/api/messages/99999999', undefined, ben.cookie);
+  ok(delOutsider.status === 404, 'an unknown message cannot be deleted');
   const del = await call('DELETE', `/api/messages/${m4.msg.id}`, undefined, ann.cookie);
   ok(del.status === 200 && del.data.ok === true, 'the sender can delete their message');
   const delEv = await B.next(e => e.type === 'deleted' && e.msg.id === m4.msg.id);

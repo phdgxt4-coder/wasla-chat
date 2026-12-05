@@ -167,12 +167,24 @@
       if (!mine) bubble.append(el('small', { class: 'grp-from', text: '@' + m.from }));
       const text = m.deleted ? (mine ? 'مسحت الرسالة دي' : 'الرسالة دي اتمسحت') : (m.dec === null ? 'الرسالة دي مش مفتوحة على الجهاز ده' : m.dec);
       bubble.append(el('p', { class: 'txt' + (m.deleted ? ' gone-txt' : ''), text }));
+      if (!m.deleted && (m.reactions || []).length) bubble.append(el('div', { class: 'rx' }, m.reactions.filter(r => r.count > 0).map(r => el('span', { class: 'rx-chip' + (r.mine ? ' on' : ''), text: r.emoji + (r.count > 1 ? ' ' + r.count : '') }))));
       bubble.append(el('div', { class: 'meta' }, [
         el('span', { class: 'time', text: fmtTime(m.ts) }),
-        mine && !m.deleted && m.id ? el('button', { class: 'like', type: 'button', 'aria-label': 'امسح الرسالة', onclick: () => delMsg(m) }, [el('span', { text: 'مسح' })]) : null,
         mine && !m.id ? el('span', { class: 'tick ' + (m.failed ? 'fail' : 'pending'), text: m.failed ? '!' : '◷' }) : null,
       ]));
-      return el('div', { class: 'row ' + (mine ? 'mine' : 'theirs') }, [bubble]);
+      const row = el('div', { class: 'row ' + (mine ? 'mine' : 'theirs') }, [bubble]);
+      if (m.id) {
+        const d = G.detail.get(id);
+        const isAdmin = d && d.role === 'admin';
+        const kids = [el('button', { type: 'button', class: 'act danger', text: 'امسح عندي', onclick: () => hideMsg(m) })];
+        if (mine || isAdmin) kids.push(el('button', { type: 'button', class: 'act danger', text: 'امسح عند الكل', onclick: () => delMsg(m) }));
+        const parts = [];
+        if (!m.deleted) parts.push(el('div', { class: 'palette' }, REACTION_SET.map(e => el('button', { type: 'button', class: 'emo', text: e, 'aria-label': 'تفاعل ' + e, onclick: () => reactMsg(m, e) }))));
+        parts.push(el('div', { class: 'act-row' }, kids));
+        bubble.append(el('div', { class: 'msg-acts' }, parts));
+        bubble.addEventListener('click', e => { if (!e.target.closest('button')) row.classList.toggle('show-acts'); });
+      }
+      return row;
     }));
     if (near || !box.dataset.scrolled) { box.scrollTop = box.scrollHeight; box.dataset.scrolled = '1'; }
   }
@@ -209,7 +221,21 @@
     } catch (e) { local.failed = true; toast(e.message === 'nokey' ? 'المفتاح مش على الجهاز ده' : gErr(e)); }
     renderMessages();
   }
+  const REACTION_SET = ['\u{1F44D}', '❤️', '\u{1F602}', '\u{1F62E}', '\u{1F622}', '\u{1F64F}'];
+  async function reactMsg(m, emoji) {
+    try { const r = await api('POST', `/api/groups/${G.open}/messages/${m.id}/react`, { emoji }); m.reactions = r.reactions || []; renderMessages(); }
+    catch (e) { toast(gErr(e)); }
+  }
+  async function hideMsg(m) {
+    if (!confirm('تمسح الرسالة دي عندك بس؟ باقي الأعضاء هيفضلوا شايفينها.')) return;
+    try {
+      await api('POST', `/api/groups/${G.open}/messages/${m.id}/hide`);
+      G.msgs.set(G.open, (G.msgs.get(G.open) || []).filter(x => x.id !== m.id));
+      G.last.delete(G.open); renderMessages(); loadList();
+    } catch (e) { toast(gErr(e)); }
+  }
   async function delMsg(m) {
+    if (!confirm('تمسح الرسالة دي عند الكل؟')) return;
     try { await api('DELETE', `/api/groups/${G.open}/messages/${m.id}`); m.deleted = true; m.dec = ''; renderMessages(); }
     catch (e) { toast(gErr(e)); }
   }
@@ -335,6 +361,9 @@
       G.last.delete(id);
       if (G.open === id && document.visibilityState === 'visible') { renderMessages(); markRead(id); }
       else loadList();
+    } else if (d.type === 'group_reaction') {
+      const m = (G.msgs.get(d.groupId) || []).find(x => x.id === d.id);
+      if (m) { m.reactions = d.reactions || []; if (G.open === d.groupId) renderMessages(); }
     } else if (d.type === 'group_message_deleted') {
       const m = (G.msgs.get(d.groupId) || []).find(x => x.id === d.id);
       if (m) { m.deleted = true; m.dec = ''; if (G.open === d.groupId) renderMessages(); }
