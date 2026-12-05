@@ -323,7 +323,9 @@ app.get('/healthz', (req, res) => {
     try {
       const f = path.join(DATA_DIR, 'wasla.db'); const st = fs.statSync(f);
       out.db = { dir: DATA_DIR, size: st.size, born: st.birthtime, modified: st.mtime };
-      out.counts = { users: db.get('SELECT COUNT(*) AS n FROM users').n, stories: db.get('SELECT COUNT(*) AS n FROM stories').n, posts: db.get('SELECT COUNT(*) AS n FROM posts').n };
+      out.counts = { users: db.get('SELECT COUNT(*) AS n FROM users').n, stories: db.get('SELECT COUNT(*) AS n FROM stories').n, posts: db.get('SELECT COUNT(*) AS n FROM posts').n,
+        groups: db.get('SELECT COUNT(*) AS n FROM chat_groups').n,
+        groupsEmpty: db.get('SELECT COUNT(*) AS n FROM chat_groups g WHERE NOT EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.pending = 0)').n };
       out.wal = fs.existsSync(f + '-wal') ? fs.statSync(f + '-wal').size : null;
       out.uid = process.getuid && process.getuid();
       out.rail = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^RAILWAY_(DEPLOYMENT_ID|REPLICA_ID|REPLICA_REGION|VOLUME_MOUNT_PATH|SERVICE_ID|ENVIRONMENT_ID|GIT_COMMIT_SHA)$/.test(k)));
@@ -1412,6 +1414,8 @@ function closeSockets(userId) {
 function removeAccountData(userId) {
   removeFiles(accounts.deleteAccount(db, userId));
   closeSockets(userId);
+  // حساب بيتمسح ممكن يسيب وراه جروبات من غير أعضاء: بتتشال في نفس اللحظة.
+  try { require('./src/groups').pruneEmptyGroups(db); } catch (e) { log('groups prune: ' + e.message); }
 }
 
 // Account delete (owner). Live rule: needs the current password; any account with or without an email.
@@ -1561,7 +1565,10 @@ app.delete('/api/comments/:id', requireUser, (req, res) => {
 });
 
 // Encrypted groups (routes under /api/groups).
-require('./src/groups').mount(app, { db, requireUser, sendTo, isContact, isBlockedEither });
+const groupsMod = require('./src/groups');
+groupsMod.mount(app, { db, requireUser, sendTo, isContact, isBlockedEither });
+// تنظيف الجروبات الفاضية اللي اتعملت قبل كده: جروب من غير أعضاء بيتشال هو وكل حاجة جواه.
+try { const pruned = groupsMod.pruneEmptyGroups(db); if (pruned) log(`groups: اتمسح ${pruned} جروب من غير أعضاء`); } catch (e) { log('groups prune: ' + e.message); }
 
 // Static client. Unknown API paths get JSON, not the page.
 // ---------- explore (استكشاف) ----------

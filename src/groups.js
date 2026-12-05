@@ -471,4 +471,11 @@ function mount(app, deps) {
   });
 }
 
-module.exports = { mount, SCHEMA, MAX_MEMBERS };
+// جروب من غير أعضاء حاليين = بيانات ميتة (بيحصل لما حسابات أصحابه تتمسح). بيتشال بكله.
+function pruneEmptyGroups(db) {
+  const rows = db.all('SELECT id FROM chat_groups g WHERE NOT EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.pending = 0)');
+  for (const r of rows) db.run('DELETE FROM chat_groups WHERE id = ?', r.id);
+  return rows.length;
+}
+
+module.exports = { mount, SCHEMA, MAX_MEMBERS, pruneEmptyGroups };
