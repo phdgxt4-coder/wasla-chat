@@ -154,6 +154,14 @@ function mount(app, { db, requireUser, removeAccountData }) {
     res.json({ ok: true, username: u.username });
   });
 
+  // حذف أي جروب (عادي أو سري) من اللوحة، بتأكيد من الواجهة.
+  app.delete(base + '/api/groups/:id', gate, (req, res) => {
+    const id = gid(req.params.id);
+    if (!id || !db.get('SELECT id FROM chat_groups WHERE id = ?', id)) return res.status(404).json({ error: 'not_found' });
+    db.run('DELETE FROM chat_groups WHERE id = ?', id);
+    res.json({ ok: true });
+  });
+
   // مسح يدوي من الأدمن بس (مش تلقائي): الجروب السري مش بيتمسح لوحده أبدًا حتى لو فضل فاضي.
   app.delete(base + '/api/secret/:id', gate, (req, res) => {
     const id = gid(req.params.id);
@@ -214,6 +222,9 @@ button.ghost{background:#22304d}button.danger{background:#b3261e}button.mini{pad
 small{color:var(--muted)}.err{color:#ff9aa8;font-size:13px;min-height:1.2em;margin:6px 0 0}
 .box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
 .chip{display:inline-flex;gap:6px;align-items:center;background:#1b2439;border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px}
+details{margin-top:8px}summary{cursor:pointer;color:var(--muted);font-size:13px;padding:6px 0}
+.code b{letter-spacing:1px;color:#8ce7ff}
+.code button{margin-inline-start:6px}
 .hint{color:var(--muted);font-size:13px}
 </style></head><body>
 <h1>لوحة الإدارة</h1>
@@ -221,6 +232,7 @@ small{color:var(--muted)}.err{color:#ff9aa8;font-size:13px;min-height:1.2em;marg
 <div class="grid" id="stats"></div>
 <h2>الجروبات السرية</h2>
 <div class="row"><input id="secretName" placeholder="اسم الجروب السري"><button id="mkSecret">اعمل جروب سري</button></div>
+<div class="row" id="newLink"></div>
 <div id="secret"></div>
 <h2>المستخدمون</h2><div id="users"></div>
 <h2>الجروبات</h2><div id="groups"></div>
