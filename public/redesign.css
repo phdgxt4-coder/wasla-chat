@@ -1196,7 +1196,7 @@ a.lnk { color: var(--accent, #176f63); text-decoration: underline; text-underlin
 }
 .ex-chip.ghost { background: transparent; color: var(--muted); }
 .ex-tabs { margin: 12px 0 4px; }
-.ex-filters { margin: 4px 0 12px; flex-wrap: wrap; }
+.ex-filters { margin: 4px 0 12px; flex-wrap: nowrap; }
 .ex-filters button { font-size: 12px; padding: 7px 10px; flex: 0 0 auto; }
 .ex-sec-head { display: flex; align-items: center; justify-content: space-between; margin: 16px 2px 8px; }
 .ex-row { display: flex; flex-direction: column; gap: 8px; padding: 2px 0 8px; }
