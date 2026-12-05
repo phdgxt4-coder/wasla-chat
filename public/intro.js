@@ -45,10 +45,8 @@
     if(vis('app')){try{localStorage.setItem('wasla_member','1')}catch(e){}}
     if(!ready&&Date.now()-born<30000)return;
     if(!entryUp()&&Date.now()-born<30000)return;
-    // first visit on this device: show the registration view, not the bare login form
-    if(vis('auth')){var member=false;try{member=localStorage.getItem('wasla_member')==='1'}catch(e){}
-      var em=document.getElementById('aEmailField'),sw=document.getElementById('switchBtn');
-      if(!member&&em&&em.classList.contains('hidden')&&sw&&!window.__wsSwitched){window.__wsSwitched=true;sw.click()}}
+    // شاشة الدخول هي الأصل: اللي عنده حساب يدخل على طول، واللي معندوش بيدوس "سجّل دلوقتي".
+    // (قبل كده أول زيارة كانت بتفتح التسجيل لوحدها، فصاحب حساب قديم كان بيكتب اسمه في فورم التسجيل ويشوف "الاسم متاخد".)
     close();
   }
   setInterval(check,250);

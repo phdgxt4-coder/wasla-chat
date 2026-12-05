@@ -66,3 +66,17 @@
   #auth .explain, #auth .remember-row { display: none; }
   #auth .auth-card { padding: 14px 14px 12px; }
 }
+
+/* موبايل: الشعار والكارت والزرار كلهم يبانوا من غير سكرول على شاشة 844px. */
+@media (max-width: 640px) {
+  #auth { padding: 14px 14px calc(14px + env(safe-area-inset-bottom, 0px)); }
+  #auth .auth-hero .emb-s { width: min(52%, 200px); margin-bottom: -10px; }
+  #auth .auth-hero .brand-img { height: 46px; }
+  #auth .auth-hero-sub { margin: 2px 0 10px; font-size: 12.5px; }
+  #auth .auth-card { padding: 16px 16px 14px; border-radius: 24px; }
+  #auth .auth-card .field { margin-top: 9px; }
+  #auth .input { min-height: 46px; }
+  #auth .btn { min-height: 48px; }
+  #auth .auth-card .explain { font-size: .78rem; line-height: 1.5; padding: 8px 10px; }
+  #auth .auth-card .link { min-height: 38px; }
+}
