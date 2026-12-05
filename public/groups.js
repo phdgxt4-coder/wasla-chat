@@ -7,7 +7,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
 (function () {
   const G = {
     list: [], detail: new Map(), raw: new Map(), aes: new Map(), msgs: new Map(), last: new Map(),
-    open: null, busy: new Set(), ready: false,
+    open: null, busy: new Set(), ready: false, typing: new Map(), typingStopTimer: null,
   };
   const GERR = {
     bad_name: 'اكتب اسم للجروب', bad_members: 'اختار أعضاء من جهات الاتصال بس', bad_keys: 'حصلت مشكلة في المفاتيح، جرب تاني',
@@ -82,6 +82,29 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   }
 
   // ----- sidebar list -----
+  function renderGroupSub(id, d) {
+    if (G.open !== id || !d) return;
+    const base = d.pending ? 'في انتظار موافقة الأدمن' : d.members.filter(m => !m.pending).length + ' عضو';
+    const names = [...(G.typing.get(id) || [])];
+    $g('grpSub').textContent = names.length ? 'بيكتب: ' + names.slice(0, 2).map(atUser).join(' و') : base;
+    $g('grpSub').classList.toggle('typing', names.length > 0);
+  }
+  function stopGroupTyping(force = false) {
+    clearTimeout(G.typingStopTimer);
+    if (G.open && G.typingActive) wsSend({ type: 'group_typing_stop', groupId: G.open });
+    G.typingActive = false;
+    if (force) G.typing.delete(G.open);
+  }
+  function onGroupTyping() {
+    const input = $g('grpInput');
+    const active = !!(G.open && input && input.value.trim());
+    if (active) {
+      if (!G.typingActive) { G.typingActive = true; wsSend({ type: 'group_typing_start', groupId: G.open }); }
+      clearTimeout(G.typingStopTimer);
+      G.typingStopTimer = setTimeout(() => stopGroupTyping(false), 2600);
+    } else stopGroupTyping(false);
+  }
+
   function renderList() {
     const box = $g('groupList');
     if (!box) return;
@@ -129,6 +152,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
 
   // ----- chat view -----
   async function openGroup(id) {
+    stopGroupTyping(true);
     G.open = id;
     $g('grpView').classList.remove('hidden');
     $g('grpMsgs').dataset.scrolled = '';
@@ -137,7 +161,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     let d;
     try { d = await loadDetail(id); } catch (e) { toast(gErr(e)); closeGroup(); return; }
     $g('grpTitle').textContent = d.name;
-    $g('grpSub').textContent = d.pending ? 'في انتظار موافقة الأدمن' : d.members.filter(m => !m.pending).length + ' عضو';
+    renderGroupSub(id, d);
     $g('grpComposer').classList.toggle('hidden', !!d.pending);
     $g('grpInfoBtn').classList.toggle('hidden', !!d.pending);
     if (d.pending) { $g('grpMsgs').replaceChildren(el('p', { class: 'muted', text: 'طلبك اتبعت. أول ما الأدمن يوافق هتشوف الرسايل.' })); return; }
@@ -146,6 +170,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     setTimeout(() => $g('grpInput').focus({ preventScroll: true }), 60);
   }
   function closeGroup() {
+    stopGroupTyping(true);
     G.open = null;
     $g('grpView').classList.add('hidden');
     $g('grpMembers').classList.add('hidden');
@@ -230,6 +255,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     const text = input.value.trim();
     if (!id || !text) return;
     input.value = '';
+    stopGroupTyping(false);
     const cid = uid();
     const local = { cid, from: S.me, text: '', epoch: 0, ts: Date.now(), dec: text, id: 0 };
     if (!G.msgs.has(id)) G.msgs.set(id, []);
@@ -485,6 +511,18 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       G.last.delete(id);
       if (G.open === id && document.visibilityState === 'visible') { renderMessages(); markRead(id); }
       else loadList();
+    } else if (d.type === 'group_typing') {
+      const set = G.typing.get(d.groupId) || new Set();
+      if (d.active) set.add(d.from); else set.delete(d.from);
+      if (set.size) G.typing.set(d.groupId, set); else G.typing.delete(d.groupId);
+      const detail = G.detail.get(d.groupId);
+      if (G.open === d.groupId) {
+        renderGroupSub(d.groupId, detail);
+        if (d.active) setTimeout(() => {
+          const live = G.typing.get(d.groupId);
+          if (live) { live.delete(d.from); if (!live.size) G.typing.delete(d.groupId); renderGroupSub(d.groupId, detail); }
+        }, 3200);
+      }
     } else if (d.type === 'group_reaction') {
       const m = (G.msgs.get(d.groupId) || []).find(x => x.id === d.id);
       if (m) { m.reactions = d.reactions || []; if (G.open === d.groupId) renderMessages(); }
@@ -516,6 +554,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     $g('grpPhotoFile').addEventListener('change', async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) await sendMedia('photo', f); });
     $g('grpMic').addEventListener('click', toggleRec);
     $g('grpVoiceFile').addEventListener('change', async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) await sendMedia('voice', f); });
+    $g('grpInput').addEventListener('input', onGroupTyping);
     $g('grpInput').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
     $g('grpJoinGo').addEventListener('click', searchGroups);
     loadList();

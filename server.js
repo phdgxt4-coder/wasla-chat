@@ -2275,6 +2275,18 @@ wss.on('connection', (ws, req, me) => {
       sendTo(target.id, { type: 'message', msg: viewFor(row, target.id) });
       return;
     }
+    if (data.type === 'group_typing_start' || data.type === 'group_typing_stop') {
+      const groupId = validId(data.groupId);
+      const member = groupId && db.get('SELECT 1 AS x FROM group_members WHERE group_id = ? AND user_id = ? AND pending = 0', groupId, me.id);
+      if (member) {
+        const start = data.type === 'group_typing_start';
+        const members = db.all('SELECT user_id FROM group_members WHERE group_id = ? AND pending = 0', groupId);
+        for (const m of members) if (m.user_id !== me.id) {
+          sendTo(m.user_id, { type: 'group_typing', groupId, from: me.username, active: start });
+        }
+      }
+      return;
+    }
     if (data.type === 'typing_start' || data.type === 'typing_stop' || data.type === 'typing') {
       const target = db.get('SELECT id FROM users WHERE username = ?', cleanUsername(data.to));
       const start = data.type !== 'typing_stop';
