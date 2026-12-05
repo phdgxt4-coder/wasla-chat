@@ -55,6 +55,17 @@
   // بنعلّم cancelled وبنسيب التحضير يخلص وبعدها منرفعش حاجة.
   function abortedErr() { var e = new Error('aborted'); e.aborted = true; return e; }
   function checkCancelled() { if (state.cancelled) throw abortedErr(); }
+  // لو المستخدم لغى والرفع كان خلص فعلًا (100%)، البوست بيكون اتعمل على السيرفر — بنمسحه
+  // عشان الإلغاء مايسيبش حاجة منشورة من ورا ظهره.
+  async function undoIfCancelled(kind, res) {
+    if (!state.cancelled) return;
+    var id = res && res.post && res.post.id;
+    try {
+      if (id && kind === 'story') await api('/api/stories/' + id, { method: 'DELETE' });
+      else if (id) await api('/api/posts/' + id, { method: 'DELETE' });
+    } catch (e) { /* best effort */ }
+    throw abortedErr();
+  }
 
   function musicQuery() {
     if (!state.track) return '';
@@ -202,32 +213,37 @@
         var prepared = window.WaslaMedia ? await window.WaslaMedia.prepareVideo(state.vid, { onProgress: function (p) { if (!state.cancelled) status('ضغط الفيديو ' + p + '%'); } }) : state.vid;
         checkCancelled();
         status('بنرفع الفيديو…');
-        await upload('/api/posts/video?surface=reels&caption=' + encodeURIComponent(text) + musicQuery(), prepared, prepared.type || 'video/mp4', function (p) { btn.textContent = p + '%'; status('رفع الفيديو ' + p + '%'); });
+        var rv = await upload('/api/posts/video?surface=reels&caption=' + encodeURIComponent(text) + musicQuery(), prepared, prepared.type || 'video/mp4', function (p) { btn.textContent = p + '%'; status('رفع الفيديو ' + p + '%'); });
+        await undoIfCancelled('post', rv);
         toast('الريل اتنشر');
       } else if (state.type === 'story') {
         if (!state.img && !text) throw new Error('اختار صورة أو اكتب حاجة');
         if (state.img) {
           status('بنرفع القصة…');
-          await upload('/api/stories?' + musicQuery().replace(/^&/, ''), state.img, state.img.type || 'image/jpeg', function (p) { btn.textContent = p + '%'; status('رفع القصة ' + p + '%'); });
+          var rs = await upload('/api/stories?' + musicQuery().replace(/^&/, ''), state.img, state.img.type || 'image/jpeg', function (p) { btn.textContent = p + '%'; status('رفع القصة ' + p + '%'); });
+          await undoIfCancelled('story', rs);
         } else {
           status('بننشر القصة…');
           var sb = { kind: 'text', text: text, bg: state.bg };
           if (state.track) { sb.music_id = state.track.id; sb.music_start = state.start; sb.music_len = state.len; }
-          await api('/api/stories', { method: 'POST', body: sb });
+          var rst = await api('/api/stories', { method: 'POST', body: sb });
+          await undoIfCancelled('story', rst);
         }
         toast('القصة اتنشرت');
       } else if (state.img) {
         status('بنرفع الصورة…');
         var img = window.WaslaMedia ? await window.WaslaMedia.prepareImage(state.img) : state.img;
         checkCancelled();
-        await upload('/api/posts/photo?caption=' + encodeURIComponent(text) + musicQuery(), img, img.type || 'image/jpeg', function (p) { btn.textContent = p + '%'; status('رفع الصورة ' + p + '%'); });
+        var rp = await upload('/api/posts/photo?caption=' + encodeURIComponent(text) + musicQuery(), img, img.type || 'image/jpeg', function (p) { btn.textContent = p + '%'; status('رفع الصورة ' + p + '%'); });
+        await undoIfCancelled('post', rp);
         toast('الصورة اتنشرت');
       } else {
         if (!text && !state.track) throw new Error('اكتب حاجة الأول');
         status('بننشر…');
         var pb = { body: text };
         if (state.track) { pb.music_id = state.track.id; pb.music_start = state.start; pb.music_len = state.len; }
-        await api('/api/posts', { method: 'POST', body: pb });
+        var rtp = await api('/api/posts', { method: 'POST', body: pb });
+        await undoIfCancelled('post', rtp);
         toast('المنشور اتنشر');
       }
       state.busy = false;

@@ -58,6 +58,8 @@ const appjs = readFileSync(join(ROOT, 'public/app.js'), 'utf8');
 ok(/newPostBtn'\)\.onclick[^\n]*(WaslaPublish|\/publish)/.test(appjs), '+ tab opens the publish screen');
 ok(/type === 'reel'[^\n]*(WaslaPublish|\/publish\?type=reel)/.test(appjs), 'reel composer entry opens the publish screen in reel mode');
 ok(/get\('publish'\)[\s\S]{0,220}WaslaPublish\.open/.test(appjs), 'the app opens the publish overlay when it lands on /?publish=1');
+ok(/async function undoIfCancelled/.test(js) && /DELETE/.test(js), 'لو الإلغاء جه بعد ما الرفع خلص، البوست اللي اتعمل بيتمسح');
+ok(/await undoIfCancelled\('post', rv\)/.test(js) && /await undoIfCancelled\('post', rp\)/.test(js), 'الفيديو والصورة بيمسحوا لو اتلغوا بعد الرفع');
 ok(/cancelled/.test(js) && /state\.cancelled = true/.test(js), 'الإلغاء بيعلّم cancelled مش بس بيبعت abort للـ xhr');
 ok(/prepareVideo[\s\S]{0,160}checkCancelled\(\)/.test(js), 'بعد تجهيز الفيديو بيتأكد إن المستخدم ملغاش قبل الرفع');
 ok(/#pubCancel'\)\.onclick[\s\S]{0,240}state\.cancelled = true/.test(js), 'زرار الإلغاء شغال حتى لو مفيش رفع بدأ');
