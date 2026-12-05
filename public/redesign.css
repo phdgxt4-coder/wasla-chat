@@ -1146,3 +1146,22 @@ body.cp-open { overflow: hidden; }
 .pm-ly { margin-top: 8px; padding: 10px; white-space: pre-wrap; text-align: center; line-height: 1.9; max-height: 220px; overflow: auto; border-top: 1px solid var(--line); }
 .pm-ly.lrc { font-weight: 700; max-height: none; min-height: 2.4em; }
 .pm-ly[hidden] { display: none; }
+
+/* Uploaded pictures of any shape stay inside a round avatar; comment actions sit on one tidy row. */
+img.avatar { aspect-ratio: 1 / 1; height: auto !important; object-fit: cover; border-radius: 50%; overflow: hidden; align-self: center; flex: none; max-width: none; }
+img.avatar.sm { width: 40px; } img.avatar.xs { width: 30px; }
+.prof-av, .prof-av img, #profAv { overflow: hidden; }
+.cmt-acts { display: flex; align-items: center; gap: 14px; margin-top: 2px; direction: rtl; }
+.cmt-acts .like-c { display: inline-flex; align-items: center; gap: 2px; min-height: 28px; padding: 0; border: 0; background: none; color: var(--muted); font-weight: 700; direction: ltr; }
+.cmt-acts .like-c.on { color: #e0566b; }
+#paneFeed .cmt-acts .linkish.danger, .cmt-acts .linkish.danger { color: var(--danger); font-weight: 700; min-height: 28px; }
+html[data-theme="dark"] #paneFeed .cmt-acts .linkish.danger { color: #ff8d9a; }
+
+/* Crop dialog for profile picture and cover */
+.crop-back { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: rgba(8,12,18,.78); padding: 16px; }
+.crop-box { display: grid; gap: 14px; justify-items: center; width: min(100%, 380px); padding: 18px; border-radius: 22px; background: var(--card); color: var(--ink); border: 1px solid var(--line); }
+.crop-hint { margin: 0; font-weight: 700; font-size: .95rem; text-align: center; }
+.crop-frame { position: relative; overflow: hidden; border-radius: 14px; }
+.crop-frame.round { border-radius: 50%; }
+.crop-box input[type=range] { width: 100%; accent-color: var(--accent); }
+.crop-btns { display: flex; gap: 10px; }

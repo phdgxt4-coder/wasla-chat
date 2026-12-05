@@ -81,6 +81,11 @@ const SCHEMA = `
 function mount(app, deps) {
   const { db, requireUser, sendTo, isContact, isBlockedEither } = deps;
 
+  const GNAME = /^[a-z][a-z0-9_]{4,31}$/;
+  const cleanGroupName = v => (typeof v === 'string' ? v.trim().replace(/^@/, '').toLowerCase() : '');
+  const countOf = gId => db.get('SELECT COUNT(*) AS n FROM group_members WHERE group_id = ? AND pending = 0', gId).n;
+  const card = g => ({ name: g.name, username: g.username || null, description: g.description || '', members: countOf(g.id), public: !!g.is_public });
+
   const cleanName = v => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME) : '');
   const gid = v => { const n = Number(v); return Number.isSafeInteger(n) && n > 0 ? n : 0; };
   const member = (groupId, userId) => db.get('SELECT role, pending FROM group_members WHERE group_id = ? AND user_id = ?', groupId, userId);
@@ -158,6 +163,25 @@ function mount(app, deps) {
     res.json({ id });
   });
 
+  // Preview before joining: the name, description and member count only. Never messages or member names.
+  app.get('/api/groups/preview', requireUser, (req, res) => {
+    const token = typeof req.query.token === 'string' ? req.query.token.trim().slice(0, 100) : '';
+    const uname = cleanGroupName(req.query.username);
+    let g = null;
+    if (token) g = db.get('SELECT * FROM chat_groups WHERE invite_hash = ?', tokenHash(token));
+    else if (uname) g = db.get('SELECT * FROM chat_groups WHERE username = ? COLLATE NOCASE AND is_public = 1', uname);
+    if (!g) return res.status(404).json({ error: 'bad_link' });
+    const mine = member(g.id, req.me.id);
+    res.json({ ...card(g), state: mine ? (mine.pending ? 'pending' : 'member') : 'none' });
+  });
+  // Search public groups by @username or name.
+  app.get('/api/groups/search', requireUser, (req, res) => {
+    const q = cleanGroupName(req.query.q).replace(/[\\%_]/g, c => '\\' + c);
+    if (q.replace(/\\/g, '').length < 2) return res.json({ groups: [] });
+    const rows = db.all("SELECT * FROM chat_groups WHERE is_public = 1 AND username IS NOT NULL AND (username LIKE ? ESCAPE '\\' OR lower(name) LIKE ? ESCAPE '\\') ORDER BY username LIMIT 20", q + '%', '%' + q + '%');
+    res.json({ groups: rows.map(card) });
+  });
+
   app.get('/api/groups', requireUser, (req, res) => {
     const rows = db.all(
       `SELECT g.id, g.name, g.key_epoch, g.needs_rotation, gm.role, gm.pending FROM chat_groups g
@@ -179,14 +203,14 @@ function mount(app, deps) {
     const id = gid(req.params.id);
     const me = id ? member(id, req.me.id) : null;
     if (!me) return res.status(404).json({ error: 'not_found' });
-    const g = db.get('SELECT id, name, key_epoch, needs_rotation FROM chat_groups WHERE id = ?', id);
+    const g = db.get('SELECT id, name, username, description, is_public, key_epoch, needs_rotation FROM chat_groups WHERE id = ?', id);
     const members = db.all(
       `SELECT u.username, u.name, gm.role, gm.pending, u.pub_key FROM group_members gm JOIN users u ON u.id = gm.user_id
        WHERE gm.group_id = ? ORDER BY gm.role, u.username`, id)
       .filter(m => !m.pending || me.role === 'admin');
     const keys = me.pending ? [] : db.all('SELECT epoch, wrapped FROM group_keys WHERE group_id = ? AND user_id = ? ORDER BY epoch', id, req.me.id);
     res.json({
-      id: g.id, name: g.name, epoch: g.key_epoch, needsRotation: !!g.needs_rotation, role: me.role, pending: !!me.pending, keys,
+      id: g.id, name: g.name, username: g.username || null, description: g.description || '', public: !!g.is_public, epoch: g.key_epoch, needsRotation: !!g.needs_rotation, role: me.role, pending: !!me.pending, keys,
       members: me.pending ? [] : members.map(m => ({ username: m.username, name: m.name, role: m.role, pending: !!m.pending, publicKey: m.pub_key ? JSON.parse(m.pub_key) : null })),
     });
   });
@@ -377,9 +401,20 @@ function mount(app, deps) {
     const me = id ? activeMember(id, req.me.id) : null;
     if (!me) return res.status(404).json({ error: 'not_found' });
     if (me.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
-    const name = cleanName(req.body && req.body.name);
-    if (!name) return res.status(400).json({ error: 'bad_name' });
-    db.run('UPDATE chat_groups SET name = ? WHERE id = ?', name, id);
+    const b = req.body || {};
+    const cur = db.get('SELECT * FROM chat_groups WHERE id = ?', id);
+    let name = cur.name, desc = cur.description || '', uname = cur.username, pub = cur.is_public;
+    if (b.name !== undefined) { name = cleanName(b.name); if (!name) return res.status(400).json({ error: 'bad_name' }); }
+    if (b.description !== undefined) desc = typeof b.description === 'string' ? b.description.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+    if (b.username !== undefined) {
+      const u = cleanGroupName(b.username);
+      if (u && !GNAME.test(u)) return res.status(400).json({ error: 'bad_group_username' });
+      if (u && db.get('SELECT id FROM chat_groups WHERE username = ? COLLATE NOCASE AND id != ?', u, id)) return res.status(409).json({ error: 'username_taken' });
+      uname = u || null;
+    }
+    if (b.public !== undefined) pub = b.public ? 1 : 0;
+    if (pub && !uname) return res.status(400).json({ error: 'public_needs_username' });
+    db.run('UPDATE chat_groups SET name = ?, description = ?, username = ?, is_public = ? WHERE id = ?', name, desc, uname, pub, id);
     wsAll(id, { type: 'group_event', groupId: id, event: 'members' }, req.me.id);
     res.json({ ok: true });
   });
@@ -420,7 +455,10 @@ function mount(app, deps) {
     if (t.length >= 10) return res.status(429).json({ error: 'too_many' });
     t.push(now); joinTries.set(req.me.id, t);
     const token = typeof (req.body && req.body.token) === 'string' ? req.body.token.trim().slice(0, 100) : '';
-    const g = token ? db.get('SELECT id, name FROM chat_groups WHERE invite_hash = ?', tokenHash(token)) : null;
+    const uname = cleanGroupName(req.body && req.body.username);
+    // A private group joins only by invite link; a public one also by its @username.
+    const g = token ? db.get('SELECT id, name FROM chat_groups WHERE invite_hash = ?', tokenHash(token))
+      : (uname ? db.get('SELECT id, name FROM chat_groups WHERE username = ? COLLATE NOCASE AND is_public = 1', uname) : null);
     if (!g) return res.status(404).json({ error: 'bad_link' });
     const mine = db.get('SELECT pub_key FROM users WHERE id = ?', req.me.id);
     if (!mine || !mine.pub_key) return res.status(400).json({ error: 'no_keys' });

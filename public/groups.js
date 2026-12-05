@@ -280,6 +280,7 @@
         parts.push(el('div', { class: 'grp-add' }, [sel, btn('ضيف', () => addMember(sel.value))]));
       }
       parts.push(el('div', { class: 'grp-add' }, [btn('اعمل رابط دعوة', makeLink), btn('غيّر الاسم', renameGroup, true)]));
+      parts.push(el('div', { class: 'grp-add' }, [btn('اليوزر: ' + (d.username ? '@' + d.username : 'مفيش'), setUsername, true), btn('الوصف', setDescription, true), btn(d.public ? 'خليه خاص' : 'خليه عام', togglePublic, true)]));
       parts.push(el('p', { id: 'grpLinkOut', class: 'muted ltr', style: 'word-break:break-all' }));
     }
     parts.push(el('button', { class: 'danger-btn', type: 'button', onclick: leave }, [el('span', { text: 'اخرج من الجروب' })]));
@@ -314,6 +315,26 @@
     if (!name) return;
     try { await api('PUT', '/api/groups/' + G.open, { name }); await afterChange(); } catch (e) { toast(gErr(e)); }
   }
+  async function putGroup(body) {
+    try { await api('PUT', '/api/groups/' + G.open, body); await afterChange(); return true; }
+    catch (e) { toast(e && e.data && e.data.error === 'username_taken' ? 'اليوزر ده واخده' : e && e.data && e.data.error === 'bad_group_username' ? 'اليوزر لازم 5 لـ 32 حرف إنجليزي صغير وأرقام و _ ويبدأ بحرف' : e && e.data && e.data.error === 'public_needs_username' ? 'حط يوزر الأول' : gErr(e)); return false; }
+  }
+  async function setUsername() {
+    const d = G.detail.get(G.open);
+    const u = prompt('يوزر الجروب (بدون @، 5 لـ 32 حرف إنجليزي صغير وأرقام و _). سيبه فاضي لمسحه', d && d.username || '');
+    if (u === null) return;
+    await putGroup({ username: u.trim(), ...(u.trim() ? {} : { public: false }) });
+  }
+  async function setDescription() {
+    const d = G.detail.get(G.open);
+    const t = prompt('وصف الجروب (لحد 200 حرف)', d && d.description || '');
+    if (t === null) return;
+    await putGroup({ description: t });
+  }
+  async function togglePublic() {
+    const d = G.detail.get(G.open);
+    await putGroup({ public: !(d && d.public) });
+  }
   async function makeLink() {
     try {
       const r = await api('POST', `/api/groups/${G.open}/link`);
@@ -336,16 +357,35 @@
     if (d) { $g('grpTitle').textContent = d.name; $g('grpSub').textContent = d.members.filter(m => !m.pending).length + ' عضو'; }
   }
 
-  // ----- join by link -----
-  async function joinWith(token) {
-    token = String(token || '').trim();
-    const m = token.match(/join=([A-Za-z0-9_-]+)/);
-    if (m) token = m[1];
-    if (!token) return;
+  // ----- join by link or @username: preview first, then join -----
+  async function joinWith(raw) {
+    raw = String(raw || '').trim();
+    if (!raw) return;
+    const m = raw.match(/join=([A-Za-z0-9_-]+)/);
+    let body, q;
+    if (m) { body = { token: m[1] }; q = 'token=' + encodeURIComponent(m[1]); }
+    else if (raw[0] === '@' || /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(raw)) { const u = raw.replace(/^@/, ''); body = { username: u }; q = 'username=' + encodeURIComponent(u); }
+    else { body = { token: raw }; q = 'token=' + encodeURIComponent(raw); }
     try {
-      const r = await api('POST', '/api/groups/join', { token });
+      const p = await api('GET', '/api/groups/preview?' + q);
+      if (p.state === 'member') { toast('إنت في الجروب ده بالفعل'); await loadList(); return; }
+      if (p.state === 'pending') { toast('طلبك لسه عند الأدمن'); return; }
+      const info = '"' + p.name + '"' + (p.username ? ' (@' + p.username + ')' : '') + ' ، ' + p.members + ' عضو' + (p.description ? '\n' + p.description : '');
+      if (!confirm('تطلب الانضمام للجروب ' + info + '؟\nالأدمن هيوافق عشان المفتاح المشفر يتبعتلك.')) return;
+      const r = await api('POST', '/api/groups/join', body);
       toast(r.pending ? 'طلبك اتبعت للأدمن' : 'إنت في الجروب ده بالفعل');
       await loadList();
+    } catch (e) { toast(gErr(e)); }
+  }
+  async function searchGroups() {
+    const i = $g('grpJoinIn'); const v = i.value.trim();
+    if (!v) return;
+    if (/join=/.test(v) || v.length > 40) { joinWith(v); i.value = ''; return; }
+    try {
+      const r = await api('GET', '/api/groups/search?q=' + encodeURIComponent(v));
+      if (!r.groups.length) { toast('مفيش جروب عام بالاسم ده. لو خاص، محتاج رابط دعوة.'); return; }
+      const box = $g('grpFound'); if (!box) return joinWith(v);
+      box.replaceChildren(...r.groups.map(g => el('button', { class: 'mini ghost', type: 'button', onclick: () => { box.replaceChildren(); i.value = ''; joinWith('@' + g.username); } }, [el('span', { text: '@' + g.username + ' · ' + g.name + ' · ' + g.members + ' عضو' })])));
     } catch (e) { toast(gErr(e)); }
   }
 
@@ -388,7 +428,7 @@
     $g('grpMembersClose').addEventListener('click', () => $g('grpMembers').classList.add('hidden'));
     $g('grpSend').addEventListener('click', send);
     $g('grpInput').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
-    $g('grpJoinGo').addEventListener('click', () => { const i = $g('grpJoinIn'); joinWith(i.value); i.value = ''; });
+    $g('grpJoinGo').addEventListener('click', searchGroups);
     loadList();
     const h = location.hash.match(/join=([A-Za-z0-9_-]+)/);
     if (h) { history.replaceState(null, '', location.pathname + location.search); joinWith(h[1]); }

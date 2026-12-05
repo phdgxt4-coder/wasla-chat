@@ -294,7 +294,13 @@ function openDatabase(file) {
     try { const r = fn(); db.exec('COMMIT'); return r; }
     catch (e) { try { db.exec('ROLLBACK'); } catch (_) { /* already closed */ } throw e; }
   };
-  db.exec(require('./groups').SCHEMA); // encrypted groups (tables are only added, never changed)
+  db.exec(require('./groups').SCHEMA);
+  // Group columns added after the first release: public @username, description, public flag.
+  const gcols = db.prepare('PRAGMA table_info(chat_groups)').all().map(c => c.name);
+  if (!gcols.includes('username')) db.exec('ALTER TABLE chat_groups ADD COLUMN username TEXT');
+  if (!gcols.includes('description')) db.exec("ALTER TABLE chat_groups ADD COLUMN description TEXT NOT NULL DEFAULT ''");
+  if (!gcols.includes('is_public')) db.exec('ALTER TABLE chat_groups ADD COLUMN is_public INTEGER NOT NULL DEFAULT 0');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS chat_groups_username ON chat_groups(username COLLATE NOCASE) WHERE username IS NOT NULL'); // encrypted groups (tables are only added, never changed)
   return {
     engine,
     run: (sql, ...p) => stmt(sql).run(...p),

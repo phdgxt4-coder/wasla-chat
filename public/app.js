@@ -1249,14 +1249,14 @@ async function drawComments(card) {
     el('div', { class: 'cmt-body' }, [
       el('b', { text: '@' + c.author.username }),
       el('p', { text: c.body }),
-      el('button', { class: 'like-c' + (c.liked ? ' on' : ''), type: 'button', 'aria-pressed': String(!!c.liked), onclick: async () => {
+      el('div', { class: 'cmt-acts' }, [el('button', { class: 'like-c' + (c.liked ? ' on' : ''), type: 'button', 'aria-pressed': String(!!c.liked), onclick: async () => {
         try {
           const r = await api('POST', `/api/comments/${c.id}/like`);
           c.liked = r.liked; c.likes = r.likes;
           await drawComments(card);
         } catch (e) { toast(errText(e)); }
       } }, [el('span', { text: '♥ ' }), el('span', { text: String(c.likes) })]),
-      ...(c.mine ? [delComment(c)] : []),
+      ...(c.mine ? [delComment(c)] : [])]),
     ]),
   ]));
   box.replaceChildren(el('div', { class: 'cmt-list' }, items.length ? items : [el('p', { class: 'muted', text: 'مفيش تعليقات لسه' })]), el('div', { class: 'cmt-in' }, [input, send]));
@@ -1505,15 +1505,87 @@ async function openNoti() {
 }
 
 
+// Crop step for profile photos: the user drags and zooms inside a circle (picture) or a banner frame (cover),
+// and only that part is uploaded, resized, as a JPEG. Any shape or size of source picture works.
+function openCropper(file, mode) {
+  return new Promise(async resolve => {
+    let bmp;
+    try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+    catch (e) {
+      try { bmp = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = URL.createObjectURL(file); }); }
+      catch (e2) { toast('الصورة دي مش مفهومة، جرب صورة تانية'); return resolve(null); }
+    }
+    const iw = bmp.width, ih = bmp.height;
+    const circle = mode === 'avatar';
+    const vw = Math.min(circle ? 300 : 340, Math.floor(window.innerWidth * 0.88));
+    const vh = circle ? vw : Math.round(vw / 3);
+    const outW = circle ? 512 : 1200, outH = circle ? 512 : 400;
+    let min = Math.max(vw / iw, vh / ih), z = 1, ox = 0, oy = 0;
+    const scale = () => min * z;
+    const clamp = () => {
+      const sw = iw * scale(), sh = ih * scale();
+      ox = Math.min(0, Math.max(vw - sw, ox)); oy = Math.min(0, Math.max(vh - sh, oy));
+    };
+    ox = (vw - iw * scale()) / 2; oy = (vh - ih * scale()) / 2; clamp();
+    const back = el('div', { class: 'crop-back', role: 'dialog', 'aria-modal': 'true', 'aria-label': circle ? 'قص الصورة الشخصية' : 'قص الغلاف' });
+    const cv = el('canvas', { width: vw * 2, height: vh * 2, style: `width:${vw}px;height:${vh}px;touch-action:none;display:block;background:#000` });
+    const frame = el('div', { class: 'crop-frame' + (circle ? ' round' : ''), style: `width:${vw}px;height:${vh}px` }, [cv]);
+    const range = el('input', { type: 'range', min: '1', max: '4', step: '0.01', value: '1', 'aria-label': 'تكبير' });
+    const done = el('button', { class: 'mini', type: 'button', text: 'احفظ' });
+    const cancel = el('button', { class: 'mini ghost', type: 'button', text: 'إلغاء' });
+    back.append(el('div', { class: 'crop-box' }, [
+      el('p', { class: 'crop-hint', text: circle ? 'حرّك وكبّر الصورة جوه الدايرة' : 'حرّك وكبّر عشان تختار الجزء اللي يظهر في الغلاف' }),
+      frame, range, el('div', { class: 'crop-btns' }, [done, cancel]),
+    ]));
+    document.body.append(back);
+    const ctx = cv.getContext('2d');
+    const draw = () => { ctx.clearRect(0, 0, cv.width, cv.height); ctx.drawImage(bmp, ox * 2, oy * 2, iw * scale() * 2, ih * scale() * 2); };
+    draw();
+    const setZoom = (nz, cx, cy) => {
+      nz = Math.min(4, Math.max(1, nz));
+      const old = scale(); z = nz;
+      const f = scale() / old;
+      ox = cx - (cx - ox) * f; oy = cy - (cy - oy) * f; clamp(); range.value = String(z); draw();
+    };
+    const ptrs = new Map(); let pinch = 0;
+    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
+    cv.addEventListener('pointermove', e => {
+      const prev = ptrs.get(e.pointerId); if (!prev) return;
+      if (ptrs.size === 2) {
+        ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+        const [a, b] = [...ptrs.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        if (pinch) setZoom(z * d / pinch, vw / 2, vh / 2); pinch = d; return;
+      }
+      ox += e.clientX - prev[0]; oy += e.clientY - prev[1]; ptrs.set(e.pointerId, [e.clientX, e.clientY]); clamp(); draw();
+    });
+    const up = e => { ptrs.delete(e.pointerId); pinch = 0; };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    cv.addEventListener('wheel', e => { e.preventDefault(); setZoom(z * (e.deltaY < 0 ? 1.08 : 0.92), vw / 2, vh / 2); }, { passive: false });
+    range.addEventListener('input', () => setZoom(Number(range.value), vw / 2, vh / 2));
+    const close = v => { back.remove(); if (bmp.close) bmp.close(); resolve(v); };
+    cancel.addEventListener('click', () => close(null));
+    done.addEventListener('click', async () => {
+      const out = document.createElement('canvas'); out.width = outW; out.height = outH;
+      const k = outW / vw; const c = out.getContext('2d');
+      c.fillStyle = '#fff'; c.fillRect(0, 0, outW, outH);
+      c.drawImage(bmp, ox * k, oy * k, iw * scale() * k, ih * scale() * k);
+      let q = 0.9, blob;
+      do { blob = await new Promise(r => out.toBlob(r, 'image/jpeg', q)); q -= 0.1; } while (blob && blob.size > 1200 * 1024 && q > 0.3);
+      close(blob);
+    });
+  });
+}
 async function uploadPhoto(kind, input) {
   const file = input.files && input.files[0];
+  input.value = '';
   if (!file) return;
   try {
-    await api('POST', kind === 'cover' ? '/api/me/cover' : '/api/me/avatar', file);
+    const blob = await openCropper(file, kind);
+    if (!blob) return;
+    await api('POST', kind === 'cover' ? '/api/me/cover' : '/api/me/avatar', blob);
     toast('الصورة اتحفظت');
     openProfile(S.me);
   } catch (e) { toast(errText(e)); }
-  input.value = '';
 }
 
 // ---------- chat extras: reply, edit, delete, reactions, photos, disappearing messages ----------
