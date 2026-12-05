@@ -2212,22 +2212,6 @@ app.get('/api/explore/hidden', requireUser, (req, res) => {
 
 // الجروبات السرية: لازم تتركب قبل رد 404 بتاع /api.
 try { require('./src/secret').mount(app, { db, requireUser }); } catch (e) { log('secret groups: ' + e.message); }
-// مؤقت: تنظيف ريلز التجربة (228–236) — بيقفل بعد الاستخدام.
-app.post('/api/_cleanup_test_reels', (req, res) => {
-  if (String(req.headers['x-cleanup'] || '') !== 'F4y47UBUSjYBjIyX2EFyKq') return res.status(404).type('text/plain').send('غير موجود');
-  const ids = [228, 229, 230, 231, 232, 233, 234, 235, 236];
-  const gone = [];
-  db.tx(() => {
-    for (const id of ids) {
-      const p = db.get('SELECT id, file FROM posts WHERE id = ?', id);
-      if (!p) continue;
-      db.run('DELETE FROM posts WHERE id = ?', id);
-      gone.push(p.id);
-    }
-  });
-  res.json({ deleted: gone });
-});
-
 app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
 // تطبيق أندرويد (APK): تحميل مباشر من غير تسجيل دخول
 const APK_PATH = path.join(__dirname, 'apk', 'wasla.apk');
