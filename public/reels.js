@@ -9,7 +9,25 @@
   function h(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
   function icon(path) { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + path + '"></path></svg>'; }
 
-  var root = null, list = null, cur = 0, items = [], loading = false;
+  var root = null, list = null, cur = 0, items = [], loading = false, tabbarHome = null;
+
+  // شريط التابات بيفضل ظاهر فوق الريلز زي تيك توك: بننقله جوه طبقة الريلز
+  // وبعدين نرجّعه مكانه بالظبط لما الريلز يتقفل.
+  function moveTabbarIn() {
+    var t = document.querySelector('.tabbar');
+    if (!t || !root || t.parentElement === root) return;
+    tabbarHome = { parent: t.parentElement, next: t.nextSibling };
+    t.classList.add('tabbar-on-reels');
+    root.appendChild(t);
+  }
+  function moveTabbarBack() {
+    var t = root && root.querySelector('.tabbar');
+    if (!t || !tabbarHome) return;
+    t.classList.remove('tabbar-on-reels');
+    if (tabbarHome.next && tabbarHome.next.parentElement === tabbarHome.parent) tabbarHome.parent.insertBefore(t, tabbarHome.next);
+    else tabbarHome.parent.appendChild(t);
+    tabbarHome = null;
+  }
 
   function build() {
     root = document.getElementById('reels');
@@ -76,6 +94,7 @@
     if (!root && !build()) return;
     root.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
+    moveTabbarIn();
     cur = 0;
     load();
   }
@@ -86,6 +105,7 @@
   function close() {
     if (!root) return;
     root.classList.add('hidden');
+    moveTabbarBack();
     document.body.style.overflow = '';
     videos().forEach(function (v) { v.pause(); });
     restoreTab();
@@ -206,7 +226,7 @@
     }).catch(function () { if (A.toast) A.toast('المشاركة مش متاحة دلوقتي'); });
   }
   function openAt(id) {
-    if (!root && !build()) return; root.classList.remove('hidden'); document.body.style.overflow = 'hidden'; list.innerHTML = '<div class="reels-empty">بنحمّل…</div>';
+    if (!root && !build()) return; root.classList.remove('hidden'); document.body.style.overflow = 'hidden'; moveTabbarIn(); list.innerHTML = '<div class="reels-empty">بنحمّل…</div>';
     api('GET', '/api/videos').then(function (d) { items = d.videos || []; render(); var want = Number(id) || 0, at = items.findIndex(function (x) { return x.id === want; }); if (at >= 0) { cur = at; list.scrollTop = at * list.clientHeight; activate(); } }).catch(function () { list.innerHTML = '<div class="reels-empty"><p>مش قادرين نجيب الريلز دلوقتي.</p><button type="button" class="reels-retry">حاول تاني</button></div>'; list.querySelector('.reels-retry').onclick = function () { openAt(id); }; });
   }
   var btn = document.getElementById('reelsBtn'); if (btn) btn.addEventListener('click', open);
