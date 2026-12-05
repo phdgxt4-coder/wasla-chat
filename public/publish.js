@@ -1,7 +1,10 @@
 // صفحة النشر الوحيدة في وصلة: منشور، ريل، أو قصة — كلها من هنا، ومفيش مسار تاني للنشر.
+// بتشتغل كصفحة كاملة، أو جوه التطبيق (?embed=1) زي الريلز بالظبط.
 (function () {
   var $ = function (s) { return document.querySelector(s); };
-  var state = { type: 'post', img: null, vid: null, bg: 0, busy: false };
+  var embed = /(^|&)embed=1(&|$)/.test(location.search.slice(1));
+  var state = { type: 'post', img: null, vid: null, bg: 0, track: null, start: 0, len: 30, dur: 0, busy: false, abort: null };
+  var audio = null;
   var HINT = {
     post: 'منشور نصي، أو صورة مع كلامك.',
     reel: 'ريل: اختار فيديو من جهازك، والفيديو بينزل في الريلز بس.',
@@ -11,17 +14,46 @@
   function status(t, kind) { var n = $('#pubStatus'); if (!n) return; n.textContent = t || ''; n.className = 'cp-status' + (kind ? ' ' + kind : ''); }
   function toast(t) { status(t); }
 
-  async function api(path, opts) {
+  function api(path, opts) {
     opts = opts || {}; opts.credentials = 'same-origin';
     if (opts.body && typeof opts.body !== 'string' && !(opts.body instanceof Blob) && !(opts.body instanceof File)) {
       opts.headers = { 'content-type': 'application/json' };
       opts.body = JSON.stringify(opts.body);
     }
-    var r = await fetch(path, opts);
-    if (r.status === 401) { location.replace('/'); throw new Error('auth'); }
-    var d = null; try { d = await r.json(); } catch (e) { d = null; }
-    if (!r.ok) throw new Error((d && d.error) || 'err');
-    return d;
+    return fetch(path, opts).then(function (r) {
+      if (r.status === 401) { location.replace('/'); throw new Error('auth'); }
+      return r.json().catch(function () { return null; }).then(function (d) {
+        if (!r.ok) throw new Error((d && d.error) || 'err');
+        return d;
+      });
+    });
+  }
+
+  // رفع بالـ XHR عشان نقدر نعرض النسبة ونلغي الرفع في أي لحظة.
+  function upload(path, blob, mime, onProgress) {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      state.abort = xhr;
+      xhr.open('POST', path, true);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader('content-type', mime || blob.type || 'application/octet-stream');
+      xhr.upload.onprogress = function (e) { if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100)); };
+      xhr.onload = function () {
+        state.abort = null;
+        if (xhr.status === 401) { location.replace('/'); return reject(new Error('auth')); }
+        var d = null; try { d = JSON.parse(xhr.responseText); } catch (e) { d = null; }
+        if (xhr.status >= 200 && xhr.status < 300) return resolve(d);
+        reject(new Error((d && d.error) || 'err'));
+      };
+      xhr.onerror = function () { state.abort = null; reject(new Error('net')); };
+      xhr.onabort = function () { state.abort = null; var e = new Error('aborted'); e.aborted = true; reject(e); };
+      xhr.send(blob);
+    });
+  }
+
+  function musicQuery() {
+    if (!state.track) return '';
+    return '&music_id=' + encodeURIComponent(state.track.id) + '&music_start=' + state.start + '&music_len=' + state.len;
   }
 
   function setType(t) {
@@ -35,9 +67,11 @@
     $('#pubPickImgWrap').classList.toggle('hidden', state.type === 'reel');
     $('#pubPickVidWrap').classList.toggle('hidden', state.type !== 'reel');
     $('#pubBg').classList.toggle('hidden', !(state.type === 'story' && !state.img));
-    var hist = new URLSearchParams(location.search);
-    hist.set('type', state.type);
-    history.replaceState(null, '', '/publish?' + hist.toString());
+    if (!embed) {
+      var hist = new URLSearchParams(location.search);
+      hist.set('type', state.type);
+      history.replaceState(null, '', '/publish?' + hist.toString());
+    }
   }
 
   function paintImg() {
@@ -57,7 +91,7 @@
     state.img = null; state.vid = null; state.bg = 0;
     $('#pubText').value = ''; $('#pubImgFile').value = ''; $('#pubVidFile').value = '';
     $('#pubFile').textContent = ''; $('#pubCount').textContent = '0/500';
-    paintImg(); paintVid();
+    paintImg(); paintVid(); paintMusic();
     document.querySelectorAll('#pubBg button').forEach(function (b, i) { b.classList.toggle('on', i === 0); });
     status('');
   }
@@ -67,68 +101,145 @@
     document.querySelectorAll('#pubBg button').forEach(function (b) { b.classList.toggle('on', Number(b.dataset.bg) === n); });
   }
 
-  async function uploadRaw(path, blob, mime) {
-    var r = await fetch(path, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': mime || blob.type || 'application/octet-stream' }, body: blob });
-    if (r.status === 401) { location.replace('/'); throw new Error('auth'); }
-    var d = null; try { d = await r.json(); } catch (e) { d = null; }
-    if (!r.ok) throw new Error((d && d.error) || 'err');
-    return d;
+  // ---------- الأغنية والمقطع ----------
+  function fmtDur(s) { s = Math.max(0, Math.round(Number(s) || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  function stopAudio() { if (audio) { audio.pause(); audio = null; } $('#pubClipTry').textContent = 'جرّب'; }
+
+  function paintMusic() {
+    var row = $('#pubMusic'), clip = $('#pubClip');
+    var has = !!state.track;
+    row.classList.toggle('hidden', !has);
+    clip.classList.toggle('hidden', !has);
+    if (!has) return;
+    $('#pubMusicName').textContent = state.track.name + (state.track.artist ? ' · ' + state.track.artist : '');
+    var s = $('#pubClipStart');
+    var maxStart = Math.max(0, Math.floor((state.dur || 0) - 1));
+    s.max = String(maxStart);
+    if (state.start > maxStart) state.start = maxStart;
+    s.value = String(Math.floor(state.start));
+    $('#pubClipLen').value = String(state.len);
+    var end = state.dur ? Math.min(state.dur, state.start + state.len) : state.start + state.len;
+    $('#pubClipLbl').textContent = fmtDur(state.start) + ' – ' + fmtDur(end);
+  }
+
+  function loadDur(id) {
+    state.dur = 0;
+    var a = new Audio('/api/music/' + encodeURIComponent(id));
+    a.addEventListener('loadedmetadata', function () { state.dur = Math.floor(a.duration || 0); paintMusic(); });
+    a.addEventListener('error', function () { state.dur = 0; paintMusic(); });
+  }
+
+  function pickTrack(t) {
+    state.track = { id: t.id, name: t.name, artist: t.artist || '' };
+    state.start = 0; state.len = 30; state.dur = 0;
+    stopAudio(); paintMusic(); loadDur(t.id);
+    $('#pubPick').classList.add('hidden');
+  }
+
+  function tryClip() {
+    if (!state.track) return;
+    if (audio) { stopAudio(); return; }
+    audio = new Audio('/api/music/' + encodeURIComponent(state.track.id));
+    audio.currentTime = state.start;
+    $('#pubClipTry').textContent = 'اقفل';
+    var until = state.start + state.len;
+    audio.addEventListener('timeupdate', function () { if (audio && audio.currentTime >= until) stopAudio(); });
+    audio.addEventListener('ended', stopAudio);
+    audio.play().catch(function () { stopAudio(); });
+  }
+
+  function searchTracks(q) {
+    var box = $('#pubPickList');
+    box.replaceChildren();
+    var p = document.createElement('p');
+    p.className = 'muted'; p.textContent = 'بندور…';
+    box.appendChild(p);
+    api('/api/stories/music?q=' + encodeURIComponent(q || '')).then(function (r) {
+      var tracks = (r && r.tracks) || [];
+      box.replaceChildren();
+      if (!tracks.length) { var n = document.createElement('p'); n.className = 'muted'; n.textContent = 'مفيش نتايج'; box.appendChild(n); return; }
+      tracks.forEach(function (t) {
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'pub-track';
+        b.textContent = t.name + (t.artist ? ' · ' + t.artist : '');
+        b.onclick = function () { pickTrack(t); };
+        box.appendChild(b);
+      });
+    }).catch(function () {
+      box.replaceChildren();
+      var n = document.createElement('p'); n.className = 'muted'; n.textContent = 'تعذر تحميل الأغاني'; box.appendChild(n);
+    });
+  }
+
+  // ---------- النشر ----------
+  function done(kind) {
+    stopAudio();
+    if (embed) { try { parent.postMessage({ wasla: 'publish-done', kind: kind }, location.origin); } catch (e) { location.replace('/'); } return; }
+    location.replace('/');
+  }
+  function closeSelf() {
+    stopAudio();
+    if (embed) { try { parent.postMessage({ wasla: 'publish-close' }, location.origin); } catch (e) { location.replace('/'); } return; }
+    location.replace('/');
   }
 
   async function publish() {
     if (state.busy) return;
     var text = $('#pubText').value.trim();
-    var btn = $('#pubGo');
+    var btn = $('#pubGo'), cancel = $('#pubCancel');
     state.busy = true; btn.disabled = true; btn.textContent = '…';
+    cancel.classList.remove('hidden');
     try {
       if (state.type === 'reel') {
         if (!state.vid) throw new Error('اختار فيديو الأول');
         status('بنجهّز الفيديو…');
-        var prepared = window.WaslaMedia ? await window.WaslaMedia.prepareVideo(state.vid) : state.vid;
+        var prepared = window.WaslaMedia ? await window.WaslaMedia.prepareVideo(state.vid, { onProgress: function (p) { status('ضغط الفيديو ' + p + '%'); } }) : state.vid;
         status('بنرفع الفيديو…');
-        await uploadRaw('/api/posts/video?surface=reels&caption=' + encodeURIComponent(text), prepared, prepared.type || 'video/mp4');
+        await upload('/api/posts/video?surface=reels&caption=' + encodeURIComponent(text) + musicQuery(), prepared, prepared.type || 'video/mp4', function (p) { btn.textContent = p + '%'; status('رفع الفيديو ' + p + '%'); });
         toast('الريل اتنشر');
       } else if (state.type === 'story') {
         if (!state.img && !text) throw new Error('اختار صورة أو اكتب حاجة');
         if (state.img) {
           status('بنرفع القصة…');
-          await uploadRaw('/api/stories', state.img, state.img.type || 'image/jpeg');
+          await upload('/api/stories?' + musicQuery().replace(/^&/, ''), state.img, state.img.type || 'image/jpeg', function (p) { btn.textContent = p + '%'; status('رفع القصة ' + p + '%'); });
         } else {
           status('بننشر القصة…');
-          await api('/api/stories', { method: 'POST', body: { kind: 'text', text: text, bg: state.bg } });
+          var sb = { kind: 'text', text: text, bg: state.bg };
+          if (state.track) { sb.music_id = state.track.id; sb.music_start = state.start; sb.music_len = state.len; }
+          await api('/api/stories', { method: 'POST', body: sb });
         }
         toast('القصة اتنشرت');
+      } else if (state.img) {
+        status('بنرفع الصورة…');
+        var img = window.WaslaMedia ? await window.WaslaMedia.prepareImage(state.img) : state.img;
+        await upload('/api/posts/photo?caption=' + encodeURIComponent(text) + musicQuery(), img, img.type || 'image/jpeg', function (p) { btn.textContent = p + '%'; status('رفع الصورة ' + p + '%'); });
+        toast('الصورة اتنشرت');
       } else {
-        if (state.vid) {
-          status('بنرفع الفيديو…');
-          var prep2 = window.WaslaMedia ? await window.WaslaMedia.prepareVideo(state.vid) : state.vid;
-          await uploadRaw('/api/posts/video?surface=reels&caption=' + encodeURIComponent(text), prep2, prep2.type || 'video/mp4');
-          toast('الفيديو اتنشر في الريلز');
-        } else if (state.img) {
-          status('بنرفع الصورة…');
-          var img = window.WaslaMedia ? await window.WaslaMedia.prepareImage(state.img) : state.img;
-          await uploadRaw('/api/posts/photo?caption=' + encodeURIComponent(text), img, img.type || 'image/jpeg');
-          toast('الصورة اتنشرت');
-        } else {
-          if (!text) throw new Error('اكتب حاجة الأول');
-          status('بننشر…');
-          await api('/api/posts', { method: 'POST', body: { body: text } });
-          toast('المنشور اتنشر');
-        }
+        if (!text && !state.track) throw new Error('اكتب حاجة الأول');
+        status('بننشر…');
+        var pb = { body: text };
+        if (state.track) { pb.music_id = state.track.id; pb.music_start = state.start; pb.music_len = state.len; }
+        await api('/api/posts', { method: 'POST', body: pb });
+        toast('المنشور اتنشر');
       }
-      setTimeout(function () { location.replace('/'); }, 500);
+      state.busy = false;
+      setTimeout(function () { done(state.type); }, 400);
     } catch (e) {
+      state.busy = false;
+      if (e && e.aborted) { status('الرفع اتلغى', 'bad'); btn.textContent = 'انشر'; btn.disabled = false; cancel.classList.add('hidden'); return; }
       var m = e && e.message && e.message !== 'err' ? e.message : 'مش راضي ينشر دلوقتي، جرّب تاني';
       if (m === 'auth') return;
       status(m, 'bad');
       btn.disabled = false; btn.textContent = 'انشر';
+    } finally {
       state.busy = false;
+      if (!state.abort) cancel.classList.add('hidden');
     }
   }
 
-  async function boot() {
+  function boot() {
+    if (embed) document.body.classList.add('embed');
     var q = new URLSearchParams(location.search);
-    // بناء أزرار خلفية القصة
     var bg = $('#pubBg');
     for (var i = 0; i < 6; i++) {
       var b = document.createElement('button');
@@ -144,16 +255,31 @@
     $('#pubVidRm').onclick = function () { state.vid = null; $('#pubVidFile').value = ''; $('#pubFile').textContent = ''; paintVid(); };
     $('#pubText').addEventListener('input', function () { $('#pubCount').textContent = $('#pubText').value.length + '/500'; });
     $('#pubGo').onclick = publish;
+    $('#pubCancel').onclick = function () { if (state.abort) { try { state.abort.abort(); } catch (e) {} } };
+    $('#pubBack').onclick = closeSelf;
+    // الأغنية
+    $('#pubMusicBtn').onclick = function () { $('#pubPick').classList.remove('hidden'); $('#pubPickQ').value = ''; searchTracks(''); };
+    $('#pubPickX').onclick = function () { $('#pubPick').classList.add('hidden'); };
+    $('#pubPickQ').addEventListener('input', function () { searchTracks(this.value.trim()); });
+    $('#pubMusicRm').onclick = function () { state.track = null; state.start = 0; state.len = 30; stopAudio(); paintMusic(); };
+    $('#pubClipStart').addEventListener('input', function () { state.start = Number(this.value) || 0; stopAudio(); paintMusic(); });
+    $('#pubClipLen').addEventListener('change', function () { state.len = Number(this.value) || 30; stopAudio(); paintMusic(); });
+    $('#pubClipTry').onclick = tryClip;
     document.querySelectorAll('.pub-page .tabbar [data-tab]').forEach(function (b) {
       b.onclick = function () { location.href = '/?tab=' + encodeURIComponent(b.dataset.tab); };
     });
-    $('#pubBack').onclick = function () { location.replace('/'); };
     setType(q.get('type') || 'post');
-    try {
-      var me = await api('/api/me');
+    // التطبيق بيقول للصفحة تغيّر النوع وهي مفتوحة جوه الشل
+    window.addEventListener('message', function (e) {
+      if (e.origin !== location.origin) return;
+      var d = e.data || {};
+      if (d.wasla === 'publish-type' && d.type) setType(d.type);
+      if (d.wasla === 'publish-reset') reset();
+    });
+    api('/api/me').then(function (me) {
       var u = me && me.user;
       if (u) { $('#pubName').textContent = u.username || ''; $('#pubAv').textContent = String(u.username || '؟').charAt(0); }
-    } catch (e) { /* the auth redirect above handles it */ }
+    }).catch(function () { /* the auth redirect above handles it */ });
   }
   boot();
 })();

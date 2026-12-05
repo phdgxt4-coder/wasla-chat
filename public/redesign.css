@@ -1362,3 +1362,8 @@ html[data-theme="dark"] {
 #peerState.online{color:var(--accent)!important;}
 
 .grp-titles small.typing{color:var(--accent);}
+
+/* نافذة النشر جوه الشل: طبقة فوق المحتوى وتحت شريط التابات، والارتفاع بيتظبط من publish-layer.js */
+#publish { position: fixed; inset: 0 0 auto 0; z-index: 140; background: var(--bg); }
+#publish.hidden { display: none; }
+.publish-frame { display: block; width: 100%; height: 100%; border: 0; background: var(--bg); }

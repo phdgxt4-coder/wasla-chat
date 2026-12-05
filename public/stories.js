@@ -371,7 +371,8 @@
 
   /* ----------------------------- الإنشاء ----------------------------- */
   function newSheet() {
-    // النشر بقى صفحة واحدة: القصة بتتعمل من /publish زي الريل والمنشور.
+    // النشر بقى نافذة واحدة جوه الشل: القصة بتتعمل من نفس صفحة النشر زي الريل والمنشور.
+    if (window.WaslaPublish) return window.WaslaPublish.open('story');
     location.href = '/publish?type=story';
   }
   function loadImg(e) {

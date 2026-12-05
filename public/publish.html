@@ -22,6 +22,7 @@
     <h1 class="brand">و<em>صلة</em></h1>
     <button type="button" id="pubBack" class="icon-btn" aria-label="رجوع"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
     <small id="pubStatus" class="cp-status" role="status" aria-live="polite"></small>
+    <button id="pubCancel" class="pub-cancel hidden" type="button">إلغاء</button>
     <button id="pubGo" class="pub-go" type="button">انشر</button>
   </header>
 
@@ -34,6 +35,20 @@
     </div>
     <label class="sr" for="pubText">اكتب</label>
     <textarea id="pubText" maxlength="500" placeholder="إيه اللي في بالك؟"></textarea>
+    <div id="pubMusic" class="pub-music hidden"><span aria-hidden="true">🎵</span><b id="pubMusicName"></b><button type="button" id="pubMusicRm" aria-label="شيل الأغنية">✕</button></div>
+    <div id="pubClip" class="pub-clip hidden">
+      <span class="pub-clip-t">المقطع</span>
+      <input id="pubClipStart" type="range" min="0" max="0" step="1" value="0" aria-label="بداية المقطع">
+      <select id="pubClipLen" aria-label="طول المقطع">
+        <option value="10">10 ث</option>
+        <option value="15">15 ث</option>
+        <option value="20">20 ث</option>
+        <option value="25">25 ث</option>
+        <option value="30" selected>30 ث</option>
+      </select>
+      <small id="pubClipLbl"></small>
+      <button type="button" id="pubClipTry">جرّب</button>
+    </div>
     <div id="pubPrev" class="cp-prev hidden"><img id="pubImg" alt=""><button type="button" id="pubRm" aria-label="شيل الملف">✕</button></div>
     <div id="pubVid" class="pub-vid hidden"><video id="pubVidEl" muted playsinline></video><button type="button" id="pubVidRm" aria-label="شيل الفيديو">✕</button></div>
     <div id="pubBg" class="pub-bg hidden" role="group" aria-label="لون خلفية القصة"></div>
@@ -43,6 +58,7 @@
   <footer class="cp-foot pub-foot">
     <label class="file-pick" id="pubPickImgWrap"><span id="pubPickImgLbl">📷 صورة</span><input id="pubImgFile" type="file" accept="image/jpeg,image/png,image/gif,image/webp"></label>
     <label class="file-pick" id="pubPickVidWrap"><span>🎬 فيديو</span><input id="pubVidFile" type="file" accept="video/mp4,video/webm,video/quicktime"></label>
+    <button type="button" id="pubMusicBtn" class="pub-musicbtn">🎵 أغنية</button>
     <small id="pubFile" class="muted"></small>
     <small id="pubCount" class="muted">0/500</small>
   </footer>
@@ -54,6 +70,14 @@
     <button type="button" data-tab="chat" title="الشات"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span>الشات</span></button>
     <button type="button" data-tab="me" title="حسابي"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>أنا</span></button>
   </nav>
+
+  <div id="pubPick" class="pub-pick hidden" role="dialog" aria-label="اختار أغنية">
+    <div class="pub-pick-top">
+      <input id="pubPickQ" type="search" placeholder="ابحث عن أغنية أو كلمات" maxlength="40">
+      <button type="button" id="pubPickX" class="icon-btn" aria-label="إغلاق">✕</button>
+    </div>
+    <div id="pubPickList" class="pub-pick-list"></div>
+  </div>
 </main>
 <script src="/media.js"></script>
 <script src="/publish.js"></script>

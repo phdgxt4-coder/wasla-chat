@@ -7,6 +7,9 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const Database = require('better-sqlite3');
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = 56000 + Math.floor(Math.random() * 900);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -38,11 +41,18 @@ ok(js.includes('/api/posts/video'), 'reel publishes through the video endpoint')
 ok(js.includes('/api/stories'), 'story publishes through the stories endpoint');
 ok(!/reels\?post|location\.href\s*=\s*['"]\/reels/.test(js), 'publish page never sends the user to the reels feed');
 
+const idx = readFileSync(join(ROOT, 'public/index.html'), 'utf8');
+ok(idx.includes('id="publishFrame"') && idx.includes('/publish-layer.js'), 'the app shell carries the publish overlay iframe');
+const layerjs = readFileSync(join(ROOT, 'public/publish-layer.js'), 'utf8');
+ok(layerjs.includes("open(") && layerjs.includes('publish-done'), 'overlay opens /publish?embed=1 and closes on done');
+const pubcss = readFileSync(join(ROOT, 'public/publish.css'), 'utf8');
+ok(/body\.embed \.tabbar\s*\{[^}]*display:\s*none/.test(pubcss), 'embed mode hides the page tab bar so the app tab bar stays');
+ok(pubcss.includes('flex: 1 1 auto'), 'the caption box grows instead of leaving dead space');
 const appjs = readFileSync(join(ROOT, 'public/app.js'), 'utf8');
-ok(/newPostBtn'\)\.onclick[^\n]*\/publish/.test(appjs), '+ tab opens /publish');
-ok(/type === 'reel'[^\n]*\/publish\?type=reel/.test(appjs), 'reel composer entry opens /publish?type=reel');
+ok(/newPostBtn'\)\.onclick[^\n]*(WaslaPublish|\/publish)/.test(appjs), '+ tab opens the publish screen');
+ok(/type === 'reel'[^\n]*(WaslaPublish|\/publish\?type=reel)/.test(appjs), 'reel composer entry opens the publish screen in reel mode');
 const stories = readFileSync(join(ROOT, 'public/stories.js'), 'utf8');
-ok(/function newSheet\(\)[\s\S]{0,200}?\/publish\?type=story/.test(stories), 'story entry opens /publish?type=story');
+ok(/function newSheet\(\)[\s\S]{0,240}?(WaslaPublish|\/publish\?type=story)/.test(stories), 'story entry opens the publish screen in story mode');
 
 const st = await fetch(BASE + '/api/stories', { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'text', text: 'قصة تجربة', bg: 2 }) });
 ok(st.status === 201, 'text story posts from the publish page flow');
@@ -53,6 +63,22 @@ const exp = Number(((list.stories || []).find(s => s.username === 'pp_a') || { i
 ok(exp > Date.now() + 60000 && exp < Date.now() + 25 * 3600 * 1000, 'story expiresAt is the real expiry, not the creation time');
 const grp = mine[0].stories[0];
 ok(Number(grp.expires_at) > Date.now(), 'each story in the groups view carries its expiry');
+
+// الأغنية: نفس المسار اللي الكومپوزر القديم بيستخدمه (/api/stories/music + music_id/music_start/music_len).
+const rawDb = new Database(join(DATA_DIR, 'wasla.db'));
+rawDb.prepare("INSERT INTO music_tracks (title, artist, lyrics, file, mime, created_at, active) VALUES ('أغنية تجربة','مطرب','كلمات','t.mp3','audio/mpeg',?,1)").run(Date.now());
+const trackId = String(rawDb.prepare("SELECT id FROM music_tracks WHERE title='أغنية تجربة'").get().id);
+rawDb.close();
+const tracks = await (await fetch(BASE + '/api/stories/music?q=' + encodeURIComponent('أغنية تجربة'), { headers: { cookie } })).json();
+ok((tracks.tracks || []).some(x => String(x.id) === trackId), 'song search returns the library track');
+const withMusic = await fetch(BASE + '/api/stories', { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'text', text: 'قصة بأغنية', bg: 1, music_id: trackId, music_start: 4, music_len: 15 }) });
+ok(withMusic.status === 201, 'story accepts a song with a clip');
+const after = await (await fetch(BASE + '/api/stories', { headers: { cookie } })).json();
+const songStory = ((after.groups || []).find(g => g.user && g.user.username === 'pp_a') || { stories: [] }).stories.find(s => s.text === 'قصة بأغنية');
+ok(songStory && songStory.music_name === 'أغنية تجربة' && songStory.music_start === 4 && songStory.music_len === 15, 'the song and its clip are stored on the story');
+ok(songStory && songStory.music_url, 'the story carries a playable music url');
+const videoSrc = readFileSync(join(ROOT, 'server.js'), 'utf8');
+ok(/api\/posts\/video[\s\S]{0,1600}music_track_id/.test(videoSrc), 'reel uploads store the song too');
 
 server.kill('SIGKILL');
 console.log(failures ? `\n${failures} FAIL` : '\nALL PASS');

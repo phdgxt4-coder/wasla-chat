@@ -8,12 +8,13 @@
 .pub-top .brand em { color: var(--accent); font-style: normal; }
 .pub-top .icon-btn { width: 42px; height: 42px; min-width: 42px; min-height: 42px; border: 1px solid var(--line); border-radius: 13px; background: #152238; color: var(--ink); display: inline-flex; align-items: center; justify-content: center; }
 .pub-top .icon-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.pub-top .cp-status { margin-inline-start: auto; color: var(--muted); font-size: .85rem; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pub-top .cp-status { margin-inline-start: auto; color: var(--muted); font-size: .85rem; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pub-go { border: 0; border-radius: 14px; background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: .95rem; padding: 10px 20px; min-height: 44px; box-shadow: 0 8px 22px var(--glow); }
 .pub-go:disabled { opacity: .6; }
 .pub-go:active { transform: scale(.97); }
+.pub-cancel { border: 1px solid var(--line); border-radius: 14px; background: transparent; color: var(--danger); font-weight: 800; font-size: .9rem; padding: 10px 14px; min-height: 44px; }
 
-.pub-body { flex: 1; padding: 14px 14px 4px; display: flex; flex-direction: column; gap: 10px; }
+.pub-body { flex: 1; padding: 14px 14px 4px; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .cp-me { display: flex; align-items: center; gap: 10px; color: var(--ink); }
 .cp-me .cp-av { width: 38px; height: 38px; min-width: 38px; border-radius: 50%; background: var(--av); color: var(--accent); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; text-transform: uppercase; }
 .pub-kind { margin-inline-start: auto; color: var(--muted); font-size: .85rem; font-weight: 700; }
@@ -22,12 +23,13 @@
 .pub-types .cp-type { min-height: 44px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--muted); font-weight: 800; font-size: .95rem; }
 .pub-types .cp-type.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); box-shadow: 0 8px 20px var(--glow); }
 
-#pubText { width: 100%; min-height: 128px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--field); color: var(--ink); resize: vertical; font-size: 1rem; }
+/* صندوق الكتابة بيكبر ياخد المساحة، فمفيش فراغ ميت تحت الكلام */
+#pubText { flex: 1 1 auto; width: 100%; min-height: 120px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--field); color: var(--ink); resize: none; font-size: 1rem; }
 #pubText::placeholder { color: var(--faint); }
 #pubText:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-.pub-vid { position: relative; border-radius: 16px; overflow: hidden; background: #000; border: 1px solid var(--line); }
-.pub-vid video { width: 100%; max-height: 46vh; display: block; object-fit: contain; }
+.pub-vid { position: relative; border-radius: 16px; overflow: hidden; background: #000; border: 1px solid var(--line); flex: 0 0 auto; }
+.pub-vid video { width: 100%; max-height: 40vh; display: block; object-fit: contain; }
 .pub-vid button { position: absolute; top: 8px; inset-inline-start: 8px; width: 34px; height: 34px; border-radius: 50%; border: 0; background: rgba(0, 0, 0, .55); color: #fff; font-size: 1rem; }
 
 .pub-bg { display: flex; gap: 8px; flex-wrap: wrap; padding: 2px 0 4px; }
@@ -40,16 +42,33 @@
 .pub-bg button[data-bg="4"] { background: #4c1d95; }
 .pub-bg button[data-bg="5"] { background: #831843; }
 
+/* الأغنية والمقطع */
+.pub-music { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink); font-size: .92rem; }
+.pub-music b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.pub-music button { border: 0; background: transparent; color: var(--muted); font-size: 1rem; width: 32px; height: 32px; border-radius: 50%; }
+.pub-clip { display: flex; align-items: center; gap: 8px; padding: 4px 2px 0; color: var(--muted); font-size: .85rem; flex-wrap: wrap; }
+.pub-clip input[type="range"] { flex: 1; min-width: 120px; accent-color: var(--accent); }
+.pub-clip select { border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); padding: 6px 8px; font-size: .85rem; }
+.pub-clip #pubClipTry { border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--accent); font-weight: 700; padding: 6px 12px; font-size: .85rem; }
+.pub-clip #pubClipLbl { font-variant-numeric: tabular-nums; }
+
 .pub-hint { padding: 0; font-size: .86rem; margin: 0; color: var(--muted); }
 
-.pub-foot { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); background: var(--bg2); }
+.pub-foot { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); background: var(--bg2); flex-wrap: wrap; }
 .pub-foot .file-pick { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); color: var(--ink); font-weight: 700; font-size: .9rem; cursor: pointer; }
 .pub-foot .file-pick input { display: none; }
+.pub-musicbtn { min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); color: var(--ink); font-weight: 700; font-size: .9rem; }
 .pub-foot #pubFile { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; }
 .pub-foot #pubCount { margin: 0; color: var(--muted); font-size: .85rem; }
 
-.pub-page .tabbar { position: sticky; bottom: 0; z-index: 6; }
-.pub-page .tabbar .plus-btn.on { box-shadow: 0 8px 22px var(--glow); }
+/* اختيار الأغنية */
+.pub-pick { position: fixed; inset: 0; z-index: 20; background: var(--bg); display: flex; flex-direction: column; }
+.pub-pick-top { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.pub-pick-top input { flex: 1; min-height: 44px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--field); color: var(--ink); font-size: .95rem; }
+.pub-pick-top .icon-btn { width: 42px; height: 42px; border: 1px solid var(--line); border-radius: 13px; background: #152238; color: var(--ink); }
+.pub-pick-list { flex: 1; overflow-y: auto; padding: 8px 10px calc(16px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 6px; }
+.pub-pick-list .pub-track { text-align: start; min-height: 48px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink); font-weight: 700; font-size: .92rem; }
+.pub-pick-list .pub-track:active { background: var(--field); }
 
 /* الشريط السفلي بنفس شكل شريط الموقع (نسخة مستقلة عشان الصفحة مش جوه #app) */
 .pub-page .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; align-items: center; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg2); }
@@ -59,3 +78,8 @@
 .pub-page .tabbar .plus-btn { justify-self: center; align-self: center; width: 56px; height: 56px; min-height: 56px; padding: 0; border-radius: 50%; background: var(--accent); color: var(--accent-ink); box-shadow: 0 8px 22px var(--glow); transform: translateY(-14px); }
 .pub-page .tabbar .plus-btn svg { width: 26px; height: 26px; stroke-width: 2.4; }
 .pub-page .tabbar .plus-btn span { font-size: .72rem; }
+
+/* جوه التطبيق (embed): شريط التطبيق السفلي هو الظاهر، فبنخفي بتاعنا */
+body.embed .tabbar { display: none !important; }
+body.embed .pub-top { position: sticky; }
+body.embed .pub-shell { min-height: 100%; }
