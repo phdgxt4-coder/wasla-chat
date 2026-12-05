@@ -317,7 +317,19 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
-app.get('/healthz', (req, res) => res.json({ ok: true, host: require('os').hostname(), started: BOOT_AT }));
+app.get('/healthz', (req, res) => {
+  const out = { ok: true, host: require('os').hostname(), started: BOOT_AT, pid: process.pid };
+  if (req.query.diag === '1') {
+    try {
+      const f = path.join(DATA_DIR, 'wasla.db'); const st = fs.statSync(f);
+      out.db = { dir: DATA_DIR, size: st.size, born: st.birthtime, modified: st.mtime };
+      out.counts = { users: db.get('SELECT COUNT(*) AS n FROM users').n, stories: db.get('SELECT COUNT(*) AS n FROM stories').n, posts: db.get('SELECT COUNT(*) AS n FROM posts').n };
+      out.wal = fs.existsSync(f + '-wal') ? fs.statSync(f + '-wal').size : null;
+      out.mount = fs.readFileSync('/proc/self/mountinfo', 'utf8').split('\n').filter(l => l.includes(' /app/data ')).map(l => l.split(' ').slice(4, 5).concat((l.split(' - ')[1] || '').split(' ').slice(0, 2)).join(' '));
+    } catch (e) { out.err = e.message; }
+  }
+  res.json(out);
+});
 
 // Name check before sign-up: answers 200 either way, so a taken name is not an error in the browser console.
 const checkByIp = makeLimiter({ limit: 60, windowMs: 10 * 60 * 1000 });
