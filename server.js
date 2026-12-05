@@ -475,7 +475,7 @@ app.get('/api/users', requireUser, (req, res) => {
   if ([...q].length < 2) return res.json({ users: [] });
   const like = '%' + q.replace(/[\\%_]/g, c => '\\' + c) + '%';
   const rows = db.all(
-    `SELECT u.id, u.username, u.name FROM users u WHERE u.is_bot = 0 AND u.id != ?
+    `SELECT u.id, u.username, u.name FROM users u WHERE u.is_bot = 0 AND u.username <> 'deleted-account' AND u.id != ?
      AND (u.username LIKE ? ESCAPE '\\' OR u.name LIKE ? ESCAPE '\\')
      AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
      ORDER BY u.username LIMIT 20`,
@@ -1620,7 +1620,7 @@ function exploreScore(row, prof, hidden, now) {
 function exploreCandidates(meId, limit) {
   const hidden = exploreHidden(meId);
   const rows = db.all(`${FEED_SQL}
-    WHERE u.is_bot = 0 AND u.id != ?
+    WHERE u.is_bot = 0 AND u.username <> 'deleted-account' AND u.id != ?
       AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
       AND (u.is_private = 0 OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))
     ORDER BY p.id DESC LIMIT ?`, meId, meId, meId, meId, meId, limit);
@@ -1675,7 +1675,7 @@ app.get('/api/explore/search', requireUser, (req, res) => {
        (SELECT COUNT(*) FROM follows f WHERE f.followee_id = u.id) AS followers,
        (SELECT COUNT(*) FROM follows f2 WHERE f2.follower_id = ? AND f2.followee_id = u.id) AS followed
      FROM users u
-     WHERE u.is_bot = 0 AND u.id != ?
+     WHERE u.is_bot = 0 AND u.username <> 'deleted-account' AND u.id != ?
        AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
        AND (u.username LIKE ? ESCAPE '\\' OR u.name LIKE ? ESCAPE '\\')
      ORDER BY (u.username LIKE ? ESCAPE '\\') DESC, (u.username = ? COLLATE NOCASE) DESC, followers DESC
@@ -1734,7 +1734,7 @@ app.get('/api/explore/people', requireUser, (req, res) => {
        (SELECT COUNT(*) FROM follows f3 WHERE f3.followee_id = u.id AND f3.follower_id IN (SELECT followee_id FROM follows WHERE follower_id = ?)) AS mutual,
        (SELECT group_concat(body, ' ') FROM (SELECT body FROM posts WHERE user_id = u.id ORDER BY id DESC LIMIT 8)) AS sample
      FROM users u
-     WHERE u.is_bot = 0 AND u.id != ?
+     WHERE u.is_bot = 0 AND u.username <> 'deleted-account' AND u.id != ?
        AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
        AND NOT EXISTS (SELECT 1 FROM follows f4 WHERE f4.follower_id = ? AND f4.followee_id = u.id)
      ORDER BY u.id DESC LIMIT 200`, req.me.id, req.me.id, req.me.id, req.me.id, req.me.id
