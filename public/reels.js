@@ -201,7 +201,7 @@
       var cs = (d.contacts || []).filter(function (c) { return !c.isBot; }), sheet = h('div', 'reel-share-sheet');
       sheet.appendChild(h('b', '', 'ابعت الفيديو لمين؟')); var closeBtn = h('button', 'reel-sheet-close', '×'); closeBtn.type = 'button'; closeBtn.onclick = function () { sheet.remove(); }; sheet.appendChild(closeBtn);
       if (!cs.length) sheet.appendChild(h('p', 'reel-comments-empty', 'مفيش جهات اتصال لسه.'));
-      cs.forEach(function (c) { var b = h('button', 'reel-share-row', c.name || c.username); b.type = 'button'; b.onclick = function () { var pr = A.sendReel ? A.sendReel(c.username, p.id) : null; b.disabled = true; if (pr && pr.then) pr.then(function () { b.textContent = (c.name || c.username) + ' ✓'; if (onSent) onSent(); }).catch(function () { b.disabled = false; }); else { b.textContent = (c.name || c.username) + ' ✓'; if (onSent) onSent(); } }; sheet.appendChild(b); });
+      cs.forEach(function (c) { var b = h('button', 'reel-share-row', c.name || c.username); b.type = 'button'; b.onclick = function () { var pr = A.sendReel ? A.sendReel(c.username, p.id) : Promise.resolve(false); b.disabled = true; Promise.resolve(pr).then(function (ok) { if (ok === false) { b.disabled = false; return; } b.textContent = (c.name || c.username) + ' ✓'; if (onSent) onSent(); }).catch(function () { b.disabled = false; }); }; sheet.appendChild(b); });
       document.body.appendChild(sheet);
     }).catch(function () { if (A.toast) A.toast('المشاركة مش متاحة دلوقتي'); });
   }
