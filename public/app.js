@@ -693,9 +693,9 @@ function renderContacts() {
     c => [c.unread, c.last ? c.last.ts : 0, previewOf(c), S.chat === c.username ? 1 : 0].join('|'),
     c => {
       const row = el('button', { class: 'contact' + (S.chat === c.username ? ' on' : ''), type: 'button', onclick: () => openChat(c.username) }, [
-        el('span', { class: 'avatar', text: initial(c.name) }),
+        el('span', { class: 'avatar', onclick: (e) => { e.stopPropagation(); openProfile(c.username); } }, c.avatar ? [el('img', { src: c.avatar, alt: '' })] : [initial(c.name)]),
         el('span', { class: 'cinfo' }, [
-          el('b', { text: atUser(c.username) + (c.isBot ? ' (بوت)' : '') }),
+          el('b', { text: atUser(c.username) + (c.isBot ? ' (بوت)' : ''), onclick: (e) => { e.stopPropagation(); openProfile(c.username); } }),
           el('small', { text: previewOf(c) }),
         ]),
         el('span', { class: 'cmeta' }, [
@@ -742,8 +742,14 @@ function openChat(peer) {
   if (info) info.unread = 0;
   $('#chatCol').classList.add('open');
   $('#peerName').textContent = atUser(peer);
+  $('#peerName').onclick = () => openProfile(peer);
+  $('#peerAv').onclick = () => openProfile(peer);
   renderPinBar();
   $('#peerAv').textContent = initial(peer);
+  api('GET', '/api/profile/' + encodeURIComponent(peer)).then(r => {
+    const a = r && r.profile && r.profile.avatar;
+    if (a && S.chat === peer) $('#peerAv').replaceChildren(el('img', { src: a, alt: '' }));
+  }).catch(() => {});
   const bot = info && info.isBot;
   $('#micBtn').disabled = !!bot;
   $('#micBtn').title = bot ? 'البوت مش بيسمع الصوت' : 'سجّل رسالة صوتية';
@@ -1235,7 +1241,7 @@ async function drawComments(card) {
   const items = list.map(c => el('div', { class: 'cmt-row' }, [
     avatarNode(c.author, 'xs'),
     el('div', { class: 'cmt-body' }, [
-      el('b', { text: atUser(c.author.username) }),
+      el('b', { class: 'linkish', text: atUser(c.author.username), onclick: () => openProfile(c.author.username) }),
       el('p', { rich: c.body }),
       el('div', { class: 'cmt-acts' }, [el('button', { class: 'like-c' + (c.liked ? ' on' : ''), type: 'button', 'aria-pressed': String(!!c.liked), onclick: async () => {
         try {
@@ -1417,6 +1423,24 @@ async function loadStories() {
 }
 
 // ---------- profile ----------
+async function openPeopleList(kind, username) {
+  const sheet = $('#listSheet');
+  $('#listTitle').textContent = kind === 'followers' ? 'المتابعين' : 'بيتابع';
+  const box = $('#listBody');
+  box.replaceChildren(el('p', { class: 'muted', text: 'بنجيب القائمة…' }));
+  sheet.classList.remove('hidden');
+  try {
+    const r = await api('GET', '/api/profile/' + encodeURIComponent(username) + '/' + kind);
+    const rows = (r.people || []).map(u => el('button', { class: 'noti-item', type: 'button', onclick: () => {
+      sheet.classList.add('hidden');
+      openProfile(u.username);
+    } }, [avatarNode(u, 'xs'), el('span', { text: atUser(u.username) })]));
+    box.replaceChildren(...(rows.length ? rows : [el('p', { class: 'muted', text: kind === 'followers' ? 'مفيش متابعين لسه' : 'مش بيتابع حد لسه' })]));
+  } catch (e) {
+    box.replaceChildren(el('p', { class: 'muted', text: e && e.status === 403 ? 'الحساب ده خاص' : 'تعذر تحميل القائمة' }));
+  }
+}
+
 async function openProfile(username) {
   S.profileUser = username;
   showTab('me');
@@ -1434,6 +1458,8 @@ async function openProfile(username) {
     $('#stPosts').textContent = String(p.posts);
     $('#stFollowers').textContent = String(p.followers);
     $('#stFollowing').textContent = String(p.following);
+    $('#stFollowers').parentElement.onclick = () => openPeopleList('followers', p.username);
+    $('#stFollowing').parentElement.onclick = () => openPeopleList('following', p.username);
     $('#profFollow').textContent = p.followed ? 'شيل المتابعة' : 'تابع';
     $('#profFollow').classList.toggle('on', !!p.followed);
     $('#profBlock').textContent = p.blocked ? 'فك الحظر' : 'احظره';
@@ -2188,6 +2214,7 @@ function wire() {
   $('#profReport').onclick = reportUser;
   $('#bellBtn').onclick = openNoti;
   $('#notiClose').onclick = () => $('#notiSheet').classList.add('hidden');
+  $('#listClose').onclick = () => $('#listSheet').classList.add('hidden');
   setInterval(() => { if (S.me) refreshBell(); }, 30000);
   $('#timerBtn').addEventListener('click', e => { e.stopPropagation(); toggleTimerMenu(); });
   for (const it of $$('#timerMenu [data-sec]')) it.addEventListener('click', () => changeTimer(it.dataset.sec));

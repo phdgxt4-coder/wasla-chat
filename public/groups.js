@@ -166,7 +166,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     box.replaceChildren(...list.map(m => {
       const mine = m.from === S.me;
       const bubble = el('div', { class: 'bubble' });
-      if (!mine) bubble.append(el('small', { class: 'grp-from', text: atUser(m.from) }));
+      if (!mine) bubble.append(el('small', { class: 'grp-from', text: atUser(m.from), onclick: () => openProfile(m.from) }));
       const text = m.deleted ? (mine ? 'مسحت الرسالة دي' : 'الرسالة دي اتمسحت') : (m.dec === null ? 'الرسالة دي مش مفتوحة على الجهاز ده' : m.dec);
       bubble.append(el('p', { class: 'txt' + (m.deleted ? ' gone-txt' : ''), rich: text }));
       if (!m.deleted && (m.reactions || []).length) bubble.append(el('div', { class: 'rx' }, m.reactions.filter(r => r.count > 0).map(r => el('span', { class: 'rx-chip' + (r.mine ? ' on' : ''), text: r.emoji + (r.count > 1 ? ' ' + r.count : '') }))));
@@ -268,7 +268,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     const admin = d.role === 'admin';
     const parts = d.members.map(m => el('div', { class: 'grp-mem' }, [
       el('span', { class: 'avatar sm', text: initial(m.username) }),
-      el('b', { text: atUser(m.username) + (m.role === 'admin' && !m.pending ? ' (أدمن)' : '') + (m.pending ? ' (طلب انضمام)' : '') }),
+      el('b', { class: 'linkish', text: atUser(m.username) + (m.role === 'admin' && !m.pending ? ' (أدمن)' : '') + (m.pending ? ' (طلب انضمام)' : ''), onclick: () => openProfile(m.username) }),
       admin && m.pending ? btn('قبول', () => approve(m)) : null,
       admin && m.pending ? btn('رفض', () => removeMember(m.username), true) : null,
       admin && !m.pending && m.role !== 'admin' ? btn('خليه أدمن', () => makeAdmin(m.username), true) : null,

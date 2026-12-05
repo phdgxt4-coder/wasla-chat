@@ -461,6 +461,19 @@ app.get('/api/me/blocked', requireUser, (req, res) => {
   res.json({ blocked: rows });
 });
 
+// متابعين ومتابَعين: قوائم قابلة للدوس، ومن غير الحساب المحذوف.
+function peopleList(req, res, kind) {
+  const u = db.get("SELECT id, is_private FROM users WHERE username = ? AND is_bot = 0 AND username <> 'deleted-account'", cleanUsername(req.params.username));
+  if (!u) return res.status(404).json({ error: 'user_not_found' });
+  if (u.is_private && u.id !== req.me.id && !isFollowing(req.me.id, u.id)) return res.status(403).json({ error: 'locked' });
+  const rows = kind === 'followers'
+    ? db.all("SELECT u.username, u.name, u.avatar FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND u.is_bot = 0 AND u.username <> 'deleted-account' ORDER BY f.created_at DESC LIMIT 200", u.id)
+    : db.all("SELECT u.username, u.name, u.avatar FROM follows f JOIN users u ON u.id = f.followee_id WHERE f.follower_id = ? AND u.is_bot = 0 AND u.username <> 'deleted-account' ORDER BY f.created_at DESC LIMIT 200", u.id);
+  res.json({ people: rows.map(r => ({ username: r.username, name: r.name, avatar: photoUrl(r.avatar) })) });
+}
+app.get('/api/profile/:username/followers', requireUser, (req, res) => peopleList(req, res, 'followers'));
+app.get('/api/profile/:username/following', requireUser, (req, res) => peopleList(req, res, 'following'));
+
 // End-to-end keys. The server stores the public key and the password-wrapped private key, never the private key.
 app.put('/api/keys', requireUser, (req, res) => {
   const pub = cleanKeyJson(req.body && req.body.publicKey);
@@ -492,18 +505,18 @@ app.get('/api/users', requireUser, (req, res) => {
 
 app.get('/api/contacts', requireUser, (req, res) => {
   const rows = db.all(
-    `SELECT u.id, u.username, u.name, u.is_bot FROM contacts c JOIN users u ON u.id = c.contact_id WHERE c.user_id = ? ORDER BY u.is_bot DESC, u.username`,
+    `SELECT u.id, u.username, u.name, u.avatar, u.is_bot FROM contacts c JOIN users u ON u.id = c.contact_id WHERE c.user_id = ? ORDER BY u.is_bot DESC, u.username`,
     req.me.id
   );
   const out = rows.map(c => {
     // A blocked pair sees only the name: no unread count or last message.
     if (isBlockedEither(req.me.id, c.id)) {
-      return { username: c.username, name: c.name, isBot: !!c.is_bot, unread: 0, last: null };
+      return { username: c.username, name: c.name, avatar: photoUrl(c.avatar), isBot: !!c.is_bot, unread: 0, last: null };
     }
     const last = db.get(`${MSG_SQL} WHERE ((m.from_id = ? AND m.to_id = ?) OR (m.from_id = ? AND m.to_id = ?)) AND NOT EXISTS (SELECT 1 FROM hidden_messages h WHERE h.user_id = ? AND h.kind = 'p' AND h.message_id = m.id) ORDER BY m.id DESC LIMIT 1`, req.me.id, c.id, c.id, req.me.id, req.me.id);
     const unread = unreadCount(req.me.id, c.id);
     return {
-      username: c.username, name: c.name, isBot: !!c.is_bot, unread,
+      username: c.username, name: c.name, avatar: photoUrl(c.avatar), isBot: !!c.is_bot, unread,
       last: last ? { text: last.text, ts: last.ts, mine: last.from_id === req.me.id, enc: !!last.enc, kind: last.kind || 'text' } : null,
     };
   });
