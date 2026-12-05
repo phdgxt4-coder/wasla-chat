@@ -58,9 +58,20 @@
       <div class="row"><div class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg></div><div><b>نفس حسابك</b><span>سجّل دخول بنفس اليوزر والباسورد</span></div></div>
     </section>
 
-    <a class="btn" href="/app/wasla.apk" download="wasla.apk">نزّل التطبيق (APK)</a>
+    <a id="apkDownload" class="btn" href="/app/wasla.apk" download="wasla.apk">نزّل التطبيق (APK)</a>
     <a class="ghost" href="/">أو افتح وصلة من المتصفح</a>
-    <p class="meta">التطبيق لأندرويد. لو بتفتح من الآيفون استخدم «أضف إلى الشاشة الرئيسية» من سفاري.</p>
+    <p id="downloadMeta" class="meta">التطبيق لأندرويد. لو بتفتح من الآيفون استخدم «أضف إلى الشاشة الرئيسية» من سفاري.</p>
   </main>
+  <script>
+    (() => {
+      const ua = navigator.userAgent || '';
+      const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      if (!isIos) return;
+      const download = document.getElementById('apkDownload');
+      const meta = document.getElementById('downloadMeta');
+      if (download) download.remove();
+      if (meta) meta.textContent = 'على الآيفون، افتح وصلة من سفاري ثم اضغط مشاركة ← أضف إلى الشاشة الرئيسية عشان تستخدمها كتطبيق.';
+    })();
+  </script>
 </body>
 </html>
