@@ -1873,6 +1873,8 @@ app.use(express.static(path.join(__dirname, 'public'), {
     if (file.endsWith('.html') || file.endsWith('/app.js')) res.setHeader('Cache-Control', 'no-cache, must-revalidate');
   },
 }));
+// لوحة الإدارة المخفية: بتتركب قبل 404، وأي طلب مش مطابق بيرجع نفس رد 404 بالظبط.
+try { require('./src/admin').mount(app, { db, requireUser }); } catch (e) { log('admin panel: ' + e.message); }
 app.use((req, res) => res.status(404).type('text/plain; charset=utf-8').send('غير موجود'));
 app.use((err, req, res, next) => {
   if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'bad_json' });
