@@ -896,7 +896,7 @@ function storyView(row, viewerId) {
   return {
     id: String(row.id), kind: row.kind || (row.file ? 'photo' : 'text'), bg: Math.max(0, Math.min(5, Number(row.bg_idx) || 0)),
     text: row.text || null, caption: row.caption || null, audience: row.audience === 'followers' ? 'followers' : 'all',
-    media, music_name: row.music_name || null, music_lyrics: row.music_lyrics || null, music_url: musicUrl, music_start: Math.max(0, Math.min(7200, Number(row.music_start) || 0)), created_at: row.created_at,
+    media, music_name: row.music_name || null, music_lyrics: row.music_lyrics || null, music_url: musicUrl, music_start: Math.max(0, Math.min(7200, Number(row.music_start) || 0)), music_len: Math.max(1, Math.min(30, Number(row.music_len) || 30)), created_at: row.created_at,
     viewed: row.user_id === viewerId || !!row.viewed, view_count: row.user_id === viewerId ? Number(row.view_count || 0) : undefined,
   };
 }
@@ -946,7 +946,7 @@ app.post('/api/stories', requireUser, rawImage, (req, res) => {
   const audience = b.audience === 'followers' ? 'followers' : 'all';
   const active = db.get('SELECT COUNT(*) AS n FROM stories WHERE user_id = ? AND expires_at > ?', req.me.id, Date.now());
   if (active.n >= STORY_MAX_ACTIVE) return res.status(429).json({ error: 'story_limit' });
-  let saved = null, text = null, caption = null, bg = 0, trackId = null, musicName = null, musicType = null, musicStart = 0;
+  let saved = null, text = null, caption = null, bg = 0, trackId = null, musicName = null, musicType = null, musicStart = 0, musicLen = 30;
   if (kind === 'text') {
     text = String(b.text || '').trim().slice(0, 300);
     if (!text) return res.status(400).json({ error: 'bad_text' });
@@ -963,12 +963,13 @@ app.post('/api/stories', requireUser, rawImage, (req, res) => {
     if (!track) return res.status(400).json({ error: 'music_not_found' });
     trackId = track.id; musicName = track.title; musicType = track.mime;
     musicStart = Math.max(0, Math.min(7200, Math.floor(Number(b.music_start) || 0)));
+    musicLen = Math.max(1, Math.min(30, Math.floor(Number(b.music_len) || 30)));
   }
   uploadByUser.hit(key);
   const now = Date.now();
-  const info = db.run(`INSERT INTO stories (user_id, file, kind, bg_idx, text, caption, audience, audio_file, audio_type, music_name, music_track_id, music_start, created_at, expires_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)`,
-    req.me.id, saved ? saved.name : '', kind, bg, text, caption, audience, musicType, musicName, trackId, musicStart, now, now + STORY_TTL_MS);
+  const info = db.run(`INSERT INTO stories (user_id, file, kind, bg_idx, text, caption, audience, audio_file, audio_type, music_name, music_track_id, music_start, music_len, created_at, expires_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)`,
+    req.me.id, saved ? saved.name : '', kind, bg, text, caption, audience, musicType, musicName, trackId, musicStart, musicLen, now, now + STORY_TTL_MS);
   const id = Number(info.lastInsertRowid);
   const story = { id, url: saved ? photoUrl(saved.name) : null, ts: now, expiresAt: now + STORY_TTL_MS };
   res.status(201).json(legacyImage ? { story } : { id: String(id) });
@@ -976,7 +977,7 @@ app.post('/api/stories', requireUser, rawImage, (req, res) => {
 
 app.get('/api/stories', requireUser, (req, res) => {
   const rows = db.all(`
-    SELECT s.id, s.user_id, s.file, s.kind, s.bg_idx, s.text, s.caption, s.audience, s.audio_file, s.music_name, s.music_track_id, s.music_start, s.created_at, s.expires_at,
+    SELECT s.id, s.user_id, s.file, s.kind, s.bg_idx, s.text, s.caption, s.audience, s.audio_file, s.music_name, s.music_track_id, s.music_start, s.music_len, s.created_at, s.expires_at,
       (SELECT m.lyrics FROM music_tracks m WHERE m.id = s.music_track_id) AS music_lyrics,
       u.username, u.name, u.avatar, u.is_private,
       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id) AS view_count,

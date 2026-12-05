@@ -98,7 +98,7 @@
 .ws-toast.on{opacity:1}
 `;
 
-  var clipStart = 0, o, root, L, E, MINE = null, groups = [], OTH = [], U, si = 0, raf, t0, el = 0, paused = false, P = {}, au, muted = false, lastU = null;
+  var clipStart = 0, clipLen = 30, freeSeek = false, hold = false, Dc = 6000, o, root, L, E, MINE = null, groups = [], OTH = [], U, si = 0, raf, t0, el = 0, paused = false, P = {}, au, muted = false, lastU = null;
   var mode, img, bg = 0, tr = null, pv = 0, fi = 0, sending = false;
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -152,8 +152,8 @@
     $('wsSHD').onclick = closeSh;
     gestures();
     $('wsEX').onclick = closeEd; $('wsEM').onclick = pickMusic; $('wsEMU').onclick = pickMusic;
-    $('wsMP').oninput = function () { if (au) { au.currentTime = clipStart + (Number(this.value) || 0); updateMusicProgress(); } };
-    function nudge(d) { if (!au) return; var p = Math.max(0, Math.min(MUSIC_WINDOW - 0.1, (au.currentTime - clipStart) + d)); au.currentTime = clipStart + p; updateMusicProgress(); }
+    $('wsMP').oninput = function () { if (au) { freeSeek = true; hold = true; au.currentTime = Number(this.value) || 0; updateMusicProgress(); } };
+    function nudge(d) { if (!au) return; freeSeek = true; hold = true; var dur = isFinite(au.duration) ? au.duration : 1e9; au.currentTime = Math.max(0, Math.min(dur - 0.1, au.currentTime + d)); updateMusicProgress(); }
     $('wsMB').onclick = function () { nudge(-10); }; $('wsMF10').onclick = function () { nudge(10); };
     $('wsPV').onclick = function () { pv = (pv + 1) % AUD.length; paintE(); };
     $('wsSD').onclick = publish;
@@ -205,14 +205,15 @@
   function fmtSec(v) { v = Math.max(0, Math.floor(Number(v) || 0)); return Math.floor(v / 60) + ':' + String(v % 60).padStart(2, '0'); }
   function updateMusicProgress() {
     if (!au || !$('wsMP')) return;
-    var pos = Math.max(0, Math.min(MUSIC_WINDOW, (Number(au.currentTime) || 0) - clipStart));
-    $('wsMP').value = pos; $('wsMO').textContent = fmtSec(pos);
-    if ((Number(au.currentTime) || 0) - clipStart >= MUSIC_WINDOW) au.pause();
+    var ct = Number(au.currentTime) || 0, dur = isFinite(au.duration) ? au.duration : 0;
+    if (dur && Number($('wsMP').max) !== Math.floor(dur)) $('wsMP').max = Math.floor(dur);
+    $('wsMP').value = ct; $('wsMO').textContent = fmtSec(ct);
+    if (!freeSeek && ct >= clipStart + clipLen) au.pause();
   }
-  function playM(url, start) {
+  function playM(url, start, len) {
     if (!au) { au = new Audio(); au.preload = 'metadata'; au.addEventListener('timeupdate', updateMusicProgress); au.addEventListener('timeupdate', tickLy); }
     if (!url || muted) { au.pause(); return; }
-    clipStart = Number(start) || 0;
+    clipStart = Number(start) || 0; clipLen = Math.max(1, Math.min(30, Number(len) || 30)); freeSeek = false; hold = false;
     if (au.getAttribute('data-u') !== url) { au.src = url; au.setAttribute('data-u', url); }
     try { au.currentTime = clipStart; } catch (e) {}
     au.addEventListener('loadedmetadata', function f() { au.removeEventListener('loadedmetadata', f); if (Math.abs(au.currentTime - clipStart) > 1) au.currentTime = clipStart; });
@@ -269,17 +270,17 @@
     $('wsR').placeholder = 'رد على ' + nm(U.user) + '...';
     $('wsB').innerHTML = U.stories.map(function (_, k) { return '<div class="ws-bar"><i style="width:' + (k < si ? 100 : 0) + '%"></i></div>'; }).join('');
     showLy(s);
-    $('wsMs').hidden = !s.music_url; if (s.music_url) { $('wsMt').textContent = s.music_name || 'موسيقى'; $('wsMP').value = 0; $('wsMO').textContent = '0:00'; }
+    $('wsMs').hidden = !s.music_url; if (s.music_url) { $('wsMt').textContent = s.music_name || 'موسيقى'; $('wsMP').max = 30; $('wsMP').value = 0; $('wsMO').textContent = fmtSec(s.music_start || 0); }
     if (me) $('wsVc').textContent = s.view_count || 0;
     else if (!s.viewed) { s.viewed = true; api('/' + s.id + '/view', { method: 'POST' }).catch(function () {}); }
     var cls = lastU !== U ? 'ws-an2' : 'ws-an'; lastU = U;
     stg.classList.remove('ws-an', 'ws-an2'); void stg.offsetWidth; stg.classList.add(cls);
-    playM(s.music_url, s.music_start || 0); el = 0; t0 = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
+    playM(s.music_url, s.music_start || 0, s.music_len || 30); Dc = s.music_url ? Math.max(D, (s.music_len || 30) * 1000 + 600) : D; el = 0; t0 = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
   }
   function tick(n) {
     if (!paused) {
-      el += n - t0; var b = $('wsB').children[si]; if (b) b.firstChild.style.width = Math.min(100, el / D * 100) + '%';
-      if (el >= D) { t0 = n; return nextS(); }
+      if (!hold) el += n - t0; var b = $('wsB').children[si]; if (b) b.firstChild.style.width = Math.min(100, el / Dc * 100) + '%';
+      if (el >= Dc) { t0 = n; return nextS(); }
     }
     t0 = n; raf = requestAnimationFrame(tick);
   }
@@ -385,7 +386,7 @@
     $('wsTX').style.display = t ? 'block' : 'none'; $('wsSW').style.display = t ? 'flex' : 'none'; $('wsEC').style.display = t ? 'none' : 'block';
     $('wsSW').innerHTML = G.map(function (g, i) { return '<i class="' + (i === bg ? 'on' : '') + '" style="background:' + g + '" data-i="' + i + '"></i>'; }).join('');
     $('wsSW').querySelectorAll('i').forEach(function (i) { i.onclick = function () { bg = +i.dataset.i; paintE(); }; });
-    $('wsEMU').hidden = !tr; if (tr) $('wsEMT').textContent = tr.name + (tr.start ? ' • من ' + fmtSec(tr.start) : ''); $('wsPV').textContent = AUD[pv][1];
+    $('wsEMU').hidden = !tr; if (tr) $('wsEMT').textContent = tr.name + ' • ' + fmtSec(tr.start || 0) + ' + ' + (tr.len || 30) + 'ث'; $('wsPV').textContent = AUD[pv][1];
     $('wsFL').style.display = t ? 'none' : 'flex';
     $('wsFL').innerHTML = FIL.map(function (f, i) { return '<button class="' + (i === fi ? 'on' : '') + '" data-i="' + i + '">' + f[0] + '</button>'; }).join('');
     $('wsFL').querySelectorAll('button').forEach(function (b) { b.onclick = function () { fi = +b.dataset.i; paintE(); }; });
@@ -398,7 +399,7 @@
         var found = tracks.filter(function (t) { var z = (t.name + ' ' + (t.artist || '') + ' ' + (t.lyrics || '')).toLocaleLowerCase(); return !q || z.indexOf(q.toLocaleLowerCase()) >= 0; });
         $('wsTL').innerHTML = found.map(function (t, i) { var hit = q ? ' • تطابق في الكلمات' : ''; return item('wsT' + i, '🎶', esc(t.name), esc((t.artist || 'وصلة') + hit)); }).join('') || '<div class="ws-it"><small>لا توجد أغنية مطابقة في مكتبة وصلة.</small></div>';
         found.forEach(function (t, i) {
-          $('wsT' + i).onclick = function () { tr = { id: t.id, name: t.name, url: t.url, lyrics: t.lyrics, start: 0 }; closeSh(); paintE(); pickClip(); };
+          $('wsT' + i).onclick = function () { tr = { id: t.id, name: t.name, url: t.url, lyrics: t.lyrics, start: 0, len: 30 }; closeSh(); paintE(); pickClip(); };
         });
       };
       draw(); $('wsQ').oninput = draw;
@@ -408,15 +409,22 @@
   }
   function pickClip() {
     if (!tr) return;
-    var a = new Audio(); a.preload = 'metadata'; a.src = tr.url; var prev = null;
+    var a = new Audio(); a.preload = 'metadata'; a.src = tr.url; var prev = null, dur = 0;
     function stop() { try { a.pause(); } catch (e) {} clearTimeout(prev); }
-    sheet('<h3>✂️ اختار ٣٠ ثانية من الأغنية</h3><div class="ws-it"><div><b>' + esc(tr.name) + '</b><small id="wsCLs">ابدأ من 0:00 لحد 0:30</small></div></div><input type="range" id="wsCR" min="0" max="0" step="1" value="0" style="width:100%;direction:ltr;accent-color:#8cc0ff"><div style="display:flex;gap:8px;margin-top:10px"><button class="ws-it" id="wsCP" style="flex:1;justify-content:center">▶ جرّب المقطع</button><button class="ws-it" id="wsCOk" style="flex:1;justify-content:center">تمام ✓</button></div>', function () {
-      var r = $('wsCR');
-      function lab() { var v = Number(r.value) || 0; $('wsCLs').textContent = 'ابدأ من ' + fmtSec(v) + ' لحد ' + fmtSec(v + 30); }
-      a.addEventListener('loadedmetadata', function () { var d = Math.floor(a.duration || 0); r.max = Math.max(0, d - 30); r.value = Math.min(tr.start || 0, r.max); lab(); });
-      r.oninput = lab;
-      $('wsCP').onclick = function () { stop(); a.currentTime = Number(r.value) || 0; a.play().catch(function () {}); prev = setTimeout(stop, 30000); };
-      $('wsCOk').onclick = function () { tr.start = Number(r.value) || 0; stop(); closeSh(); paintE(); toast('تم اختيار المقطع'); };
+    sheet('<h3>✂️ اختار المقطع (لحد ٣٠ ثانية)</h3><div class="ws-it"><div><b>' + esc(tr.name) + '</b><small id="wsCLs"></small></div></div>' +
+      '<small>بداية المقطع</small><input type="range" id="wsCR" min="0" max="0" step="1" value="0" style="width:100%;direction:ltr;accent-color:#8cc0ff">' +
+      '<small>طول المقطع: <span id="wsCLn">30</span> ثانية</small><input type="range" id="wsCL" min="1" max="30" step="1" value="30" style="width:100%;direction:ltr;accent-color:#8cc0ff">' +
+      '<div style="display:flex;gap:8px;margin-top:10px"><button class="ws-it" id="wsCB" style="flex:0 0 auto;justify-content:center">-10</button><button class="ws-it" id="wsCP" style="flex:1;justify-content:center">▶ جرّب المقطع</button><button class="ws-it" id="wsCF" style="flex:0 0 auto;justify-content:center">+10</button></div>' +
+      '<button class="ws-it" id="wsCOk" style="width:100%;justify-content:center;margin-top:8px">تمام ✓</button>', function () {
+      var r = $('wsCR'), l = $('wsCL');
+      function lab() { var v = Number(r.value) || 0, n = Number(l.value) || 30; $('wsCLn').textContent = n; $('wsCLs').textContent = 'من ' + fmtSec(v) + ' إلى ' + fmtSec(v + n) + (dur ? ' (طول الأغنية ' + fmtSec(dur) + ')' : ''); }
+      function fit() { if (!dur) return; var n = Math.max(1, Math.min(30, Number(l.value) || 30)); r.max = Math.max(0, Math.floor(dur) - n); if (Number(r.value) > Number(r.max)) r.value = r.max; }
+      a.addEventListener('loadedmetadata', function () { dur = a.duration || 0; l.max = Math.max(1, Math.min(30, Math.floor(dur))); if (Number(l.value) > Number(l.max)) l.value = l.max; l.value = Math.min(Number(l.value), tr.len || 30); fit(); r.value = Math.min(tr.start || 0, r.max); lab(); });
+      r.oninput = lab; l.oninput = function () { fit(); lab(); };
+      function seek(d) { var v = Math.max(0, Math.min(Number(r.max) || 0, (Number(r.value) || 0) + d)); r.value = v; lab(); if (!a.paused) a.currentTime = v; }
+      $('wsCB').onclick = function () { seek(-10); }; $('wsCF').onclick = function () { seek(10); };
+      $('wsCP').onclick = function () { stop(); var n = Number(l.value) || 30; a.currentTime = Number(r.value) || 0; a.play().catch(function () {}); prev = setTimeout(stop, n * 1000); };
+      $('wsCOk').onclick = function () { tr.start = Number(r.value) || 0; tr.len = Number(l.value) || 30; stop(); closeSh(); paintE(); toast('تم اختيار المقطع'); };
     });
     $('wsSHD').addEventListener('click', stop, { once: true });
   }
@@ -448,7 +456,7 @@
     var body = { kind: mode, audience: AUD[pv][0], caption: $('wsEC').value.trim() };
     if (mode === 'text') { body.text = $('wsTX').value.trim(); body.bg = bg; if (!body.text) return toast('اكتب حاجة الأول'); }
     else body.image = await bake();
-    if (tr && tr.id) { body.music_id = tr.id; body.music_start = Math.floor(tr.start || 0); }
+    if (tr && tr.id) { body.music_id = tr.id; body.music_start = Math.floor(tr.start || 0); body.music_len = Math.floor(tr.len || 30); }
     sending = true; $('wsSD').style.opacity = .5;
     try {
       await api('', { method: 'POST', body: JSON.stringify(body) });
