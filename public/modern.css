@@ -228,3 +228,176 @@ html[data-theme] body .icon-btn .badge{box-shadow:0 0 0 2px var(--bg)}
 html[data-theme] body .story .ring{background:conic-gradient(from 220deg,#52d9c4,#e2bd75,#52d9c4);box-shadow:0 6px 18px rgba(82,217,196,.18)}
 html[data-theme] body .story.seen .ring{background:rgba(255,255,255,.16);box-shadow:none}
 html[data-theme] body .story.add .ring{background:var(--m-track);border:1px dashed var(--m-accent-line);box-shadow:none}
+
+/* ======================================================================
+   الجولة الرابعة: الانتقالات والحركة.
+   كلها CSS بس (من غير أي تعديل في الجافاسكريبت)، وبتتقفل بالكامل مع
+   prefers-reduced-motion. الحركة opacity و transform بس عشان تفضل خفيفة.
+   ====================================================================== */
+:root{--m-ease:cubic-bezier(.22,.9,.28,1);--m-spring:cubic-bezier(.34,1.56,.64,1)}
+@keyframes m-fade{from{opacity:0}to{opacity:1}}
+@keyframes m-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes m-pane{from{opacity:0;transform:translateY(10px) scale(.992)}to{opacity:1;transform:none}}
+@keyframes m-sheet{from{transform:translateY(100%)}to{transform:none}}
+@keyframes m-pop{0%{transform:scale(1)}40%{transform:scale(1.22)}100%{transform:scale(1)}}
+@keyframes m-bubble{from{opacity:0;transform:translateY(8px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes m-slide-in{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
+
+/* تغيير التاب: الشاشة الجديدة بتطلع بنعومة بدل ما تتبدّل فجأة */
+html[data-theme] body #app > .pane.on{animation:m-pane .34s var(--m-ease) backwards}
+
+/* دخول الشاشات الكبيرة (دخول/تطبيق) */
+html[data-theme] body .screen:not(.hidden){animation:m-fade .4s var(--m-ease) backwards}
+
+/* القوايم: العناصر بتظهر ورا بعض (أول 8 بس عشان ما تبطّأش) */
+html[data-theme] body #feed > *,
+html[data-theme] body #exRPosts > *,
+html[data-theme] body .prof-items > *,
+html[data-theme] body #contacts > *,
+html[data-theme] body #groupList > *,
+html[data-theme] body .ex-list > *,
+html[data-theme] body .ex-row > *{animation:m-rise .5s var(--m-ease) backwards}
+html[data-theme] body #feed > :nth-child(2),html[data-theme] body .prof-items > :nth-child(2),html[data-theme] body #contacts > :nth-child(2),html[data-theme] body .ex-list > :nth-child(2),html[data-theme] body .ex-row > :nth-child(2){animation-delay:.05s}
+html[data-theme] body #feed > :nth-child(3),html[data-theme] body .prof-items > :nth-child(3),html[data-theme] body #contacts > :nth-child(3),html[data-theme] body .ex-list > :nth-child(3),html[data-theme] body .ex-row > :nth-child(3){animation-delay:.1s}
+html[data-theme] body #feed > :nth-child(4),html[data-theme] body .prof-items > :nth-child(4),html[data-theme] body #contacts > :nth-child(4),html[data-theme] body .ex-list > :nth-child(4),html[data-theme] body .ex-row > :nth-child(4){animation-delay:.15s}
+html[data-theme] body #feed > :nth-child(n+5),html[data-theme] body .prof-items > :nth-child(n+5),html[data-theme] body #contacts > :nth-child(n+5){animation-delay:.2s}
+
+/* البروفايل: الصورة بتنزل بنطّة خفيفة */
+html[data-theme] body #paneMe.on .prof-av{animation:m-fade .5s var(--m-ease) .08s backwards}
+html[data-theme] body #paneMe.on .prof-stats{animation:m-rise .5s var(--m-ease) .12s backwards}
+html[data-theme] body #paneMe.on .prof-actions{animation:m-rise .5s var(--m-ease) .18s backwards}
+
+/* المحادثة: فتح الشات من القايمة + الرسايل الجديدة */
+html[data-theme] body #chatCol.open .chat-in{animation:m-slide-in .3s var(--m-ease) backwards}
+html[data-theme] body .msgs .row:last-child .bubble{animation:m-bubble .28s var(--m-ease) backwards}
+
+/* الشيتات والبوتوم شيت: الخلفية بتتعتّم والكارت بيطلع من تحت */
+html[data-theme] body #notiSheet:not(.hidden),
+html[data-theme] body #listSheet:not(.hidden){animation:m-fade .25s ease backwards}
+html[data-theme] body #notiSheet:not(.hidden) .sheet-card,
+html[data-theme] body #listSheet:not(.hidden) .sheet-card{animation:m-sheet .38s var(--m-ease) backwards}
+html[data-theme] body .cpage:not(.hidden){animation:m-sheet .4s var(--m-ease) backwards}
+html[data-theme] body #reels:not(.hidden){animation:m-fade .3s var(--m-ease) backwards}
+
+/* التفاعل: القلب والحفظ بيقفزوا لما يتفعّلوا */
+html[data-theme] body .like-post.on,
+html[data-theme] body .actions .act.liked{animation:m-pop .38s var(--m-spring)}
+html[data-theme] body .app .rail .act.on .ic{animation:m-pop .4s var(--m-spring)}
+html[data-theme] body .toast.show{animation:m-rise .28s var(--m-ease) backwards}
+
+/* التابات السفلية: أيقونة التاب النشط بترتفع شوية */
+html[data-theme] body #app .tabbar button svg{transition:transform .25s var(--m-spring)}
+html[data-theme] body #app .tabbar button.on svg{transform:translateY(-1px) scale(1.08)}
+html[data-theme] body #app .tabbar .plus-btn:active svg{transform:scale(.9)}
+
+@media (prefers-reduced-motion:reduce){
+  html[data-theme] body *,html[data-theme] body *::before,html[data-theme] body *::after{animation:none !important}
+  html[data-theme] body #app .tabbar button svg{transition:none;transform:none}
+}
+
+/* ======================================================================
+   الجولة الخامسة: التابلت والموبايل بكل أحجامه (بورتريه وعرضي).
+   من 761px وطالع التابات بتبقى شريط جانبي (ده تصميمك الأصلي)، وهنا بنظبطه.
+   ====================================================================== */
+
+/* ---------- تابلت وشاشات أكبر (شريط جانبي) ---------- */
+@media (min-width:761px){
+  html[data-theme] body #app > .tabbar{border-top:0;border-inline-start:1px solid var(--m-line);background:rgba(10,18,32,.7);gap:6px;padding-top:16px}
+  html[data-theme] body #app .tabbar button{min-height:68px;border-radius:18px}
+  html[data-theme] body #app .tabbar button:hover{background:var(--m-track);color:var(--ink)}
+  html[data-theme] body #app .tabbar button.on{background:var(--m-accent-soft)}
+  html[data-theme] body #app > .topbar{padding-inline:clamp(18px,3vw,32px)}
+  html[data-theme] body #app .topbar #meName{opacity:.75}
+
+  /* القراءة: عرض مريح وخط أكبر شوية */
+  html[data-theme] body .post-wrap,
+  html[data-theme] body .ex-wrap{max-width:780px}
+  html[data-theme] body .post-body{font-size:17px}
+  html[data-theme] body .ex-wrap{padding-top:22px}
+  html[data-theme] body .ex-title{font-size:1.9rem}
+  html[data-theme] body .ex-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+
+  /* الشات: قايمة ثابتة العرض + حالة فاضية أحلى */
+  html[data-theme] body #paneChat .side{width:clamp(300px,36%,400px);flex:none;border-inline-end:1px solid var(--m-line);background:rgba(255,255,255,.015)}
+  html[data-theme] body #chatEmpty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+  html[data-theme] body #chatEmpty::before{content:"";width:84px;height:84px;margin-bottom:14px;border-radius:28px;border:1px solid var(--m-accent-line);background:radial-gradient(circle at 30% 25%,rgba(82,217,196,.35),rgba(82,217,196,.06)),var(--m-track);box-shadow:0 14px 40px rgba(82,217,196,.12)}
+  html[data-theme] body #chatEmpty h2{font-size:1.3rem}
+
+  /* البروفايل: كارت متوسّط والغلاف بزوايا ناعمة */
+  html[data-theme] body #paneMe .prof,
+  html[data-theme] body #profHost .prof{max-width:900px}
+  html[data-theme] body #profCover.cover{height:clamp(200px,26vw,280px);border-radius:0 0 30px 30px;overflow:hidden}
+  html[data-theme] body #paneMe .prof-av,
+  html[data-theme] body #profHost .prof-av{width:124px;height:124px}
+  html[data-theme] body #paneMe .prof-head,
+  html[data-theme] body #profHost .prof-head{margin-top:-62px;padding-inline:clamp(20px,4vw,40px)}
+  html[data-theme] body #paneMe .prof-stats,
+  html[data-theme] body #profHost .prof-stats,
+  html[data-theme] body #paneMe .prof-actions,
+  html[data-theme] body #profHost .prof-actions,
+  html[data-theme] body #paneMe .prof-grid,
+  html[data-theme] body #profHost .prof-grid{margin-inline:clamp(20px,4vw,40px)}
+  html[data-theme] body #paneMe .prof-actions,
+  html[data-theme] body #profHost .prof-actions{padding-inline:0}
+  html[data-theme] body #paneMe .prof-grid,
+  html[data-theme] body #profHost .prof-grid{grid-template-columns:repeat(3,1fr)}
+
+  /* الإعدادات والشيتات */
+  html[data-theme] body #paneSettings .set{max-width:720px}
+  html[data-theme] body .sheet-card{max-width:520px;border-radius:28px;border-bottom:1px solid var(--m-line)}
+  html[data-theme] body #notiSheet,html[data-theme] body #listSheet{align-items:center}
+}
+
+/* تابلت بورتريه تحديداً: الشريط الجانبي أنحف عشان المحتوى ياخد مساحته */
+@media (min-width:761px) and (max-width:1023px){
+  html[data-theme] body #app > .tabbar{padding-inline:6px}
+  html[data-theme] body #app .tabbar button{font-size:.68rem}
+  html[data-theme] body #paneChat .side{width:clamp(280px,40%,340px)}
+}
+
+/* شاشات واسعة: خلفية جانبية هادية بدل الفراغ الفاضي */
+@media (min-width:1281px){
+  html[data-theme] body{background:radial-gradient(60% 50% at 50% 0%,rgba(82,217,196,.07),transparent 70%),linear-gradient(180deg,#0d1625,var(--bg))}
+  html[data-theme] body #app{border-inline:1px solid var(--m-line);box-shadow:0 0 80px rgba(0,0,0,.35)}
+}
+
+/* ---------- موبايل صغير (360px وأقل) ---------- */
+@media (max-width:380px){
+  html[data-theme] body .ex-title{font-size:1.4rem}
+  html[data-theme] body .post{padding:14px 12px 12px}
+  html[data-theme] body .post-body{font-size:15.5px}
+  html[data-theme] body #paneMe .prof-av,
+  html[data-theme] body #profHost .prof-av{width:92px;height:92px}
+  html[data-theme] body #paneMe .prof-head,
+  html[data-theme] body #profHost .prof-head{margin-top:-46px;gap:10px;padding-inline:14px}
+  html[data-theme] body #paneMe .prof-stats,
+  html[data-theme] body #profHost .prof-stats,
+  html[data-theme] body #paneMe .prof-grid,
+  html[data-theme] body #profHost .prof-grid{margin-inline:14px}
+  html[data-theme] body #paneMe .prof-actions,
+  html[data-theme] body #profHost .prof-actions{padding-inline:14px}
+  html[data-theme] body #paneMe .prof-stats b,
+  html[data-theme] body #profHost .prof-stats b{font-size:1.25rem}
+  html[data-theme] body #paneMe .prof-actions label,
+  html[data-theme] body #paneMe .prof-actions .mini,
+  html[data-theme] body #profHost .prof-actions label,
+  html[data-theme] body #profHost .prof-actions .mini{min-height:40px;padding-inline:12px;font-size:.82rem}
+  html[data-theme] body .feed-tabs,html[data-theme] body .side-tabs,html[data-theme] body .ex-tabs{margin-inline:10px}
+  html[data-theme] body .chat-filters,html[data-theme] body .ex-filters{padding-inline:10px}
+  html[data-theme] body #paneChat .contact{margin-inline:6px;padding-inline:10px}
+}
+
+/* ---------- موبايل عرضي (ارتفاع قليل) ---------- */
+@media (max-height:520px) and (orientation:landscape){
+  html[data-theme] body #app > .topbar{min-height:52px;padding-block:6px}
+  html[data-theme] body #app .tabbar button span{display:none}
+  html[data-theme] body #app .tabbar button{min-height:44px}
+  html[data-theme] body #profCover.cover{height:120px}
+  html[data-theme] body .ex-title{margin-block:2px 8px;font-size:1.3rem}
+  html[data-theme] body #paneMe .prof-head,
+  html[data-theme] body #profHost .prof-head{margin-top:-40px}
+  html[data-theme] body #paneMe .prof-av,
+  html[data-theme] body #profHost .prof-av{width:80px;height:80px}
+  html[data-theme] body .sheet-card{max-height:96vh}
+  html[data-theme] body .cp-body{padding-block:8px}
+}
