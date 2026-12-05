@@ -50,3 +50,12 @@
 
 .pub-page .tabbar { position: sticky; bottom: 0; z-index: 6; }
 .pub-page .tabbar .plus-btn.on { box-shadow: 0 8px 22px var(--glow); }
+
+/* الشريط السفلي بنفس شكل شريط الموقع (نسخة مستقلة عشان الصفحة مش جوه #app) */
+.pub-page .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; align-items: center; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg2); }
+.pub-page .tabbar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 54px; border: 0; border-radius: 16px; background: transparent; color: var(--muted); font-weight: 700; font-size: .82rem; }
+.pub-page .tabbar button svg { width: 22px; height: 22px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pub-page .tabbar button.on { color: var(--accent); }
+.pub-page .tabbar .plus-btn { justify-self: center; align-self: center; width: 56px; height: 56px; min-height: 56px; padding: 0; border-radius: 50%; background: var(--accent); color: var(--accent-ink); box-shadow: 0 8px 22px var(--glow); transform: translateY(-14px); }
+.pub-page .tabbar .plus-btn svg { width: 26px; height: 26px; stroke-width: 2.4; }
+.pub-page .tabbar .plus-btn span { font-size: .72rem; }
