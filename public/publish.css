@@ -81,5 +81,11 @@
 
 /* جوه التطبيق (embed): شريط التطبيق السفلي هو الظاهر، فبنخفي بتاعنا */
 body.embed .tabbar { display: none !important; }
+/* جوه الشل: مفيش لوجو الموقع ولا سهم رجوع — الشل عنده الاتنين، واللي فاضل هو اللي يخص النشر. */
+body.embed .pub-top .brand, body.embed #pubBack { display: none !important; }
+.pub-close { display: none; }
+body.embed .pub-close { display: inline-flex; align-items: center; justify-content: center; }
+body.embed .pub-top { justify-content: flex-end; }
+body.embed .pub-top .cp-status { margin-inline-start: 0; margin-inline-end: auto; max-width: 60%; }
 body.embed .pub-top { position: sticky; }
 body.embed .pub-shell { min-height: 100dvh; }

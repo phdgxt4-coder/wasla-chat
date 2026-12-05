@@ -257,6 +257,7 @@
     $('#pubGo').onclick = publish;
     $('#pubCancel').onclick = function () { if (state.abort) { try { state.abort.abort(); } catch (e) {} } };
     $('#pubBack').onclick = closeSelf;
+    $('#pubClose').onclick = closeSelf;
     // الأغنية
     $('#pubMusicBtn').onclick = function () { $('#pubPick').classList.remove('hidden'); $('#pubPickQ').value = ''; searchTracks(''); };
     $('#pubPickX').onclick = function () { $('#pubPick').classList.add('hidden'); };
