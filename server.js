@@ -1146,7 +1146,7 @@ app.delete('/api/stories/:id', requireUser, (req, res) => {
 // بوست الفيديو اللي لينكه مش فيديو (ملف صوت اتحمّل بالغلط وقت الاستيراد) مايظهرش في أي قايمة.
 // مفيش حاجة بتتمسح: الصف بيفضل مكانه وبيظهر تاني أول ما اللينك يتصلح.
 const PLAYABLE_VIDEO = "(p.kind <> 'video' OR p.video_url LIKE '%.mp4' OR p.video_url LIKE '%.m4v' OR p.video_url LIKE '%.mov' OR p.video_url LIKE '%.webm')";
-const FEED_SQL = `SELECT p.id, p.user_id, p.kind, p.body, p.file, p.video_url, p.video_host, p.shares, p.created_at, u.username, u.name, u.avatar, p.music_start AS mstart, p.music_len AS mlen,
+const FEED_SQL = `SELECT p.id, p.user_id, p.kind, p.body, p.file, p.photo_w AS pw, p.photo_h AS ph, p.video_url, p.video_host, p.shares, p.created_at, u.username, u.name, u.avatar, p.music_start AS mstart, p.music_len AS mlen,
   m.id AS mid, m.title AS mtitle, m.artist AS martist, m.lyrics AS mlyrics,
   (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id) AS likes,
   (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id AND l.user_id = ?) AS liked,
@@ -1155,7 +1155,7 @@ const FEED_SQL = `SELECT p.id, p.user_id, p.kind, p.body, p.file, p.video_url, p
 const viewPost = (r, meId) => ({
   video: r.video_url || null,
   videoHost: r.video_host || null,
-  id: r.id, kind: r.kind, body: r.body, photo: photoUrl(r.file), ts: r.created_at,
+  id: r.id, kind: r.kind, body: r.body, photo: photoUrl(r.file), photoW: r.pw || null, photoH: r.ph || null, ts: r.created_at,
   author: { ...userBrief(r), following: isFollowing(meId, r.user_id) },
   likes: r.likes, liked: r.liked > 0, comments: r.comments, mine: r.user_id === meId,
   saves: db.get('SELECT COUNT(*) AS n FROM post_saves WHERE post_id = ?', r.id).n,
@@ -1301,7 +1301,8 @@ app.post('/api/posts/photo', requireUser, rawImage, (req, res) => {
   const clip = postClip(req.query.music_start, req.query.music_len);
   const pt = uploadToken(req);
   if (pt && cancelledUploads.has(pt)) { cancelledUploads.delete(pt); return log('photo upload cancelled by client, post skipped: ' + req.me.id); }
-  const info = db.run("INSERT INTO posts (user_id, kind, body, file, created_at, music_track_id, music_start, music_len) VALUES (?, 'photo', ?, ?, ?, ?, ?, ?)", req.me.id, caption, saved.name, Date.now(), musicId, clip.start, clip.len);
+  const dims = uploads.imageSize(req.body, saved.ext) || { w: null, h: null };
+  const info = db.run("INSERT INTO posts (user_id, kind, body, file, photo_w, photo_h, created_at, music_track_id, music_start, music_len) VALUES (?, 'photo', ?, ?, ?, ?, ?, ?, ?, ?)", req.me.id, caption, saved.name, dims.w, dims.h, Date.now(), musicId, clip.start, clip.len);
   postTags.saveTags(db, Number(info.lastInsertRowid), caption);
   res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
 });

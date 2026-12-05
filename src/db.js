@@ -31,6 +31,8 @@ const POST_COLUMNS = {
   video_url: 'TEXT',
   video_host: 'TEXT',
   shares: 'INTEGER NOT NULL DEFAULT 0', // how many times the reel was sent in a message
+  photo_w: 'INTEGER', // عرض الصورة بالبكسل (بنحجزه في الصفحة قبل ما الصورة تنزل)
+  photo_h: 'INTEGER',
 };
 
 // Message columns added later: kind (text or voice), file (voice blob name), enc (1 = end-to-end ciphertext).

@@ -1255,10 +1255,14 @@ function buildPost(p) {
   ]));
   if (p.body) card.append(el('p', { class: 'post-body', rich: p.body }));
   if (p.music) card.append(buildPostMusic(p.music));
-  if (p.photo) card.append(el('img', { class: 'post-img', src: p.photo, alt: 'صورة من ' + name, loading: 'lazy', decoding: 'async' }));
+  if (p.photo) {
+    // المقاس من السيرفر بيرسم مساحة الصورة قبل ما تنزل، فالصفحة مابتنطشش وهي بتحمّل.
+    const dims = p.photoW && p.photoH ? { width: String(p.photoW), height: String(p.photoH) } : {};
+    card.append(el('img', Object.assign({ class: 'post-img', src: p.photo, alt: 'صورة من ' + name, loading: 'lazy', decoding: 'async' }, dims)));
+  }
   if (p.video) {
     // الكارت صورة مش مشغّل: صورة أول فريم فوق، والفيديو نفسه مستخبي لحد ما المستخدم يدوس.
-    // البوستر بييجي من عندنا (سيرفرنا بيجيبه من كلاوديناري ويكاشه) عشان يتحمّل same-origin.
+    // البوستر: /api/poster/:id بيعمل تحويل لرابط كلاوديناري، والمتصفح بيجيبه منهم مباشرة (مفيش كاش عندنا).
     const poster = p.video && reelPoster(p.video) ? '/api/poster/' + p.id : '';
     const wrap = el('div', { class: 'post-video-wrap' });
     const v = el('video', { class: 'post-video hidden', src: p.video, controls: '', playsinline: '', preload: 'none' });

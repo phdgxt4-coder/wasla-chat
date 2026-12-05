@@ -432,7 +432,7 @@ body {
 #paneChat .chat-filters { gap: 6px; padding: 8px 14px 12px; }
 #paneChat .chat-filters button { min-height: 36px; padding-inline: 12px; border-color: transparent; background: #f1eee7; color: var(--muted); font-size: .8rem; }
 #paneChat .chat-filters button.on { background: #e1eee7; color: var(--accent); box-shadow: none; }
-#paneChat .contacts { gap: 5px; padding: 4px 10px 14px; }
+#paneChat .contacts { gap: 5px; padding: 4px 10px 14px; overflow-x: hidden; }
 #paneChat .contact { min-height: 72px; border: 1px solid transparent; border-radius: 16px; }
 #paneChat .contact:hover { background: #f1f3ee; }
 #paneChat .contact.on { border-color: #d9e8de; background: #edf4ee; }
@@ -499,7 +499,7 @@ body {
 #paneFeed .who small { color: var(--muted); }
 #paneFeed .linkish { color: #315d50; }
 #paneFeed .post-body { margin-top: 13px; color: #273a34; font-size: 1rem; line-height: 1.9; }
-#paneFeed .post-img { border-radius: 16px; background: #eee9df; }
+#paneFeed .post-img { border-radius: 16px; background: #eee9df; height: auto; }
 #paneFeed .actions { gap: 8px; padding-top: 11px; border-top: 1px solid #eee9df; }
 #paneFeed .act { border-color: transparent; background: #f3f1eb; color: #596a63; }
 #paneFeed .act.on { border-color: #f0d6d6; background: #fff2f1; color: #b75059; }

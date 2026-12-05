@@ -37,4 +37,43 @@ function filePath(dir, name) {
   return path.join(dir, name);
 }
 
-module.exports = { MAX_BYTES, MIME, sniffImage, saveImage, filePath, NAME_RE };
+// مقاس الصورة من الهيدر نفسه (من غير أي مكتبة): عشان الويب يحجز مساحة الصورة قبل ما تنزل.
+// بيرجع { w, h } أو null لو المقاس مش مقروء.
+function imageSize(buf, ext) {
+  try {
+    let size = null;
+    if (ext === 'png') {
+      if (buf.length < 24) return null;
+      size = { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) };
+    } else if (ext === 'gif') {
+      if (buf.length < 10) return null;
+      size = { w: buf.readUInt16LE(6), h: buf.readUInt16LE(8) };
+    } else if (ext === 'webp') {
+      if (buf.length < 30) return null;
+      const fmt = buf.slice(12, 16).toString('latin1');
+      if (fmt === 'VP8X') size = { w: 1 + buf.readUIntLE(24, 3), h: 1 + buf.readUIntLE(27, 3) };
+      else if (fmt === 'VP8L') { const b = buf.readUInt32LE(21); size = { w: (b & 0x3fff) + 1, h: ((b >> 14) & 0x3fff) + 1 }; }
+      else if (fmt === 'VP8 ') size = { w: buf.readUInt16LE(26) & 0x3fff, h: buf.readUInt16LE(28) & 0x3fff };
+    } else if (ext === 'jpg') {
+      let i = 2;
+      while (i + 9 < buf.length) {
+        if (buf[i] !== 0xff) { i++; continue; }
+        const m = buf[i + 1];
+        if (m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7)) { i += 2; continue; }
+        const len = buf.readUInt16BE(i + 2);
+        if (len < 2) return null;
+        if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) {
+          size = { w: buf.readUInt16BE(i + 7), h: buf.readUInt16BE(i + 5) };
+          break;
+        }
+        i += 2 + len;
+      }
+    }
+    if (!size) return null;
+    const w = Math.round(size.w), h = Math.round(size.h);
+    if (!(w > 0 && h > 0 && w < 20000 && h < 20000)) return null;
+    return { w: w, h: h };
+  } catch (_) { return null; }
+}
+
+module.exports = { MAX_BYTES, MIME, sniffImage, saveImage, imageSize, filePath, NAME_RE };
