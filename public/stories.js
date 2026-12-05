@@ -216,6 +216,7 @@
     clipStart = Number(start) || 0; clipLen = Math.max(1, Math.min(30, Number(len) || 30)); freeSeek = false; hold = false;
     if (au.getAttribute('data-u') !== url) { au.src = url; au.setAttribute('data-u', url); }
     try { au.currentTime = clipStart; } catch (e) {}
+    if (window.WaslaAudio) window.WaslaAudio.own(au);
     au.addEventListener('loadedmetadata', function f() { au.removeEventListener('loadedmetadata', f); if (Math.abs(au.currentTime - clipStart) > 1) au.currentTime = clipStart; });
     au.play().catch(function () {});
   }
@@ -409,7 +410,7 @@
   }
   function pickClip() {
     if (!tr) return;
-    var a = new Audio(); a.preload = 'metadata'; a.src = tr.url; var prev = null, dur = 0;
+    var a = new Audio(); a.preload = 'auto'; a.src = tr.url; var lastSeek = 0; var prev = null, dur = 0;
     function stop() { try { a.pause(); } catch (e) {} clearTimeout(prev); }
     sheet('<h3>✂️ اختار المقطع (لحد ٣٠ ثانية)</h3><div class="ws-it"><div><b>' + esc(tr.name) + '</b><small id="wsCLs"></small></div></div>' +
       '<small>بداية المقطع</small><input type="range" id="wsCR" min="0" max="0" step="1" value="0" style="width:100%;direction:ltr;accent-color:#8cc0ff">' +
@@ -419,11 +420,17 @@
       var r = $('wsCR'), l = $('wsCL');
       function lab() { var v = Number(r.value) || 0, n = Number(l.value) || 30; $('wsCLn').textContent = n; $('wsCLs').textContent = 'من ' + fmtSec(v) + ' إلى ' + fmtSec(v + n) + (dur ? ' (طول الأغنية ' + fmtSec(dur) + ')' : ''); }
       function fit() { if (!dur) return; var n = Math.max(1, Math.min(30, Number(l.value) || 30)); r.max = Math.max(0, Math.floor(dur) - n); if (Number(r.value) > Number(r.max)) r.value = r.max; }
-      a.addEventListener('loadedmetadata', function () { dur = a.duration || 0; l.max = Math.max(1, Math.min(30, Math.floor(dur))); if (Number(l.value) > Number(l.max)) l.value = l.max; l.value = Math.min(Number(l.value), tr.len || 30); fit(); r.value = Math.min(tr.start || 0, r.max); lab(); });
-      r.oninput = lab; l.oninput = function () { fit(); lab(); };
-      function seek(d) { var v = Math.max(0, Math.min(Number(r.max) || 0, (Number(r.value) || 0) + d)); r.value = v; lab(); if (!a.paused) a.currentTime = v; }
+      function endAt() { return (Number(r.value) || 0) + (Number(l.value) || 30); }
+      a.addEventListener('timeupdate', function () { if (!a.paused && a.currentTime >= endAt()) stop(); });
+      a.addEventListener('loadedmetadata', function () { dur = a.duration || 0; l.max = Math.max(1, Math.min(30, Math.floor(dur))); l.value = Math.min(Number(l.value), tr.len || 30, Number(l.max)); fit(); r.value = Math.min(tr.start || 0, r.max); lab(); a.currentTime = Number(r.value) || 0; a.play().catch(function () {}); });
+      // moving the start slider jumps the audio right away
+      function pstart() { if (window.WaslaAudio) window.WaslaAudio.own(a); a.play().catch(function () {}); }
+      r.oninput = function () { lab(); var n = Date.now(); if (n - lastSeek > 120) { lastSeek = n; a.currentTime = Number(r.value) || 0; } if (a.paused) pstart(); };
+      r.onchange = function () { a.currentTime = Number(r.value) || 0; };
+      l.oninput = function () { fit(); lab(); a.currentTime = Number(r.value) || 0; };
+      function seek(d) { var v = Math.max(0, Math.min(Number(r.max) || 0, (Number(r.value) || 0) + d)); r.value = v; lab(); a.currentTime = v; if (a.paused) pstart(); }
       $('wsCB').onclick = function () { seek(-10); }; $('wsCF').onclick = function () { seek(10); };
-      $('wsCP').onclick = function () { stop(); var n = Number(l.value) || 30; a.currentTime = Number(r.value) || 0; a.play().catch(function () {}); prev = setTimeout(stop, n * 1000); };
+      $('wsCP').onclick = function () { a.currentTime = Number(r.value) || 0; pstart(); };
       $('wsCOk').onclick = function () { tr.start = Number(r.value) || 0; tr.len = Number(l.value) || 30; stop(); closeSh(); paintE(); toast('تم اختيار المقطع'); };
     });
     $('wsSHD').addEventListener('click', stop, { once: true });

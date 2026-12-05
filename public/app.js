@@ -1084,6 +1084,7 @@ function voicePlayer(m) {
         dur.textContent = fmtDur(audio.currentTime) + ' / ' + fmtDur(d);
       });
       audio.addEventListener('ended', () => { playBtn.classList.remove('playing'); audio.currentTime = 0; paintBars(0); dur.textContent = fmtDur(a.d); });
+      if (window.WaslaAudio) window.WaslaAudio.watch(barBox, () => audio);
       return audio;
     })();
     return loading;
@@ -1091,7 +1092,7 @@ function voicePlayer(m) {
   playBtn.addEventListener('click', async () => {
     try {
       const au = await load();
-      if (au.paused) { await au.play(); playBtn.classList.add('playing'); }
+      if (au.paused) { if (window.WaslaAudio) window.WaslaAudio.own(au); await au.play(); playBtn.classList.add('playing'); }
       else { au.pause(); playBtn.classList.remove('playing'); }
     } catch (e) { toast('الرسالة الصوتية مش بتتفتح دلوقتي'); }
   });
@@ -1307,7 +1308,7 @@ function buildPostMusic(m) {
   const play = el('button', { type: 'button', class: 'pm-play', 'aria-label': 'تشغيل', text: '▶' });
   const bar = el('input', { type: 'range', min: '0', max: '100', step: '0.1', value: '0', class: 'pm-bar', 'aria-label': 'موضع الأغنية' });
   const tm = el('small', { class: 'pm-tm', text: '0:00' });
-  const nudge = d => { if (!au) { play.onclick(); } if (au && au.duration) au.currentTime = Math.max(0, Math.min(au.duration - 0.1, au.currentTime + d)); };
+  const nudge = d => { const a = ensure(); if (a.duration) { a.currentTime = Math.max(0, Math.min(a.duration - 0.1, a.currentTime + d)); } };
   const back10 = el('button', { type: 'button', class: 'pm-sk', 'aria-label': 'رجوع ١٠ ثواني', text: '-10', onclick: () => nudge(-10) });
   const fwd10 = el('button', { type: 'button', class: 'pm-sk', 'aria-label': 'تقديم ١٠ ثواني', text: '+10', onclick: () => nudge(10) });
   const ly = el('div', { class: 'pm-ly' + (lrc.length > 1 ? ' lrc' : ''), hidden: '' });
@@ -1319,27 +1320,39 @@ function buildPostMusic(m) {
     ly,
   ]);
   if (plain) ly.textContent = plain;
-  let au = null;
-  const stopOthers = () => { if (postAudio && postAudio !== au) { postAudio.pause(); } };
+  let au = null, pendingFrac = null;
+  const stopOthers = () => { if (window.WaslaAudio) window.WaslaAudio.own(au); else if (postAudio && postAudio !== au) { postAudio.pause(); } };
+  const fs_ = x => Math.floor(x / 60) + ':' + String(Math.floor(x % 60)).padStart(2, '0');
+  const ensure = () => {
+    if (au) return au;
+    au = new Audio(m.url);
+    au.preload = 'auto';
+    au.addEventListener('loadedmetadata', () => {
+      if (pendingFrac !== null && au.duration) { au.currentTime = pendingFrac * au.duration; pendingFrac = null; }
+    });
+    au.addEventListener('timeupdate', () => {
+      if (au.duration && !bar.matches(':active')) bar.value = String((au.currentTime / au.duration) * 100);
+      tm.textContent = fs_(au.currentTime) + (au.duration ? ' / ' + fs_(au.duration) : '');
+      if (lrc.length > 1) {
+        let cur = ''; for (const l of lrc) { if (l.t <= au.currentTime + 0.15) cur = l.x; else break; }
+        if (ly.textContent !== cur) ly.textContent = cur;
+      }
+    });
+    au.addEventListener('pause', () => { play.textContent = '▶'; });
+    au.addEventListener('play', () => { play.textContent = '⏸'; });
+    au.addEventListener('ended', () => { play.textContent = '▶'; bar.value = '0'; });
+    if (window.WaslaAudio) window.WaslaAudio.watch(box, () => au);
+    return au;
+  };
+  // Dragging the bar moves the audio itself right away, even before the first play.
+  const seekFrac = f => {
+    const a = ensure();
+    if (a.duration) a.currentTime = f * a.duration; else pendingFrac = f;
+  };
+  bar.oninput = () => seekFrac(Number(bar.value) / 100);
   play.onclick = () => {
-    if (!au) {
-      au = new Audio(m.url);
-      au.preload = 'metadata';
-      au.addEventListener('timeupdate', () => {
-        if (au.duration) bar.value = String((au.currentTime / au.duration) * 100);
-        const fs_ = x => Math.floor(x / 60) + ':' + String(Math.floor(x % 60)).padStart(2, '0');
-        tm.textContent = fs_(au.currentTime) + (au.duration ? ' / ' + fs_(au.duration) : '');
-        if (lrc.length > 1) {
-          let cur = ''; for (const l of lrc) { if (l.t <= au.currentTime + 0.15) cur = l.x; else break; }
-          if (ly.textContent !== cur) ly.textContent = cur;
-        }
-      });
-      au.addEventListener('pause', () => { play.textContent = '▶'; });
-      au.addEventListener('play', () => { play.textContent = '⏸'; });
-      au.addEventListener('ended', () => { play.textContent = '▶'; bar.value = '0'; });
-      bar.oninput = () => { if (au.duration) au.currentTime = (Number(bar.value) / 100) * au.duration; };
-    }
-    if (au.paused) { stopOthers(); postAudio = au; if (lrc.length > 1) ly.hidden = false; au.play().catch(() => toast('مش قادر يشغل الأغنية')); } else au.pause();
+    const a = ensure();
+    if (a.paused) { stopOthers(); postAudio = a; if (lrc.length > 1) ly.hidden = false; a.play().catch(() => toast('مش قادر يشغل الأغنية')); } else a.pause();
   };
   box._stop = () => { if (au) au.pause(); };
   return box;
