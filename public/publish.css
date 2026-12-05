@@ -1,4 +1,5 @@
 /* صفحة النشر: هي المكان الوحيد للنشر في وصلة. منشور أو ريل أو قصة، وكلها على نفس الشكل. */
+[hidden], .hidden { display: none !important; }
 .pub-page { min-height: 100vh; background: var(--bg); color: var(--ink); }
 .pub-shell { max-width: 640px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
 .pub-shell .cp-body { flex: 1; }

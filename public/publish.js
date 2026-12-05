@@ -32,7 +32,8 @@
     });
     $('#pubTitle').textContent = state.type === 'reel' ? 'ريل جديد' : state.type === 'story' ? 'قصة جديدة' : 'منشور جديد';
     $('#pubHint').textContent = HINT[state.type];
-    $('#pubPickVidWrap').classList.toggle('hidden', state.type === 'story');
+    $('#pubPickImgWrap').classList.toggle('hidden', state.type === 'reel');
+    $('#pubPickVidWrap').classList.toggle('hidden', state.type !== 'reel');
     $('#pubBg').classList.toggle('hidden', !(state.type === 'story' && !state.img));
     var hist = new URLSearchParams(location.search);
     hist.set('type', state.type);
