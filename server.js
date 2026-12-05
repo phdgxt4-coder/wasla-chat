@@ -1011,12 +1011,16 @@ app.post('/api/follow/:username', requireUser, (req, res) => {
   if (!u || u.is_bot) return res.status(404).json({ error: 'user_not_found' });
   if (u.id === req.me.id) return res.status(400).json({ error: 'bad_target' });
   if (isBlockedEither(req.me.id, u.id)) return res.status(403).json({ error: 'blocked' });
+  // Following a public account never needs approval. Following a private account is a request, except when the
+  // follower owns a public account: that follow goes through at once.
+  const meRow = db.get('SELECT is_private FROM users WHERE id = ?', req.me.id);
+  const followerIsPublic = !!meRow && !meRow.is_private;
   let state = 'none'; // followed | requested | none
   db.tx(() => {
     if (isFollowing(req.me.id, u.id)) { db.run('DELETE FROM follows WHERE follower_id = ? AND followee_id = ?', req.me.id, u.id); return; }
     const pending = db.get('SELECT 1 AS x FROM follow_requests WHERE requester_id = ? AND target_id = ?', req.me.id, u.id);
     if (pending) { db.run('DELETE FROM follow_requests WHERE requester_id = ? AND target_id = ?', req.me.id, u.id); return; }
-    if (u.is_private) { db.run('INSERT INTO follow_requests (requester_id, target_id, created_at) VALUES (?, ?, ?)', req.me.id, u.id, Date.now()); state = 'requested'; }
+    if (u.is_private && !followerIsPublic) { db.run('INSERT INTO follow_requests (requester_id, target_id, created_at) VALUES (?, ?, ?)', req.me.id, u.id, Date.now()); state = 'requested'; }
     else { db.run('INSERT INTO follows (follower_id, followee_id, created_at) VALUES (?, ?, ?)', req.me.id, u.id, Date.now()); state = 'followed'; }
   });
   if (state === 'followed') notify(u.id, req.me.id, 'follow', null);

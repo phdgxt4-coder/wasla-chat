@@ -266,6 +266,9 @@ async function main() {
   await call('POST', '/api/posts', { body: 'سر خاص' }, cara.cookie);
   const feedBefore = await call('GET', '/api/feed', undefined, ann.cookie);
   ok(!feedBefore.data.posts.some(p => p.body === 'سر خاص'), 'a private member post is hidden from non-followers in the feed');
+  // Ann is public by default, and a public account's follow of a private account goes through at once. Make her
+  // private so this part tests the request path.
+  await call('PUT', '/api/me/privacy', { private: true }, ann.cookie);
   const req1 = await call('POST', '/api/follow/cara_f', undefined, ann.cookie);
   ok(req1.status === 200 && req1.data.requested === true && req1.data.followed === false, 'following a private account sends a request instead');
   const profLocked = await call('GET', '/api/profile/cara_f', undefined, ann.cookie);

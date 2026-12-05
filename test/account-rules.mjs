@@ -1,5 +1,5 @@
 // Checks for the account rules: inactivity timing, warning email, no-email deletion with posts kept,
-// private posts and profiles hidden from strangers. Part 1 runs the account code on a temp database with a
+// private posts and profiles hidden from strangers, and the follow rules (public accounts and private accounts). Part 1 runs the account code on a temp database with a
 // fake clock. Part 2 runs a real server on a temp data folder. Run: npm test (or node test/account-rules.mjs).
 process.env.NO_PROXY = '127.0.0.1,localhost';
 process.env.no_proxy = '127.0.0.1,localhost';
@@ -217,12 +217,46 @@ try {
   ok(postId && (await call('GET', `/api/posts/${postId}/comments`, undefined, ann.cookie)).status === 404, 'stranger cannot read comments on a private post');
   ok(postId && (await call('POST', `/api/posts/${postId}/comments`, { body: 'hi' }, ann.cookie)).status === 404, 'stranger cannot comment on a private post');
   ok(postId && (await call('POST', `/api/posts/${postId}/like`, undefined, ann.cookie)).status === 404, 'stranger cannot like a private post');
-  await call('POST', '/api/follow/bob_p', undefined, ann.cookie);
-  const approve = await call('POST', '/api/follow-requests/ann_p/approve', undefined, bob.cookie);
-  ok(approve.status === 200, 'owner approves the follow request');
+  // Ann has a public account, so her follow of a private account goes through at once (follow rules below).
+  const followBob = await call('POST', '/api/follow/bob_p', undefined, ann.cookie);
+  ok(followBob.data && followBob.data.followed === true && followBob.data.requested === false, 'a public member follows a private account at once');
   const followerProfile = await call('GET', '/api/profile/bob_p', undefined, ann.cookie);
   ok(followerProfile.data.profile.posts === 1 && followerProfile.data.profile.locked === false, 'a follower sees the full profile');
   ok(postId && (await call('GET', `/api/posts/${postId}/comments`, undefined, ann.cookie)).status === 200, 'a follower can read comments on a private post');
+
+  // Follow rules: a public account takes a follow at once. A private account takes a request, except that the
+  // owner of a public account can follow it at once. A private account can follow a public one at once.
+  const pubK = await call('POST', '/api/signup', { username: 'pub_k', password: PASS });
+  const privL = await call('POST', '/api/signup', { username: 'priv_l', password: PASS });
+  const pubM = await call('POST', '/api/signup', { username: 'pub_m', password: PASS });
+  const privN = await call('POST', '/api/signup', { username: 'priv_n', password: PASS });
+  await call('PUT', '/api/me/privacy', { private: true }, privL.cookie);
+  await call('PUT', '/api/me/privacy', { private: true }, privN.cookie);
+  await call('POST', '/api/posts', { body: 'خاص بليل' }, privL.cookie);
+  const fPublic = await call('POST', '/api/follow/pub_m', undefined, ann.cookie);
+  ok(fPublic.status === 200 && fPublic.data.followed === true && fPublic.data.requested === false, 'following a public account goes through at once');
+  const fAnnPriv = await call('POST', '/api/follow/priv_l', undefined, ann.cookie);
+  ok(fAnnPriv.status === 200 && fAnnPriv.data.followed === true && fAnnPriv.data.requested === false, 'a public member follows a private account at once');
+  const fPubKPriv = await call('POST', '/api/follow/priv_l', undefined, pubK.cookie);
+  ok(fPubKPriv.status === 200 && fPubKPriv.data.followed === true && fPubKPriv.data.requested === false, 'owner of a public account follows a private account without approval');
+  const fPrivPriv = await call('POST', '/api/follow/priv_l', undefined, privN.cookie);
+  ok(fPrivPriv.status === 200 && fPrivPriv.data.requested === true && fPrivPriv.data.followed === false,
+    'a private member following a private account sends a request');
+  const waitingL = await call('GET', '/api/follow-requests', undefined, privL.cookie);
+  const waitingNames = ((waitingL.data && waitingL.data.requests) || []).map(r => r.username);
+  ok(waitingNames.includes('priv_n') && !waitingNames.includes('ann_p') && !waitingNames.includes('pub_k'),
+    'only the follow from a private member waits for approval');
+  const plForK = await call('GET', '/api/profile/priv_l', undefined, pubK.cookie);
+  ok(plForK.data && plForK.data.profile.locked === false && plForK.data.items.some(p => p.body === 'خاص بليل'),
+    'the public owner who follows sees the private profile in full');
+  const fPrivPub = await call('POST', '/api/follow/pub_m', undefined, privL.cookie);
+  ok(fPrivPub.status === 200 && fPrivPub.data.followed === true, 'a private account can follow a public account at once');
+  const approveN = await call('POST', '/api/follow-requests/priv_n/approve', undefined, privL.cookie);
+  ok(approveN.status === 200, 'owner of a private account approves the request');
+  const plForN = await call('GET', '/api/profile/priv_l', undefined, privN.cookie);
+  ok(plForN.data && plForN.data.profile.followed === true && plForN.data.profile.locked === false, 'after approval the requester sees the private profile');
+  const fAgain = await call('POST', '/api/follow/pub_m', undefined, ann.cookie);
+  ok(fAgain.status === 200 && fAgain.data.followed === false && fAgain.data.requested === false, 'following again removes the follow');
 
   // Owner delete with no email: 200, the account is gone, its post stays under the placeholder.
   const delDan = await call('DELETE', '/api/account', undefined, dan.cookie);
