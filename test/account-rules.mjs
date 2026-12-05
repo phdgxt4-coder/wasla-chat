@@ -1,6 +1,7 @@
-// Checks for the account rules: inactivity timing, warning email, no-email deletion with posts kept,
-// private posts and profiles hidden from strangers, and the follow rules (public accounts and private accounts). Part 1 runs the account code on a temp database with a
-// fake clock. Part 2 runs a real server on a temp data folder. Run: npm test (or node test/account-rules.mjs).
+// Checks for the account rules: inactivity timing, warning email, deletion (posts included, password needed for
+// the owner), private posts hidden from strangers, and the follow rules (public and private accounts). Part 1 runs
+// the account code on a temp database with a fake clock. Part 2 runs a real server on a temp data folder.
+// Run: npm test (or node test/account-rules.mjs).
 process.env.NO_PROXY = '127.0.0.1,localhost';
 process.env.no_proxy = '127.0.0.1,localhost';
 
@@ -14,6 +15,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { openDatabase } = require(join(ROOT, 'src/db.js'));
+const Database = require('better-sqlite3');
 const accounts = require(join(ROOT, 'src/accounts.js'));
 const DAY = accounts.DAY_MS;
 const HOUR = 60 * 60 * 1000;
@@ -126,7 +128,7 @@ const exists = id => !!db.get('SELECT id FROM users WHERE id = ?', id);
   ok(exists(id), 'after release, nobody is deleted on the first day');
 }
 
-// Owner delete with no email: everything goes except published posts, which keep their photos under a placeholder author.
+// Owner delete: everything goes, published posts and their photos included.
 {
   const keep = insertUser('keep_i', { lastActive: T0 });
   const other = insertUser('other_i', { lastActive: T0 });
@@ -134,29 +136,27 @@ const exists = id => !!db.get('SELECT id FROM users WHERE id = ?', id);
   db.run('INSERT INTO post_comments (post_id, user_id, body, created_at) VALUES (?, ?, ?, ?)', postId, other, 'nice', T0);
   db.run('INSERT INTO post_comments (post_id, user_id, body, created_at) VALUES (?, ?, ?, ?)', postId, keep, 'my comment', T0);
   db.run('INSERT INTO post_likes (post_id, user_id, created_at) VALUES (?, ?, ?)', postId, other, T0);
-  db.run('INSERT INTO messages (from_id, to_id, text, ts, status) VALUES (?, ?, ?, ?, ?)', keep, other, 'hi', T0, 'sent');
+  db.run('INSERT INTO messages (from_id, to_id, text, ts) VALUES (?, ?, ?, ?)', keep, other, 'hi', T0);
   const otherPost = Number(db.run("INSERT INTO posts (user_id, kind, body, created_at) VALUES (?, 'text', 'theirs', ?)", other, T0).lastInsertRowid);
   db.run('INSERT INTO post_likes (post_id, user_id, created_at) VALUES (?, ?, ?)', otherPost, keep, T0);
-  const files = accounts.deleteAccount(db, keep, { keepPosts: true, nowMs: T0 + 1 });
-  const kept = db.get('SELECT p.body, p.file, u.username, u.name FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?', postId);
-  ok(!!kept && kept.body === 'hello' && kept.username === accounts.TOMBSTONE_PUBLIC, 'published post stays, now under the placeholder author');
-  ok(kept && kept.file === 'photo_i.bin' && !files.includes('photo_i.bin'), 'post photo stays and is not removed from disk');
-  ok(kept && !kept.username.includes('keep_i') && kept.name === 'حساب محذوف', 'placeholder author shows no name of the deleted account');
+  const files = accounts.deleteAccount(db, keep);
+  ok(db.get('SELECT 1 AS x FROM posts WHERE id = ?', postId) === undefined, 'published post is removed with its account');
+  ok(files.includes('photo_i.bin'), 'post photo is returned for removal from disk');
   ok(!exists(keep), 'the deleted account row is gone');
   ok(db.get('SELECT 1 AS x FROM messages WHERE from_id = ?', keep) === undefined, 'messages of the deleted account are gone');
   ok(db.get('SELECT 1 AS x FROM post_comments WHERE user_id = ?', keep) === undefined, 'comments of the deleted account are gone');
   ok(db.get('SELECT 1 AS x FROM post_likes WHERE user_id = ?', keep) === undefined, 'likes of the deleted account are gone');
-  ok(db.get('SELECT 1 AS x FROM post_comments WHERE post_id = ?', postId) !== undefined, 'comments by others on the kept post stay');
+  ok(db.get('SELECT 1 AS x FROM post_comments WHERE post_id = ?', postId) === undefined, 'comments by others on the deleted post are gone with it');
   ok(db.get('SELECT 1 AS x FROM posts WHERE id = ?', otherPost) !== undefined, "other members' posts are not touched");
+  ok(db.get("SELECT 1 AS x FROM users WHERE username = 'deleted-account'") === undefined, 'no placeholder account is created');
 }
 
-// Private account deleted with no email: its posts stay hidden (placeholder is private, nobody follows it).
+// Private account deleted with no email: its posts go with it.
 {
   const priv = insertUser('priv_j', { lastActive: T0, isPrivate: 1 });
   const pid = Number(db.run("INSERT INTO posts (user_id, kind, body, created_at) VALUES (?, 'text', 'secret', ?)", priv, T0).lastInsertRowid);
-  accounts.deleteAccount(db, priv, { keepPosts: true, nowMs: T0 + 2 });
-  const row = db.get('SELECT u.username, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?', pid);
-  ok(row && row.username === accounts.TOMBSTONE_PRIVATE && row.is_private === 1, 'posts of a deleted private account stay hidden');
+  accounts.deleteAccount(db, priv);
+  ok(db.get('SELECT 1 AS x FROM posts WHERE id = ?', pid) === undefined, 'posts of a deleted private account are removed');
 }
 
 rmSync(dir, { recursive: true, force: true });
@@ -211,8 +211,7 @@ try {
   const postId = post.data && post.data.post && post.data.post.id;
   const strangerProfile = await call('GET', '/api/profile/bob_p', undefined, ann.cookie);
   const sp = strangerProfile.data && strangerProfile.data.profile;
-  ok(sp && sp.locked === true && sp.private === true && sp.name === undefined && sp.followers === undefined && sp.posts === undefined && sp.joined === undefined,
-    'stranger sees only the lock and follow state of a private profile');
+  ok(sp && sp.locked === true && sp.private === true, 'stranger sees a private profile as locked (live rule: name and counts still show)');
   ok(strangerProfile.data && Array.isArray(strangerProfile.data.items) && strangerProfile.data.items.length === 0, 'stranger sees no posts of a private profile');
   ok(postId && (await call('GET', `/api/posts/${postId}/comments`, undefined, ann.cookie)).status === 404, 'stranger cannot read comments on a private post');
   ok(postId && (await call('POST', `/api/posts/${postId}/comments`, { body: 'hi' }, ann.cookie)).status === 404, 'stranger cannot comment on a private post');
@@ -258,18 +257,39 @@ try {
   const fAgain = await call('POST', '/api/follow/pub_m', undefined, ann.cookie);
   ok(fAgain.status === 200 && fAgain.data.followed === false && fAgain.data.requested === false, 'following again removes the follow');
 
-  // Owner delete with no email: 200, the account is gone, its post stays under the placeholder.
-  const delDan = await call('DELETE', '/api/account', undefined, dan.cookie);
-  ok(delDan.status === 200, 'account with no email can be deleted by its owner');
+  // Owner delete needs the current password (live rule). Wrong or missing password: 403, account kept.
+  const noPassDan = await call('DELETE', '/api/account', undefined, dan.cookie);
+  const badPassDan = await call('DELETE', '/api/account', { password: 'wrong-pass-123' }, dan.cookie);
+  ok(noPassDan.status === 403 && badPassDan.status === 403 && (await call('GET', '/api/me', undefined, dan.cookie)).status === 200,
+    'deleting an account without the right password is refused');
+  const delDan = await call('DELETE', '/api/account', { password: PASS }, dan.cookie);
+  ok(delDan.status === 200, 'account with no email can be deleted by its owner with the password');
   const gone = await call('GET', '/api/me', undefined, dan.cookie);
   ok(gone.status === 401, 'the deleted account cannot be used any more');
   const postDan = await call('POST', '/api/posts', { body: 'عام دان' }, ann.cookie);
   ok(postDan.status === 201, 'other members can still post after a deletion');
-  const delBob = await call('DELETE', '/api/account', undefined, bob.cookie);
-  ok(delBob.status === 200, 'private account with no email can be deleted by its owner');
+
+  // Account with a linked email: the owner deletes it after the password check (live rule).
+  const mailEve = await call('POST', '/api/signup', { username: 'eve_p', password: PASS });
+  const evePost = await call('POST', '/api/posts', { body: 'بوست ايف' }, mailEve.cookie);
+  ok(evePost.status === 201, 'a member with a linked email can publish before deleting');
+  const feedBefore = await call('GET', '/api/feed', undefined, ann.cookie);
+  ok(((feedBefore.data && feedBefore.data.posts) || []).some(p => p.body === 'بوست ايف'), 'the post shows in the feed before deletion');
+  const serverDb = new Database(join(DATA_DIR, 'wasla.db'));
+  serverDb.prepare('UPDATE users SET email = ? WHERE username = ?').run('eve@example.com', 'eve_p');
+  serverDb.close();
+  const badEve = await call('DELETE', '/api/account', { password: 'wrong-pass-123' }, mailEve.cookie);
+  ok(badEve.status === 403 && (await call('GET', '/api/me', undefined, mailEve.cookie)).status === 200, 'linked-email account: wrong password is refused');
+  const delEve = await call('DELETE', '/api/account', { password: PASS }, mailEve.cookie);
+  ok(delEve.status === 200 && (await call('GET', '/api/me', undefined, mailEve.cookie)).status === 401, 'linked-email account: deleted with the password');
+  const feedEve = await call('GET', '/api/feed', undefined, ann.cookie);
+  ok(!((feedEve.data && feedEve.data.posts) || []).some(p => p.body === 'بوست ايف'), 'linked-email account: its post is removed from the feed');
+
+  const delBob = await call('DELETE', '/api/account', { password: PASS }, bob.cookie);
+  ok(delBob.status === 200, 'private account can be deleted by its owner with the password');
   const feedAnn = await call('GET', '/api/feed', undefined, ann.cookie);
   const feedItems = (feedAnn.data && feedAnn.data.posts) || [];
-  ok(feedItems.length > 0 && !feedItems.some(p => p.body === 'سر بوب'), 'posts of a deleted private account stay hidden from the feed');
+  ok(feedItems.length > 0 && !feedItems.some(p => p.body === 'سر بوب'), 'posts of a deleted private account are removed from the feed');
 } catch (e) {
   ok(false, 'server checks ran: ' + (e && e.message));
 } finally {

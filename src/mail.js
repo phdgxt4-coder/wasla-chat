@@ -85,7 +85,7 @@ async function sendBrevo({ to, subject, text }) {
 }
 
 // Delivers one plain-text email with the first configured sender. Resolves with the mode used; rejects with an Error whose .code says why.
-async function deliver({ to, subject, text }) {
+async function deliver({ to, subject, text, onConsole }) {
   const m = mode();
   if (m === 'brevo') {
     await sendBrevo({ to, subject, text });
@@ -104,6 +104,8 @@ async function deliver({ to, subject, text }) {
   }
   // Production without a sender must not pretend a message was sent.
   if (process.env.NODE_ENV === 'production') throw mailError('not_configured');
+  // Logged right away (before any await) so the code is in the server log as soon as the request is answered.
+  if (onConsole) onConsole();
   return 'console';
 }
 
@@ -112,9 +114,7 @@ async function sendCode({ to, code, purpose, log }) {
   const what = purpose === 'link' ? 'ربط الإيميل بحسابك' : 'استعادة كلمة السر';
   const subject = `وصلة: كود ${what}`;
   const text = `كود التأكيد: ${code}\nالكود صالح لمدة 10 دقايق. لو مش انت اللي طلبته، اتجاهل الرسالة.`;
-  const m = await deliver({ to, subject, text });
-  if (m === 'console' && log) log(`[وصلة - وضع الكونسول] كود ${what}: ${code} (صالح 10 دقايق)`);
-  return m;
+  return deliver({ to, subject, text, onConsole: () => { if (log) log(`[وصلة - وضع الكونسول] كود ${what}: ${code} (صالح 10 دقايق)`); } });
 }
 
 // Warning that an inactive account will be deleted. Sent once per inactive period.

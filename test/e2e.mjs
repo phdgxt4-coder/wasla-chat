@@ -15,7 +15,9 @@ import WebSocket from 'ws';
 import { randomBytes } from 'node:crypto';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = 3400 + Math.floor(Math.random() * 500);
+// Keep the temporary server on a high, fetch-safe port. Some low ports in
+// the old range are rejected by Node's fetch as unsafe ports.
+const PORT = 47000 + Math.floor(Math.random() * 1000);
 const BASE = `http://127.0.0.1:${PORT}`;
 const DATA_DIR = mkdtempSync(join(tmpdir(), 'wasla-test-'));
 const PASS = 'test1234pass';
@@ -133,21 +135,15 @@ async function main() {
   const text = 'QUJDREVGRw==';  // ciphertext from the browser; the server never reads it
   A.send({ type: 'message', to: 'omar_e2e', text, cid, enc: 1 });
   const ack = await A.next(e => e.type === 'ack' && e.cid === cid);
-  ok(!!ack.msg && !!ack.msg.id && ['sent', 'delivered'].includes(ack.msg.status), 'alice gets an ack with the saved message');
+  ok(!!ack.msg && !!ack.msg.id && !Object.hasOwn(ack.msg, 'status'), 'alice gets a saved message ack without a delivery/read status');
   const got = await B.next(e => e.type === 'message' && e.msg.text === text);
   ok(got.msg.from === 'layla_e2e' && got.msg.to === 'omar_e2e', 'bob receives the message in real time');
-  const delivered = await A.next(e => e.type === 'status' && e.status === 'delivered');
-  ok(delivered.ids.includes(ack.msg.id), 'alice sees the delivered tick (two ticks)');
+  ok(!Object.hasOwn(got.msg, 'status'), 'recipient message contains no delivery/read status');
 
   // Typing indicator
   A.send({ type: 'typing', to: 'omar_e2e' });
   const typ = await B.next(e => e.type === 'typing' && e.from === 'layla_e2e');
   ok(!!typ, 'bob sees alice typing');
-
-  // Read receipt
-  B.send({ type: 'read', with: 'layla_e2e' });
-  const readEv = await A.next(e => e.type === 'status' && e.status === 'read');
-  ok(readEv.ids.includes(ack.msg.id), 'alice sees the read tick after bob opens the chat');
 
   // Idempotent resend with the same cid must not create a second message
   A.send({ type: 'message', to: 'omar_e2e', text, cid, enc: 1 });
@@ -165,7 +161,13 @@ async function main() {
   const list = await call('GET', '/api/contacts', undefined, b.cookie);
   const fromAlice = list.data.contacts.find(c => c.username === 'layla_e2e');
   ok(fromAlice && fromAlice.last && fromAlice.last.text === text, 'bob contact list shows the last message');
-  ok(fromAlice && fromAlice.unread === 0, 'unread count is 0 after bob read the chat');
+  ok(fromAlice && fromAlice.unread === 1, 'unread count remains until the local chat cursor is advanced');
+  const cursor = await call('POST', '/api/chats/layla_e2e/read', {}, b.cookie);
+  ok(cursor.status === 200 && cursor.data.unread === 0, 'opening a chat advances only the recipient local unread cursor');
+  const listAfterRead = await call('GET', '/api/contacts', undefined, b.cookie);
+  ok(listAfterRead.data.contacts.find(c => c.username === 'layla_e2e')?.unread === 0, 'unread count is cleared after advancing the local cursor');
+  const ackAfterCursor = await A.next(e => e.type === 'message' && e.msg.id === ack.msg.id).catch(() => null);
+  ok(!ackAfterCursor, 'advancing unread cursor emits no read receipt to the sender');
 
   A.close(); B.close();
   await sleep(200);
@@ -176,7 +178,7 @@ async function main() {
   const login = await call('POST', '/api/login', { username: 'layla_e2e', password: PASS });
   ok(login.status === 200 && login.cookie, 'alice can log in again after restart');
   const hist2 = await call('GET', '/api/messages?with=omar_e2e&limit=100', undefined, login.cookie);
-  ok(hist2.data.messages.length === 1 && hist2.data.messages[0].status === 'read', 'history survives a restart and keeps the read status');
+  ok(hist2.data.messages.length === 1 && !Object.hasOwn(hist2.data.messages[0], 'status'), 'history survives a restart without read/delivery status');
 
   // Wrong password is refused
   const wrong = await call('POST', '/api/login', { username: 'omar_e2e', password: 'wrongpass999' });
@@ -188,10 +190,14 @@ async function main() {
   for (let i = 0; i < 6; i++) last = await call('POST', '/api/login', { username: 'omar_e2e', password: 'wrongpass' + i });
   ok(last.status === 429 && last.data.error === 'too_many', 'the 6th wrong login for the same name is rate limited');
 
-  // Logout kills the session
-  const out = await call('POST', '/api/logout', {}, login.cookie);
-  const me = await call('GET', '/api/me', undefined, login.cookie);
-  ok(out.status === 200 && me.status === 401, 'logout ends the session');
+  // Unlinked logout requires explicit confirmation and deletes that account.
+  const disposable = await call('POST', '/api/signup', { username: 'logout_e2e', password: PASS });
+  const noConfirm = await call('POST', '/api/logout', {}, disposable.cookie);
+  ok(noConfirm.status === 409 && noConfirm.data.requiresConfirmation && (await call('GET', '/api/me', undefined, disposable.cookie)).status === 200, 'unlinked logout warns and keeps the session until confirmed');
+  const out = await call('POST', '/api/logout', { deleteUnlinked: true }, disposable.cookie);
+  const me = await call('GET', '/api/me', undefined, disposable.cookie);
+  const deletedLogin = await call('POST', '/api/login', { username: 'logout_e2e', password: PASS });
+  ok(out.status === 200 && me.status === 401 && deletedLogin.status === 401, 'confirmed logout deletes an unlinked account and ends the session');
 
   // Security headers
   const page = await fetch(BASE + '/');
@@ -381,14 +387,18 @@ async function extraChecks(linkedCookie) {
   const cl = await call('GET', `/api/posts/${pid}/comments`, undefined, m.cookie);
   ok(cl.data.comments[0].likes === 0 && cl.data.comments[0].liked === false, 'comment list shows the like state');
 
-  const del = await call('DELETE', '/api/account', undefined, kareem.cookie);
-  ok(del.status === 200, 'an account with no Gmail linked can be deleted');
+  const badDel = await call('DELETE', '/api/account', { password: 'wrong-pass-123' }, kareem.cookie);
+  ok(badDel.status === 403 && badDel.data.error === 'wrong_password', 'account delete is refused without the right password');
+  const noPassDel = await call('DELETE', '/api/account', undefined, kareem.cookie);
+  ok(noPassDel.status === 403, 'account delete without a password is refused');
+  const del = await call('DELETE', '/api/account', { password: PASS }, kareem.cookie);
+  ok(del.status === 200, 'an account with no Gmail linked can be deleted with the password');
   const gone = await call('POST', '/api/login', { username: 'kareem_e2e', password: PASS });
   ok(gone.status === 401, 'a deleted account cannot sign in');
-  const keep = await call('DELETE', '/api/account', undefined, linkedCookie);
-  ok(keep.status === 403 && keep.data.error === 'email_linked', 'an account with Gmail linked is kept');
+  const keep = await call('DELETE', '/api/account', { password: 'newpass5678' }, linkedCookie); // layla's password after the reset above
+  ok(keep.status === 200, 'an account with Gmail linked can be deleted after password verification');
   const still = await call('GET', '/api/me', undefined, linkedCookie);
-  ok(still.status === 200, 'the linked account stays signed in after the refused delete');
+  ok(still.status === 401, 'deleting the linked account invalidates its session');
   await socialChecks(m.cookie, n.cookie, M, N);
   M.ws.close(); N.ws.close();
 }
@@ -440,6 +450,12 @@ async function socialChecks(mc, nc, M, N) {
 
   const b1 = await call('POST', '/api/block/nour_e2e', undefined, mc);
   ok(b1.status === 200 && b1.data.blocked === true, 'a member can block another member');
+  const blockedPost = await call('POST', '/api/posts', { body: 'بوست بعد الحظر' }, nc);
+  const blockedPostId = blockedPost.data.post.id;
+  const blockedHistory = await call('GET', '/api/messages?with=nour_e2e', undefined, mc);
+  const blockedComments = await call('GET', `/api/posts/${blockedPostId}/comments`, undefined, mc);
+  const blockedLike = await call('POST', `/api/posts/${blockedPostId}/like`, undefined, mc);
+  ok(blockedHistory.status === 404 && blockedComments.status === 404 && blockedLike.status === 404, 'blocked members cannot access private messages or posts by direct id');
   const hidden = await call('GET', '/api/users?q=mona_e2e', undefined, nc);
   ok(hidden.status === 200 && !hidden.data.users.some(u => u.username === 'mona_e2e'), 'a blocked member is hidden from search both ways');
   const followBlocked = await call('POST', '/api/follow/mona_e2e', undefined, nc);

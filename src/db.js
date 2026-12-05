@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 
-// Columns added after the first release. Existing databases get them on boot; nothing is dropped.
+// Columns added after the first release. Existing databases are migrated on boot.
 const USER_COLUMNS = {
   avatar: 'TEXT',        // uploaded file name of the profile photo (in the uploads folder)
   cover: 'TEXT',         // uploaded file name of the cover photo
@@ -13,12 +13,10 @@ const USER_COLUMNS = {
   pub_key: 'TEXT',       // end-to-end public key (JSON JWK). The server never sees the private key.
   wrapped_key: 'TEXT',   // private key wrapped with a key derived from the password (JSON: salt, iv, ct)
   is_private: 'INTEGER NOT NULL DEFAULT 0', // private account: posts and photos only for followers
-  // Account lifecycle: last time the member opened the app (a signed-in request or a sign-in), the time the
-  // inactivity warning email was sent (cleared when the member is active again), and the time a placeholder
-  // account was made that keeps published posts after their author was deleted.
+  // Account lifecycle: last time the member opened the app (a signed-in request or a sign-in), and the time the
+  // inactivity warning email was sent (cleared when the member is active again).
   last_active: 'INTEGER',
   warned_at: 'INTEGER',
-  deleted_at: 'INTEGER',
 };
 
 // Message columns added later: kind (text or voice), file (voice blob name), enc (1 = end-to-end ciphertext).
@@ -78,7 +76,13 @@ function openDatabase(file) {
       UNIQUE (from_id, cid)
     );
     CREATE INDEX IF NOT EXISTS messages_pair ON messages(from_id, to_id, id);
-    CREATE INDEX IF NOT EXISTS messages_to_status ON messages(to_id, status);
+    CREATE TABLE IF NOT EXISTS chat_reads (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      peer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      last_message_id INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (user_id, peer_id)
+    );
+    CREATE INDEX IF NOT EXISTS chat_reads_peer ON chat_reads(peer_id, user_id);
     CREATE TABLE IF NOT EXISTS posts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -210,6 +214,11 @@ function openDatabase(file) {
   const mHave = new Set(all0(db, 'PRAGMA table_info(messages)').map(r => r.name));
   for (const [col, type] of Object.entries(MESSAGE_COLUMNS)) {
     if (!mHave.has(col)) db.exec(`ALTER TABLE messages ADD COLUMN ${col} ${type}`);
+  }
+  // Read state is a per-chat cursor used only for the recipient's unread badge.
+  // It is never sent to the sender or exposed as a per-message status.
+  if (mHave.has('status')) {
+    db.exec('DROP INDEX IF EXISTS messages_to_status; ALTER TABLE messages DROP COLUMN status;');
   }
 
   // Small helper: prepared statements are cached per SQL string.

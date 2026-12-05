@@ -14,7 +14,8 @@ const ERR = {
   username_taken: 'الاسم ده متاخد، جرب اسم تاني',
   invalid_credentials: 'الاسم أو الباسورد مش صح',
   too_many: 'محاولات كتير، استنى شوية وجرب تاني',
-  not_signed_in: 'لازم تدخل تاني',
+  not_signed_in: 'انتهت الجلسة. سجّل الدخول مرة أخرى.',
+  csrf_rejected: 'تعذر التحقق من مصدر الطلب. حدّث الصفحة وحاول مجددًا.',
   not_found: 'مش لاقيين الحاجة دي',
   user_not_found: 'مش لاقيين الشخص ده',
   not_contact: 'الشخص ده مش في جهات اتصالك',
@@ -27,7 +28,7 @@ const ERR = {
   not_image: 'لازم تختار صورة (JPG أو PNG أو GIF أو WEBP)',
   bad_email: 'الإيميل مش صح',
   email_taken: 'الإيميل ده متربط بحساب تاني',
-  email_linked: 'الحساب ده متربط بإيميل، فمش هيتحذف',
+  logout_will_delete: 'تسجيل الخروج من الحساب غير المرتبط سيحذفه نهائيًا.',
   mail_failed: 'مقدرناش نبعت الكود دلوقتي، جرب بعد شوية',
   bad_code: 'الكود مش صح',
   code_expired: 'الكود خلص، اطلب كود جديد',
@@ -75,6 +76,27 @@ function toast(msg) {
 }
 function setVh() {
   document.documentElement.style.setProperty('--vh', (window.visualViewport ? window.visualViewport.height : innerHeight) + 'px');
+}
+
+const THEME_STORAGE_KEY = 'wasla-theme';
+function applyTheme(theme, persist = true) {
+  const selected = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = selected;
+  document.documentElement.style.colorScheme = selected;
+  const color = selected === 'dark' ? '#09111E' : '#F4F1EA';
+  const themeMeta = $('meta[name="theme-color"]');
+  const schemeMeta = $('meta[name="color-scheme"]');
+  if (themeMeta) themeMeta.content = color;
+  if (schemeMeta) schemeMeta.content = selected;
+  const label = selected === 'dark' ? 'داكن' : 'فاتح';
+  const current = $('#themeCurrent');
+  if (current) current.textContent = label;
+  for (const button of $$('[data-theme-choice]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.themeChoice === selected));
+  }
+  if (persist) {
+    try { localStorage.setItem(THEME_STORAGE_KEY, selected); } catch (e) { /* private browsing may block storage */ }
+  }
 }
 
 // Sync a container's children with a list, keeping nodes whose signature did not change
@@ -164,7 +186,7 @@ const idb = {
 };
 
 const S = {
-  me: null, meKeys: null, timers: new Map(), ctx: null, priv: null, online: new Set(), contacts: [], contactInfo: new Map(),
+  me: null, meKeys: null, timers: new Map(), ctx: null, priv: null, contacts: [], contactInfo: new Map(),
   chat: null, msgs: new Map(), loaded: new Set(), byId: new Map(), peerPub: new Map(), shared: new Map(),
   typingUntil: 0, typingFrom: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], historyBusy: new Set(),
   feed: [], feedMore: true, feedBusy: false, feedScope: 'all', feedSeq: 0, chatFilter: 'all', openComments: new Set(), profileUser: null,
@@ -214,7 +236,9 @@ function setMode(mode) {
   S.mode = mode;
   $('#switchQ').textContent = mode === 'login' ? 'معندكش حساب؟' : 'عندك حساب؟';
   $('#switchBtn').textContent = mode === 'login' ? 'سجّل دلوقتي' : 'ادخل';
+  $('#authTitle').textContent = mode === 'login' ? 'أهلاً بيك تاني' : 'اعمل حساب جديد';
   $('#authSub').textContent = 'خصوصيتك أولاً.. وكل ناسك في مكان واحد';
+  $('#forgot').classList.remove('hidden');
   $('#aGo').textContent = mode === 'login' ? 'دخول' : 'اعمل حسابي';
   $('#aPass').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
   $('#aHint').textContent = mode === 'login' ? '' : 'اسم المستخدم من 3 لـ 20 حرف (إنجليزي صغير، أرقام أو _). الباسورد 8 حروف على الأقل فيه حروف وأرقام.';
@@ -225,7 +249,8 @@ function setMode(mode) {
   $('#aEmailField').classList.toggle('hidden', mode !== 'signup');
   $('#aExplain').classList.toggle('hidden', mode !== 'signup');
   $('#aEmail').value = mode === 'signup' ? $('#aEmail').value : '';
-  $('#forgotBtn').style.visibility = mode === 'login' ? '' : 'hidden';
+  $('#forgotBtn').classList.toggle('hidden', mode !== 'login');
+  $('#rememberRow').classList.toggle('hidden', mode !== 'login');
 }
 
 // After sign-up: the account exists and the session is open. Offer the optional email code step.
@@ -261,33 +286,7 @@ async function mailConfirm() {
 function showAuth() {
   stopSocket();
   setMode('login');
-  if (!introSeen()) {
-    if (reducedMotion()) markIntroSeen();
-    else return playIntro();
-  }
   showOnly('auth');
-}
-
-// The intro plays once on the first open (flag in localStorage). Reduced motion skips it.
-let introTimer = null;
-function introSeen() { try { return localStorage.getItem('wasla-intro-seen') === '1'; } catch (e) { return false; } }
-function markIntroSeen() { try { localStorage.setItem('wasla-intro-seen', '1'); } catch (e) { /* private mode: fine */ } }
-function reducedMotion() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
-function playIntro() {
-  $('#intro').classList.remove('leaving');
-  showOnly('intro');
-  clearTimeout(introTimer);
-}
-function endIntro() {
-  const intro = $('#intro');
-  if (intro.classList.contains('hidden') || intro.classList.contains('leaving')) return;
-  clearTimeout(introTimer);
-  markIntroSeen();
-  // Smooth handoff: the login screen is shown underneath, and the intro fades out over it.
-  for (const s of $$('.screen')) s.classList.toggle('hidden', s.id !== 'auth' && s.id !== 'intro');
-  setMode('login');
-  intro.classList.add('leaving');
-  setTimeout(() => { intro.classList.remove('leaving'); intro.classList.add('hidden'); }, 850);
 }
 
 async function afterSignIn(user, password) {
@@ -325,6 +324,9 @@ function showUnlock(mode) {
 function enterApp() {
   showOnly('app');
   $('#meName').textContent = '@' + S.me;
+  $('#logoutHint').textContent = S.meEmail
+    ? 'حسابك مربوط ببريد مؤكد؛ تسجيل الخروج ينهي الجلسة ويحفظ الحساب وبياناته.'
+    : 'حسابك غير مربوط ببريد مؤكد؛ تسجيل الخروج سيحذف الحساب وبياناته نهائيًا بعد تأكيدك.';
   connect();
   loadContacts();
   loadStories();
@@ -334,9 +336,11 @@ function enterApp() {
 }
 
 async function logoutNow() {
-  try { await api('POST', '/api/logout'); } catch (e) { /* signed out anyway */ }
+  const deletesAccount = !S.meEmail;
+  try { await api('POST', '/api/logout', deletesAccount ? { deleteUnlinked: true } : {}); }
+  catch (e) { toast('تعذر إنهاء الجلسة الآن. تحقق من الاتصال وحاول مرة أخرى.'); return; }
   await forgetKey();
-  S.me = null; S.priv = null; S.contacts = []; S.msgs.clear(); S.loaded.clear(); S.byId.clear(); S.queue = [];
+  S.me = null; S.meEmail = false; S.priv = null; S.contacts = []; S.msgs.clear(); S.loaded.clear(); S.byId.clear(); S.queue = [];
   S.shared.clear(); S.peerPub.clear(); S.chat = null; S.feed = []; S.openComments.clear();
   $('#contacts').replaceChildren(); $('#feed').replaceChildren(); $('#msgs').replaceChildren();
   showAuth();
@@ -346,22 +350,37 @@ async function forgetKey() {
   try { await idb.del('priv:' + S.me); } catch (e) { /* nothing stored */ }
 }
 
-// Logout. Linked accounts just log out. Unlinked accounts get the warning first.
+// Unlinked accounts are intentionally deleted on logout, but only after a specific warning.
 function askLogout() {
-  if (S.meEmail) return logoutNow();
+  if (!S.meEmail && !window.confirm('هذا الحساب غير مربوط بإيميل. تسجيل الخروج سيحذف الحساب وجميع بياناته نهائيًا ولا يمكن التراجع. هل تريد المتابعة؟')) return;
+  logoutNow();
+}
+function askDeleteAccount() {
   $('#warn').classList.remove('hidden');
-  // The warning sits below the buttons on the settings page; bring it into view so the member sees it.
   $('#warn').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
+// The member types the password again; the server checks it before anything is removed.
+function resetWarn() {
+  $('#warnPass').value = '';
+  $('#warnErr').textContent = '';
+}
 async function confirmDelete() {
-  $('#warn').classList.add('hidden');
+  const pass = $('#warnPass').value;
+  const note = $('#warnErr');
+  note.textContent = '';
+  if (!pass) return (note.textContent = 'اكتب الباسورد الأول');
+  $('#warnYes').disabled = true;
   try {
-    await api('DELETE', '/api/account');
+    await api('DELETE', '/api/account', { password: pass });
+    $('#warn').classList.add('hidden');
+    resetWarn();
     toast('الحساب اتحذف');
     await forgetKey();
     S.me = null; S.priv = null;
     showAuth();
-  } catch (e) { toast(errText(e)); }
+  } catch (e) {
+    note.textContent = errText(e);
+  } finally { $('#warnYes').disabled = false; }
 }
 
 // ---------- auth form ----------
@@ -370,6 +389,7 @@ function checkPass(p) { return p.length >= 8 && p.length <= 64 && /[A-Za-z]/.tes
 
 async function submitAuth(ev) {
   ev.preventDefault();
+  if ($('#aGo').disabled) return;
   const username = $('#aUser').value.trim().toLowerCase();
   const password = $('#aPass').value;
   const err = $('#aErr');
@@ -380,6 +400,8 @@ async function submitAuth(ev) {
   const email = S.mode === 'signup' ? $('#aEmail').value.trim() : '';
   const btn = $('#aGo');
   btn.disabled = true;
+  const originalText = btn.textContent;
+  btn.textContent = S.mode === 'login' ? 'جارٍ تسجيل الدخول…' : 'جارٍ إنشاء الحساب…';
   try {
     if (S.mode === 'signup') {
       // Ask first: a taken name shows a message without a failed request in the console.
@@ -401,7 +423,7 @@ async function submitAuth(ev) {
       }
       enterApp();
     } else {
-      const r = await api('POST', '/api/login', { username, password });
+      const r = await api('POST', '/api/login', { username, password, remember: $('#rememberMe').checked });
       $('#aPass').value = '';
       await afterSignIn(r.user, password);
     }
@@ -409,6 +431,7 @@ async function submitAuth(ev) {
     err.textContent = errText(e);
   } finally {
     btn.disabled = false;
+    btn.textContent = originalText;
   }
 }
 
@@ -512,14 +535,7 @@ function setConn(up) {
 function onEvent(d) {
   switch (d.type) {
     case 'hello':
-      S.online = new Set(d.online || []);
       renderContacts();
-      if (S.chat) renderChatHead();
-      break;
-    case 'presence':
-      if (d.online) S.online.add(d.user); else S.online.delete(d.user);
-      renderContacts();
-      if (S.chat === d.user) renderChatHead();
       break;
     case 'typing':
       if (d.from === S.chat) { S.typingUntil = Date.now() + 2500; renderChatHead(); setTimeout(renderChatHead, 2600); }
@@ -532,7 +548,6 @@ function onEvent(d) {
     case 'gone': onGone(d); break;
     case 'error': onSendError(d); break;
     case 'message': onIncoming(d.msg); break;
-    case 'status': onStatus(d); break;
     case 'notification': refreshBell(); break;
     case 'mlike': {
       const m = S.byId.get(d.id);
@@ -561,7 +576,7 @@ async function onIncoming(msg) {
   addMsg(peer, m);
   const info = S.contactInfo.get(peer);
   if (S.chat === peer && document.visibilityState === 'visible') {
-    wsSend({ type: 'read', with: peer });
+    markChatViewed(peer);
     renderMessages(true);
   } else {
     if (info) info.unread = (info.unread || 0) + 1;
@@ -578,7 +593,6 @@ function onAck(d) {
   for (const arr of S.msgs.values()) { const f = arr.find(x => x.cid === d.cid); if (f) { m = f; break; } }
   if (!m) return;
   m.id = d.msg.id;
-  m.status = d.msg.status;
   m.ts = d.msg.ts;
   m.from = d.msg.from; m.to = d.msg.to;
   m.voice = d.msg.voice || m.voice;
@@ -590,26 +604,16 @@ function onSendError(d) {
   if (!d.cid) return;
   for (const arr of S.msgs.values()) {
     const m = arr.find(x => x.cid === d.cid);
-    if (m) { m.status = 'failed'; m.failReason = d.code; renderMessages(false); }
+    if (m) { m.failed = true; m.failReason = d.code; renderMessages(false); }
   }
   toast(d.code === 'not_contact' ? 'الشخص ده مش في جهات اتصالك' : d.code === 'blocked' ? 'الحظر مانع الرسالة دي' : 'الرسالة ما اتبعتتش، جرب تاني');
 }
-const RANK = { pending: 0, failed: 0, sent: 1, delivered: 2, read: 3 };
-function onStatus(d) {
-  for (const id of d.ids || []) {
-    const m = S.byId.get(id);
-    if (m && RANK[d.status] > RANK[m.status]) { m.status = d.status; patchMsgById(id); }
-  }
-  renderContacts();
-}
-
 // ---------- contacts and search ----------
 async function loadContacts() {
   try {
     const r = await api('GET', '/api/contacts');
     S.contacts = r.contacts;
     S.contactInfo = new Map(r.contacts.map(c => [c.username, c]));
-    for (const c of r.contacts) if (c.online) S.online.add(c.username);
     renderContacts();
     if (S.chat) renderChatHead();
   } catch (e) { /* offline: the list stays as it was */ }
@@ -625,7 +629,7 @@ function previewOf(c) {
 function setLast(peer, m) {
   const info = S.contactInfo.get(peer);
   if (!info) return;
-  info.last = { text: m.text, ts: m.ts, mine: m.from === S.me, status: m.status, enc: !!m.enc, kind: m.kind || 'text' };
+  info.last = { text: m.text, ts: m.ts, mine: m.from === S.me, enc: !!m.enc, kind: m.kind || 'text' };
   info.lastDec = m.kind === 'voice' ? 'رسالة صوتية' : (m.dec ? m.dec.t : null);
 }
 
@@ -638,11 +642,10 @@ function renderContacts() {
   const box = $('#contacts');
   const items = S.contacts.filter(chatFilterOk);
   syncList(box, items, c => 'c:' + c.username,
-    c => [c.online || S.online.has(c.username) ? 1 : 0, c.unread, c.last ? c.last.ts : 0, previewOf(c), S.chat === c.username ? 1 : 0].join('|'),
+    c => [c.unread, c.last ? c.last.ts : 0, previewOf(c), S.chat === c.username ? 1 : 0].join('|'),
     c => {
-      const online = c.online || S.online.has(c.username);
       const row = el('button', { class: 'contact' + (S.chat === c.username ? ' on' : ''), type: 'button', onclick: () => openChat(c.username) }, [
-        el('span', { class: 'avatar' + (online ? ' online' : ''), text: initial(c.name) }),
+        el('span', { class: 'avatar', text: initial(c.name) }),
         el('span', { class: 'cinfo' }, [
           el('b', { text: '@' + c.username + (c.isBot ? ' (بوت)' : '') }),
           el('small', { text: previewOf(c) }),
@@ -719,7 +722,7 @@ function openChat(peer) {
   setTimerUi();
   if (!S.loaded.has(peer)) loadHistory(peer);
   else renderMessages(true);
-  if (info) wsSend({ type: 'read', with: peer });
+  markChatViewed(peer);
   renderContacts();
   setTimeout(() => $('#msgInput').focus({ preventScroll: true }), 60);
 }
@@ -751,23 +754,28 @@ async function loadHistory(peer) {
   finally { S.historyBusy.delete(peer); }
 }
 
+async function markChatViewed(peer) {
+  try {
+    const r = await api('POST', '/api/chats/' + encodeURIComponent(peer) + '/read', {});
+    const info = S.contactInfo.get(peer);
+    if (info) info.unread = r.unread;
+    renderContacts();
+  } catch (e) { /* keep the existing badge when offline */ }
+}
+
 function renderChatHead() {
   if (!S.chat) return;
   const info = S.contactInfo.get(S.chat);
-  const online = S.online.has(S.chat) || (info && info.online);
   const typing = Date.now() < S.typingUntil;
   const st = $('#peerState');
-  st.textContent = typing ? 'بيكتب...' : (online ? 'متصل' : (info && info.isBot ? 'بوت وصلة' : 'مش متصل'));
+  st.textContent = typing ? 'بيكتب...' : (info && info.isBot ? 'بوت وصلة' : '');
   st.classList.toggle('typing', typing);
-  $('#peerAv').classList.toggle('online', !!online);
 }
 
 function ticksFor(m) {
-  if (m.status === 'failed') return { t: '!', c: 'fail' };
+  if (m.failed) return { t: '!', c: 'fail' };
   if (!m.id) return { t: '◷', c: 'pending' };
-  if (m.status === 'read') return { t: '✓✓', c: 'read' };
-  if (m.status === 'delivered') return { t: '✓✓', c: 'delivered' };
-  return { t: '✓', c: 'sent' };
+  return { t: '', c: '' };
 }
 
 function msgSig(m) {
@@ -790,7 +798,7 @@ function buildMsg(m) {
     m.edited && !m.deleted ? el('span', { class: 'edited', text: 'اتعدّلت' }) : null,
     m.expiresAt ? el('span', { class: 'timer-dot', text: '⏱', 'aria-label': 'الرسالة دي هتتمسح', title: 'الرسالة دي هتتمسح' }) : null,
     el('span', { class: 'time', text: fmtTime(m.ts) }),
-    mine ? el('span', { class: 'tick ' + tk.c, text: tk.t, 'aria-label': 'حالة الرسالة' }) : null,
+    mine && tk.t ? el('span', { class: 'tick ' + tk.c, text: tk.t, 'aria-label': tk.c === 'fail' ? 'فشل الإرسال' : 'جارٍ الإرسال' }) : null,
     m.deleted ? null : el('button', { class: 'like', type: 'button', onclick: () => toggleMsgLike(m) }, [el('span', { text: '♥' }), el('span', { class: 'n', text: String(m.likes || 0) })]),
   ]));
   if (m.id && !m.deleted) bubble.append(msgActions(m, mine));
@@ -852,7 +860,7 @@ function sendTextNow() {
 async function queueMessage(peer, text, replyTo = null) {
   const info = S.contactInfo.get(peer);
   const cid = uid();
-  const m = { key: 'c' + cid, cid, from: S.me, to: peer, text: '', ts: Date.now(), status: 'pending', kind: 'text', enc: !(info && info.isBot), dec: { t: text }, likes: 0, liked: false, mine: true, replyTo };
+  const m = { key: 'c' + cid, cid, from: S.me, to: peer, text: '', ts: Date.now(), kind: 'text', enc: !(info && info.isBot), dec: { t: text }, likes: 0, liked: false, mine: true, replyTo };
   addMsg(peer, m);
   setLast(peer, m);
   renderMessages(true);
@@ -861,7 +869,7 @@ async function queueMessage(peer, text, replyTo = null) {
     m.text = await seal(peer, { t: text });
     wsSend({ type: 'message', to: peer, text: m.text, enc: 1, cid, replyTo });
   } catch (e) {
-    m.status = 'failed';
+    m.failed = true;
     renderMessages(false);
     toast(e.nokey ? 'الشخص ده لسه مش جاهز للشات المشفر' : 'الرسالة ما اتبعتتش، جرب تاني');
   }
@@ -963,7 +971,7 @@ async function sendVoice(blob, dur) {
   if (!bytes.length) return toast(ERR.empty_file);
   if (bytes.length > VOICE_MAX_BYTES) return toast('الرسالة الصوتية كبيرة، سجّل أقصر');
   const cid = uid();
-  const local = { key: 'c' + cid, cid, from: S.me, to: peer, text: '', ts: Date.now(), status: 'pending', kind: 'voice', enc: true, likes: 0, liked: false, mine: true };
+  const local = { key: 'c' + cid, cid, from: S.me, to: peer, text: '', ts: Date.now(), kind: 'voice', enc: true, likes: 0, liked: false, mine: true };
   addMsg(peer, local);
   renderMessages(true);
   try {
@@ -979,7 +987,7 @@ async function sendVoice(blob, dur) {
     local.voice = '/api/voice/' + up.name;
     wsSend({ type: 'message', to: peer, text: local.text, enc: 1, kind: 'voice', file: up.name, cid });
   } catch (e) {
-    local.status = 'failed';
+    local.failed = true;
     renderMessages(false);
     toast(e.nokey ? 'الشخص ده لسه مش جاهز للشات المشفر' : errText(e));
   }
@@ -1564,7 +1572,7 @@ async function sendPhoto(file) {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const cid = uid();
   const replyTo = takeReplyId();
-  const local = { key: 'c' + cid, cid, from: S.me, to: peer, text: '', ts: Date.now(), status: 'pending', kind: 'photo', enc: true, likes: 0, liked: false, mine: true, replyTo };
+  const local = { key: 'c' + cid, cid, from: S.me, to: peer, text: '', ts: Date.now(), kind: 'photo', enc: true, likes: 0, liked: false, mine: true, replyTo };
   addMsg(peer, local);
   renderMessages(true);
   try {
@@ -1580,7 +1588,7 @@ async function sendPhoto(file) {
     local.voice = '/api/voice/' + up.name;
     wsSend({ type: 'message', to: peer, text: local.text, enc: 1, kind: 'photo', file: up.name, cid, replyTo });
   } catch (e) {
-    local.status = 'failed';
+    local.failed = true;
     renderMessages(false);
     toast(e.nokey ? 'الشخص ده لسه مش جاهز للشات المشفر' : errText(e));
   }
@@ -1656,11 +1664,15 @@ async function openSettings() {
   loadRequests();
   showTab('settings');
   $('#warn').classList.add('hidden');
+  resetWarn();
   $('#acctName').textContent = '@' + S.me;
   $('#setAv').textContent = (S.me || '?').slice(0, 1).toUpperCase();
   try {
     const a = await api('GET', '/api/account');
     S.meEmail = a.emailLinked;
+    $('#logoutHint').textContent = a.emailLinked
+      ? 'حسابك مربوط ببريد مؤكد؛ تسجيل الخروج ينهي الجلسة ويحفظ الحساب وبياناته.'
+      : 'حسابك غير مربوط ببريد مؤكد؛ تسجيل الخروج سيحذف الحساب وبياناته نهائيًا بعد تأكيدك.';
     $('#acctMail').textContent = a.emailLinked ? 'متربط بإيميل: ' + a.email : 'مش متربط بإيميل';
     $('#linkBox').classList.toggle('hidden', a.emailLinked);
   } catch (e) { toast(errText(e)); }
@@ -1677,6 +1689,7 @@ async function linkConfirm() {
   try {
     const r = await api('POST', '/api/account/email/confirm', { code: $('#linkCode').value.trim() });
     S.meEmail = true;
+    $('#logoutHint').textContent = 'حسابك مربوط ببريد مؤكد؛ تسجيل الخروج ينهي الجلسة ويحفظ الحساب وبياناته.';
     toast('الإيميل اتربط. حسابك هيفضل محفوظ');
     openSettings();
     $('#linkCode').value = '';
@@ -1697,23 +1710,25 @@ function showTab(name) {
 // ---------- wire up ----------
 function wire() {
   $('#switchBtn').onclick = () => setMode(S.mode === 'login' ? 'signup' : 'login');
-  $('#introLogin').onclick = endIntro;
-  $('#skipIntro').onclick = endIntro;
   $('#authForm').addEventListener('submit', submitAuth);
   $('#forgotBtn').onclick = () => { $('#resetBox').classList.remove('hidden'); $('#authForm').classList.add('hidden'); $('#forgot').classList.add('hidden'); $('#rUser').value = $('#aUser').value.trim(); };
   $('#rGo1').onclick = resetStart;
   $('#rGo2').onclick = resetConfirm;
-  $('#rBack').onclick = () => { $('#resetBox').classList.add('hidden'); $('#authForm').classList.remove('hidden'); };
+  $('#rBack').onclick = () => { $('#resetBox').classList.add('hidden'); $('#authForm').classList.remove('hidden'); $('#forgot').classList.remove('hidden'); };
   $('#unlockForm').addEventListener('submit', submitUnlock);
-  $('#unlockOut').onclick = async () => { await forgetKey(); S.me = null; try { await api('POST', '/api/logout'); } catch (e) { /* ignore */ } showAuth(); };
+  $('#unlockOut').onclick = askLogout;
 
   for (const b of $$('[data-tab]')) b.addEventListener('click', () => { S.profileUser = b.dataset.tab === 'me' ? S.profileUser : null; showTab(b.dataset.tab); });
   $('#newPostBtn').onclick = () => { S.profileUser = null; showTab('feed'); $('#postText').focus(); };
   $('#acctBtn').onclick = openSettings;
   $('#settingsBack').onclick = () => showTab(S.tab || 'chat');
+  for (const button of $$('[data-theme-choice]')) {
+    button.addEventListener('click', () => applyTheme(button.dataset.themeChoice));
+  }
   $('#logoutBtn').onclick = askLogout;
+  $('#deleteAccountBtn').onclick = askDeleteAccount;
   $('#warnYes').onclick = confirmDelete;
-  $('#warnNo').onclick = () => $('#warn').classList.add('hidden');
+  $('#warnNo').onclick = () => { $('#warn').classList.add('hidden'); resetWarn(); };
   $('#linkGo1').onclick = linkStart;
   $('#mailGo').onclick = mailConfirm;
   $('#mailResend').onclick = mailResend;
@@ -1750,7 +1765,14 @@ function wire() {
 
   $('#avatarFile').addEventListener('change', e => uploadPhoto('avatar', e.target));
   $('#coverFile').addEventListener('change', e => uploadPhoto('cover', e.target));
-  $('#profChat').onclick = () => { const u = S.profileUser; if (!u) return; S.profileUser = null; showTab('chat'); openChat(u); };
+  $('#profChat').onclick = () => {
+    const u = S.profileUser;
+    if (!u) return;
+    if (!S.contactInfo.has(u)) return toast('ضيفه لجهات الاتصال الأول عشان تقدر تبعتله رسالة');
+    S.profileUser = null;
+    showTab('chat');
+    openChat(u);
+  };
   $('#profFollow').onclick = followToggle;
   $('#profBlock').onclick = blockToggle;
   $('#profReport').onclick = reportUser;
@@ -1776,7 +1798,7 @@ function wire() {
     loadContacts();
     loadStories();
     if (S.chat) {
-      wsSend({ type: 'read', with: S.chat });
+      markChatViewed(S.chat);
       if (S.loaded.has(S.chat)) loadHistory(S.chat);
     }
     if ($('#paneFeed').classList.contains('on')) loadFeed(true);
@@ -1784,16 +1806,28 @@ function wire() {
   });
 }
 
-async function boot() {
-  setVh();
-  wire();
-  setMode('login');
+async function restoreSession() {
+  const text = $('#sessionWaitText');
+  const retry = $('#sessionRetry');
+  retry.classList.add('hidden');
+  text.textContent = 'بنتأكد من جلسة دخولك…';
+  showOnly('sessionWait');
   try {
     const r = await api('GET', '/api/me');
     S.meEmail = r.user.emailLinked;
     await afterSignIn(r.user, null);
   } catch (e) {
-    showAuth();
+    if (e.status === 401) return showAuth();
+    text.textContent = 'تعذر الاتصال بالخادم. لم نسجّل خروجك ولم نحذف أي بيانات.';
+    retry.classList.remove('hidden');
   }
+}
+async function boot() {
+  setVh();
+  applyTheme(document.documentElement.dataset.theme || 'light', false);
+  wire();
+  setMode('login');
+  $('#sessionRetry').addEventListener('click', restoreSession);
+  await restoreSession();
 }
 boot();

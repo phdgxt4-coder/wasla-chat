@@ -1,12 +1,13 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#0B1220">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#F4F1EA">
+<script src="/theme.js"></script>
 <title>وصلة</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='24' cy='32' r='15' fill='none' stroke='%232DD4BF' stroke-width='6'/%3E%3Ccircle cx='40' cy='32' r='15' fill='none' stroke='%23E9C46A' stroke-width='6'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='24' cy='32' r='15' fill='none' stroke='%23176f63' stroke-width='6'/%3E%3Ccircle cx='40' cy='32' r='15' fill='none' stroke='%23c18a55' stroke-width='6'/%3E%3C/svg%3E">
 <style>
 @font-face{font-family:"Cairo";font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/cairo-arabic-400-normal.woff2) format("woff2");unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF}
 @font-face{font-family:"Cairo";font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/cairo-latin-400-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
@@ -19,7 +20,7 @@
   --bg:#0B1220; --bg2:#0F1729; --card:#141C2E; --line:#223049; --field:#2B3A57; --av:#1E2A44;
   --ink:#F1F5F9; --muted:#94A3B8; --faint:#64748B; --gold:#E9C46A;
   --accent:#2DD4BF; --accent-2:#14B8A6; --accent-ink:#06231F; --glow:rgba(45,212,191,.4);
-  --danger:#F87171; --read:#4fc3ff; --vh:100dvh;
+  --danger:#F87171; --vh:100dvh;
   --font:"Cairo",system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;
 }
 *{box-sizing:border-box}
@@ -82,6 +83,10 @@ img{max-width:100%}
 .sub{margin:12px 0 0;color:var(--muted);font-size:1rem;text-align:center}
 .auth-title{margin:0 0 4px;text-align:center;font-size:1.3rem;font-weight:800}
 .field{display:grid;gap:8px;margin-top:16px;min-width:0}
+.remember-row{display:flex;align-items:center;gap:9px;margin:14px 2px 0;color:var(--muted);font-size:.9rem;cursor:pointer}
+.remember-row input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
+.session-wait{display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;background:var(--bg);color:var(--text)}
+.session-wait button{border:0;border-radius:12px;padding:12px 20px;background:var(--accent);color:var(--accent-ink);font-weight:800}
 .field>label{font-size:.9rem;color:var(--muted)}
 .input{display:flex;align-items:center;min-height:52px;padding:0 14px;border-radius:14px;background:var(--av);border:1px solid var(--field);min-width:0;transition:border-color .2s,box-shadow .2s}
 .input:focus-within{border-color:var(--accent);box-shadow:0 0 0 4px rgba(45,212,191,.14)}
@@ -144,7 +149,6 @@ img{max-width:100%}
 .avatar.sm{width:40px;height:40px}
 .avatar.xs{width:30px;height:30px;font-size:.8rem}
 img.avatar{display:block;object-fit:cover}
-.avatar.online::after{content:"";position:absolute;inset-inline-end:0;bottom:0;width:12px;height:12px;border-radius:50%;background:var(--accent);border:2px solid var(--bg);box-shadow:0 0 8px var(--glow)}
 #chatCol{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;background:var(--bg)}
 #chatEmpty{margin:auto;text-align:center;color:var(--muted);padding:24px}
 #chatEmpty h2{color:var(--ink);font-size:1.15rem;margin:0 0 6px}
@@ -179,10 +183,7 @@ img.avatar{display:block;object-fit:cover}
 .mine .like{background:rgba(6,35,31,.12)}
 .like:disabled{opacity:.5}
 .like-post.on,.like-c.on{color:#ff6f86}
-.tick{letter-spacing:-.15em;font-weight:700}
-.tick.read{color:var(--read)}
 .tick.fail{color:var(--danger)}
-.tick.pending{letter-spacing:0}
 .composer{position:relative;display:flex;align-items:center;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg2);min-width:0;overflow:visible}
 .composer .input{flex:1;min-width:0;min-height:50px;padding:0 14px;border-radius:999px}
 .composer .input input{padding:10px 4px}
@@ -435,187 +436,84 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 .prof-tile{display:block;aspect-ratio:1/1;overflow:hidden;background:var(--av)}
 .prof-tile img{display:block;width:100%;height:100%;object-fit:cover}
 </style>
+<link rel="stylesheet" href="/redesign.css">
 </head>
 <body>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <div id="conn" class="conn" role="status" aria-live="polite"></div>
 
-<!-- sign in / sign up -->
-<section id="intro" class="screen hidden" aria-label="مقدمة">
-  <svg class="rain-bg" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <defs>
-      <radialGradient id="rainDrop" cx="50%" cy="50%" r="50%" fx="30%" fy="28%"><stop offset="0" stop-color="#e9eef0" stop-opacity=".9"/><stop offset=".4" stop-color="#7d878c" stop-opacity=".5"/><stop offset="1" stop-color="#0b0e10" stop-opacity=".25"/></radialGradient>
-      <linearGradient id="rainTrail" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#aeb8bc" stop-opacity=".6"/><stop offset="1" stop-color="#aeb8bc" stop-opacity="0"/></linearGradient>
-      <linearGradient id="rainBg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b3035"/><stop offset=".55" stop-color="#121518"/><stop offset="1" stop-color="#050607"/></linearGradient>
-    </defs>
-    <rect width="390" height="844" fill="url(#rainBg)"/>
-    <circle cx="13" cy="346" r="13.8" fill="url(#rainDrop)" opacity="0.45"/>
-    <path d="M5.8 346 Q13.4 362 13.4 387 Q13.4 362 21.0 346Z" fill="url(#rainTrail)" opacity="0.23"/>
-    <circle cx="253" cy="71" r="4.9" fill="url(#rainDrop)" opacity="0.57"/>
-    <circle cx="154" cy="354" r="5.4" fill="url(#rainDrop)" opacity="0.81"/>
-    <circle cx="285" cy="444" r="15.6" fill="url(#rainDrop)" opacity="0.56"/>
-    <path d="M275.9 444 Q284.5 456 284.5 474 Q284.5 456 293.1 444Z" fill="url(#rainTrail)" opacity="0.28"/>
-    <circle cx="232" cy="16" r="15.7" fill="url(#rainDrop)" opacity="0.69"/>
-    <circle cx="178" cy="66" r="4.1" fill="url(#rainDrop)" opacity="0.63"/>
-    <circle cx="306" cy="89" r="12.3" fill="url(#rainDrop)" opacity="0.68"/>
-    <circle cx="91" cy="714" r="10.5" fill="url(#rainDrop)" opacity="0.45"/>
-    <path d="M85.7 714 Q91.5 729 91.5 752 Q91.5 729 97.2 714Z" fill="url(#rainTrail)" opacity="0.23"/>
-    <circle cx="323" cy="190" r="4.0" fill="url(#rainDrop)" opacity="0.72"/>
-    <circle cx="113" cy="272" r="3.3" fill="url(#rainDrop)" opacity="0.78"/>
-    <circle cx="94" cy="446" r="9.6" fill="url(#rainDrop)" opacity="0.74"/>
-    <circle cx="98" cy="601" r="4.6" fill="url(#rainDrop)" opacity="0.47"/>
-    <circle cx="183" cy="776" r="10.1" fill="url(#rainDrop)" opacity="0.79"/>
-    <circle cx="125" cy="81" r="7.4" fill="url(#rainDrop)" opacity="0.57"/>
-    <circle cx="8" cy="201" r="5.5" fill="url(#rainDrop)" opacity="0.62"/>
-    <circle cx="358" cy="702" r="6.5" fill="url(#rainDrop)" opacity="0.37"/>
-    <circle cx="136" cy="372" r="7.6" fill="url(#rainDrop)" opacity="0.85"/>
-    <circle cx="301" cy="174" r="3.4" fill="url(#rainDrop)" opacity="0.62"/>
-    <circle cx="200" cy="402" r="17.5" fill="url(#rainDrop)" opacity="0.65"/>
-    <circle cx="13" cy="257" r="3.0" fill="url(#rainDrop)" opacity="0.63"/>
-    <circle cx="190" cy="365" r="14.7" fill="url(#rainDrop)" opacity="0.61"/>
-    <path d="M182.0 365 Q190.1 373 190.1 385 Q190.1 373 198.2 365Z" fill="url(#rainTrail)" opacity="0.30"/>
-    <circle cx="312" cy="34" r="3.9" fill="url(#rainDrop)" opacity="0.44"/>
-    <circle cx="170" cy="642" r="9.1" fill="url(#rainDrop)" opacity="0.73"/>
-    <circle cx="181" cy="691" r="4.9" fill="url(#rainDrop)" opacity="0.52"/>
-    <circle cx="207" cy="766" r="11.0" fill="url(#rainDrop)" opacity="0.85"/>
-    <circle cx="166" cy="535" r="17.7" fill="url(#rainDrop)" opacity="0.87"/>
-    <circle cx="245" cy="414" r="5.3" fill="url(#rainDrop)" opacity="0.85"/>
-    <circle cx="21" cy="720" r="12.6" fill="url(#rainDrop)" opacity="0.68"/>
-    <path d="M13.8 720 Q20.7 736 20.7 760 Q20.7 736 27.7 720Z" fill="url(#rainTrail)" opacity="0.34"/>
-    <circle cx="96" cy="313" r="16.8" fill="url(#rainDrop)" opacity="0.62"/>
-    <circle cx="133" cy="708" r="9.4" fill="url(#rainDrop)" opacity="0.37"/>
-    <path d="M127.8 708 Q133.0 718 133.0 734 Q133.0 718 138.2 708Z" fill="url(#rainTrail)" opacity="0.18"/>
-    <circle cx="316" cy="532" r="5.3" fill="url(#rainDrop)" opacity="0.62"/>
-    <circle cx="354" cy="349" r="16.8" fill="url(#rainDrop)" opacity="0.36"/>
-    <path d="M345.1 349 Q354.3 365 354.3 390 Q354.3 365 363.6 349Z" fill="url(#rainTrail)" opacity="0.18"/>
-    <circle cx="368" cy="651" r="8.7" fill="url(#rainDrop)" opacity="0.45"/>
-    <circle cx="197" cy="578" r="10.4" fill="url(#rainDrop)" opacity="0.46"/>
-    <path d="M191.5 578 Q197.2 596 197.2 623 Q197.2 596 202.9 578Z" fill="url(#rainTrail)" opacity="0.23"/>
-    <circle cx="10" cy="624" r="7.3" fill="url(#rainDrop)" opacity="0.48"/>
-    <circle cx="262" cy="380" r="17.1" fill="url(#rainDrop)" opacity="0.5"/>
-    <path d="M253.0 380 Q262.4 398 262.4 426 Q262.4 398 271.8 380Z" fill="url(#rainTrail)" opacity="0.25"/>
-    <circle cx="118" cy="387" r="14.2" fill="url(#rainDrop)" opacity="0.8"/>
-    <circle cx="355" cy="160" r="13.6" fill="url(#rainDrop)" opacity="0.4"/>
-    <path d="M347.5 160 Q355.0 174 355.0 195 Q355.0 174 362.5 160Z" fill="url(#rainTrail)" opacity="0.20"/>
-    <circle cx="346" cy="502" r="8.0" fill="url(#rainDrop)" opacity="0.47"/>
-    <circle cx="157" cy="246" r="15.9" fill="url(#rainDrop)" opacity="0.84"/>
-    <path d="M148.5 246 Q157.3 256 157.3 270 Q157.3 256 166.0 246Z" fill="url(#rainTrail)" opacity="0.42"/>
-    <circle cx="294" cy="91" r="13.1" fill="url(#rainDrop)" opacity="0.56"/>
-    <path d="M286.3 91 Q293.5 101 293.5 117 Q293.5 101 300.7 91Z" fill="url(#rainTrail)" opacity="0.28"/>
-    <circle cx="305" cy="219" r="8.8" fill="url(#rainDrop)" opacity="0.73"/>
-    <circle cx="234" cy="467" r="8.5" fill="url(#rainDrop)" opacity="0.38"/>
-    <circle cx="277" cy="749" r="4.1" fill="url(#rainDrop)" opacity="0.72"/>
-    <circle cx="329" cy="406" r="15.3" fill="url(#rainDrop)" opacity="0.39"/>
-    <circle cx="269" cy="567" r="5.1" fill="url(#rainDrop)" opacity="0.73"/>
-    <circle cx="174" cy="266" r="9.4" fill="url(#rainDrop)" opacity="0.67"/>
-    <circle cx="332" cy="621" r="10.9" fill="url(#rainDrop)" opacity="0.5"/>
-    <path d="M326.0 621 Q331.9 632 331.9 648 Q331.9 632 337.9 621Z" fill="url(#rainTrail)" opacity="0.25"/>
-    <circle cx="81" cy="18" r="5.4" fill="url(#rainDrop)" opacity="0.45"/>
-    <circle cx="213" cy="410" r="11.4" fill="url(#rainDrop)" opacity="0.76"/>
-    <circle cx="172" cy="510" r="7.5" fill="url(#rainDrop)" opacity="0.65"/>
-    <circle cx="223" cy="122" r="14.3" fill="url(#rainDrop)" opacity="0.76"/>
-    <path d="M215.3 122 Q223.2 136 223.2 157 Q223.2 136 231.0 122Z" fill="url(#rainTrail)" opacity="0.38"/>
-    <circle cx="191" cy="563" r="5.4" fill="url(#rainDrop)" opacity="0.67"/>
-    <circle cx="145" cy="574" r="15.4" fill="url(#rainDrop)" opacity="0.41"/>
-    <circle cx="155" cy="656" r="3.8" fill="url(#rainDrop)" opacity="0.53"/>
-    <circle cx="118" cy="370" r="12.0" fill="url(#rainDrop)" opacity="0.47"/>
-    <path d="M110.9 370 Q117.5 379 117.5 391 Q117.5 379 124.1 370Z" fill="url(#rainTrail)" opacity="0.23"/>
-    <circle cx="369" cy="468" r="14.9" fill="url(#rainDrop)" opacity="0.57"/>
-    <path d="M360.7 468 Q368.9 484 368.9 507 Q368.9 484 377.1 468Z" fill="url(#rainTrail)" opacity="0.28"/>
-    <circle cx="122" cy="487" r="7.7" fill="url(#rainDrop)" opacity="0.81"/>
-    <circle cx="259" cy="258" r="14.0" fill="url(#rainDrop)" opacity="0.76"/>
-    <circle cx="339" cy="296" r="5.5" fill="url(#rainDrop)" opacity="0.38"/>
-    <circle cx="171" cy="598" r="17.2" fill="url(#rainDrop)" opacity="0.87"/>
-    <path d="M161.1 598 Q170.6 612 170.6 632 Q170.6 612 180.0 598Z" fill="url(#rainTrail)" opacity="0.43"/>
-    <circle cx="122" cy="346" r="15.8" fill="url(#rainDrop)" opacity="0.69"/>
-    <path d="M113.3 346 Q122.0 358 122.0 376 Q122.0 358 130.6 346Z" fill="url(#rainTrail)" opacity="0.34"/>
-    <circle cx="153" cy="139" r="14.3" fill="url(#rainDrop)" opacity="0.38"/>
-    <circle cx="19" cy="343" r="8.1" fill="url(#rainDrop)" opacity="0.89"/>
-  </svg>
-  <button id="skipIntro" class="skip-intro" type="button">تخطي</button>
-  <div class="login-container">
-    <div class="lamp" aria-hidden="true">
-      <span class="lamp-beam"></span>
-      <span class="lamp-cord"></span>
-      <span class="lamp-shade"></span>
-      <span class="lamp-bulb"></span>
-    </div>
-    <svg class="robot" viewBox="0 0 120 120" aria-hidden="true">
-      <circle cx="60" cy="60" r="52" fill="#0b1a22" stroke="#00aaff" stroke-width="4"/>
-      <circle cx="60" cy="60" r="44" fill="none" stroke="#00ffcc" stroke-width="2" stroke-opacity=".6"/>
-      <ellipse class="robot-eye" cx="44" cy="54" rx="7" ry="9" fill="#00ffcc"/>
-      <ellipse class="robot-eye" cx="76" cy="54" rx="7" ry="9" fill="#00ffcc"/>
-      <path d="M40 76 Q60 94 80 76" fill="none" stroke="#00ffcc" stroke-width="4" stroke-linecap="round"/>
-    </svg>
-    <h2>Welcome Back</h2>
-    <input id="introUser" type="text" placeholder="Username" aria-label="Username" autocomplete="off" autocapitalize="off" spellcheck="false">
-    <input id="introPass" type="password" placeholder="Password" aria-label="Password" autocomplete="off">
-    <button id="introLogin" class="login-btn" type="button">Login</button>
-  </div>
-</section>
-
+<!-- Keep the login screen hidden until session restoration has a definitive result. -->
+<section id="sessionWait" class="screen session-wait" aria-live="polite"><h1>وصلة</h1><p id="sessionWaitText">بنتأكد من جلسة دخولك…</p><button id="sessionRetry" class="hidden" type="button">إعادة المحاولة</button></section>
+<!-- Authentication: the real account form is also the entrance screen. -->
 <section id="auth" class="screen hidden" aria-label="دخول">
-  <svg class="rings-bg" viewBox="0 0 620 420" aria-hidden="true"><circle cx="310" cy="60" r="240"/><circle cx="310" cy="60" r="180"/><circle cx="310" cy="60" r="120"/></svg>
+  <aside class="auth-visual" aria-labelledby="authVisualTitle">
+    <img class="auth-photo" src="/assets/wasla-cafe.jpg" alt="" fetchpriority="high">
+    <div class="auth-visual-shade" aria-hidden="true"></div>
+    <div class="auth-visual-brand"><svg viewBox="0 0 80 50" aria-hidden="true"><circle cx="27" cy="25" r="18" fill="none" stroke="currentColor" stroke-width="6"/><circle cx="53" cy="25" r="18" fill="none" stroke="#e2bd83" stroke-width="6"/></svg><span>وصلة</span></div>
+    <div class="auth-visual-copy">
+      <p class="auth-eyebrow">مساحة ليك وللي يهمّوك</p>
+      <h2 id="authVisualTitle">الناس اللي بتحبهم.. أقرب</h2>
+      <p>لمّ أصحابك في مكان واحد، وخلي كلامكم بينكم.</p>
+    </div>
+    <small class="auth-credit">الصورة: Vitaly Gariev / Unsplash</small>
+  </aside>
   <div class="auth-main">
-    <div class="logo-tile" aria-hidden="true"><svg viewBox="0 0 80 50"><circle cx="27" cy="25" r="18" fill="none" stroke="#2DD4BF" stroke-width="6"/><circle cx="53" cy="25" r="18" fill="none" stroke="#E9C46A" stroke-width="6"/></svg></div>
-    <h1 class="brand">وصلة</h1>
-    <p class="sub" id="authSub">خصوصيتك أولاً.. وكل ناسك في مكان واحد</p>
-    <form id="authForm" novalidate>
-      <div class="field">
-        <label for="aUser">اسم المستخدم</label>
-        <div class="input"><input id="aUser" class="ltr" name="username" placeholder="@username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required></div>
+    <div class="auth-card glass">
+      <div class="auth-card-brand">
+        <div class="logo"><div class="logo-tile" aria-hidden="true"><svg viewBox="0 0 80 50"><circle cx="27" cy="25" r="18" fill="none" stroke="currentColor" stroke-width="6"/><circle cx="53" cy="25" r="18" fill="none" stroke="#c18a55" stroke-width="6"/></svg></div></div>
+        <h1 class="brand">وصلة</h1>
       </div>
-      <div class="field">
-        <label for="aPass">الباسورد</label>
-        <div class="input"><input id="aPass" class="ltr" type="password" name="password" placeholder="••••••••" autocomplete="current-password" maxlength="64" required></div>
+      <h2 id="authTitle" class="auth-title">أهلاً بيك تاني</h2>
+      <p class="sub" id="authSub">خصوصيتك أولاً.. وكل ناسك في مكان واحد</p>
+      <form id="authForm" novalidate>
+        <div class="field">
+          <label for="aUser">اسم المستخدم</label>
+          <div class="input"><input id="aUser" class="ltr" name="username" placeholder="@username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required></div>
+        </div>
+        <div class="field">
+          <label for="aPass">الباسورد</label>
+          <div class="input"><input id="aPass" class="ltr" type="password" name="password" placeholder="••••••••" autocomplete="current-password" maxlength="64" required></div>
+        </div>
+        <label id="rememberRow" class="remember-row" for="rememberMe"><input id="rememberMe" type="checkbox"><span>تذكرني على هذا الجهاز لمدة 30 يومًا</span></label>
+        <div id="aEmailField" class="field hidden">
+          <label for="aEmail">الإيميل (اختياري)</label>
+          <div class="input"><input id="aEmail" class="ltr" type="email" name="email" placeholder="name@gmail.com" autocomplete="email" maxlength="120"></div>
+        </div>
+        <p id="aExplain" class="explain hidden">الإيميل اختياري. لو ملربوطش إيميل، ولو خرجت من الحساب، كل اللي فيه هيتحذف ومفيش رجوع. لو ربطته، الحساب بيفضل محفوظ.</p>
+        <p id="aHint" class="hint-txt"></p>
+        <p id="aErr" class="err" aria-live="polite"></p>
+        <button id="aGo" class="btn" type="submit">دخول</button>
+        <div id="forgot" class="link-stack">
+          <button class="link ul-teal" type="button" id="forgotBtn">نسيت الباسورد؟</button>
+          <span class="switch-txt"><span id="switchQ">معندكش حساب؟</span> <button class="link ul-gold" type="button" id="switchBtn">سجّل دلوقتي</button></span>
+        </div>
+      </form>
+      <div id="mailStep" class="step-box hidden">
+        <h2 class="auth-title">اتأكد من الإيميل</h2>
+        <p class="hint-txt" style="text-align:center">بعتنالك كود على <span id="mailTo" class="ltr"></span></p>
+        <div class="field">
+          <label for="mailCode">الكود (6 أرقام)</label>
+          <div class="input"><input id="mailCode" class="ltr" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
+        </div>
+        <p id="mailErr" class="err" aria-live="polite"></p>
+        <button id="mailGo" class="btn" type="button">اربط الإيميل</button>
+        <div class="link-row split"><button id="mailResend" class="link" type="button">ابعت الكود تاني</button><button id="mailSkip" class="link" type="button">اتخطى دلوقتي</button></div>
       </div>
-      <div id="aEmailField" class="field hidden">
-        <label for="aEmail">الإيميل (اختياري)</label>
-        <div class="input"><input id="aEmail" class="ltr" type="email" name="email" placeholder="name@gmail.com" autocomplete="email" maxlength="120"></div>
+      <div id="resetBox" class="step-box hidden">
+        <div id="rStep1">
+          <div class="field"><label for="rUser">اسم المستخدم</label><div class="input"><input id="rUser" class="ltr" autocapitalize="none" maxlength="20"></div></div>
+          <button id="rGo1" class="btn" type="button">ابعت الكود على الإيميل</button>
+        </div>
+        <div id="rStep2" class="hidden">
+          <div class="field"><label for="rCode">الكود اللي وصلك (6 أرقام)</label><div class="input"><input id="rCode" class="ltr" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div></div>
+          <div class="field"><label for="rPass">الباسورد الجديد</label><div class="input"><input id="rPass" class="ltr" type="password" autocomplete="new-password" maxlength="64"></div></div>
+          <p class="hint-txt">لو غيرت الباسورد، الرسايل المشفرة القديمة مش هتتفتح تاني.</p>
+          <button id="rGo2" class="btn" type="button">غيّر الباسورد</button>
+        </div>
+        <div class="link-row"><button id="rBack" class="link" type="button">رجوع</button></div>
       </div>
-      <p id="aExplain" class="explain hidden">الإيميل اختياري. لو ملربوطش إيميل، ولو خرجت من الحساب، كل اللي فيه هيتحذف ومفيش رجوع. لو ربطته، الحساب بيفضل محفوظ.</p>
-      <p id="aHint" class="hint-txt"></p>
-      <p id="aErr" class="err" aria-live="polite"></p>
-      <button id="aGo" class="btn" type="submit">دخول</button>
-      <div id="forgot" class="link-stack">
-        <button class="link ul-teal" type="button" id="forgotBtn">نسيت الباسورد؟</button>
-        <span class="switch-txt"><span id="switchQ">معندكش حساب؟</span> <button class="link ul-gold" type="button" id="switchBtn">سجّل دلوقتي</button></span>
-      </div>
-    </form>
-    <div id="mailStep" class="step-box hidden">
-      <h2 class="auth-title">اتأكد من الإيميل</h2>
-      <p class="hint-txt" style="text-align:center">بعتنالك كود على <span id="mailTo" class="ltr"></span></p>
-      <div class="field">
-        <label for="mailCode">الكود (6 أرقام)</label>
-        <div class="input"><input id="mailCode" class="ltr" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
-      </div>
-      <p id="mailErr" class="err" aria-live="polite"></p>
-      <button id="mailGo" class="btn" type="button">اربط الإيميل</button>
-      <div class="link-row split"><button id="mailResend" class="link" type="button">ابعت الكود تاني</button><button id="mailSkip" class="link" type="button">اتخطى دلوقتي</button></div>
+      <p class="lock-line"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>رسايلك مشفّرة من طرف لطرف</p>
     </div>
-    <div id="resetBox" class="step-box hidden">
-      <div id="rStep1">
-        <div class="field">
-          <label for="rUser">اسم المستخدم</label>
-          <div class="input"><input id="rUser" class="ltr" autocapitalize="none" maxlength="20"></div>
-        </div>
-        <button id="rGo1" class="btn" type="button">ابعت الكود على الإيميل</button>
-      </div>
-      <div id="rStep2" class="hidden">
-        <div class="field">
-          <label for="rCode">الكود اللي وصلك (6 أرقام)</label>
-          <div class="input"><input id="rCode" class="ltr" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
-        </div>
-        <div class="field">
-          <label for="rPass">الباسورد الجديد</label>
-          <div class="input"><input id="rPass" class="ltr" type="password" autocomplete="new-password" maxlength="64"></div>
-        </div>
-        <p class="hint-txt">لو غيرت الباسورد، الرسايل المشفرة القديمة مش هتتفتح تاني.</p>
-        <button id="rGo2" class="btn" type="button">غيّر الباسورد</button>
-      </div>
-      <div class="link-row"><button id="rBack" class="link" type="button">رجوع</button></div>
-    </div>
-    <p class="lock-line"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>رسايلك مشفّرة من طرف لطرف</p>
   </div>
 </section>
 
@@ -795,6 +693,27 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
             </div>
           </div>
         </details>
+        <details class="set-row" id="themeSettings">
+          <summary class="set-sum">
+            <span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l-1.42-1.42m11.3-11.3 1.42-1.42"/></svg></span>
+            <span class="set-t">المظهر</span>
+            <small id="themeCurrent" class="theme-current" aria-live="polite">فاتح</small>
+            <svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+          </summary>
+          <div class="set-body">
+            <p class="muted theme-note">اختار الألوان اللي تريح عينك. اختيارك بيتحفظ على الجهاز ده.</p>
+            <div class="theme-choice" role="group" aria-label="اختيار مظهر وصلة">
+              <button id="themeLight" class="theme-mode" type="button" data-theme-choice="light" aria-pressed="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l-1.42 1.42m11.3-11.3 1.42-1.42"/></svg>
+                <span>فاتح</span>
+              </button>
+              <button id="themeDark" class="theme-mode" type="button" data-theme-choice="dark" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.4 15.2A8.5 8.5 0 0 1 8.8 3.6 8.5 8.5 0 1 0 20.4 15.2Z"/></svg>
+                <span>داكن</span>
+              </button>
+            </div>
+          </div>
+        </details>
         <details class="set-row">
           <summary class="set-sum"><span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><span class="set-t">الخصوصية</span><svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></summary>
           <div class="set-body">
@@ -822,22 +741,26 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
         </details>
         <a class="set-row set-sum" href="/privacy.html"><span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></span><span class="set-t">عن وصلة وسياسة الخصوصية</span><svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
       </div>
+      <p id="logoutHint" class="hint-txt" aria-live="polite"></p>
       <button id="logoutBtn" class="danger-btn set-out" type="button">تسجيل الخروج</button>
+      <button id="deleteAccountBtn" class="danger-btn set-out" type="button">حذف الحساب نهائيًا</button>
       <div id="warn" class="warn-box hidden" role="alertdialog">
-        <p>انت مش رابط حسابك بإيميل، كل اللي فيه هيتحذف. موافق تحذف؟</p>
+        <p>حذف نهائي: سيُحذف الحساب ومحتواه ولا يمكن التراجع. اكتب كلمة المرور للتأكيد. يمكن حذف الحساب حتى لو كان مربوطًا بإيميل.</p>
+        <div class="input"><label class="sr" for="warnPass">الباسورد</label><input id="warnPass" class="ltr" type="password" autocomplete="current-password" maxlength="128" placeholder="الباسورد"></div>
+        <p id="warnErr" class="err" aria-live="polite"></p>
         <div class="warn-row">
-          <button id="warnYes" class="warn-yes" type="button">موافق، احذف</button>
-          <button id="warnNo" class="warn-no" type="button">لأ، خليني داخل</button>
+          <button id="warnYes" class="warn-yes" type="button">تأكيد حذف الحساب نهائيًا</button>
+          <button id="warnNo" class="warn-no" type="button">إلغاء</button>
         </div>
       </div>
     </div>
   </section>
 
   <nav class="tabbar" aria-label="التنقل">
-    <button type="button" data-tab="feed" title="المنشورات"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v8a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2z"/></svg><span class="sr">المنشورات</span></button>
-    <button type="button" data-tab="chat" class="on" title="الشات"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span class="sr">الشات</span></button>
-    <button type="button" id="newPostBtn" class="plus-btn" title="منشور جديد"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="sr">منشور جديد</span></button>
-    <button type="button" data-tab="me" title="أنا"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="sr">أنا</span></button>
+    <button type="button" data-tab="feed" title="المنشورات"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v8a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2z"/></svg><span>المنشورات</span></button>
+    <button type="button" data-tab="chat" class="on" title="الشات"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span>الشات</span></button>
+    <button type="button" id="newPostBtn" class="plus-btn" title="منشور جديد"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>منشور جديد</span></button>
+    <button type="button" data-tab="me" title="أنا"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>أنا</span></button>
   </nav>
 </section>
 

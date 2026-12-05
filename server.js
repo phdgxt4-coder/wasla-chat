@@ -23,7 +23,8 @@ const HOST = net.isIP(HOST_IP) ? HOST_IP : '';
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 // Photos live here (gitignored). Free hosts may wipe local disks: see README for a persistent disk.
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, 'uploads');
-const SESSION_DAYS = Number(process.env.SESSION_DAYS) || 30;
+const SESSION_DAYS = Math.min(30, Math.max(1, Number(process.env.SESSION_DAYS) || 30));
+const SESSION_MS = SESSION_DAYS * 86400000;
 const IS_PROD = process.env.NODE_ENV === 'production';
 const COOKIE_SECURE = process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === '1' : IS_PROD;
 const BOT_ENABLED = process.env.BOT_ENABLED !== '0';
@@ -31,7 +32,7 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => 
 const COOKIE = 'wasla_sid';
 const BOT_USER = 'wasla_bot';
 const BOT_NAME = 'بوت وصلة';
-const RESERVED = new Set([BOT_USER, 'admin', 'system', accounts.TOMBSTONE_PUBLIC, accounts.TOMBSTONE_PRIVATE]);
+const RESERVED = new Set([BOT_USER, 'admin', 'system']);
 
 const db = openDatabase(path.join(DATA_DIR, 'wasla.db'));
 // Accounts that existed before this release start their inactivity clock now.
@@ -48,6 +49,9 @@ const signupByIp = makeLimiter({ limit: 20, windowMs: 60 * 60 * 1000 });
 const codeByUser = makeLimiter({ limit: 5, windowMs: 15 * 60 * 1000 });   // code requests per member
 const codeTryByUser = makeLimiter({ limit: 5, windowMs: 10 * 60 * 1000 }); // wrong code tries
 const resetByIp = makeLimiter({ limit: 10, windowMs: 60 * 60 * 1000 });
+const linkByIp = makeLimiter({ limit: 10, windowMs: 60 * 60 * 1000 });   // email-link code sends per IP
+const confirmByIp = makeLimiter({ limit: 20, windowMs: 15 * 60 * 1000 }); // reset-code confirm attempts per IP
+const deleteByUser = makeLimiter({ limit: 5, windowMs: 15 * 60 * 1000 }); // account delete password tries
 const postByUser = makeLimiter({ limit: 20, windowMs: 10 * 60 * 1000 });
 const uploadByUser = makeLimiter({ limit: 30, windowMs: 60 * 60 * 1000 });
 const commentByUser = makeLimiter({ limit: 40, windowMs: 10 * 60 * 1000 });
@@ -86,7 +90,7 @@ function createSession(userId) {
   const token = newToken();
   const now = Date.now();
   accounts.touchActivity(db, userId, now);
-  db.run('INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)', tokenHash(token), userId, now + SESSION_DAYS * 86400000, now);
+  db.run('INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)', tokenHash(token), userId, now + SESSION_MS, now);
   return token;
 }
 function userFromToken(token) {
@@ -110,8 +114,9 @@ function parseCookies(header) {
   });
   return out;
 }
-function setSessionCookie(res, token) {
-  const parts = [`${COOKIE}=${encodeURIComponent(token)}`, 'HttpOnly', 'Path=/', 'SameSite=Lax', `Max-Age=${SESSION_DAYS * 86400}`];
+function setSessionCookie(res, token, remember = false) {
+  const parts = [`${COOKIE}=${encodeURIComponent(token)}`, 'HttpOnly', 'Path=/', 'SameSite=Lax'];
+  if (remember) parts.push(`Max-Age=${Math.floor(SESSION_MS / 1000)}`);
   if (COOKIE_SECURE) parts.push('Secure');
   res.setHeader('Set-Cookie', parts.join('; '));
 }
@@ -132,29 +137,20 @@ function requireUser(req, res, next) {
 
 // ---------- presence and sockets ----------
 const sockets = new Map(); // userId -> Set<WebSocket>
-const isOnline = id => (botId === id) || (sockets.get(id)?.size > 0);
 function sendTo(userId, payload) {
   const set = sockets.get(userId);
   if (!set) return;
   const data = JSON.stringify(payload);
   for (const ws of set) if (ws.readyState === WebSocket.OPEN) ws.send(data);
 }
-function contactIds(userId) {
-  return db.all('SELECT contact_id AS id FROM contacts WHERE user_id = ?', userId).map(r => r.id);
-}
-function usernameOf(id) {
-  const r = db.get('SELECT username FROM users WHERE id = ?', id);
-  return r ? r.username : null;
-}
-
 // ---------- messages ----------
-const MSG_SQL = `SELECT m.id, m.cid, m.text, m.ts, m.status, m.kind, m.file, m.enc, m.from_id, m.to_id, m.reply_to, m.edited_at, m.deleted_at, m.expires_at, f.username AS from_u, t.username AS to_u,
+const MSG_SQL = `SELECT m.id, m.cid, m.text, m.ts, m.kind, m.file, m.enc, m.from_id, m.to_id, m.reply_to, m.edited_at, m.deleted_at, m.expires_at, f.username AS from_u, t.username AS to_u,
   (SELECT COUNT(*) FROM message_likes ml WHERE ml.message_id = m.id) AS likes
   FROM messages m JOIN users f ON f.id = m.from_id JOIN users t ON t.id = m.to_id`;
 // Text is plain for the demo bot and ciphertext (enc = 1) for everyone else. The server cannot read enc messages.
 // A deleted message keeps its place in the chat as an empty tombstone (no text, no file, no reactions).
 const viewMsg = r => ({
-  id: r.id, cid: r.cid, from: r.from_u, to: r.to_u, text: r.deleted_at ? '' : r.text, ts: r.ts, status: r.status,
+  id: r.id, cid: r.cid, from: r.from_u, to: r.to_u, text: r.deleted_at ? '' : r.text, ts: r.ts,
   kind: r.kind || 'text', voice: r.file && !r.deleted_at ? '/api/voice/' + r.file : null, enc: !!r.enc, likes: r.likes || 0,
   replyTo: r.reply_to || null, edited: !!r.edited_at, deleted: !!r.deleted_at, expiresAt: r.expires_at || null, reactions: [],
 });
@@ -185,6 +181,16 @@ function timerFor(a, b) {
   const r = db.get('SELECT seconds FROM chat_timers WHERE lo_id = ? AND hi_id = ?', lo, hi);
   return r ? r.seconds : 0;
 }
+function unreadCount(userId, peerId) {
+  const cursor = db.get('SELECT last_message_id FROM chat_reads WHERE user_id = ? AND peer_id = ?', userId, peerId);
+  return db.get('SELECT COUNT(*) AS n FROM messages WHERE from_id = ? AND to_id = ? AND id > ?', peerId, userId, cursor ? cursor.last_message_id : 0).n;
+}
+function advanceReadCursor(userId, peerId) {
+  const row = db.get('SELECT MAX(id) AS id FROM messages WHERE from_id = ? AND to_id = ?', peerId, userId);
+  if (!row || !row.id) return;
+  db.run(`INSERT INTO chat_reads (user_id, peer_id, last_message_id) VALUES (?, ?, ?)
+    ON CONFLICT(user_id, peer_id) DO UPDATE SET last_message_id = MAX(chat_reads.last_message_id, excluded.last_message_id)`, userId, peerId, row.id);
+}
 function removeBlob(name) {
   if (!name || !VOICE_RE.test(name)) return;
   db.run('DELETE FROM blobs WHERE name = ?', name);
@@ -203,33 +209,6 @@ function sweepExpired() {
 setInterval(sweepExpired, SWEEP_MS).unref();
 
 
-// Marks a message delivered when the recipient is online, tells the sender, and returns the new view.
-function deliverIfOnline(msgId) {
-  const row = db.get(`${MSG_SQL} WHERE m.id = ?`, msgId);
-  if (!row || !isOnline(row.to_id)) return null;
-  if (row.status === 'sent') {
-    db.run("UPDATE messages SET status = 'delivered' WHERE id = ? AND status = 'sent'", msgId);
-    sendTo(row.from_id, { type: 'status', ids: [msgId], status: 'delivered' });
-  }
-  const fresh = db.get(`${MSG_SQL} WHERE m.id = ?`, msgId);
-  return viewFor(fresh, fresh.to_id);
-}
-
-function markRead(readerId, otherId) {
-  const ids = db.all("SELECT id FROM messages WHERE from_id = ? AND to_id = ? AND status != 'read'", otherId, readerId).map(r => r.id);
-  if (!ids.length) return;
-  db.tx(() => ids.forEach(id => db.run("UPDATE messages SET status = 'read' WHERE id = ?", id)));
-  sendTo(otherId, { type: 'status', ids, status: 'read' });
-}
-
-// Messages waiting for this user (sent while they were offline) become delivered on connect.
-function deliverWaiting(userId) {
-  const rows = db.all("SELECT id, from_id FROM messages WHERE to_id = ? AND status = 'sent'", userId);
-  const byFrom = new Map();
-  rows.forEach(r => { db.run("UPDATE messages SET status = 'delivered' WHERE id = ?", r.id); if (!byFrom.has(r.from_id)) byFrom.set(r.from_id, []); byFrom.get(r.from_id).push(r.id); });
-  for (const [fromId, ids] of byFrom) sendTo(fromId, { type: 'status', ids, status: 'delivered' });
-}
-
 function storeMessage(fromId, toId, text, cid, kind, file, enc, extra = {}) {
   if (cid) {
     const dup = db.get('SELECT id FROM messages WHERE from_id = ? AND cid = ?', fromId, cid);
@@ -237,8 +216,8 @@ function storeMessage(fromId, toId, text, cid, kind, file, enc, extra = {}) {
   }
   const ts = Date.now();
   const info = db.run(
-    'INSERT INTO messages (from_id, to_id, text, ts, status, cid, kind, file, enc, reply_to, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    fromId, toId, text, ts, 'sent', cid || null, kind || 'text', file || null, enc ? 1 : 0, extra.replyTo || null, extra.expiresAt || null
+    'INSERT INTO messages (from_id, to_id, text, ts, cid, kind, file, enc, reply_to, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    fromId, toId, text, ts, cid || null, kind || 'text', file || null, enc ? 1 : 0, extra.replyTo || null, extra.expiresAt || null
   );
   return { row: db.get(`${MSG_SQL} WHERE m.id = ?`, Number(info.lastInsertRowid)), dup: false };
 }
@@ -274,16 +253,11 @@ function botHandle(senderId, row) {
   const sender = db.get('SELECT is_bot FROM users WHERE id = ?', senderId);
   if (!sender || sender.is_bot) return;
   setTimeout(() => {
-    deliverIfOnline(row.id);
-  }, 250);
-  setTimeout(() => {
-    db.run("UPDATE messages SET status = 'read' WHERE id = ? AND status != 'read'", row.id);
-    sendTo(senderId, { type: 'status', ids: [row.id], status: 'read' });
     sendTo(senderId, { type: 'typing', from: BOT_USER });
   }, 700);
   setTimeout(() => {
-    const info = db.run('INSERT INTO messages (from_id, to_id, text, ts, status, cid) VALUES (?, ?, ?, ?, ?, NULL)', botId, senderId, botReply(row.text), Date.now(), 'sent');
-    const m = deliverIfOnline(Number(info.lastInsertRowid)) || viewMsg(db.get(`${MSG_SQL} WHERE m.id = ?`, Number(info.lastInsertRowid)));
+    const info = db.run('INSERT INTO messages (from_id, to_id, text, ts, cid) VALUES (?, ?, ?, ?, NULL)', botId, senderId, botReply(row.text), Date.now());
+    const m = viewMsg(db.get(`${MSG_SQL} WHERE m.id = ?`, Number(info.lastInsertRowid)));
     sendTo(senderId, { type: 'message', msg: m });
   }, 1500 + Math.random() * 900);
 }
@@ -309,6 +283,16 @@ app.use((req, res, next) => {
   next();
 });
 app.use(express.json({ limit: '64kb' }));
+app.use('/api', (req, res, next) => {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+  const origin = req.get('origin');
+  if (!origin) return next(); // non-browser clients; browsers send Origin on state-changing requests
+  let normalized;
+  try { normalized = new URL(origin).origin; } catch (_) { return res.status(403).json({ error: 'csrf_rejected' }); }
+  const ownOrigin = `${req.protocol}://${req.get('host')}`;
+  if (normalized !== ownOrigin && !ALLOWED_ORIGINS.includes(normalized)) return res.status(403).json({ error: 'csrf_rejected' });
+  next();
+});
 
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 
@@ -333,8 +317,11 @@ app.post('/api/signup', async (req, res) => {
   const wrapped = cleanKeyJson(req.body.wrappedKey);
   if (!validUsername(username)) return res.status(400).json({ error: 'bad_username' });
   if (!validPassword(password)) return res.status(400).json({ error: 'bad_password' });
-  if (RESERVED.has(username)) return res.status(409).json({ error: 'username_taken' });
-  if (db.get('SELECT 1 AS x FROM users WHERE username = ?', username)) return res.status(409).json({ error: 'username_taken' });
+  if (RESERVED.has(username) || db.get('SELECT 1 AS x FROM users WHERE username = ?', username)) {
+    // Same time as a real sign-up, so a taken name cannot be told apart by how fast the answer comes back.
+    await hashPassword(password);
+    return res.status(409).json({ error: 'username_taken' });
+  }
   signupByIp.hit(req.ip);
   const hash = await hashPassword(password);
   let id;
@@ -349,7 +336,7 @@ app.post('/api/signup', async (req, res) => {
     db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?)', id, botId, Date.now());
     db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?)', botId, id, Date.now());
   }
-  setSessionCookie(res, createSession(id));
+  setSessionCookie(res, createSession(id), false);
   res.status(201).json({ user: meView(id) });
 });
 
@@ -370,13 +357,23 @@ app.post('/api/login', async (req, res) => {
     return res.status(401).json({ error: 'invalid_credentials' });
   }
   loginByUser.reset(userKey);
-  setSessionCookie(res, createSession(row.id));
+  setSessionCookie(res, createSession(row.id), req.body.remember === true);
   res.json({ user: meView(row.id) });
 });
 
 app.post('/api/logout', (req, res) => {
   const token = parseCookies(req.headers.cookie)[COOKIE];
-  if (token) db.run('DELETE FROM sessions WHERE token_hash = ?', tokenHash(token));
+  const me = currentUser(req);
+  if (me) {
+    const user = db.get('SELECT email, is_bot FROM users WHERE id = ?', me.id);
+    if (user && !user.is_bot && !user.email && !(req.body && req.body.deleteUnlinked === true)) {
+      return res.status(409).json({ error: 'logout_will_delete', requiresConfirmation: true });
+    }
+    if (user && !user.is_bot && !user.email) {
+      removeAccountData(me.id);
+      for (const ws of sockets.get(me.id) || []) ws.close();
+    } else if (token) db.run('DELETE FROM sessions WHERE token_hash = ?', tokenHash(token));
+  }
   clearSessionCookie(res);
   res.json({ ok: true });
 });
@@ -411,7 +408,7 @@ app.get('/api/users', requireUser, (req, res) => {
   if ([...q].length < 2) return res.json({ users: [] });
   const like = '%' + q.replace(/[\\%_]/g, c => '\\' + c) + '%';
   const rows = db.all(
-    `SELECT u.id, u.username, u.name FROM users u WHERE u.is_bot = 0 AND u.deleted_at IS NULL AND u.id != ?
+    `SELECT u.id, u.username, u.name FROM users u WHERE u.is_bot = 0 AND u.id != ?
      AND (u.username LIKE ? ESCAPE '\\' OR u.name LIKE ? ESCAPE '\\')
      AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
      ORDER BY u.username LIMIT 20`,
@@ -426,11 +423,15 @@ app.get('/api/contacts', requireUser, (req, res) => {
     req.me.id
   );
   const out = rows.map(c => {
+    // A blocked pair sees only the name: no unread count or last message.
+    if (isBlockedEither(req.me.id, c.id)) {
+      return { username: c.username, name: c.name, isBot: !!c.is_bot, unread: 0, last: null };
+    }
     const last = db.get(`${MSG_SQL} WHERE (m.from_id = ? AND m.to_id = ?) OR (m.from_id = ? AND m.to_id = ?) ORDER BY m.id DESC LIMIT 1`, req.me.id, c.id, c.id, req.me.id);
-    const unread = db.get("SELECT COUNT(*) AS n FROM messages WHERE from_id = ? AND to_id = ? AND status != 'read'", c.id, req.me.id).n;
+    const unread = unreadCount(req.me.id, c.id);
     return {
-      username: c.username, name: c.name, isBot: !!c.is_bot, online: isOnline(c.id), unread,
-      last: last ? { text: last.text, ts: last.ts, mine: last.from_id === req.me.id, status: last.status, enc: !!last.enc, kind: last.kind || 'text' } : null,
+      username: c.username, name: c.name, isBot: !!c.is_bot, unread,
+      last: last ? { text: last.text, ts: last.ts, mine: last.from_id === req.me.id, enc: !!last.enc, kind: last.kind || 'text' } : null,
     };
   });
   res.json({ contacts: out });
@@ -441,17 +442,20 @@ app.post('/api/contacts', requireUser, (req, res) => {
   if (!validUsername(username) && username !== BOT_USER) return res.status(400).json({ error: 'bad_username' });
   if (username === req.me.username) return res.status(400).json({ error: 'self' });
   const other = db.get('SELECT id, username, name, is_bot FROM users WHERE username = ?', username);
-  if (!other) return res.status(404).json({ error: 'user_not_found' });
+  // A blocked pair gets the same answer as an unknown name, so a block cannot be detected this way.
+  if (!other || (other.id !== req.me.id && isBlockedEither(req.me.id, other.id))) return res.status(404).json({ error: 'user_not_found' });
   const now = Date.now();
   db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?)', req.me.id, other.id, now);
   db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?)', other.id, req.me.id, now);
-  res.json({ contact: { username: other.username, name: other.name, isBot: !!other.is_bot, online: isOnline(other.id) } });
+  res.json({ contact: { username: other.username, name: other.name, isBot: !!other.is_bot } });
 });
 
 app.get('/api/messages', requireUser, (req, res) => {
   const withU = cleanUsername(req.query.with);
   const other = db.get('SELECT id FROM users WHERE username = ?', withU);
-  if (!other) return res.status(404).json({ error: 'user_not_found' });
+  // Message history is private even when a member guesses another username.
+  // A missing user, a non-contact and a blocked pair all get the same answer.
+  if (!other || (other.id !== req.me.id && (!isContact(req.me.id, other.id) || isBlockedEither(req.me.id, other.id)))) return res.status(404).json({ error: 'not_found' });
   const before = Number(req.query.before) || Number.MAX_SAFE_INTEGER;
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
   const rows = db.all(
@@ -460,6 +464,14 @@ app.get('/api/messages', requireUser, (req, res) => {
   );
   const liked = new Set(rows.length ? db.all(`SELECT message_id FROM message_likes WHERE user_id = ? AND message_id IN (${rows.map(() => '?').join(',')})`, req.me.id, ...rows.map(r => r.id)).map(r => r.message_id) : []);
   res.json({ messages: rows.reverse().map(r => ({ ...viewFor(r, req.me.id), liked: liked.has(r.id) })), timer: timerFor(req.me.id, other.id) });
+});
+
+// Advances only the recipient's unread badge cursor; no read receipt is emitted or exposed.
+app.post('/api/chats/:username/read', requireUser, (req, res) => {
+  const other = db.get('SELECT id FROM users WHERE username = ?', cleanUsername(req.params.username));
+  if (!other || other.id === req.me.id || !isContact(req.me.id, other.id) || isBlockedEither(req.me.id, other.id)) return res.status(404).json({ error: 'not_found' });
+  advanceReadCursor(req.me.id, other.id);
+  res.json({ ok: true, unread: unreadCount(req.me.id, other.id) });
 });
 
 // ---------- uploads, profile, stories, feed, Gmail link and password reset ----------
@@ -483,8 +495,8 @@ function uploadError(res, e) {
 
 // Checks a typed code against the newest unused code of that purpose. Wrong tries are counted;
 // after CODE_MAX_TRIES the code is void and a new one must be requested.
-function checkCode(userId, purpose, code) {
-  const key = 'try:' + purpose + ':' + userId;
+function checkCode(userId, purpose, code, keyOverride) {
+  const key = keyOverride || 'try:' + purpose + ':' + userId;
   if (codeTryByUser.blocked(key)) return { err: 429, error: 'too_many', retryAfterSec: codeTryByUser.retryAfterSec(key) };
   const r = db.get(
     'SELECT id, code_hash, target, attempts FROM email_codes WHERE user_id = ? AND purpose = ? AND used = 0 AND expires_at > ? ORDER BY id DESC LIMIT 1',
@@ -514,8 +526,23 @@ function storeCode(userId, purpose, code, target) {
 app.get('/uploads/:name', requireUser, (req, res) => {
   const p = uploads.filePath(UPLOAD_ABS, req.params.name);
   if (!p || !fs.existsSync(p)) return res.status(404).json({ error: 'not_found' });
+  const name = path.basename(p);
+  let allowed = false;
+  const profileOwner = db.get('SELECT id, is_private FROM users WHERE avatar = ? OR cover = ? LIMIT 1', name, name);
+  if (profileOwner) {
+    allowed = profileOwner.id === req.me.id || (!isBlockedEither(req.me.id, profileOwner.id) && (!profileOwner.is_private || isFollowing(req.me.id, profileOwner.id)));
+  }
+  if (!allowed) {
+    const post = db.get('SELECT id FROM posts WHERE file = ? LIMIT 1', name);
+    if (post) allowed = canViewPost(post.id, req.me.id);
+  }
+  if (!allowed) {
+    const story = db.get('SELECT s.user_id, u.is_private FROM stories s JOIN users u ON u.id = s.user_id WHERE s.file = ? AND s.expires_at > ? LIMIT 1', name, Date.now());
+    if (story) allowed = story.user_id === req.me.id || (!isBlockedEither(req.me.id, story.user_id) && (!story.is_private || isFollowing(req.me.id, story.user_id)));
+  }
+  if (!allowed) return res.status(404).json({ error: 'not_found' });
   res.setHeader('Content-Type', uploads.MIME[path.extname(p).slice(1)]);
-  res.setHeader('Cache-Control', 'private, max-age=3600');
+  res.setHeader('Cache-Control', 'private, no-store');
   res.sendFile(p);
 });
 
@@ -529,8 +556,9 @@ app.post('/api/account/email/start', requireUser, async (req, res) => {
   const email = cleanEmail(req.body && req.body.email);
   if (!email) return res.status(400).json({ error: 'bad_email' });
   const key = 'link:' + req.me.id;
-  if (codeByUser.blocked(key)) return res.status(429).json({ error: 'too_many', retryAfterSec: codeByUser.retryAfterSec(key) });
+  if (linkByIp.blocked(req.ip) || codeByUser.blocked(key)) return res.status(429).json({ error: 'too_many', retryAfterSec: codeByUser.retryAfterSec(key) });
   if (db.get('SELECT 1 AS x FROM users WHERE email = ? AND id != ?', email, req.me.id)) return res.status(409).json({ error: 'email_taken' });
+  linkByIp.hit(req.ip);
   codeByUser.hit(key);
   const code = newCode();
   storeCode(req.me.id, 'link', code, email);
@@ -544,6 +572,8 @@ app.post('/api/account/email/start', requireUser, async (req, res) => {
 });
 
 app.post('/api/account/email/confirm', requireUser, (req, res) => {
+  if (confirmByIp.blocked(req.ip)) return res.status(429).json({ error: 'too_many' });
+  confirmByIp.hit(req.ip);
   const code = cleanCode(req.body && req.body.code);
   if (!code) return res.status(400).json({ error: 'bad_code' });
   const r = checkCode(req.me.id, 'link', code);
@@ -570,12 +600,9 @@ app.post('/api/password/reset/start', async (req, res) => {
       codeByUser.hit(key);
       const code = newCode();
       storeCode(u.id, 'reset', code, u.email);
-      try { await mail.sendCode({ to: u.email, code, purpose: 'reset', log }); }
-      catch (e) {
-        // Tell the member the code did not go out, so they do not wait for an email that never comes.
-        log('mail failed', e.code || 'unknown');
-        return res.status(502).json({ error: 'mail_failed' });
-      }
+      // Sent in the background so a real account and an unknown name take the same time to answer.
+      // A failed send is logged only; the member sees the same answer either way.
+      mail.sendCode({ to: u.email, code, purpose: 'reset', log }).catch(e => log('mail failed', (e && e.code) || 'unknown'));
     }
   }
   // Unknown usernames and accounts without a linked email get the same answer as a real send.
@@ -583,15 +610,19 @@ app.post('/api/password/reset/start', async (req, res) => {
 });
 
 app.post('/api/password/reset/confirm', async (req, res) => {
-  if (resetByIp.blocked(req.ip)) return res.status(429).json({ error: 'too_many' });
+  if (resetByIp.blocked(req.ip) || confirmByIp.blocked(req.ip)) return res.status(429).json({ error: 'too_many' });
+  confirmByIp.hit(req.ip);
   const username = cleanUsername(req.body && req.body.username);
   const code = cleanCode(req.body && req.body.code);
   const password = req.body && req.body.password;
   if (!validPassword(password)) return res.status(400).json({ error: 'bad_password' });
+  // Tries are counted per username whether or not the account exists, and every failure gets the same answer.
+  const tryKey = 'try:reset:' + username;
+  if (codeTryByUser.blocked(tryKey)) return res.status(429).json({ error: 'too_many', retryAfterSec: codeTryByUser.retryAfterSec(tryKey) });
   const u = username && code ? db.get('SELECT id FROM users WHERE username = ? AND is_bot = 0 AND email IS NOT NULL', username) : null;
-  if (!u) return res.status(400).json({ error: 'bad_code' });
-  const r = checkCode(u.id, 'reset', code);
-  if (!r.ok) return res.status(r.err).json({ error: r.error, left: r.left, retryAfterSec: r.retryAfterSec });
+  const r = u ? checkCode(u.id, 'reset', code, tryKey) : { err: 400, error: 'bad_code' };
+  if (!u) codeTryByUser.hit(tryKey);
+  if (!r.ok) return res.status(400).json({ error: 'bad_code' });
   const hash = await hashPassword(password);
   db.tx(() => {
     db.run('UPDATE users SET pass_hash = ?, pub_key = NULL, wrapped_key = NULL WHERE id = ?', hash, u.id); // old private key is lost with the old password
@@ -603,16 +634,8 @@ app.post('/api/password/reset/confirm', async (req, res) => {
 
 // Profile: name, profile photo and cover photo.
 app.get('/api/profile/:username', requireUser, (req, res) => {
-  const u = db.get('SELECT id, username, name, avatar, cover, created_at, is_private FROM users WHERE username = ? AND is_bot = 0 AND deleted_at IS NULL', cleanUsername(req.params.username));
+  const u = db.get('SELECT id, username, name, avatar, cover, created_at, is_private FROM users WHERE username = ? AND is_bot = 0', cleanUsername(req.params.username));
   if (!u) return res.status(404).json({ error: 'user_not_found' });
-  const isMe0 = u.id === req.me.id;
-  const followed0 = !isMe0 && isFollowing(req.me.id, u.id);
-  if (!isMe0 && !!u.is_private && !followed0) {
-    // Private account, stranger: only the lock, the follow state and the block state. No name, photos, counts or dates.
-    const blockedByMe0 = !!db.get('SELECT 1 AS x FROM blocks WHERE blocker_id = ? AND blocked_id = ?', req.me.id, u.id);
-    const requested0 = !!db.get('SELECT 1 AS x FROM follow_requests WHERE requester_id = ? AND target_id = ?', req.me.id, u.id);
-    return res.json({ profile: { username: u.username, isMe: false, private: true, locked: true, followed: false, blocked: blockedByMe0, requested: requested0 }, items: [] });
-  }
   const posts = db.get('SELECT COUNT(*) AS n FROM posts WHERE user_id = ?', u.id).n;
   const items = db.all(`${FEED_SQL} WHERE p.user_id = ? ORDER BY p.id DESC LIMIT 30`, req.me.id, u.id).map(r => viewPost(r, req.me.id));
   const isMe = u.id === req.me.id;
@@ -624,8 +647,11 @@ app.get('/api/profile/:username', requireUser, (req, res) => {
   const locked = !isMe && !!u.is_private && !followed;
   const requested = !isMe && !followed && !!db.get('SELECT 1 AS x FROM follow_requests WHERE requester_id = ? AND target_id = ?', req.me.id, u.id);
   const visibleItems = blockedByMe || blockedMe || locked ? [] : items;
-  res.json({ profile: { username: u.username, name: u.name, avatar: photoUrl(u.avatar), cover: photoUrl(u.cover), posts, isMe, joined: u.created_at,
-    followers, following, followed, blocked: blockedByMe, private: !!u.is_private, locked, requested }, items: visibleItems });
+  // A member who was blocked by the viewer sees only the name: no photos and no counts.
+  const hide = blockedMe;
+  res.json({ profile: { username: u.username, name: u.name, avatar: hide ? null : photoUrl(u.avatar), cover: hide ? null : photoUrl(u.cover),
+    posts: hide ? 0 : posts, isMe, joined: hide ? null : u.created_at,
+    followers: hide ? 0 : followers, following: hide ? 0 : following, followed, blocked: blockedByMe, private: !!u.is_private, locked, requested }, items: visibleItems });
 });
 
 function photoRoute(column) {
@@ -657,8 +683,9 @@ app.post('/api/stories', requireUser, rawImage, (req, res) => {
 app.get('/api/stories', requireUser, (req, res) => {
   const rows = db.all(
     `SELECT s.id, s.file, s.created_at, s.expires_at, u.username, u.name, u.avatar FROM stories s
-     JOIN users u ON u.id = s.user_id WHERE s.expires_at > ? AND u.is_bot = 0 AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id)) ORDER BY s.created_at DESC LIMIT 300`,
-    Date.now(), req.me.id, req.me.id
+     JOIN users u ON u.id = s.user_id WHERE s.expires_at > ? AND u.is_bot = 0 AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))
+     AND (u.id = ? OR NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))) ORDER BY s.created_at DESC LIMIT 300`,
+    Date.now(), req.me.id, req.me.id, req.me.id, req.me.id, req.me.id
   );
   const groups = new Map();
   for (const r of rows) {
@@ -680,11 +707,10 @@ const viewPost = (r, meId) => ({
   likes: r.likes, liked: r.liked > 0, comments: r.comments, mine: r.user_id === meId,
 });
 const postExists = id => db.get('SELECT id FROM posts WHERE id = ?', id);
-// A post on a private account is visible to its owner and to followers only (same rule as the feed).
-function canSeePost(postId, viewerId) {
-  const p = db.get('SELECT p.user_id, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?', postId);
-  if (!p) return false;
-  return p.user_id === viewerId || !p.is_private || isFollowing(viewerId, p.user_id);
+function canViewPost(postId, viewerId) {
+  const post = db.get('SELECT p.user_id, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?', postId);
+  if (!post || isBlockedEither(viewerId, post.user_id)) return false;
+  return post.user_id === viewerId || !post.is_private || isFollowing(viewerId, post.user_id);
 }
 
 app.get('/api/feed', requireUser, (req, res) => {
@@ -724,7 +750,7 @@ app.post('/api/posts/photo', requireUser, rawImage, (req, res) => {
 
 app.post('/api/posts/:id/like', requireUser, (req, res) => {
   const id = validId(req.params.id);
-  if (!id || !postExists(id) || !canSeePost(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
+  if (!id || !postExists(id) || !canViewPost(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
   const key = 'like:' + req.me.id;
   if (likeByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
   likeByUser.hit(key);
@@ -741,7 +767,7 @@ app.post('/api/posts/:id/like', requireUser, (req, res) => {
 
 app.get('/api/posts/:id/comments', requireUser, (req, res) => {
   const id = validId(req.params.id);
-  if (!id || !postExists(id) || !canSeePost(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
+  if (!id || !postExists(id) || !canViewPost(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
   const rows = db.all(
     `SELECT c.id, c.user_id, c.body, c.created_at, u.username, u.name, u.avatar,
       (SELECT COUNT(*) FROM comment_likes cl WHERE cl.comment_id = c.id) AS likes,
@@ -754,7 +780,8 @@ app.get('/api/posts/:id/comments', requireUser, (req, res) => {
 // Like toggle on a comment: click once to like, again to remove.
 app.post('/api/comments/:id/like', requireUser, (req, res) => {
   const id = validId(req.params.id);
-  if (!id || !db.get('SELECT 1 AS x FROM post_comments WHERE id = ?', id)) return res.status(404).json({ error: 'not_found' });
+  const comment = id ? db.get('SELECT post_id FROM post_comments WHERE id = ?', id) : null;
+  if (!comment || !canViewPost(comment.post_id, req.me.id)) return res.status(404).json({ error: 'not_found' });
   const key = 'like:' + req.me.id;
   if (likeByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
   likeByUser.hit(key);
@@ -968,23 +995,33 @@ function removeFiles(files) {
 function closeSockets(userId) {
   for (const ws of sockets.get(userId) || []) ws.close();
 }
+// Deletes an account and everything it owns, posts included, then its files and open sockets.
+function removeAccountData(userId) {
+  removeFiles(accounts.deleteAccount(db, userId));
+  closeSockets(userId);
+}
 
-// Account delete (owner). Only for accounts with no email linked. Everything goes except published posts,
-// which stay under a placeholder author. Accounts with an email are not deleted here yet (see the account rules plan).
-app.delete('/api/account', requireUser, (req, res) => {
-  const u = db.get('SELECT email, is_bot FROM users WHERE id = ?', req.me.id);
+// Account delete (owner). Live rule: needs the current password; any account with or without an email.
+app.delete('/api/account', requireUser, async (req, res) => {
+  const key = 'del:' + req.me.id;
+  if (deleteByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const u = db.get('SELECT email, is_bot, pass_hash FROM users WHERE id = ?', req.me.id);
   if (!u || u.is_bot) return res.status(404).json({ error: 'not_found' });
-  if (u.email) return res.status(403).json({ error: 'email_linked' });
-  const files = accounts.deleteAccount(db, req.me.id, { keepPosts: true });
-  removeFiles(files);
-  closeSockets(req.me.id);
+  // Deleting the account needs the current password, so a stolen session alone cannot do it.
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const password = typeof body.password === 'string' ? body.password : '';
+  if (!password || password.length > 128) return res.status(403).json({ error: 'wrong_password' });
+  deleteByUser.hit(key);
+  if (!(await verifyPassword(password, u.pass_hash))) return res.status(403).json({ error: 'wrong_password' });
+  deleteByUser.reset(key);
+  removeAccountData(req.me.id); // cascades: sessions, contacts, messages, posts, likes, comments, stories
   clearSessionCookie(res);
   res.json({ ok: true });
 });
 
 app.post('/api/posts/:id/comments', requireUser, (req, res) => {
   const id = validId(req.params.id);
-  if (!id || !postExists(id) || !canSeePost(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
+  if (!id || !postExists(id) || !canViewPost(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
   const key = 'comment:' + req.me.id;
   if (commentByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
   const body = cleanBody(req.body && req.body.body, 300);
@@ -1134,16 +1171,10 @@ wss.on('connection', (ws, req, me) => {
   ws.userId = me.id; ws.username = me.username; ws.alive = true;
   ws.msgTimes = [];
   let set = sockets.get(me.id);
-  const firstSocket = !set || set.size === 0;
   if (!set) { set = new Set(); sockets.set(me.id, set); }
   set.add(ws);
 
-  const onlineContacts = contactIds(me.id).filter(id => isOnline(id)).map(usernameOf).filter(Boolean);
-  ws.send(JSON.stringify({ type: 'hello', me: { username: me.username, name: me.name }, online: onlineContacts }));
-  deliverWaiting(me.id);
-  if (firstSocket) {
-    contactIds(me.id).forEach(cid => sendTo(cid, { type: 'presence', user: me.username, online: true }));
-  }
+  ws.send(JSON.stringify({ type: 'hello', me: { username: me.username, name: me.name } }));
 
   ws.on('pong', () => { ws.alive = true; });
   ws.on('message', raw => {
@@ -1191,18 +1222,12 @@ wss.on('connection', (ws, req, me) => {
       if (dup) return;
       if (isBot) return botHandle(me.id, row);
       notify(target.id, me.id, 'message', row.id);
-      const delivered = deliverIfOnline(row.id);
-      if (delivered) sendTo(target.id, { type: 'message', msg: delivered });
+      sendTo(target.id, { type: 'message', msg: viewFor(row, target.id) });
       return;
     }
     if (data.type === 'typing') {
       const target = db.get('SELECT id FROM users WHERE username = ?', cleanUsername(data.to));
       if (target && target.id !== botId && isContact(me.id, target.id) && !isBlockedEither(me.id, target.id)) sendTo(target.id, { type: 'typing', from: me.username });
-      return;
-    }
-    if (data.type === 'read') {
-      const other = db.get('SELECT id FROM users WHERE username = ?', cleanUsername(data.with));
-      if (other) markRead(me.id, other.id);
       return;
     }
     if (data.type === 'ping') ws.send(JSON.stringify({ type: 'pong' }));
@@ -1214,7 +1239,6 @@ wss.on('connection', (ws, req, me) => {
       s.delete(ws);
       if (s.size === 0) {
         sockets.delete(me.id);
-        contactIds(me.id).forEach(cid => sendTo(cid, { type: 'presence', user: me.username, online: false }));
       }
     }
   });
