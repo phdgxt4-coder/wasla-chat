@@ -63,8 +63,8 @@
     s.appendChild(v);
 
     var side = h('div', 'reel-side');
-    var like = h('button', 'reel-btn', '♥');
-    like.type = 'button';
+    var like = h('button', 'reel-btn');
+    like.type = 'button'; like.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5S4 15.6 4 10.2A4.6 4.6 0 0 1 12 7.1a4.6 4.6 0 0 1 8 3.1c0 5.4-8 10.3-8 10.3z"/></svg>';
     var n = h('small', '', String(p.likes || 0));
     like.appendChild(n);
     if (p.liked) like.classList.add('on');
@@ -73,13 +73,13 @@
         n.textContent = String(r.likes); like.classList.toggle('on', !!r.liked);
       }).catch(function () {});
     };
-    var cm = h('button', 'reel-btn', '💬');
-    cm.type = 'button';
+    var cm = h('button', 'reel-btn');
+    cm.type = 'button'; cm.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 11.6a7.9 7.9 0 0 1-11.4 7.1L4 20l1.3-4.9A7.9 7.9 0 1 1 20.5 11.6z"/></svg>';
     var cn = h('small', '', String(p.comments || 0));
     cm.appendChild(cn);
     cm.onclick = function () { comments(p, cn); };
-    var sd = h('button', 'reel-btn', '➤');
-    sd.type = 'button';
+    var sd = h('button', 'reel-btn');
+    sd.type = 'button'; sd.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 3.5 3.8 10.2l6.6 3.4 3.4 6.6 6.7-16.7z"/></svg>';
     sd.onclick = function () { share(p); };
     side.appendChild(like); side.appendChild(cm); side.appendChild(sd);
     s.appendChild(side);
