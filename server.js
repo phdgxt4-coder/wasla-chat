@@ -1108,7 +1108,7 @@ app.get('/api/feed', requireUser, (req, res) => {
   const args = [req.me.id, before, req.me.id, req.me.id, req.me.id, req.me.id];
   if (following) args.push(req.me.id, req.me.id);
   args.push(limit);
-  const rows = db.all(`${FEED_SQL} WHERE p.id < ? AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))${scopeSql} ORDER BY p.id DESC LIMIT ?`, ...args);
+  const rows = db.all(`${FEED_SQL} WHERE p.id < ? AND u.is_bot = 0 AND COALESCE(p.surface, 'feed') <> 'reels' AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))${scopeSql} ORDER BY p.id DESC LIMIT ?`, ...args);
   res.json({ posts: rows.map(r => viewPost(r, req.me.id)) });
 });
 
@@ -1117,7 +1117,7 @@ app.get('/api/feed', requireUser, (req, res) => {
 // لأن صاحب الموقع طلب إن أي فيديو ينزل يبان للكل.
 app.get('/api/videos', requireUser, (req, res) => {
   const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 20));
-  const rows = db.all(`${FEED_SQL} WHERE p.kind = 'video' AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) ORDER BY p.id DESC LIMIT ?`, req.me.id, req.me.id, req.me.id, limit);
+  const rows = db.all(`${FEED_SQL} WHERE p.kind = 'video' AND COALESCE(p.surface, 'feed') = 'reels' AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) ORDER BY p.id DESC LIMIT ?`, req.me.id, req.me.id, req.me.id, limit);
   res.json({ videos: rows.map(r => viewPost(r, req.me.id)) });
 });
 
@@ -1157,6 +1157,8 @@ app.post('/api/posts/video', requireUser, rawVideo, async (req, res) => {
   if (buf.length > 50 * 1024 * 1024) return res.status(413).json({ error: 'too_large' });
   const caption = cleanBody(typeof req.query.caption === 'string' ? req.query.caption : '', 200);
   if (caption === null) return res.status(400).json({ error: 'bad_text' });
+  // الفيديو بيترفع لمكان واحد بس: الريلز (surface=reels) أو الفيد/استكشاف (feed).
+  const surface = req.query.surface === 'reels' ? 'reels' : 'feed';
   let up;
   try {
     up = await videoHosts.upload(buf, { mimetype: String(req.headers['content-type'] || 'video/mp4').split(';')[0], filename: 'video.mp4' });
@@ -1166,7 +1168,7 @@ app.post('/api/posts/video', requireUser, rawVideo, async (req, res) => {
     return res.status(502).json({ error: 'video_upload_failed' });
   }
   postByUser.hit(key);
-  const info = db.run("INSERT INTO posts (user_id, kind, body, file, video_url, video_host, created_at) VALUES (?, 'video', ?, NULL, ?, ?, ?)", req.me.id, caption || '', up.url, up.provider, Date.now());
+  const info = db.run("INSERT INTO posts (user_id, kind, body, file, video_url, video_host, surface, created_at) VALUES (?, 'video', ?, NULL, ?, ?, ?, ?)", req.me.id, caption || '', up.url, up.provider, surface, Date.now());
   res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
 });
 
@@ -1701,7 +1703,7 @@ function exploreScore(row, prof, hidden, now) {
 function exploreCandidates(meId, limit) {
   const hidden = exploreHidden(meId);
   const rows = db.all(`${FEED_SQL}
-    WHERE u.is_bot = 0 AND u.username <> 'deleted-account' AND u.id != ?
+    WHERE u.is_bot = 0 AND u.username <> 'deleted-account' AND COALESCE(p.surface, 'feed') <> 'reels' AND u.id != ?
       AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
       AND (u.is_private = 0 OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))
     ORDER BY p.id DESC LIMIT ?`, meId, meId, meId, meId, meId, limit);

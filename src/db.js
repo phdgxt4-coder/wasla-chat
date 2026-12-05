@@ -24,6 +24,7 @@ const USER_COLUMNS = {
 
 // Post columns added later: video posts keep only an external link.
 const POST_COLUMNS = {
+  surface: 'TEXT',
   video_url: 'TEXT',
   video_host: 'TEXT',
 };

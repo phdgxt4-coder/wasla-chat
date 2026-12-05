@@ -2199,7 +2199,15 @@ function wire() {
   $('#unlockForm').addEventListener('submit', submitUnlock);
   $('#unlockOut').onclick = askLogout;
 
-  for (const b of $$('[data-tab]')) b.addEventListener('click', () => { S.profileUser = b.dataset.tab === 'me' ? S.profileUser : null; showTab(b.dataset.tab); });
+  for (const b of $$('[data-tab]')) b.addEventListener('click', () => {
+    // تبويب الريلز بيفتح شاشة الريلز فوق التطبيق، مش بينقل بانل.
+    if (b.dataset.tab === 'reels') {
+      for (const x of $$('[data-tab]')) x.classList.toggle('on', x.dataset.tab === 'reels');
+      if (window.WaslaReels) window.WaslaReels.open();
+      return;
+    }
+    S.profileUser = b.dataset.tab === 'me' ? S.profileUser : null; showTab(b.dataset.tab);
+  });
   document.querySelectorAll('.side-tabs button').forEach(b => b.onclick = () => {
     $('#sideBox').dataset.view = b.dataset.view;
     document.querySelectorAll('.side-tabs button').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', String(on)); });

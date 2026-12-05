@@ -34,12 +34,18 @@
     document.body.style.overflow = 'hidden';
     load();
   }
+  function restoreTab() {
+    var cur = (window.WaslaApp && WaslaApp.state && WaslaApp.state.tab) || 'feed';
+    var bs = document.querySelectorAll('[data-tab]');
+    for (var i = 0; i < bs.length; i++) bs[i].classList.toggle('on', bs[i].dataset.tab === cur);
+  }
   function close() {
     if (!root) return;
     root.classList.add('hidden');
     document.body.style.overflow = '';
     var vs = list.querySelectorAll('video');
     for (var i = 0; i < vs.length; i++) vs[i].pause();
+    restoreTab();
   }
   function load() {
     list.innerHTML = '<div class="reels-empty">بنحمّل…</div>';
@@ -160,6 +166,31 @@
   }
   var btn = document.getElementById('reelsBtn');
   if (btn) btn.addEventListener('click', open);
+
+  // نشر ريل: بيرفع الفيديو على surface=reels عشان يظهر في الريلز بس، مش في الفيد ولا استكشاف.
+  var postBtn = document.getElementById('reelsPost');
+  var fileInput = document.getElementById('reelsFile');
+  if (postBtn && fileInput) {
+    postBtn.addEventListener('click', function () { fileInput.click(); });
+    fileInput.addEventListener('change', function () {
+      var f = fileInput.files && fileInput.files[0];
+      if (!f) return;
+      postBtn.disabled = true; postBtn.textContent = '…';
+      fetch('/api/posts/video?surface=reels', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': f.type || 'video/mp4' }, body: f })
+        .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error((d && d.error) || 'err'); return d; }); })
+        .then(function () {
+          fileInput.value = ''; postBtn.disabled = false; postBtn.textContent = '+';
+          if (window.WaslaApp && WaslaApp.toast) WaslaApp.toast('اتنشر في الريلز');
+          load();
+        })
+        .catch(function () {
+          fileInput.value = ''; postBtn.disabled = false; postBtn.textContent = '+';
+          if (window.WaslaApp && WaslaApp.toast) WaslaApp.toast('مش راضي ينشر دلوقتي');
+        });
+    });
+  }
+
+  window.WaslaReels = { open: open, close: close };
   // لينك مباشر للريلز: /reels بيفتح التطبيق وبعدين يفتح فيد الفيديوهات لوحده.
   if (/^\/reels\/?$/.test(location.pathname)) {
     var tries = 0;
