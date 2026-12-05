@@ -1420,6 +1420,24 @@ app.post('/api/report/:username', requireUser, (req, res) => {
   res.status(201).json({ ok: true });
 });
 
+// ---------- moderation dashboard (site owner only) ----------
+function siteAdmin(req) { return req.me && req.me.username === MUSIC_ADMIN_USERNAME; }
+app.get('/api/admin/reports', requireUser, (req, res) => {
+  if (!siteAdmin(req)) return res.status(403).json({ error: 'admin_only' });
+  const rows = db.all('SELECT r.id, r.reason, r.created_at, r.handled, ru.username AS reporter, tu.username AS target ' +
+    'FROM reports r JOIN users ru ON ru.id = r.reporter_id JOIN users tu ON tu.id = r.target_id ' +
+    'ORDER BY r.handled ASC, r.id DESC LIMIT 200');
+  res.json({ reports: rows.map(r => ({ id: String(r.id), reporter: r.reporter, target: r.target, reason: r.reason, handled: !!r.handled, created_at: r.created_at })) });
+});
+app.post('/api/admin/reports/:id/handle', requireUser, (req, res) => {
+  if (!siteAdmin(req)) return res.status(403).json({ error: 'admin_only' });
+  const id = validId(req.params.id);
+  const row = id ? db.get('SELECT id FROM reports WHERE id = ?', id) : null;
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  db.run('UPDATE reports SET handled = 1 WHERE id = ?', id);
+  res.json({ ok: true });
+});
+
 app.get('/api/notifications', requireUser, (req, res) => {
   const rows = db.all(
     `SELECT n.id, n.kind, n.ref_id, n.read, n.created_at, u.username, u.name, u.avatar FROM notifications n

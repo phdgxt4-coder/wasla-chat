@@ -1726,6 +1726,30 @@ async function decideRequest(username, action) {
   catch (e) { toast(errText(e)); }
   loadRequests();
 }
+
+// ---------- owner moderation dashboard ----------
+async function loadAdminReports() {
+  const row = $('#adminReports');
+  const box = $('#admList');
+  if (!row || !box || !S.me) return;
+  try {
+    const r = await api('GET', '/api/admin/reports');
+    row.hidden = false;
+    const items = r.reports || [];
+    const rows = items.map(q => el('div', { class: 'fr-row' }, [
+      el('div', { class: 'fr-name', text: '@' + q.target + ' (بلاغ من @' + q.reporter + ')' + (q.handled ? ' ✅' : '') }),
+      q.reason ? el('p', { class: 'muted', text: q.reason, style: 'margin:0' }) : null,
+      q.handled ? null : el('button', { type: 'button', class: 'mini', text: 'اتم البلاغ', onclick: () => handleReport(q.id) }),
+    ].filter(Boolean)));
+    box.replaceChildren(...(rows.length ? rows : [el('p', { class: 'muted', text: 'مفيش بلاغات لحد دلوقتي', style: 'margin:0' })]));
+  } catch (e) { row.hidden = true; }
+}
+async function handleReport(id) {
+  try { await api('POST', '/api/admin/reports/' + encodeURIComponent(id) + '/handle'); toast('اتم البلاغ'); }
+  catch (e) { toast(errText(e)); }
+  loadAdminReports();
+}
+(() => { const admRow = document.getElementById('adminReports'); if (admRow) admRow.addEventListener('toggle', () => { if (admRow.open) loadAdminReports(); }); })();
 async function changePassword() {
   const oldP = $('#pwOld').value;
   const newP = $('#pwNew').value;

@@ -264,6 +264,10 @@ function openDatabase(file) {
   for (const [col, type] of Object.entries({ ua: 'TEXT', last_seen: 'INTEGER' })) {
     if (!sesHave.has(col)) db.exec(`ALTER TABLE sessions ADD COLUMN ${col} ${type}`);
   }
+
+  // Moderation: reports get a handled flag for the owner dashboard.
+  const repHave = new Set(all0(db, 'PRAGMA table_info(reports)').map(r => r.name));
+  if (!repHave.has('handled')) db.exec('ALTER TABLE reports ADD COLUMN handled INTEGER NOT NULL DEFAULT 0');
   db.exec(`
     CREATE TABLE IF NOT EXISTS story_views (
       story_id INTEGER NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
