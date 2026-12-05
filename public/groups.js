@@ -166,9 +166,20 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     box.replaceChildren(...list.map(m => {
       const mine = m.from === S.me;
       const bubble = el('div', { class: 'bubble' });
-      if (!mine) bubble.append(el('small', { class: 'grp-from', text: atUser(m.from), onclick: () => openProfile(m.from) }));
+      if (!mine) {
+        // زي واتساب في الجروبات: صورة الشخص واسمه فوق الرسالة.
+        const av = el('span', { class: 'grp-av', text: String(m.fromName || m.from || '?').trim().charAt(0) || '?' });
+        if (m.fromAvatar) av.style.background = "url('" + String(m.fromAvatar).replace(/'/g, '%27') + "') center/cover";
+        bubble.append(el('div', { class: 'grp-who' }, [av, el('small', { class: 'grp-from', text: m.fromName || atUser(m.from), onclick: () => openProfile(m.from) })]));
+      }
       const text = m.deleted ? (mine ? 'مسحت الرسالة دي' : 'الرسالة دي اتمسحت') : (m.dec === null ? 'الرسالة دي مش مفتوحة على الجهاز ده' : m.dec);
-      bubble.append(el('p', { class: 'txt' + (m.deleted ? ' gone-txt' : ''), rich: text }));
+      if (!m.deleted && (m.kind === 'photo' || m.kind === 'voice')) {
+        const mbox = el('div', { class: 'grp-media' }, [el('small', { class: 'muted', text: '...' })]);
+        bubble.append(mbox);
+        setTimeout(() => openMedia(id, m, mbox), 0);
+      } else {
+        bubble.append(el('p', { class: 'txt' + (m.deleted ? ' gone-txt' : ''), rich: text }));
+      }
       if (!m.deleted && (m.reactions || []).length) bubble.append(el('div', { class: 'rx' }, m.reactions.filter(r => r.count > 0).map(r => el('span', { class: 'rx-chip' + (r.mine ? ' on' : ''), text: r.emoji + (r.count > 1 ? ' ' + r.count : '') }))));
       bubble.append(el('div', { class: 'meta' }, [
         el('span', { class: 'time', text: fmtTime(m.ts) }),
@@ -192,6 +203,26 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   }
   async function markRead(id) {
     try { const r = await api('POST', `/api/groups/${id}/read`); const g = G.list.find(x => x.id === id); if (g) { g.unread = r.unread; renderList(); } } catch (e) { /* ignore */ }
+  }
+  let rec = null, recChunks = [];
+  async function toggleRec() {
+    const btn = $g('grpMic');
+    if (rec && rec.state === 'recording') { rec.stop(); return; }
+    if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder)) return $g('grpVoiceFile').click();
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (_) { return $g('grpVoiceFile').click(); }
+    recChunks = [];
+    rec = new MediaRecorder(stream);
+    rec.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
+    rec.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop());
+      btn.classList.remove('rec');
+      const blob = new Blob(recChunks, { type: (rec && rec.mimeType) || 'audio/webm' });
+      rec = null;
+      if (blob.size > 200) await sendMedia('voice', blob);
+    };
+    rec.start();
+    btn.classList.add('rec');
   }
   async function send() {
     const id = G.open;
@@ -222,6 +253,54 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       }
     } catch (e) { local.failed = true; toast(e.message === 'nokey' ? 'المفتاح مش على الجهاز ده' : gErr(e)); }
     renderMessages();
+  }
+  async function sealBytes(id, epoch, bytes) {
+    const key = G.aes.get(id) && G.aes.get(id).get(epoch);
+    if (!key) throw new Error('nokey');
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes));
+    return concat(iv, ct);
+  }
+  // صور وفويس في الجروب: بنشفر البايتات على الجهاز قبل الرفع، وبعدين نرسل رسالة بتشاور على الملف.
+  async function sendMedia(kind, blob) {
+    const id = G.open;
+    if (!id || !blob) return;
+    const d = G.detail.get(id);
+    const cid = uid();
+    const local = { cid, from: S.me, fromName: S.meName || S.me, text: '', epoch: d.epoch, ts: Date.now(), kind: kind, enc: true, id: 0, media: URL.createObjectURL(blob), dec: '' };
+    if (!G.msgs.has(id)) G.msgs.set(id, []);
+    G.msgs.get(id).push(local);
+    renderMessages();
+    try {
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const sealed = await sealBytes(id, d.epoch, bytes);
+      const up = await api('POST', '/api/voice', new Blob([sealed]));
+      const marker = await sealText(id, d.epoch, '');
+      const r = await api('POST', `/api/groups/${id}/messages`, { text: marker, epoch: d.epoch, cid, kind: kind, file: up.name });
+      Object.assign(local, r.message, { media: local.media, dec: '' });
+    } catch (e) {
+      local.failed = true;
+      toast(e && e.message === 'nokey' ? 'المفتاح مش على الجهاز ده' : gErr(e));
+    }
+    renderMessages();
+  }
+  const mediaCache = new Map();
+  async function openMedia(id, m, box) {
+    const key = G.aes.get(id) && G.aes.get(id).get(m.epoch);
+    if (!key || !m.media) return;
+    try {
+      let url = mediaCache.get(m.media);
+      if (!url) {
+        const r = await fetch(m.media, { credentials: 'same-origin' });
+        if (!r.ok) return;
+        const buf = new Uint8Array(await r.arrayBuffer());
+        const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, key, buf.slice(12));
+        url = URL.createObjectURL(new Blob([pt]));
+        mediaCache.set(m.media, url);
+      }
+      if (m.kind === 'photo') { const img = el('img', { class: 'grp-photo', src: url, alt: 'صورة' }); box.replaceChildren(img); }
+      else { const au = el('audio', { class: 'grp-voice', controls: '', src: url }); box.replaceChildren(au); }
+    } catch (_) { box.replaceChildren(el('small', { class: 'muted', text: 'الملف مش مفتوح على الجهاز ده' })); }
   }
   const REACTION_SET = ['\u{1F44D}', '❤️', '\u{1F602}', '\u{1F62E}', '\u{1F622}', '\u{1F64F}'];
   async function reactMsg(m, emoji) {
@@ -429,6 +508,11 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     $g('grpInfoBtn').addEventListener('click', openMembers);
     $g('grpMembersClose').addEventListener('click', () => $g('grpMembers').classList.add('hidden'));
     $g('grpSend').addEventListener('click', send);
+    // صور وفويس في الجروب
+    $g('grpPhoto').addEventListener('click', () => $g('grpPhotoFile').click());
+    $g('grpPhotoFile').addEventListener('change', async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) await sendMedia('photo', f); });
+    $g('grpMic').addEventListener('click', toggleRec);
+    $g('grpVoiceFile').addEventListener('change', async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) await sendMedia('voice', f); });
     $g('grpInput').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
     $g('grpJoinGo').addEventListener('click', searchGroups);
     loadList();

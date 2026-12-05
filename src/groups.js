@@ -53,6 +53,9 @@ const SCHEMA = `
       cid TEXT,
       ts INTEGER NOT NULL,
       deleted_at INTEGER,
+      kind TEXT NOT NULL DEFAULT 'text',
+      file TEXT,
+      enc INTEGER NOT NULL DEFAULT 0,
       UNIQUE (from_id, cid)
     );
     CREATE INDEX IF NOT EXISTS group_messages_group ON group_messages(group_id, id);
@@ -102,8 +105,13 @@ function mount(app, deps) {
     return db.get('SELECT COUNT(*) AS n FROM group_messages WHERE group_id = ? AND from_id != ? AND id > ? AND deleted_at IS NULL', groupId, userId, c ? c.last_message_id : 0).n;
   }
   const msgView = r => ({
-    id: r.id, groupId: r.group_id, from: r.from_u, text: r.deleted_at ? '' : r.text, epoch: r.epoch,
+    id: r.id, groupId: r.group_id, from: r.from_u, fromName: r.from_n || r.from_u, fromAvatar: r.from_av || null,
+    text: r.deleted_at ? '' : r.text, epoch: r.epoch,
     ts: r.ts, cid: r.cid, deleted: !!r.deleted_at,
+    kind: r.deleted_at ? 'text' : (r.kind || 'text'),
+    // الميديا مشفرة على الجهاز، والرابط هنا بس بيجيب البايتات المشفرة لأعضاء الجروب.
+    media: !r.deleted_at && r.file ? '/api/voice/' + r.file : null,
+    enc: !!r.enc,
   });
   function reactionsFor(ids, viewerId) {
     const out = new Map(ids.map(i => [i, []]));
@@ -120,7 +128,7 @@ function mount(app, deps) {
     for (const [i, m] of agg) out.set(i, [...m.values()]);
     return out;
   }
-  const MSG_SQL = 'SELECT m.id, m.group_id, m.text, m.epoch, m.cid, m.ts, m.deleted_at, u.username AS from_u FROM group_messages m JOIN users u ON u.id = m.from_id';
+  const MSG_SQL = 'SELECT m.id, m.group_id, m.text, m.epoch, m.cid, m.ts, m.deleted_at, m.kind, m.file, m.enc, u.username AS from_u, u.name AS from_n, u.avatar AS from_av FROM group_messages m JOIN users u ON u.id = m.from_id';
 
   // Wrapped keys must come only for users in the allowed set, one per user, all valid ciphertext strings.
   function checkWraps(wraps, allowedIds) {
@@ -235,13 +243,20 @@ function mount(app, deps) {
     const text = cleanCipher(req.body && req.body.text);
     const epoch = Number(req.body && req.body.epoch);
     const cid = typeof (req.body && req.body.cid) === 'string' && req.body.cid.length <= 64 ? req.body.cid : null;
+    // صورة أو فويس في الجروب: البايتات مشفرة وموجودة في blobs، والرسالة بتشاور عليها.
+    const kind = ['photo', 'voice'].includes(req.body && req.body.kind) ? req.body.kind : 'text';
+    const file = kind === 'text' ? null : String((req.body && req.body.file) || '');
     if (!text) return res.status(400).json({ error: 'bad_text' });
+    if (kind !== 'text') {
+      if (!/^[a-f0-9]{32}\.bin$/.test(file)) return res.status(400).json({ error: 'bad_file' });
+      if (!db.get('SELECT name FROM blobs WHERE name = ? AND user_id = ? AND attached = 0', file, req.me.id)) return res.status(400).json({ error: 'bad_file' });
+    }
     if (epoch !== g.key_epoch) return res.status(409).json({ error: 'stale_epoch', epoch: g.key_epoch });
     if (cid) {
       const dup = db.get(`${MSG_SQL} WHERE m.from_id = ? AND m.cid = ?`, req.me.id, cid);
       if (dup) return res.json({ message: msgView(dup), dup: true });
     }
-    const r = db.run('INSERT INTO group_messages (group_id, from_id, text, epoch, cid, ts) VALUES (?, ?, ?, ?, ?, ?)', id, req.me.id, text, epoch, cid, Date.now());
+    const r = db.run('INSERT INTO group_messages (group_id, from_id, text, epoch, cid, ts, kind, file, enc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', id, req.me.id, text, epoch, cid, Date.now(), kind, file, kind === 'text' ? 0 : 1);
     const row = db.get(`${MSG_SQL} WHERE m.id = ?`, Number(r.lastInsertRowid));
     wsAll(id, { type: 'group_message', msg: msgView(row) }, req.me.id);
     res.json({ message: msgView(row) });

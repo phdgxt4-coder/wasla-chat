@@ -338,6 +338,15 @@ function openDatabase(file) {
   if (!gcols.includes('is_secret')) db.exec('ALTER TABLE chat_groups ADD COLUMN is_secret INTEGER NOT NULL DEFAULT 0');
   if (!gcols.includes('secret_slug')) db.exec('ALTER TABLE chat_groups ADD COLUMN secret_slug TEXT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS chat_groups_secret_slug ON chat_groups(secret_slug) WHERE secret_slug IS NOT NULL');
+  // صور وفويس في الشات الجماعي: عمود نوع الرسالة والملف المشفر.
+  try {
+    const mcols = db.prepare('PRAGMA table_info(group_messages)').all().map(c => c.name);
+    if (mcols.length) {
+      if (!mcols.includes('kind')) db.exec("ALTER TABLE group_messages ADD COLUMN kind TEXT NOT NULL DEFAULT 'text'");
+      if (!mcols.includes('file')) db.exec('ALTER TABLE group_messages ADD COLUMN file TEXT');
+      if (!mcols.includes('enc')) db.exec('ALTER TABLE group_messages ADD COLUMN enc INTEGER NOT NULL DEFAULT 0');
+    }
+  } catch (_) { /* الجدول بيتعمل في groups.js */ }
   db.exec(`CREATE TABLE IF NOT EXISTS secret_codes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     group_id INTEGER NOT NULL REFERENCES chat_groups(id) ON DELETE CASCADE,

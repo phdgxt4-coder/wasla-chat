@@ -946,6 +946,14 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
   </div>
 </div>
 <section id="grpView" class="grp-view hidden" role="dialog" aria-modal="true" aria-label="الجروب">
+<style>
+.grp-who{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.grp-av{width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;background:#2f3b57;color:#dbe6ff;flex:none;background-size:cover;background-position:center}
+.grp-media{margin:4px 0;max-width:100%}
+.grp-photo{max-width:100%;border-radius:14px;display:block}
+.grp-voice{width:220px;max-width:100%}
+#grpMic.rec{background:#b3261e;color:#fff}
+</style>
   <header class="grp-bar">
     <button id="grpBack" class="back" type="button" aria-label="رجوع"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
     <span class="grp-titles"><b id="grpTitle"></b><small id="grpSub"></small></span>
@@ -953,6 +961,10 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
   </header>
   <div id="grpMsgs" class="msgs" role="log" aria-live="polite"></div>
   <div id="grpComposer" class="grp-composer">
+    <button id="grpPhoto" class="mini ghost" type="button" aria-label="صورة" title="ابعت صورة">📷</button>
+    <button id="grpMic" class="mini ghost" type="button" aria-label="رسالة صوتية" title="سجّل رسالة صوتية">🎙️</button>
+    <input id="grpPhotoFile" type="file" accept="image/*" class="hidden">
+    <input id="grpVoiceFile" type="file" accept="audio/*" capture class="hidden">
     <input id="grpInput" type="text" class="input" autocomplete="off" maxlength="2000" placeholder="اكتب رسالة..." aria-label="رسالة">
     <button id="grpSend" class="mini" type="button">ابعت</button>
   </div>

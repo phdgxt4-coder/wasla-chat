@@ -1395,8 +1395,10 @@ app.get('/api/voice/:name', requireUser, (req, res) => {
   const name = req.params.name;
   if (!VOICE_RE.test(name)) return res.status(404).json({ error: 'not_found' });
   const ok = db.get('SELECT 1 AS x FROM messages WHERE file = ? AND (from_id = ? OR to_id = ?) LIMIT 1', name, req.me.id, req.me.id);
+  // صور وفويس الجروبات: بيشوفها بس أعضاء الجروب الحاليين.
+  const inGroup = ok ? null : db.get('SELECT 1 AS x FROM group_messages gm JOIN group_members m ON m.group_id = gm.group_id WHERE gm.file = ? AND m.user_id = ? AND m.pending = 0 LIMIT 1', name, req.me.id);
   const p = path.join(UPLOAD_ABS, name);
-  if (!ok || !fs.existsSync(p)) return res.status(404).json({ error: 'not_found' });
+  if ((!ok && !inGroup) || !fs.existsSync(p)) return res.status(404).json({ error: 'not_found' });
   res.setHeader('Content-Type', 'application/octet-stream');
   res.setHeader('Cache-Control', 'private, max-age=3600');
   res.sendFile(p);
