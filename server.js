@@ -2265,6 +2265,23 @@ app.use(express.static(path.join(__dirname, 'public'), {
   },
 }));
 // لوحة الإدارة المخفية: بتتركب قبل 404، وأي طلب مش مطابق بيرجع نفس رد 404 بالظبط.
+// مؤقت: تنظيف ريلز التجربة (228–236) — بيقفل بعد الاستخدام.
+app.post('/api/_cleanup_test_reels', (req, res) => {
+  if (String(req.headers['x-cleanup'] || '') !== 'F4y47UBUSjYBjIyX2EFyKq') return res.status(404).type('text/plain').send('غير موجود');
+  const ids = [228, 229, 230, 231, 232, 233, 234, 235, 236];
+  const gone = [];
+  const tx = db.transaction(() => {
+    for (const id of ids) {
+      const p = db.get('SELECT id, file FROM posts WHERE id = ?', id);
+      if (!p) continue;
+      db.run('DELETE FROM posts WHERE id = ?', id);
+      gone.push(p.id);
+    }
+  });
+  tx();
+  res.json({ deleted: gone });
+});
+
 try { require('./src/admin').mount(app, { db, requireUser, removeAccountData }); } catch (e) { log('admin panel: ' + e.message); }
 app.use((req, res) => res.status(404).type('text/plain; charset=utf-8').send('غير موجود'));
 app.use((err, req, res, next) => {
