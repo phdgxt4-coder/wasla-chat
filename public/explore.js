@@ -143,7 +143,8 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       const r = await api('GET', q);
       if (seq !== st.seq) return;
       const seen = new Set(st.posts.map(p => p.id));
-      const fresh = r.posts.filter(p => !seen.has(p.id));
+      // الفيديوهات مكانها الريلز بس، مش الاستكشاف.
+      const fresh = r.posts.filter(p => !seen.has(p.id) && p.kind !== 'video' && !p.video);
       st.posts = st.posts.concat(fresh);
       box.append(...fresh.map(postCard));
       st.offset = r.next;

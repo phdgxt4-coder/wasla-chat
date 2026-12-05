@@ -1920,7 +1920,7 @@ function exploreScore(row, prof, hidden, now) {
 function exploreCandidates(meId, limit) {
   const hidden = exploreHidden(meId);
   const rows = db.all(`${FEED_SQL}
-    WHERE u.is_bot = 0 AND u.username <> 'deleted-account' AND COALESCE(p.surface, 'feed') <> 'reels' AND u.id != ?
+    WHERE u.is_bot = 0 AND u.username <> 'deleted-account' AND p.kind <> 'video' AND p.video_url IS NULL AND COALESCE(p.surface, 'feed') <> 'reels' AND u.id != ?
       AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
       AND (u.is_private = 0 OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))
     ORDER BY p.id DESC LIMIT ?`, meId, meId, meId, meId, meId, limit);
@@ -1986,6 +1986,7 @@ app.get('/api/explore/search', requireUser, (req, res) => {
   if (wantPosts) {
     posts = db.all(`${FEED_SQL}
       WHERE u.is_bot = 0 AND p.body LIKE ? ESCAPE '\\'
+        AND p.kind <> 'video' AND p.video_url IS NULL
         AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
         AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))
       ORDER BY p.id DESC LIMIT 30`, req.me.id, like, req.me.id, req.me.id, req.me.id, req.me.id)
