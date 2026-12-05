@@ -82,4 +82,4 @@
 /* جوه التطبيق (embed): شريط التطبيق السفلي هو الظاهر، فبنخفي بتاعنا */
 body.embed .tabbar { display: none !important; }
 body.embed .pub-top { position: sticky; }
-body.embed .pub-shell { min-height: 100%; }
+body.embed .pub-shell { min-height: 100dvh; }
