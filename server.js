@@ -325,6 +325,11 @@ app.get('/healthz', (req, res) => {
       out.db = { dir: DATA_DIR, size: st.size, born: st.birthtime, modified: st.mtime };
       out.counts = { users: db.get('SELECT COUNT(*) AS n FROM users').n, stories: db.get('SELECT COUNT(*) AS n FROM stories').n, posts: db.get('SELECT COUNT(*) AS n FROM posts').n };
       out.wal = fs.existsSync(f + '-wal') ? fs.statSync(f + '-wal').size : null;
+      out.uid = process.getuid && process.getuid();
+      out.rail = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^RAILWAY_(DEPLOYMENT_ID|REPLICA_ID|REPLICA_REGION|VOLUME_MOUNT_PATH|SERVICE_ID|ENVIRONMENT_ID|GIT_COMMIT_SHA)$/.test(k)));
+      out.files = fs.readdirSync(DATA_DIR).map(n => { try { return n + ':' + fs.statSync(path.join(DATA_DIR, n)).size; } catch (_) { return n; } });
+      try { out.cmd = fs.readFileSync('/proc/1/cmdline', 'utf8').replace(/\0/g, ' ').slice(0, 120); } catch (_) {}
+      out.mounts_all = fs.readFileSync('/proc/self/mountinfo', 'utf8').split('\n').map(l => l.split(' ')[4]).filter(Boolean).slice(0, 40);
       out.mount = fs.readFileSync('/proc/self/mountinfo', 'utf8').split('\n').filter(l => l.includes(' /app/data ')).map(l => l.split(' ').slice(4, 5).concat((l.split(' - ')[1] || '').split(' ').slice(0, 2)).join(' '));
     } catch (e) { out.err = e.message; }
   }
@@ -1660,7 +1665,7 @@ seedGitMusic();
 function start() {
   const started = () => {
     const shownHost = !HOST || HOST === '0.0.0.0' ? 'localhost' : net.isIP(HOST) === 6 ? `[${HOST}]` : HOST;
-    log(`boot pid=${process.pid} host=${require('os').hostname()}`);
+    log(`boot pid=${process.pid} host=${require('os').hostname()} uid=${process.getuid && process.getuid()} deploy=${process.env.RAILWAY_DEPLOYMENT_ID || ''} replica=${process.env.RAILWAY_REPLICA_ID || ''}`);
     try {
       const st = fs.statSync(path.join(DATA_DIR, 'wasla.db'));
       const mi = fs.readFileSync('/proc/self/mountinfo', 'utf8').split('\n').filter(l => l.includes(' /app/data ') || l.includes(' /app ')).map(l => l.split(' ').slice(4, 5).concat(l.split(' - ')[1] ? l.split(' - ')[1].split(' ').slice(0, 2) : []).join(' '));
