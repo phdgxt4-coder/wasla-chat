@@ -1188,7 +1188,12 @@ app.get('/api/videos', requireUser, (req, res) => {
   const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 20));
   // الفيديو اللي اتفرج عليه في جلسة قديمة مابيرجعش في الريلز برضه، ولكل حساب لوحده.
   const session = String(req.me.sessionHash || '');
-  const pool = db.all(`${FEED_SQL} WHERE p.kind = 'video' AND COALESCE(p.surface, 'feed') = 'reels' AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) AND NOT EXISTS (SELECT 1 FROM watched_videos w WHERE w.user_id = ? AND w.post_id = p.id AND w.session <> ?) ORDER BY p.id DESC LIMIT 400`, req.me.id, req.me.id, req.me.id, req.me.id, session);
+  // تبويب "المتابَعون": فيديوهات الناس اللي بتتابعهم بس (وشغلي).
+  const following = req.query.scope === 'following';
+  const scopeSql = following ? ' AND (u.id = ? OR EXISTS (SELECT 1 FROM follows f2 WHERE f2.follower_id = ? AND f2.followee_id = u.id))' : '';
+  const poolArgs = [req.me.id, req.me.id, req.me.id, req.me.id, session];
+  if (following) poolArgs.push(req.me.id, req.me.id);
+  const pool = db.all(`${FEED_SQL} WHERE p.kind = 'video' AND COALESCE(p.surface, 'feed') = 'reels' AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) AND NOT EXISTS (SELECT 1 FROM watched_videos w WHERE w.user_id = ? AND w.post_id = p.id AND w.session <> ?)${scopeSql} ORDER BY p.id DESC LIMIT 400`, ...poolArgs);
   const rows = reelsShuffle(pool, reelsSeed(req.me)).slice(0, limit);
   res.json({ videos: rows.map(r => viewPost(r, req.me.id)) });
 });
@@ -2184,7 +2189,7 @@ app.get('/app/version.json', (req, res) => {
 const PUBLIC_DIR = path.join(__dirname, 'public');
 app.get('/app', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'app.html')));
 app.get('/download', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'app.html')));
-app.get('/reels', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
+app.get('/reels', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'reels.html')));
 app.use(express.static(path.join(__dirname, 'public'), {
   index: 'index.html', dotfiles: 'ignore', maxAge: 0,
   setHeaders: (res, file) => {

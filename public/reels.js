@@ -297,6 +297,11 @@
   var btn = document.getElementById('reelsBtn'); if (btn) btn.addEventListener('click', open);
   var postBtn = document.getElementById('reelsPost'), fileInput = document.getElementById('reelsFile');
   if (postBtn && fileInput) { postBtn.addEventListener('click', function () { fileInput.click(); }); fileInput.addEventListener('change', function () { var f = fileInput.files && fileInput.files[0]; if (!f) return; postBtn.disabled = true; postBtn.textContent = '…'; var prepared = window.WaslaMedia ? window.WaslaMedia.prepareVideo(f) : Promise.resolve(f); prepared.then(function (blob) { return fetch('/api/posts/video?surface=reels', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': blob.type || f.type || 'video/mp4' }, body: blob }); }).then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error((d && d.error) || 'err'); return d; }); }).then(function () { fileInput.value = ''; postBtn.disabled = false; postBtn.textContent = '+'; if (A.toast) A.toast('اتنشر في الريلز'); load(); }).catch(function () { fileInput.value = ''; postBtn.disabled = false; postBtn.textContent = '+'; if (A.toast) A.toast('مش راضي ينشر دلوقتي، جرّب تاني'); }); }); }
-  window.WaslaReels = { open: open, openAt: openAt, close: close };
+  // الريلز بقت صفحة مستقلة على /reels — التاب بيفتحها بدل ما يفتح طبقة جوه التطبيق.
+  window.WaslaReels = {
+    open: function () { location.href = '/reels'; },
+    openAt: function (id) { location.href = '/reels' + (id ? '?post=' + encodeURIComponent(id) : ''); },
+    close: close
+  };
   if (/^\/reels\/?$/.test(location.pathname)) { var tries = 0, iv = setInterval(function () { tries++; var app = document.getElementById('app'); if (app && !app.classList.contains('hidden')) { clearInterval(iv); open(); } else if (tries > 240) clearInterval(iv); }, 500); }
 })();
