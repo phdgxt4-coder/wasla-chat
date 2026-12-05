@@ -393,6 +393,8 @@ function showUnlock(mode) {
 
 function enterApp() {
   showOnly('app');
+  const getApp = $('#getAppBtn');
+  if (getApp) getApp.classList.toggle('hidden', !/android/i.test(navigator.userAgent || ''));
   $('#meName').textContent = atUser(S.me);
   $('#logoutHint').textContent = S.meEmail
     ? 'تسجيل الخروج ينهي الجلسة ويحفظ الحساب وبياناته.'
