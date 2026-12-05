@@ -32,6 +32,9 @@ const COOKIE = 'wasla_sid';
 const BOT_USER = 'wasla_bot';
 const BOT_NAME = 'بوت وصلة';
 const RESERVED = new Set([BOT_USER, 'admin', 'system']);
+// Only this account can publish tracks to the shared Wasla music library.
+// Set MUSIC_ADMIN_USERNAME on Railway to the owner's account username.
+const MUSIC_ADMIN_USERNAME = cleanUsername(process.env.MUSIC_ADMIN_USERNAME || 'admin');
 
 const db = openDatabase(path.join(DATA_DIR, 'wasla.db'));
 const log = (...a) => console.log(new Date().toISOString(), ...a);
@@ -60,6 +63,8 @@ const STORY_MAX_ACTIVE = 30;
 const STORY_IMAGE_MAX = 3 * 1024 * 1024;
 const STORY_AUDIO_MAX = 5 * 1024 * 1024;
 const STORY_AUDIO_RE = /^[a-f0-9]{32}\.aud$/;
+const MUSIC_MAX = 20 * 1024 * 1024;
+const MUSIC_RE = /^[a-f0-9]{32}\.mus$/;
 const VOICE_MAX = 400 * 1024;       // encrypted voice note (60 s is about 150 KB)
 const VOICE_RE = /^[a-f0-9]{32}\.bin$/;
 const likeMsgByUser = makeLimiter({ limit: 300, windowMs: 10 * 60 * 1000 });
@@ -283,7 +288,7 @@ app.use((req, res, next) => {
 });
 // Story photos/audio arrive as compressed data URLs. The story route still validates
 // the decoded payloads and keeps the regular API bodies small in practice.
-app.use(express.json({ limit: '14mb' }));
+app.use(express.json({ limit: '25mb' }));
 app.use('/api', (req, res, next) => {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
   const origin = req.get('origin');
@@ -674,6 +679,9 @@ app.post('/api/me/cover', requireUser, rawImage, photoRoute('cover'));
 function storyAudioPath(name) {
   return typeof name === 'string' && STORY_AUDIO_RE.test(name) ? path.join(UPLOAD_ABS, name) : null;
 }
+function musicPath(name) {
+  return typeof name === 'string' && MUSIC_RE.test(name) ? path.join(UPLOAD_ABS, name) : null;
+}
 function saveStoryAudio(buf, mime) {
   if (!Buffer.isBuffer(buf) || !buf.length) throw Object.assign(new Error('empty audio'), { code: 'empty_file' });
   if (buf.length > STORY_AUDIO_MAX) throw Object.assign(new Error('large audio'), { code: 'too_large' });
@@ -690,6 +698,16 @@ function storyDataUrl(value, maxBytes, pattern) {
   const buf = Buffer.from(value.slice(m[0].length), 'base64');
   return buf.length && buf.length <= maxBytes ? { type: m[1], buf } : null;
 }
+function saveMusic(buf, mime) {
+  if (!Buffer.isBuffer(buf) || !buf.length) throw Object.assign(new Error('empty music'), { code: 'empty_file' });
+  if (buf.length > MUSIC_MAX) throw Object.assign(new Error('large music'), { code: 'too_large' });
+  if (!/^audio\/[a-z0-9.+-]+$/i.test(String(mime || ''))) throw Object.assign(new Error('bad music'), { code: 'bad_audio' });
+  fs.mkdirSync(UPLOAD_ABS, { recursive: true });
+  const name = crypto.randomBytes(16).toString('hex') + '.mus';
+  fs.writeFileSync(path.join(UPLOAD_ABS, name), buf, { flag: 'wx', mode: 0o640 });
+  return { name, type: String(mime).slice(0, 80) };
+}
+function musicAdmin(req) { return req.me && req.me.username === MUSIC_ADMIN_USERNAME; }
 function storyAudienceAllows(ownerId, viewerId, audience = 'all') {
   if (ownerId === viewerId) return true;
   if (isBlockedEither(ownerId, viewerId)) return false;
@@ -698,12 +716,12 @@ function storyAudienceAllows(ownerId, viewerId, audience = 'all') {
 }
 function removeStoryFiles(row) {
   if (row && row.file) fs.rm(path.join(UPLOAD_ABS, row.file), { force: true }, () => {});
-  const audio = row && storyAudioPath(row.audio_file);
+  const audio = row && !row.music_track_id && storyAudioPath(row.audio_file);
   if (audio) fs.rm(audio, { force: true }, () => {});
 }
 function storyView(row, viewerId) {
   const media = row.file ? photoUrl(row.file) : null;
-  const musicUrl = row.audio_file ? '/api/stories/' + row.id + '/audio' : null;
+  const musicUrl = row.music_track_id || row.audio_file ? '/api/stories/' + row.id + '/audio' : null;
   return {
     id: String(row.id), kind: row.kind || (row.file ? 'photo' : 'text'), bg: Math.max(0, Math.min(5, Number(row.bg_idx) || 0)),
     text: row.text || null, caption: row.caption || null, audience: row.audience === 'followers' ? 'followers' : 'all',
@@ -712,7 +730,41 @@ function storyView(row, viewerId) {
   };
 }
 
-app.get('/api/stories/music', requireUser, (req, res) => res.json({ tracks: [] }));
+app.get('/api/stories/music', requireUser, (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 80);
+  const like = `%${q}%`;
+  const rows = db.all(`SELECT id, title, artist, lyrics, created_at FROM music_tracks
+    WHERE active = 1 AND (? = '' OR title LIKE ? OR artist LIKE ? OR lyrics LIKE ?)
+    ORDER BY created_at DESC LIMIT 100`, q, like, like, like);
+  res.json({ can_manage: musicAdmin(req), preview_seconds: 30, tracks: rows.map(r => ({
+    id: String(r.id), name: r.title, title: r.title, artist: r.artist, lyrics: r.lyrics,
+    url: '/api/music/' + r.id, preview_seconds: 30, created_at: r.created_at,
+  })) });
+});
+
+app.get('/api/music/:id', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  const row = id ? db.get('SELECT * FROM music_tracks WHERE id = ? AND active = 1', id) : null;
+  const file = row && musicPath(row.file);
+  if (!file || !fs.existsSync(file)) return res.status(404).json({ error: 'not_found' });
+  res.set({ 'Content-Type': row.mime || 'audio/mpeg', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+  res.sendFile(file);
+});
+
+app.post('/api/stories/music', requireUser, (req, res) => {
+  if (!musicAdmin(req)) return res.status(403).json({ error: 'music_admin_only' });
+  const b = req.body || {};
+  const title = String(b.title || '').trim().slice(0, 120);
+  const artist = String(b.artist || '').trim().slice(0, 120);
+  const lyrics = String(b.lyrics || '').trim().slice(0, 10000);
+  const audio = storyDataUrl(b.audio, MUSIC_MAX, /^data:(audio\/[a-z0-9.+-]+)(?:;[^,]*)?;base64,/i);
+  if (!title || !audio) return res.status(400).json({ error: 'title_and_audio_required' });
+  let saved;
+  try { saved = saveMusic(audio.buf, audio.type); } catch (e) { return res.status(e.code === 'too_large' ? 413 : 400).json({ error: e.code || 'bad_audio' }); }
+  const now = Date.now();
+  const info = db.run('INSERT INTO music_tracks (title, artist, lyrics, file, mime, created_at, active) VALUES (?, ?, ?, ?, ?, ?, 1)', title, artist, lyrics, saved.name, saved.type, now);
+  res.status(201).json({ track: { id: String(info.lastInsertRowid), title, artist, lyrics, preview_seconds: 30 } });
+});
 
 app.post('/api/stories', requireUser, rawImage, (req, res) => {
   const key = 'up:' + req.me.id;
@@ -723,7 +775,7 @@ app.post('/api/stories', requireUser, rawImage, (req, res) => {
   const audience = b.audience === 'followers' ? 'followers' : 'all';
   const active = db.get('SELECT COUNT(*) AS n FROM stories WHERE user_id = ? AND expires_at > ?', req.me.id, Date.now());
   if (active.n >= STORY_MAX_ACTIVE) return res.status(429).json({ error: 'story_limit' });
-  let saved = null, text = null, caption = null, bg = 0, audio = null, musicName = null;
+  let saved = null, text = null, caption = null, bg = 0, trackId = null, musicName = null, musicType = null;
   if (kind === 'text') {
     text = String(b.text || '').trim().slice(0, 300);
     if (!text) return res.status(400).json({ error: 'bad_text' });
@@ -734,17 +786,17 @@ app.post('/api/stories', requireUser, rawImage, (req, res) => {
     try { saved = uploads.saveImage(UPLOAD_ABS, image.buf); } catch (e) { return uploadError(res, e); }
     caption = String(b.caption || '').trim().slice(0, 200) || null;
   }
-  if (b.audio) {
-    const a = storyDataUrl(b.audio, STORY_AUDIO_MAX, /^data:(audio\/[a-z0-9.+-]+)(?:;[^,]*)?;base64,/i);
-    if (!a) return res.status(400).json({ error: 'bad_audio' });
-    try { audio = saveStoryAudio(a.buf, a.type); } catch (e) { return res.status(e.code === 'too_large' ? 413 : 400).json({ error: e.code || 'bad_audio' }); }
-    musicName = String(b.music_name || 'موسيقى').trim().slice(0, 80) || 'موسيقى';
+  if (b.audio) return res.status(400).json({ error: 'library_only' });
+  if (b.music_id) {
+    const track = db.get('SELECT id, title, mime FROM music_tracks WHERE id = ? AND active = 1', validId(b.music_id));
+    if (!track) return res.status(400).json({ error: 'music_not_found' });
+    trackId = track.id; musicName = track.title; musicType = track.mime;
   }
   uploadByUser.hit(key);
   const now = Date.now();
-  const info = db.run(`INSERT INTO stories (user_id, file, kind, bg_idx, text, caption, audience, audio_file, audio_type, music_name, created_at, expires_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    req.me.id, saved ? saved.name : '', kind, bg, text, caption, audience, audio && audio.name, audio && audio.type, musicName, now, now + STORY_TTL_MS);
+  const info = db.run(`INSERT INTO stories (user_id, file, kind, bg_idx, text, caption, audience, audio_file, audio_type, music_name, music_track_id, created_at, expires_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`,
+    req.me.id, saved ? saved.name : '', kind, bg, text, caption, audience, musicType, musicName, trackId, now, now + STORY_TTL_MS);
   const id = Number(info.lastInsertRowid);
   const story = { id, url: saved ? photoUrl(saved.name) : null, ts: now, expiresAt: now + STORY_TTL_MS };
   res.status(201).json(legacyImage ? { story } : { id: String(id) });
@@ -752,7 +804,7 @@ app.post('/api/stories', requireUser, rawImage, (req, res) => {
 
 app.get('/api/stories', requireUser, (req, res) => {
   const rows = db.all(`
-    SELECT s.id, s.user_id, s.file, s.kind, s.bg_idx, s.text, s.caption, s.audience, s.audio_file, s.music_name, s.created_at, s.expires_at,
+    SELECT s.id, s.user_id, s.file, s.kind, s.bg_idx, s.text, s.caption, s.audience, s.audio_file, s.music_name, s.music_track_id, s.created_at, s.expires_at,
       u.username, u.name, u.avatar, u.is_private,
       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id) AS view_count,
       EXISTS(SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.viewer_id = ?) AS viewed
@@ -777,9 +829,10 @@ app.get('/api/stories', requireUser, (req, res) => {
 app.get('/api/stories/:id/audio', requireUser, (req, res) => {
   const id = validId(req.params.id);
   const row = id ? db.get('SELECT s.*, u.is_private FROM stories s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND s.expires_at > ?', id, Date.now()) : null;
-  const file = row && storyAudienceAllows(row.user_id, req.me.id, row.audience) ? storyAudioPath(row.audio_file) : null;
+  const track = row && row.music_track_id ? db.get('SELECT file, mime FROM music_tracks WHERE id = ? AND active = 1', row.music_track_id) : null;
+  const file = row && storyAudienceAllows(row.user_id, req.me.id, row.audience) ? (track ? musicPath(track.file) : storyAudioPath(row.audio_file)) : null;
   if (!file || !fs.existsSync(file)) return res.status(404).json({ error: 'not_found' });
-  res.set({ 'Content-Type': row.audio_type || 'audio/mpeg', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+  res.set({ 'Content-Type': (track && track.mime) || row.audio_type || 'audio/mpeg', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Accept-Ranges': 'bytes' });
   res.sendFile(file);
 });
 
@@ -801,7 +854,7 @@ app.get('/api/stories/:id/viewers', requireUser, (req, res) => {
 
 app.delete('/api/stories/:id', requireUser, (req, res) => {
   const id = validId(req.params.id);
-  const row = id ? db.get('SELECT file, audio_file FROM stories WHERE id = ? AND user_id = ?', id, req.me.id) : null;
+  const row = id ? db.get('SELECT file, audio_file, music_track_id FROM stories WHERE id = ? AND user_id = ?', id, req.me.id) : null;
   if (!row) return res.sendStatus(404);
   db.run('DELETE FROM stories WHERE id = ?', id);
   removeStoryFiles(row);
