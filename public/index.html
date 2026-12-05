@@ -613,7 +613,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
       <button type="button" role="tab" data-scope="following" aria-selected="false">اللي بتتابعهم</button>
     </div>
     <div class="post-wrap">
-      <div id="stories" class="stories" aria-label="القصص"></div>
+      <div id="stories-slot" class="stories-shell" aria-label="القصص"></div>
       <div class="compose glass">
         <label class="sr" for="postText">اكتب منشور</label>
         <textarea id="postText" maxlength="500" placeholder="إيه اللي في بالك؟"></textarea>
@@ -781,6 +781,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 </div>
 
 <script src="/keywrap.js"></script>
+<script src="/stories.js" defer></script>
 <script src="/app.js" defer></script>
 </body>
 </html>

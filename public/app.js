@@ -195,7 +195,7 @@ const S = {
   chat: null, msgs: new Map(), loaded: new Set(), byId: new Map(), peerPub: new Map(), shared: new Map(),
   typingUntil: 0, typingFrom: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], historyBusy: new Set(),
   feed: [], feedMore: true, feedBusy: false, feedScope: 'all', feedSeq: 0, chatFilter: 'all', openComments: new Set(), profileUser: null,
-  storyGroups: [], storyTimer: null, mode: 'login', resetStep: 1, recording: false, pendingDelete: false,
+  storyGroups: [], storyTimer: null, storyUi: null, mode: 'login', resetStep: 1, recording: false, pendingDelete: false,
 };
 
 async function sharedKey(peer) {
@@ -295,6 +295,7 @@ function showAuth() {
 }
 
 async function afterSignIn(user, password) {
+  S.meId = user.id;
   S.me = user.username;
   S.meKeys = user.keys;
   if (typeof user.emailLinked === 'boolean') S.meEmail = user.emailLinked;
@@ -345,9 +346,10 @@ async function logoutNow() {
   try { await api('POST', '/api/logout', deletesAccount ? { deleteUnlinked: true } : {}); }
   catch (e) { toast('تعذر إنهاء الجلسة الآن. تحقق من الاتصال وحاول مرة أخرى.'); return; }
   await forgetKey();
-  S.me = null; S.meEmail = false; S.priv = null; S.contacts = []; S.msgs.clear(); S.loaded.clear(); S.byId.clear(); S.queue = [];
+  S.me = null; S.meId = null; S.meEmail = false; S.priv = null; S.contacts = []; S.msgs.clear(); S.loaded.clear(); S.byId.clear(); S.queue = [];
   S.shared.clear(); S.peerPub.clear(); S.chat = null; S.feed = []; S.openComments.clear();
   $('#contacts').replaceChildren(); $('#feed').replaceChildren(); $('#msgs').replaceChildren();
+  $('#stories-slot').replaceChildren(); S.storyUi = null;
   showAuth();
 }
 async function forgetKey() {
@@ -414,6 +416,7 @@ async function submitAuth(ev) {
       if (!free.available) { err.textContent = ERR.username_taken; return; }
       const k = await makeKeys(password);
       const r = await api('POST', '/api/signup', { username, password, publicKey: JSON.stringify(k.pubJwk), wrappedKey: JSON.stringify(k.wrapped) });
+      S.meId = r.user.id;
       S.me = r.user.username;
       S.priv = k.priv;
       await saveLocalKey(k.priv);
@@ -483,6 +486,7 @@ async function submitUnlock(ev) {
     } else {
       S.priv = await unlockKey(pw, me.user.keys.wrapped);
     }
+    S.meId = me.user.id;
     S.me = me.user.username;
     S.meKeys = me.user.keys;
     await saveLocalKey(S.priv);
@@ -1242,55 +1246,34 @@ async function publishPost() {
 }
 
 // ---------- stories ----------
+async function storyReply(peer, text) {
+  const username = String(peer.username || peer.name || '').replace(/^@/, '').trim();
+  if (!username || username === S.me) throw new Error('story_self');
+  // A story can be a lighter first contact: connect the two members before sending
+  // the encrypted reply through the same E2E chat path used everywhere else.
+  if (!S.contactInfo.has(username)) {
+    try { await api('POST', '/api/contacts', { username }); await loadContacts(); }
+    catch (e) { throw new Error('story_contact'); }
+  }
+  return queueMessage(username, '↩️ رد على قصتك: ' + text);
+}
+
 async function loadStories() {
-  try { S.storyGroups = (await api('GET', '/api/stories')).stories; renderStories(); }
-  catch (e) { /* keep the bar as it was */ }
-}
-function renderStories() {
-  const bar = $('#stories');
-  const mine = S.storyGroups.find(g => g.mine);
-  const others = S.storyGroups.filter(g => !g.mine);
-  const addBtn = el('label', { class: 'story add', title: 'ضيف صورة لقصتك' }, [el('span', { class: 'plus', text: '+' }), el('small', { text: 'قصتي' })]);
-  const input = el('input', { type: 'file', accept: 'image/*', class: 'hidden', id: 'storyFile' });
-  input.addEventListener('change', () => addStory(input));
-  addBtn.append(input);
-  const mineBtn = mine ? el('button', { class: 'story seen', type: 'button', onclick: () => openStories(mine) }, [el('span', { class: 'ring' }, [avatarNode(mine, '')]), el('small', { text: 'قصتي' })]) : null;
-  bar.replaceChildren(mineBtn ? mineBtn : addBtn, ...others.map(g => el('button', { class: 'story', type: 'button', onclick: () => openStories(g) }, [
-    el('span', { class: 'ring' }, [avatarNode(g, '')]),
-    el('small', { text: '@' + g.username }),
-  ])));
-  if (mineBtn) bar.insertBefore(addBtn, mineBtn.nextSibling);
-}
-async function addStory(input) {
-  const file = input.files && input.files[0];
-  if (!file) return;
+  if (!window.WaslaStories || !S.meId) return;
   try {
-    await api('POST', '/api/stories', file);
-    toast('القصة اتنشرت، هتفضل 24 ساعة');
-    loadStories();
-  } catch (e) { toast(errText(e)); }
-  input.value = '';
-}
-function openStories(group) {
-  const view = $('#storyView');
-  let i = 0;
-  const show = () => {
-    const it = group.items[i];
-    $('#storyImg').src = it.url;
-    const left = Math.max(0, Math.round((it.expiresAt - Date.now()) / 3600000));
-    $('#storyMeta').textContent = '@' + group.username + ' · ' + fmtTime(it.ts) + ' · باقي حوالي ' + left + ' ساعة';
-    clearTimeout(S.storyTimer);
-    S.storyTimer = setTimeout(next, 5000);
-  };
-  const next = () => { i++; if (i >= group.items.length) return closeStories(); show(); };
-  view.onclick = e => { if (e.target.id === 'storyClose') return closeStories(); next(); };
-  view.classList.remove('hidden');
-  show();
-}
-function closeStories() {
-  clearTimeout(S.storyTimer);
-  $('#storyView').classList.add('hidden');
-  $('#storyImg').removeAttribute('src');
+    if (!S.storyUi) {
+      S.storyUi = await window.WaslaStories.init({
+        mount: '#stories-slot',
+        api: '/api/stories',
+        me: { id: S.meId, name: S.me },
+        meUser: { id: S.meId, username: S.me, name: S.me },
+        onReply: (story, user, text) => storyReply(user, text),
+        onReport: (story, user) => api('POST', '/api/report/' + encodeURIComponent(user.username), { reason: 'story' }).catch(() => {}),
+      });
+    } else {
+      await S.storyUi.reload();
+    }
+  } catch (e) { /* keep the feed usable when stories are temporarily unavailable */ }
 }
 
 // ---------- profile ----------
