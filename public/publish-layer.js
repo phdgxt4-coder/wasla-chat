@@ -5,7 +5,9 @@
   if (!layer || !frame) return;
   var returnTab = 'chat';
 
-  function tabbar() { return document.querySelector('#app .tabbar'); }
+  // لما الريلز بتفتح، شريط التابات بيتنقل جوه #reels — فبندوّر عليه في الشل كله، مش تحت #app بس،
+  // وإلا الأوفرلاي بياخد الشاشة كلها ويغطّي التابات.
+  function tabbar() { return document.querySelector('#app .tabbar') || document.querySelector('.tabbar'); }
   // على الموبايل شريط التابات تحت، وعلى الشاشة الكبيرة بيبقى عمود جانبي: النافذة بتاخد المساحة الباقية.
   function fit() {
     var t = tabbar();
