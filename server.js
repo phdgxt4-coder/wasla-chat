@@ -172,6 +172,24 @@ function sendTo(userId, payload) {
   const data = JSON.stringify(payload);
   for (const ws of set) if (ws.readyState === WebSocket.OPEN) ws.send(data);
 }
+// Presence is ephemeral: it lives only in this process and is shared with approved contacts.
+function contactIdsOf(userId) {
+  return db.all('SELECT contact_id AS id FROM contacts WHERE user_id = ?', userId).map(r => r.id);
+}
+function presenceSnapshot(userId) {
+  const online = new Set();
+  for (const id of contactIdsOf(userId)) if (sockets.has(id)) online.add(id);
+  return [...online].map(id => db.get('SELECT username FROM users WHERE id = ?', id)?.username).filter(Boolean);
+}
+function broadcastPresence(userId, online) {
+  const row = db.get('SELECT username FROM users WHERE id = ?', userId);
+  if (!row) return;
+  for (const targetId of contactIdsOf(userId)) {
+    if (isContact(targetId, userId) && !isBlockedEither(targetId, userId)) {
+      sendTo(targetId, { type: 'presence', user: row.username, online: !!online });
+    }
+  }
+}
 // ---------- messages ----------
 const MSG_SQL = `SELECT m.id, m.cid, m.text, m.ts, m.kind, m.file, m.enc, m.from_id, m.to_id, m.reply_to, m.edited_at, m.deleted_at, m.expires_at, m.fwd_from, f.username AS from_u, t.username AS to_u, fu.username AS fwd_u,
   (SELECT COUNT(*) FROM message_likes ml WHERE ml.message_id = m.id) AS likes
@@ -2195,7 +2213,8 @@ wss.on('connection', (ws, req, me) => {
   if (!set) { set = new Set(); sockets.set(me.id, set); }
   set.add(ws);
 
-  ws.send(JSON.stringify({ type: 'hello', me: { username: me.username, name: me.name } }));
+  ws.send(JSON.stringify({ type: 'hello', me: { username: me.username, name: me.name }, online: presenceSnapshot(me.id) }));
+  if (set.size === 1) broadcastPresence(me.id, true);
 
   ws.on('pong', () => { ws.alive = true; });
   ws.on('message', raw => {
@@ -2256,9 +2275,13 @@ wss.on('connection', (ws, req, me) => {
       sendTo(target.id, { type: 'message', msg: viewFor(row, target.id) });
       return;
     }
-    if (data.type === 'typing') {
+    if (data.type === 'typing_start' || data.type === 'typing_stop' || data.type === 'typing') {
       const target = db.get('SELECT id FROM users WHERE username = ?', cleanUsername(data.to));
-      if (target && target.id !== botId && isContact(me.id, target.id) && !isBlockedEither(me.id, target.id)) sendTo(target.id, { type: 'typing', from: me.username });
+      const start = data.type !== 'typing_stop';
+      if (target && target.id !== botId && isContact(me.id, target.id) && !isBlockedEither(me.id, target.id)) {
+        // Keep the original `typing` event for existing clients; stop is explicit.
+        sendTo(target.id, { type: start ? 'typing' : 'typing_stop', from: me.username });
+      }
       return;
     }
     if (data.type === 'ping') ws.send(JSON.stringify({ type: 'pong' }));
@@ -2270,6 +2293,7 @@ wss.on('connection', (ws, req, me) => {
       s.delete(ws);
       if (s.size === 0) {
         sockets.delete(me.id);
+        broadcastPresence(me.id, false);
       }
     }
   });
