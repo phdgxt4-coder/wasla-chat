@@ -1064,6 +1064,11 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
   </header>
   <div class="cp-body">
     <div class="cp-me"><span id="cpAv" class="cp-av"></span><b id="cpName"></b></div>
+    <div class="cp-types" role="tablist" aria-label="نوع المحتوى">
+      <button type="button" class="cp-type on" data-compose-type="post" role="tab" aria-selected="true">منشور</button>
+      <button type="button" class="cp-type" data-compose-type="story" role="tab" aria-selected="false">قصة</button>
+      <button type="button" class="cp-type" data-compose-type="reel" role="tab" aria-selected="false">ريلز</button>
+    </div>
     <label class="sr" for="postText">اكتب منشور</label>
     <textarea id="postText" maxlength="500" placeholder="إيه اللي في بالك؟"></textarea>
     <div id="cpMusic" class="cp-music hidden"><span>🎵</span><b id="cpMusicName"></b><button type="button" id="cpMusicRm" aria-label="شيل الأغنية">✕</button></div>

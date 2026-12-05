@@ -1425,6 +1425,7 @@ function buildPostMusic(m) {
 }
 function openComposer() {
   S.profileUser = null;
+  for (const b of $$('.cp-type')) { const on = b.dataset.composeType === 'post'; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }
   $('#postGo').textContent = 'انشر';
   cpSetStatus('');
   cpPaintMusic();
@@ -1524,6 +1525,7 @@ async function loadStories() {
       await S.storyUi.reload();
     }
   } catch (e) { /* keep the feed usable when stories are temporarily unavailable */ }
+  return S.storyUi;
 }
 
 // ---------- profile ----------
@@ -2365,6 +2367,15 @@ function wire() {
   $('#newPostBtn').onclick = openComposer;
   $('#cpClose').onclick = () => { if (publishAbort) { publishAbort.abort(); return; } closeComposer(); };
   $('#cpCancel').onclick = () => { if (publishAbort) publishAbort.abort(); };
+  for (const b of $$('.cp-type')) b.onclick = async () => {
+    const type = b.dataset.composeType;
+    for (const x of $$('.cp-type')) { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', String(on)); }
+    if (type === 'post') return;
+    closeComposer();
+    if (type === 'reel') return window.WaslaReels && window.WaslaReels.open();
+    const ui = S.storyUi || await loadStories();
+    if (ui && ui.create) ui.create(); else toast('القصص لسه بتحمّل، جرّب تاني');
+  };
   $('#cpMusicBtn').onclick = () => { $('#cpPick').classList.remove('hidden'); $('#cpPickQ').value = ''; cpLoadTracks(''); };
   $('#cpPickX').onclick = () => $('#cpPick').classList.add('hidden');
   $('#cpMusicRm').onclick = () => { cpTrack = null; cpPaintMusic(); };
