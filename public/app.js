@@ -188,6 +188,7 @@ const idb = {
 const S = {
   me: null, meKeys: null, timers: new Map(), ctx: null, priv: null, contacts: [], contactInfo: new Map(),
   chat: null, msgs: new Map(), loaded: new Set(), byId: new Map(), peerPub: new Map(), shared: new Map(),
+  pinnedByPeer: new Map(), pinnedMsgByPeer: new Map(),
   typingUntil: 0, typingFrom: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], historyBusy: new Set(),
   feed: [], feedMore: true, feedBusy: false, feedScope: 'all', feedSeq: 0, chatFilter: 'all', openComments: new Set(), profileUser: null,
   storyGroups: [], storyTimer: null, storyUi: null, mode: 'login', resetStep: 1, recording: false, pendingDelete: false,
@@ -253,6 +254,38 @@ function setMode(mode) {
   $('#rememberRow').classList.toggle('hidden', mode !== 'login');
 }
 
+// Recovery key step: shown once after sign-up (or when creating a key from settings).
+function showRecoveryStep(key, onDone) {
+  S.recKeyDone = onDone || null;
+  $('#recKeyVal').textContent = key;
+  $('#authForm').classList.add('hidden');
+  $('#mailStep').classList.add('hidden');
+  $('#recStep').classList.remove('hidden');
+}
+async function recCopy() {
+  const key = $('#recKeyVal').textContent;
+  try { await navigator.clipboard.writeText(key); toast('المفتاح اتنسخ. احفظه في مكان آمن'); }
+  catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = key; document.body.append(ta); ta.select();
+    try { document.execCommand('copy'); toast('المفتاح اتنسخ'); } catch (_) { toast('انسخه يدوي: ' + key); }
+    ta.remove();
+  }
+}
+function recDownload() {
+  const blob = new Blob(['وصلة - مفتاح الاسترجاع\n\n' + $('#recKeyVal').textContent + '\n\nالمفتاح ده بيرجع رسايلك المشفرة القديمة لو نسيت كلمة السر. متشاركوش مع حد.\n'], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'wasla-recovery-key.txt';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+function recDone() {
+  $('#recStep').classList.add('hidden');
+  $('#recKeyVal').textContent = '';
+  const cb = S.recKeyDone; S.recKeyDone = null;
+  if (cb) cb();
+}
 // After sign-up: the account exists and the session is open. Offer the optional email code step.
 function showMailStep(email) {
   S.mailEmail = email;
@@ -410,21 +443,26 @@ async function submitAuth(ev) {
       const free = await api('GET', '/api/signup/check?username=' + encodeURIComponent(username));
       if (!free.available) { err.textContent = ERR.username_taken; return; }
       const k = await makeKeys(password);
-      const r = await api('POST', '/api/signup', { username, password, publicKey: JSON.stringify(k.pubJwk), wrappedKey: JSON.stringify(k.wrapped) });
+      // Recovery key: generated here, shown once, stored wrapped on the server. Old messages stay readable after a password reset.
+      const recKey = WaslaWrap.generateRecoveryKey();
+      const recBlob = await WaslaWrap.rewrap(password, recKey, k.wrapped);
+      const r = await api('POST', '/api/signup', { username, password, publicKey: JSON.stringify(k.pubJwk), wrappedKey: JSON.stringify(k.wrapped), recovery: JSON.stringify(recBlob) });
       S.meId = r.user.id;
       S.me = r.user.username;
       S.priv = k.priv;
       await saveLocalKey(k.priv);
       S.meKeys = r.user.keys;
       S.meEmail = false;
-      if (email) {
-        // Optional: send the code now. If it fails, the member can retry or skip.
-        showMailStep(email);
-        try { await api('POST', '/api/account/email/start', { email }); toast('الكود اتبعت على الإيميل'); }
-        catch (e) { $('#mailErr').textContent = errText(e); }
-        return;
-      }
-      enterApp();
+      S.pendingRecovery = recKey;
+      showRecoveryStep(recKey, () => {
+        if (email) {
+          showMailStep(email);
+          api('POST', '/api/account/email/start', { email }).then(() => toast('الكود اتبعت على الإيميل')).catch(e => { $('#mailErr').textContent = errText(e); });
+          return;
+        }
+        enterApp();
+      });
+      return;
     } else {
       const r = await api('POST', '/api/login', { username, password, remember: $('#rememberMe').checked });
       $('#aPass').value = '';
@@ -452,10 +490,12 @@ async function resetStart() {
 async function resetConfirm() {
   const code = $('#rCode').value.trim();
   const password = $('#rPass').value;
+  const recoveryKey = ($('#rRec').value || '').trim().toUpperCase();
   if (!checkPass(password)) return ($('#aErr').textContent = ERR.bad_password);
   try {
-    await api('POST', '/api/password/reset/confirm', { username: S.resetUser, code, password });
-    toast('الباسورد اتغير، ادخل بيه');
+    const r = await api('POST', '/api/password/reset/confirm', { username: S.resetUser, code, password, recoveryKey: recoveryKey || undefined });
+    if (recoveryKey && r.keys_kept) toast('الباسورد اتغير والرسايل القديمة فاضلة مفتوحة');
+    else toast('الباسورد اتغير، ادخل بيه');
     $('#resetBox').classList.add('hidden');
     $('#authForm').classList.remove('hidden');
     $('#aUser').value = S.resetUser;
@@ -550,6 +590,7 @@ function onEvent(d) {
     case 'reaction': onReactionEvent(d); break;
     case 'timer': onTimerEvent(d); break;
     case 'gone': onGone(d); break;
+    case 'pin': onPinEvent(d); break;
     case 'error': onSendError(d); break;
     case 'message': onIncoming(d.msg); break;
     case 'notification': refreshBell(); break;
@@ -717,6 +758,7 @@ function openChat(peer) {
   if (info) info.unread = 0;
   $('#chatCol').classList.add('open');
   $('#peerName').textContent = '@' + peer;
+  renderPinBar();
   $('#peerAv').textContent = initial(peer);
   const bot = info && info.isBot;
   $('#micBtn').disabled = !!bot;
@@ -751,9 +793,11 @@ async function loadHistory(peer) {
     S.msgs.set(peer, list.concat(local));
     S.loaded.add(peer);
     if (r.timer !== undefined) S.timers.set(peer, r.timer);
+    S.pinnedByPeer.set(peer, r.pinned && r.pinned.id ? r.pinned.id : null);
+    S.pinnedMsgByPeer.set(peer, r.pinned || null);
     if (S.chat === peer) setTimerUi();
     for (const x of list) S.byId.set(x.id, x);
-    if (S.chat === peer) renderMessages(true);
+    if (S.chat === peer) { renderMessages(true); renderPinBar(); }
   } catch (e) { toast(errText(e)); }
   finally { S.historyBusy.delete(peer); }
 }
@@ -783,7 +827,7 @@ function ticksFor(m) {
 }
 
 function msgSig(m) {
-  return [m.dec ? 'd' : 'p', m.failed ? 'f' : '', m.deleted ? 'x' : '', m.edited ? 'e' : '', m.photoUrl ? 'i' : '', m.replyTo ? 'r' + m.replyTo : '', (m.reactions || []).map(r => r.emoji + r.count + (r.mine ? 'y' : '')).join(',')].join('|');
+  return [m.dec ? 'd' : 'p', m.failed ? 'f' : '', m.deleted ? 'x' : '', m.edited ? 'e' : '', m.photoUrl ? 'i' : '', m.replyTo ? 'r' + m.replyTo : '', m.fwdFrom ? 'F' + m.fwdFrom : '', (m.reactions || []).map(r => r.emoji + r.count + (r.mine ? 'y' : '')).join(',')].join('|');
 }
 function buildMsg(m) {
   const mine = m.from === S.me;
@@ -792,6 +836,7 @@ function buildMsg(m) {
     bubble.append(el('p', { class: 'txt gone-txt', text: mine ? 'مسحت الرسالة دي' : 'الرسالة دي اتمسحت' }));
   } else {
     if (m.replyTo) bubble.append(el('div', { class: 'quote', text: snippetOf(S.byId.get(m.replyTo)) }));
+    if (m.fwdFrom) bubble.append(el('div', { class: 'fwd-tag', text: '↪ محوّلة من @' + m.fwdFrom }));
     if (m.kind === 'voice' && m.dec && m.dec.a) bubble.append(voicePlayer(m));
     else if (m.kind === 'photo' && m.dec && m.dec.p) bubble.append(photoView(m));
     else bubble.append(el('p', { class: 'txt', text: m.dec ? (m.dec.t || '') : '...' }));
@@ -808,6 +853,7 @@ function buildMsg(m) {
   if (m.id && !m.deleted) bubble.append(msgActions(m, mine));
   const row = el('div', { class: 'row ' + (mine ? 'mine' : 'theirs') }, [bubble]);
   if (m.id && !m.deleted) bubble.addEventListener('click', e => { if (!e.target.closest('button')) row.classList.toggle('show-acts'); });
+  if (m.id) row.dataset.mid = String(m.id);
   return row;
 }
 function patchMsg(node, m) {
@@ -1399,6 +1445,8 @@ function reactionBar(m) {
 function msgActions(m, mine) {
   const kids = [el('button', { type: 'button', class: 'act', text: 'رد', onclick: () => setCtx('reply', m) })];
   if (mine && m.kind === 'text') kids.push(el('button', { type: 'button', class: 'act', text: 'تعديل', onclick: () => setCtx('edit', m) }));
+  if (m.kind === 'text' && !mine) kids.push(el('button', { type: 'button', class: 'act', text: 'تحويل', onclick: () => openForward(m) }));
+  if (m.kind === 'text') kids.push(el('button', { type: 'button', class: 'act', text: S.pinnedByPeer.get(S.chat) === m.id ? 'فك التثبيت' : 'تثبيت', onclick: () => togglePin(m) }));
   if (mine) kids.push(el('button', { type: 'button', class: 'act danger', text: 'امسح', onclick: () => deleteMessage(m) }));
   const palette = el('div', { class: 'palette' }, REACTION_SET.map(e => el('button', { type: 'button', class: 'emo', text: e, 'aria-label': 'تفاعل ' + e, onclick: () => reactTo(m, e) })));
   return el('div', { class: 'msg-acts' }, [palette, el('div', { class: 'act-row' }, kids)]);
@@ -1475,6 +1523,72 @@ function onTimerEvent(d) {
   if (S.chat !== d.with) return;
   setTimerUi();
   toast(d.seconds ? 'الرسايل هتتمسح ' + TIMER_TEXT[d.seconds] : 'الرسايل ما بتتمسحش تاني');
+}
+// Pinned message events: one pinned message per chat, seen by both members.
+function onPinEvent(d) {
+  const peer = typeof d.with === 'string' ? d.with : null;
+  if (!peer) return;
+  S.pinnedByPeer.set(peer, d.id || null);
+  S.pinnedMsgByPeer.set(peer, d.id ? (S.byId.get(d.id) || { id: d.id }) : null);
+  if (S.chat === peer) renderPinBar();
+}
+function renderPinBar() {
+  const bar = $('#pinBar');
+  if (!bar) return;
+  const id = S.chat ? S.pinnedByPeer.get(S.chat) : null;
+  const pm = id ? S.pinnedMsgByPeer.get(S.chat) : null;
+  if (!id || !pm) { bar.classList.add('hidden'); bar.replaceChildren(); return; }
+  bar.classList.remove('hidden');
+  bar.replaceChildren(
+    el('span', { class: 'pin-ico', text: '📌' }),
+    el('span', { class: 'pin-txt', text: (pm.dec && pm.dec.t) || 'رسالة مثبتة' }),
+    el('button', { type: 'button', class: 'pin-x', text: '✕', 'aria-label': 'اخفاء شريط التثبيت', onclick: e => { e.stopPropagation(); bar.classList.add('hidden'); } }),
+  );
+  bar.onclick = () => {
+    const node = document.querySelector('[data-mid="' + id + '"]');
+    if (node) node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+}
+async function togglePin(m) {
+  if (!m || !m.id || !S.chat) return;
+  try {
+    const r = await api('POST', '/api/messages/' + m.id + '/pin', {});
+    S.pinnedByPeer.set(S.chat, r.pinned || null);
+    S.pinnedMsgByPeer.set(S.chat, r.pinned ? m : null);
+    renderPinBar();
+    toast(r.pinned ? 'الرسالة اتثبتت' : 'اتشال التثبيت');
+  } catch (e) { toast(errText(e)); }
+}
+// Forward a text message: pick a contact, the text is re-encrypted for that chat.
+function openForward(m) {
+  if (!m || m.kind !== 'text' || !m.dec) return;
+  const list = $('#fwdList');
+  const rows = (S.contacts || []).map(c => el('button', { type: 'button', class: 'fr-row fwd-row', onclick: () => doForward(m, c) }, [
+    el('span', { class: 'fr-name', text: '@' + c }),
+  ]));
+  list.replaceChildren(...(rows.length ? rows : [el('p', { class: 'muted', text: 'مفيش جهات اتصال', style: 'margin:0' })]));
+  $('#fwdDlg').classList.remove('hidden');
+}
+function closeForward() { $('#fwdDlg').classList.add('hidden'); }
+async function doForward(m, peer) {
+  closeForward();
+  if (!m.dec || !m.dec.t || !peer) return;
+  const cid = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const info = S.contactInfo.get(peer);
+  const local = { key: 'c' + cid, cid, from: S.me, to: peer, text: '', ts: Date.now(), kind: 'text', enc: !(info && info.isBot), dec: { t: m.dec.t }, likes: 0, liked: false, mine: true, fwdFrom: m.from };
+  const list = S.msgs.get(peer) || [];
+  S.msgs.set(peer, list.concat([local]));
+  if (S.chat === peer) renderMessages(true);
+  try {
+    if (!local.enc) { wsSend({ type: 'message', to: peer, text: m.dec.t, cid, fwd: m.id }); return; }
+    const sealed = await seal(peer, { t: m.dec.t });
+    local.text = sealed;
+    wsSend({ type: 'message', to: peer, text: sealed, enc: 1, cid, fwd: m.id });
+    if (S.chat === peer) renderMessages(true);
+  } catch (e) {
+    local.failed = true;
+    if (S.chat === peer) renderMessages(true);
+  }
 }
 function onGone(d) {
   for (const id of d.ids || []) {
@@ -1642,9 +1756,74 @@ async function changePassword() {
   } finally { btn.disabled = false; }
 }
 
+// ---------- devices (signed-in sessions) ----------
+async function loadDevices() {
+  const box = $('#devList');
+  if (!box || !S.me) return;
+  box.replaceChildren(el('p', { class: 'muted', text: 'جارٍ التحميل…', style: 'margin:0' }));
+  try {
+    const r = await api('GET', '/api/me/sessions');
+    const rows = (r.sessions || []).map(d => el('div', { class: 'fr-row' }, [
+      el('span', { class: 'fr-name dev-name', text: deviceLabel(d.ua) + (d.current ? ' (الجهاز ده)' : '') }),
+      d.current ? null : el('button', { type: 'button', class: 'mini', text: 'خروج', onclick: () => revokeSession(d.id) }),
+    ]));
+    box.replaceChildren(...(rows.length ? rows : [el('p', { class: 'muted', text: 'مفيش أجهزة تانية', style: 'margin:0' })]));
+  } catch (e) { box.replaceChildren(el('p', { class: 'muted', text: 'مش قادر يجيب الأجهزة', style: 'margin:0' })); }
+}
+function deviceLabel(ua) {
+  const s = String(ua || '');
+  if (/iphone|ipad|ios/i.test(s)) return 'جهاز Apple';
+  if (/android/i.test(s)) return 'جهاز Android';
+  if (/windows/i.test(s)) return 'Windows';
+  if (/mac os|macintosh/i.test(s)) return 'Mac';
+  if (/linux/i.test(s)) return 'Linux';
+  return s.slice(0, 40) || 'جهاز غير معروف';
+}
+async function revokeSession(id) {
+  try { await api('DELETE', '/api/me/sessions/' + id); toast('الجهاز اتفصل'); }
+  catch (e) { toast(errText(e)); }
+  loadDevices();
+}
+
+// ---------- recovery key from settings ----------
+async function refreshRecoveryUi() {
+  const box = $('#recBox');
+  if (!box || !S.me) return;
+  try {
+    const r = await api('GET', '/api/me');
+    S.meHasRecovery = !!(r.user && r.user.hasRecovery);
+  } catch (e) { /* keep last state */ }
+  $('#recGo').classList.toggle('hidden', !!S.meHasRecovery);
+  $('#recHave').classList.toggle('hidden', !S.meHasRecovery);
+}
+async function createRecovery() {
+  const note = $('#recNote');
+  note.textContent = '';
+  const pass = $('#recPass').value;
+  if (!pass) { note.textContent = 'اكتب كلمة السر الحالية'; return; }
+  if (!S.meKeys || !S.meKeys.wrapped) { note.textContent = 'مفيش مفاتيح تشفير على الحساب ده'; return; }
+  const btn = $('#recGo');
+  btn.disabled = true;
+  try {
+    const cur = typeof S.meKeys.wrapped === 'string' ? JSON.parse(S.meKeys.wrapped) : S.meKeys.wrapped;
+    const recKey = WaslaWrap.generateRecoveryKey();
+    const blob = await WaslaWrap.rewrap(pass, recKey, cur);
+    await api('POST', '/api/me/recovery-key', { password: pass, wrapped: JSON.stringify(blob) });
+    S.meHasRecovery = true;
+    $('#recPass').value = '';
+    $('#recGo').classList.add('hidden');
+    $('#recHave').classList.remove('hidden');
+    showRecoveryStep(recKey, () => showTab('settings'));
+  } catch (e) {
+    note.textContent = e && e.data && e.data.error === 'bad_password' ? 'كلمة السر غلط' : errText(e);
+  } finally { btn.disabled = false; }
+}
+
 async function openSettings() {
   loadPrivacy();
   loadRequests();
+  loadDevices();
+  refreshRecoveryUi();
   showTab('settings');
   $('#warn').classList.add('hidden');
   resetWarn();
@@ -1717,6 +1896,11 @@ function wire() {
   $('#mailResend').onclick = mailResend;
   $('#mailSkip').onclick = () => { $('#mailStep').classList.add('hidden'); enterApp(); };
   $('#linkGo2').onclick = linkConfirm;
+  $('#recCopy').onclick = recCopy;
+  $('#recDown').onclick = recDownload;
+  $('#recDone').onclick = recDone;
+  $('#recGo').onclick = createRecovery;
+  $('#fwdClose').onclick = closeForward;
 
   $('#findInput').addEventListener('input', onFind);
   $('#backBtn').onclick = closeChat;

@@ -998,3 +998,42 @@ html[data-theme="dark"] .theme-mode[aria-pressed="true"] { border-color: rgba(82
 }
 html[data-theme="light"] .stories-shell { border-bottom-color: rgba(23,111,99,.16); }
 html[data-theme="light"] .stories-shell .ws-c { box-shadow: 0 15px 32px rgba(23,53,56,.18), inset 0 1px 0 rgba(255,255,255,.6); }
+
+/* ---------- pinned message bar ---------- */
+.pin-bar {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 12px; font-size: .85rem;
+  background: rgba(23,111,99,.10); border-bottom: 1px solid rgba(23,111,99,.22);
+  cursor: pointer;
+}
+.pin-bar.hidden { display: none; }
+.pin-bar .pin-ico { flex: none; }
+.pin-bar .pin-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pin-bar .pin-x { flex: none; border: 0; background: none; color: inherit; cursor: pointer; font-size: .9rem; opacity: .7; }
+.pin-bar .pin-x:hover { opacity: 1; }
+
+/* ---------- forwarded message tag ---------- */
+.fwd-tag { font-size: .72rem; opacity: .75; margin-bottom: 2px; direction: rtl; }
+
+/* ---------- recovery key ---------- */
+.rec-key {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.05rem; letter-spacing: 1px;
+  padding: 12px; margin: 10px 0; text-align: center;
+  border-radius: 10px; user-select: all;
+  background: rgba(23,111,99,.10); border: 1px dashed rgba(23,111,99,.45);
+}
+
+/* ---------- forward dialog ---------- */
+.fwd-dlg {
+  position: fixed; inset: 0; z-index: 90;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(8,20,22,.55); backdrop-filter: blur(2px);
+}
+.fwd-dlg.hidden { display: none; }
+.fwd-card { width: min(92vw, 380px); max-height: 70vh; overflow: auto; padding: 16px; border-radius: 16px; }
+.fwd-card h3 { margin: 0 0 10px; font-size: 1.05rem; }
+.fwd-list { display: grid; gap: 4px; margin-bottom: 10px; }
+.fwd-row { width: 100%; text-align: right; display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 10px; border: 0; background: rgba(23,111,99,.06); cursor: pointer; }
+.fwd-row:hover { background: rgba(23,111,99,.14); }
+.dev-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -507,10 +507,22 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
         <div id="rStep2" class="hidden">
           <div class="field"><label for="rCode">الكود اللي وصلك (6 أرقام)</label><div class="input"><input id="rCode" class="ltr" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div></div>
           <div class="field"><label for="rPass">الباسورد الجديد</label><div class="input"><input id="rPass" class="ltr" type="password" autocomplete="new-password" maxlength="64"></div></div>
-          <p class="hint-txt">لو غيرت الباسورد، الرسايل المشفرة القديمة مش هتتفتح تاني.</p>
+          <div class="field"><label for="rRec">مفتاح الاسترجاع (اختياري)</label><div class="input"><input id="rRec" class="ltr" autocapitalize="characters" maxlength="29" placeholder="XXXXX-XXXXX-XXXXX-XXXXX"></div></div>
+          <p class="hint-txt">لو كتبت مفتاح الاسترجاع الصح، رسايلك المشفرة القديمة تفضل مفتوحة. من غيره مش هتتفتح تاني.</p>
           <button id="rGo2" class="btn" type="button">غيّر الباسورد</button>
         </div>
         <div class="link-row"><button id="rBack" class="link" type="button">رجوع</button></div>
+      </div>
+      <div id="recStep" class="step-box hidden">
+        <h2 class="auth-title">احفظ مفتاح رسائلك</h2>
+        <p class="hint-txt" style="text-align:center">لو نسيت كلمة السر، المفتاح ده بيرجّع رسايلك المشفرة القديمة. مفيش حد غيرك شافه، فاحفظه في مكان آمن.</p>
+        <div id="recKeyVal" class="rec-key ltr" dir="ltr"></div>
+        <div class="link-row split">
+          <button id="recCopy" class="link" type="button">انسخ المفتاح</button>
+          <button id="recDown" class="link" type="button">نزّله ملف</button>
+        </div>
+        <p class="hint-txt">الإيميل بيرجّع الحساب، والمفتاح بيرجّع الرسايل القديمة.</p>
+        <button id="recDone" class="btn" type="button">حفظته، كمّل</button>
       </div>
       <p class="lock-line"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>رسايلك مشفّرة من طرف لطرف</p>
     </div>
@@ -581,6 +593,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
             </div>
           </div>
         </div>
+        <div id="pinBar" class="pin-bar hidden" role="status"></div>
         <div id="msgs" class="msgs" role="log" aria-live="polite"></div>
         <div id="ctxBar" class="ctx-bar hidden"><span id="ctxText"></span><button id="ctxX" class="rec-x" type="button" aria-label="الغي">&times;</button></div>
         <div class="composer">
@@ -736,7 +749,23 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
               <input id="pwNew" class="input ltr" style="padding:10px 14px" type="password" placeholder="الباسورد الجديد" autocomplete="new-password">
               <button id="pwGo" class="mini" type="button">غيّر</button>
               <p id="pwNote" class="muted" style="margin:0"></p>
+              <h4 class="sec-h">مفتاح الاسترجاع</h4>
+              <div id="recBox">
+                <p class="muted" style="margin:0 0 6px">المفتاح بيرجّع رسايلك المشفرة لو نسيت كلمة السر. بيتولّد على جهازك وبنشوفه مرة واحدة بس.</p>
+                <label class="sr" for="recPass">كلمة السر الحالية</label>
+                <input id="recPass" class="input ltr" style="padding:10px 14px" type="password" placeholder="كلمة السر الحالية" autocomplete="current-password">
+                <button id="recGo" class="mini" type="button">اعمل مفتاح استرجاع</button>
+                <p id="recHave" class="muted hidden" style="margin:0">عندك مفتاح استرجاع ✅. لو ضاع، اعمل واحد جديد من هنا.</p>
+                <p id="recNote" class="muted" style="margin:0"></p>
+              </div>
             </div>
+          </div>
+        </details>
+        <details class="set-row">
+          <summary class="set-sum"><span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span><span class="set-t">الأجهزة</span><svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></summary>
+          <div class="set-body">
+            <p class="muted" style="margin:0 0 6px">الأجهزة اللي داخل منها بحسابك. تقدر تفصل أي جهاز من هنا.</p>
+            <div id="devList"></div>
           </div>
         </details>
         <a class="set-row set-sum" href="/privacy.html"><span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></span><span class="set-t">عن وصلة وسياسة الخصوصية</span><svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
@@ -762,6 +791,13 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
     <button type="button" id="newPostBtn" class="plus-btn" title="منشور جديد"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>منشور جديد</span></button>
     <button type="button" data-tab="me" title="أنا"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>أنا</span></button>
   </nav>
+  <div id="fwdDlg" class="fwd-dlg hidden" role="dialog" aria-label="حوّل الرسالة">
+    <div class="fwd-card glass">
+      <h3>حوّل الرسالة لـ</h3>
+      <div id="fwdList" class="fwd-list"></div>
+      <div class="link-row"><button id="fwdClose" class="link" type="button">إلغاء</button></div>
+    </div>
+  </div>
 </section>
 
 <!-- notifications -->

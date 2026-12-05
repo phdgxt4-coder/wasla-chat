@@ -17,6 +17,7 @@ const USER_COLUMNS = {
   // inactivity warning email was sent (cleared when the member is active again).
   last_active: 'INTEGER',
   warned_at: 'INTEGER',
+  recovery_key: 'TEXT',  // private key wrapped with the recovery key passphrase (JSON blob), so a password reset can keep old messages readable
 };
 
 // Message columns added later: kind (text or voice), file (voice blob name), enc (1 = end-to-end ciphertext).
@@ -28,6 +29,7 @@ const MESSAGE_COLUMNS = {
   edited_at: 'INTEGER',  // last edit time (text messages only)
   deleted_at: 'INTEGER', // set when the sender deletes it; text and file are cleared
   expires_at: 'INTEGER', // disappearing messages: removed by the sweep after this time
+  fwd_from: 'INTEGER',   // original sender when this message was forwarded (metadata only)
 };
 
 // Story columns added after the original photo-only release. Existing rows remain valid
@@ -221,6 +223,14 @@ function openDatabase(file) {
       seconds INTEGER NOT NULL DEFAULT 0,  -- 0 = off, 86400 = 24 h, 604800 = 7 days
       PRIMARY KEY (lo_id, hi_id)
     );
+    CREATE TABLE IF NOT EXISTS chat_pins (
+      lo_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      hi_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      message_id INTEGER NOT NULL,
+      pinned_by INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (lo_id, hi_id)
+    );
     CREATE TABLE IF NOT EXISTS follow_requests (
       requester_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       target_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -248,6 +258,11 @@ function openDatabase(file) {
   const sHave = new Set(all0(db, 'PRAGMA table_info(stories)').map(r => r.name));
   for (const [col, type] of Object.entries(STORY_COLUMNS)) {
     if (!sHave.has(col)) db.exec(`ALTER TABLE stories ADD COLUMN ${col} ${type}`);
+  }
+  // Sessions remember the device name and the last activity for the "الأجهزة" screen.
+  const sesHave = new Set(all0(db, 'PRAGMA table_info(sessions)').map(r => r.name));
+  for (const [col, type] of Object.entries({ ua: 'TEXT', last_seen: 'INTEGER' })) {
+    if (!sesHave.has(col)) db.exec(`ALTER TABLE sessions ADD COLUMN ${col} ${type}`);
   }
   db.exec(`
     CREATE TABLE IF NOT EXISTS story_views (

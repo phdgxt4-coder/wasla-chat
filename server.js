@@ -95,21 +95,22 @@ async function ensureBot() {
 }
 
 // ---------- sessions ----------
-function createSession(userId) {
+function createSession(userId, ua) {
   const token = newToken();
   const now = Date.now();
   accounts.touchActivity(db, userId, now);
-  db.run('INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)', tokenHash(token), userId, now + SESSION_MS, now);
+  db.run('INSERT INTO sessions (token_hash, user_id, expires_at, created_at, ua, last_seen) VALUES (?, ?, ?, ?, ?, ?)',
+    tokenHash(token), userId, now + SESSION_MS, now, typeof ua === 'string' ? ua.slice(0, 120) : null, now);
   return token;
 }
 function userFromToken(token) {
   if (!token || typeof token !== 'string' || token.length > 100) return null;
   const row = db.get(
-    'SELECT u.id, u.username, u.name, u.is_bot, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?',
+    'SELECT u.id, u.username, u.name, u.is_bot, s.expires_at, s.token_hash AS session_hash FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?',
     tokenHash(token)
   );
   if (!row || row.expires_at < Date.now()) return null;
-  return { id: row.id, username: row.username, name: row.name, isBot: !!row.is_bot };
+  return { id: row.id, username: row.username, name: row.name, isBot: !!row.is_bot, sessionHash: row.session_hash };
 }
 function parseCookies(header) {
   const out = {};
@@ -136,10 +137,19 @@ function clearSessionCookie(res) {
 }
 function currentUser(req) { return userFromToken(parseCookies(req.headers.cookie)[COOKIE]); }
 
+const LAST_SEEN = new Map();
 function requireUser(req, res, next) {
   const me = currentUser(req);
   if (!me) return res.status(401).json({ error: 'not_signed_in' });
   accounts.touchActivity(db, me.id);
+  // Keep the device list fresh, throttled to one write per minute per session.
+  if (me.sessionHash) {
+    const now = Date.now();
+    if ((LAST_SEEN.get(me.sessionHash) || 0) + 60000 < now) {
+      LAST_SEEN.set(me.sessionHash, now);
+      db.run('UPDATE sessions SET last_seen = ? WHERE token_hash = ?', now, me.sessionHash);
+    }
+  }
   req.me = me;
   next();
 }
@@ -153,15 +163,16 @@ function sendTo(userId, payload) {
   for (const ws of set) if (ws.readyState === WebSocket.OPEN) ws.send(data);
 }
 // ---------- messages ----------
-const MSG_SQL = `SELECT m.id, m.cid, m.text, m.ts, m.kind, m.file, m.enc, m.from_id, m.to_id, m.reply_to, m.edited_at, m.deleted_at, m.expires_at, f.username AS from_u, t.username AS to_u,
+const MSG_SQL = `SELECT m.id, m.cid, m.text, m.ts, m.kind, m.file, m.enc, m.from_id, m.to_id, m.reply_to, m.edited_at, m.deleted_at, m.expires_at, m.fwd_from, f.username AS from_u, t.username AS to_u, fu.username AS fwd_u,
   (SELECT COUNT(*) FROM message_likes ml WHERE ml.message_id = m.id) AS likes
-  FROM messages m JOIN users f ON f.id = m.from_id JOIN users t ON t.id = m.to_id`;
+  FROM messages m JOIN users f ON f.id = m.from_id JOIN users t ON t.id = m.to_id LEFT JOIN users fu ON fu.id = m.fwd_from`;
 // Text is plain for the demo bot and ciphertext (enc = 1) for everyone else. The server cannot read enc messages.
 // A deleted message keeps its place in the chat as an empty tombstone (no text, no file, no reactions).
 const viewMsg = r => ({
   id: r.id, cid: r.cid, from: r.from_u, to: r.to_u, text: r.deleted_at ? '' : r.text, ts: r.ts,
   kind: r.kind || 'text', voice: r.file && !r.deleted_at ? '/api/voice/' + r.file : null, enc: !!r.enc, likes: r.likes || 0,
   replyTo: r.reply_to || null, edited: !!r.edited_at, deleted: !!r.deleted_at, expiresAt: r.expires_at || null, reactions: [],
+  fwdFrom: r.deleted_at ? null : (r.fwd_u || null),
 });
 // Reaction counts per message, plus which ones the viewer added (mine).
 function reactionsFor(ids, viewerId) {
@@ -209,7 +220,7 @@ function removeBlob(name) {
 function sweepExpired() {
   const rows = db.all('SELECT id, from_id, to_id, file FROM messages WHERE expires_at IS NOT NULL AND expires_at <= ?', Date.now());
   if (!rows.length) return;
-  db.tx(() => rows.forEach(r => db.run('DELETE FROM messages WHERE id = ?', r.id)));
+  db.tx(() => rows.forEach(r => { db.run('DELETE FROM messages WHERE id = ?', r.id); db.run('DELETE FROM chat_pins WHERE message_id = ?', r.id); }));
   rows.forEach(r => removeBlob(r.file));
   const byUser = new Map();
   for (const r of rows) for (const u of [r.from_id, r.to_id]) { if (!byUser.has(u)) byUser.set(u, []); byUser.get(u).push(r.id); }
@@ -225,8 +236,8 @@ function storeMessage(fromId, toId, text, cid, kind, file, enc, extra = {}) {
   }
   const ts = Date.now();
   const info = db.run(
-    'INSERT INTO messages (from_id, to_id, text, ts, cid, kind, file, enc, reply_to, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    fromId, toId, text, ts, cid || null, kind || 'text', file || null, enc ? 1 : 0, extra.replyTo || null, extra.expiresAt || null
+    'INSERT INTO messages (from_id, to_id, text, ts, cid, kind, file, enc, reply_to, expires_at, fwd_from) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    fromId, toId, text, ts, cid || null, kind || 'text', file || null, enc ? 1 : 0, extra.replyTo || null, extra.expiresAt || null, extra.fwdFrom || null
   );
   return { row: db.get(`${MSG_SQL} WHERE m.id = ?`, Number(info.lastInsertRowid)), dup: false };
 }
@@ -335,10 +346,11 @@ app.post('/api/signup', async (req, res) => {
   }
   signupByIp.hit(req.ip);
   const hash = await hashPassword(password);
+  const recovery = cleanKeyJson(req.body.recovery);
   let id;
   try {
-    const info = db.run('INSERT INTO users (username, name, pass_hash, is_bot, created_at, pub_key, wrapped_key) VALUES (?, ?, ?, 0, ?, ?, ?)',
-      username, name, hash, Date.now(), pub && wrapped ? pub : null, pub && wrapped ? wrapped : null);
+    const info = db.run('INSERT INTO users (username, name, pass_hash, is_bot, created_at, pub_key, wrapped_key, recovery_key) VALUES (?, ?, ?, 0, ?, ?, ?, ?)',
+      username, name, hash, Date.now(), pub && wrapped ? pub : null, pub && wrapped ? wrapped : null, pub && wrapped && recovery ? recovery : null);
     id = Number(info.lastInsertRowid);
   } catch (e) {
     return res.status(409).json({ error: 'username_taken' });
@@ -347,7 +359,7 @@ app.post('/api/signup', async (req, res) => {
     db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?)', id, botId, Date.now());
     db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?)', botId, id, Date.now());
   }
-  setSessionCookie(res, createSession(id), false);
+  setSessionCookie(res, createSession(id, req.headers['user-agent']), false);
   res.status(201).json({ user: meView(id) });
 });
 
@@ -368,7 +380,7 @@ app.post('/api/login', async (req, res) => {
     return res.status(401).json({ error: 'invalid_credentials' });
   }
   loginByUser.reset(userKey);
-  setSessionCookie(res, createSession(row.id), req.body.remember === true);
+  setSessionCookie(res, createSession(row.id, req.headers['user-agent']), req.body.remember === true);
   res.json({ user: meView(row.id) });
 });
 
@@ -391,13 +403,47 @@ app.post('/api/logout', (req, res) => {
 
 // What the browser needs after sign-in: name, Gmail state and the end-to-end key blobs (still locked by the password).
 function meView(id) {
-  const r = db.get('SELECT username, name, email, pub_key, wrapped_key FROM users WHERE id = ?', id);
+  const r = db.get('SELECT username, name, email, pub_key, wrapped_key, recovery_key FROM users WHERE id = ?', id);
   return {
     id, username: r.username, name: r.name, emailLinked: !!r.email,
+    hasRecovery: !!r.recovery_key,
     keys: r.pub_key && r.wrapped_key ? { publicKey: JSON.parse(r.pub_key), wrapped: JSON.parse(r.wrapped_key) } : null,
   };
 }
 app.get('/api/me', requireUser, (req, res) => res.json({ user: meView(req.me.id) }));
+
+// ---------- devices (signed-in sessions) ----------
+app.get('/api/me/sessions', requireUser, (req, res) => {
+  const cur = req.me.sessionHash ? db.get('SELECT rowid AS rid FROM sessions WHERE token_hash = ?', req.me.sessionHash) : null;
+  const curRid = cur ? cur.rid : null;
+  const rows = db.all('SELECT rowid AS rid, ua, created_at, last_seen FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY COALESCE(last_seen, created_at) DESC', req.me.id, Date.now());
+  res.json({ sessions: rows.map(r => ({
+    id: r.rid,
+    ua: r.ua || 'جهاز غير معروف',
+    created_at: r.created_at,
+    last_seen: r.last_seen || r.created_at,
+    current: r.rid === curRid,
+  })) });
+});
+app.delete('/api/me/sessions/:id', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  if (!id) return res.status(400).json({ error: 'bad_request' });
+  const r = db.run('DELETE FROM sessions WHERE rowid = ? AND user_id = ?', id, req.me.id);
+  if (!r.changes) return res.status(404).json({ error: 'not_found' });
+  res.json({ ok: true });
+});
+
+// ---------- recovery key (keeps old encrypted messages readable after a password reset) ----------
+app.post('/api/me/recovery-key', requireUser, async (req, res) => {
+  const password = typeof (req.body || {}).password === 'string' ? req.body.password : '';
+  const wrapped = cleanKeyJson((req.body || {}).wrapped);
+  if (!wrapped) return res.status(400).json({ error: 'bad_keys' });
+  if (password.length > 128) return res.status(400).json({ error: 'bad_password' });
+  const u = db.get('SELECT pass_hash FROM users WHERE id = ?', req.me.id);
+  if (!(await verifyPassword(password, u.pass_hash))) return res.status(403).json({ error: 'bad_password' });
+  db.run('UPDATE users SET recovery_key = ? WHERE id = ?', wrapped, req.me.id);
+  res.json({ ok: true });
+});
 
 // End-to-end keys. The server stores the public key and the password-wrapped private key, never the private key.
 app.put('/api/keys', requireUser, (req, res) => {
@@ -474,7 +520,14 @@ app.get('/api/messages', requireUser, (req, res) => {
     req.me.id, other.id, other.id, req.me.id, before, Date.now(), limit
   );
   const liked = new Set(rows.length ? db.all(`SELECT message_id FROM message_likes WHERE user_id = ? AND message_id IN (${rows.map(() => '?').join(',')})`, req.me.id, ...rows.map(r => r.id)).map(r => r.message_id) : []);
-  res.json({ messages: rows.reverse().map(r => ({ ...viewFor(r, req.me.id), liked: liked.has(r.id) })), timer: timerFor(req.me.id, other.id) });
+  const lo = Math.min(req.me.id, other.id), hi = Math.max(req.me.id, other.id);
+  const pinRow = db.get('SELECT message_id AS id FROM chat_pins WHERE lo_id = ? AND hi_id = ?', lo, hi);
+  const pinMsg = pinRow ? db.get(`${MSG_SQL} WHERE m.id = ?`, pinRow.id) : null;
+  res.json({
+    messages: rows.reverse().map(r => ({ ...viewFor(r, req.me.id), liked: liked.has(r.id) })),
+    timer: timerFor(req.me.id, other.id),
+    pinned: pinMsg && !pinMsg.deleted_at ? { id: pinMsg.id, text: pinMsg.text, kind: pinMsg.kind || 'text', enc: !!pinMsg.enc } : null,
+  });
 });
 
 // Advances only the recipient's unread badge cursor; no read receipt is emitted or exposed.
@@ -630,11 +683,28 @@ app.post('/api/password/reset/confirm', async (req, res) => {
   // Tries are counted per username whether or not the account exists, and every failure gets the same answer.
   const tryKey = 'try:reset:' + username;
   if (codeTryByUser.blocked(tryKey)) return res.status(429).json({ error: 'too_many', retryAfterSec: codeTryByUser.retryAfterSec(tryKey) });
-  const u = username && code ? db.get('SELECT id FROM users WHERE username = ? AND is_bot = 0 AND email IS NOT NULL', username) : null;
+  const u = username && code ? db.get('SELECT id, recovery_key FROM users WHERE username = ? AND is_bot = 0 AND email IS NOT NULL', username) : null;
   const r = u ? checkCode(u.id, 'reset', code, tryKey) : { err: 400, error: 'bad_code' };
   if (!u) codeTryByUser.hit(tryKey);
   if (!r.ok) return res.status(400).json({ error: 'bad_code' });
   const hash = await hashPassword(password);
+  // With a valid recovery key the same private key is re-wrapped with the new password,
+  // so every old encrypted message stays readable. Without it the key is lost by design.
+  const recoveryKey = typeof (req.body || {}).recoveryKey === 'string' ? req.body.recoveryKey.trim() : '';
+  if (recoveryKey && u.recovery_key && recoveryKey.length <= 64) {
+    let nextWrapped = null;
+    try {
+      const wrap = require('./public/keywrap.js').WaslaWrap;
+      nextWrapped = JSON.stringify(await wrap.rewrap(recoveryKey, password, JSON.parse(u.recovery_key)));
+    } catch (e) { nextWrapped = null; }
+    if (!nextWrapped) return res.status(400).json({ error: 'bad_recovery_key' });
+    db.tx(() => {
+      db.run('UPDATE users SET pass_hash = ?, wrapped_key = ? WHERE id = ?', hash, nextWrapped, u.id);
+      db.run('UPDATE email_codes SET used = 1 WHERE id = ?', r.row.id);
+      db.run('DELETE FROM sessions WHERE user_id = ?', u.id); // signed-in devices must log in again
+    });
+    return res.json({ ok: true, keys_kept: true });
+  }
   db.tx(() => {
     db.run('UPDATE users SET pass_hash = ?, pub_key = NULL, wrapped_key = NULL WHERE id = ?', hash, u.id); // old private key is lost with the old password
     db.run('UPDATE email_codes SET used = 1 WHERE id = ?', r.row.id);
@@ -1107,11 +1177,35 @@ app.delete('/api/messages/:id', requireUser, (req, res) => {
     db.run('UPDATE messages SET text = ?, file = NULL, deleted_at = ?, edited_at = NULL WHERE id = ?', '', Date.now(), m.id);
     db.run('DELETE FROM reactions WHERE message_id = ?', m.id);
     db.run('DELETE FROM message_likes WHERE message_id = ?', m.id);
+    db.run('DELETE FROM chat_pins WHERE message_id = ?', m.id);
   });
   removeBlob(m.file);
   const row = db.get(`${MSG_SQL} WHERE m.id = ?`, m.id);
-  [row.from_id, row.to_id].forEach(u => sendTo(u, { type: 'deleted', msg: viewFor(row, u) }));
+  const peerName = otherId => (db.get('SELECT username FROM users WHERE id = ?', otherId) || {}).username;
+  [row.from_id, row.to_id].forEach(u => {
+    sendTo(u, { type: 'deleted', msg: viewFor(row, u) });
+    sendTo(u, { type: 'pin', with: peerName(u === row.from_id ? row.to_id : row.from_id), id: null });
+  });
   res.json({ ok: true });
+});
+
+// Pinned message per chat: one message both members see at the top. Toggling replaces or removes it.
+app.post('/api/messages/:id/pin', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  const m = id ? db.get('SELECT id, from_id, to_id, deleted_at FROM messages WHERE id = ?', id) : null;
+  if (!m || (m.from_id !== req.me.id && m.to_id !== req.me.id)) return res.status(404).json({ error: 'not_found' });
+  if (m.deleted_at) return res.status(409).json({ error: 'deleted' });
+  const lo = Math.min(m.from_id, m.to_id), hi = Math.max(m.from_id, m.to_id);
+  const cur = db.get('SELECT message_id FROM chat_pins WHERE lo_id = ? AND hi_id = ?', lo, hi);
+  const same = !!cur && cur.message_id === m.id;
+  if (same) db.run('DELETE FROM chat_pins WHERE lo_id = ? AND hi_id = ?', lo, hi);
+  else db.run(`INSERT INTO chat_pins (lo_id, hi_id, message_id, pinned_by, created_at) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(lo_id, hi_id) DO UPDATE SET message_id = excluded.message_id, pinned_by = excluded.pinned_by, created_at = excluded.created_at`,
+    lo, hi, m.id, req.me.id, Date.now());
+  const pinnedId = same ? null : m.id;
+  const peerName = otherId => (db.get('SELECT username FROM users WHERE id = ?', otherId) || {}).username;
+  for (const u of [m.from_id, m.to_id]) sendTo(u, { type: 'pin', with: peerName(u === m.from_id ? m.to_id : m.from_id), id: pinnedId });
+  res.json({ pinned: pinnedId });
 });
 
 // One reaction per member per message. The same emoji again removes it; a different one replaces it.
@@ -1448,7 +1542,14 @@ wss.on('connection', (ws, req, me) => {
       }
       const timerSec = timerFor(me.id, target.id);
       const expiresAt = timerSec ? Date.now() + timerSec * 1000 : null;
-      const { row, dup } = storeMessage(me.id, target.id, text, cid, photo ? 'photo' : voice ? 'voice' : 'text', file, enc, { replyTo, expiresAt });
+      // Forwarding: the client re-encrypts the text for this chat and cites the source message.
+      let fwdFrom = null;
+      if (data.fwd != null && !blobKind) {
+        const srcId = validId(data.fwd);
+        const src = srcId ? db.get('SELECT id, from_id, to_id, kind, deleted_at FROM messages WHERE id = ?', srcId) : null;
+        if (src && !src.deleted_at && src.kind === 'text' && (src.from_id === me.id || src.to_id === me.id)) fwdFrom = src.from_id;
+      }
+      const { row, dup } = storeMessage(me.id, target.id, text, cid, photo ? 'photo' : voice ? 'voice' : 'text', file, enc, { replyTo, expiresAt, fwdFrom });
       if (blobKind && !dup) db.run('UPDATE blobs SET attached = 1 WHERE name = ?', file);
       sendTo(me.id, { type: 'ack', cid, msg: viewFor(row, me.id) });
       if (dup) return;

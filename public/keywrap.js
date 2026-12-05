@@ -38,5 +38,14 @@
     return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(wrapped.iv) }, key, unb64(wrapped.ct)));
   }
 
-  root.WaslaWrap = { wrapKey, rewrap, unwrapBytes, b64, unb64, iterations: PBKDF2_ITER };
+  // Recovery key: 20 unambiguous characters in 4 groups, generated on the member's device.
+  function generateRecoveryKey() {
+    const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    const bytes = crypto.getRandomValues(new Uint8Array(20));
+    let s = '';
+    for (let i = 0; i < 20; i++) s += alphabet[bytes[i] % alphabet.length];
+    return s.slice(0, 5) + '-' + s.slice(5, 10) + '-' + s.slice(10, 15) + '-' + s.slice(15, 20);
+  }
+
+  root.WaslaWrap = { wrapKey, rewrap, unwrapBytes, b64, unb64, iterations: PBKDF2_ITER, generateRecoveryKey: generateRecoveryKey };
 })(typeof window !== 'undefined' ? window : globalThis);
