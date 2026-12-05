@@ -809,7 +809,7 @@ app.get('/api/profile/:username', requireUser, (req, res) => {
   const u = db.get('SELECT id, username, name, bio, avatar, cover, created_at, is_private, title FROM users WHERE username = ? AND is_bot = 0 AND username <> \'deleted-account\'', cleanUsername(req.params.username));
   if (!u) return res.status(404).json({ error: 'user_not_found' });
   const posts = db.get('SELECT COUNT(*) AS n FROM posts WHERE user_id = ?', u.id).n;
-  const items = db.all(`${FEED_SQL} WHERE p.user_id = ? ORDER BY p.id DESC LIMIT 30`, req.me.id, u.id).map(r => viewPost(r, req.me.id));
+  const items = db.all(`${FEED_SQL} WHERE p.user_id = ? AND ${PLAYABLE_VIDEO} ORDER BY p.id DESC LIMIT 30`, req.me.id, u.id).map(r => viewPost(r, req.me.id));
   const isMe = u.id === req.me.id;
   const followers = db.get('SELECT COUNT(*) AS n FROM follows WHERE followee_id = ?', u.id).n;
   const following = db.get('SELECT COUNT(*) AS n FROM follows WHERE follower_id = ?', u.id).n;
@@ -1118,6 +1118,9 @@ app.delete('/api/stories/:id', requireUser, (req, res) => {
 });
 
 // Feed: public text posts and photo posts. Likes and comments on both.
+// بوست الفيديو اللي لينكه مش فيديو (ملف صوت اتحمّل بالغلط وقت الاستيراد) مايظهرش في أي قايمة.
+// مفيش حاجة بتتمسح: الصف بيفضل مكانه وبيظهر تاني أول ما اللينك يتصلح.
+const PLAYABLE_VIDEO = "(p.kind <> 'video' OR p.video_url LIKE '%.mp4' OR p.video_url LIKE '%.m4v' OR p.video_url LIKE '%.mov' OR p.video_url LIKE '%.webm')";
 const FEED_SQL = `SELECT p.id, p.user_id, p.kind, p.body, p.file, p.video_url, p.video_host, p.shares, p.created_at, u.username, u.name, u.avatar, p.music_start AS mstart, p.music_len AS mlen,
   m.id AS mid, m.title AS mtitle, m.artist AS martist, m.lyrics AS mlyrics,
   (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id) AS likes,
@@ -1159,7 +1162,7 @@ app.get('/api/feed', requireUser, (req, res) => {
   const args = [req.me.id, before, req.me.id, req.me.id, req.me.id, session, req.me.id, req.me.id];
   if (following) args.push(req.me.id, req.me.id);
   args.push(limit);
-  const rows = db.all(`${FEED_SQL} WHERE p.id < ? AND u.is_bot = 0 AND COALESCE(p.surface, 'feed') <> 'reels' AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) AND NOT EXISTS (SELECT 1 FROM watched_videos w WHERE w.user_id = ? AND w.post_id = p.id AND w.session <> ?) AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))${scopeSql} ORDER BY p.id DESC LIMIT ?`, ...args);
+  const rows = db.all(`${FEED_SQL} WHERE p.id < ? AND ${PLAYABLE_VIDEO} AND u.is_bot = 0 AND COALESCE(p.surface, 'feed') <> 'reels' AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) AND NOT EXISTS (SELECT 1 FROM watched_videos w WHERE w.user_id = ? AND w.post_id = p.id AND w.session <> ?) AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))${scopeSql} ORDER BY p.id DESC LIMIT ?`, ...args);
   res.json({ posts: rows.map(r => viewPost(r, req.me.id)), watched: watchedCount(req.me.id) });
 });
 
@@ -1193,7 +1196,7 @@ app.get('/api/videos', requireUser, (req, res) => {
   const scopeSql = following ? ' AND (u.id = ? OR EXISTS (SELECT 1 FROM follows f2 WHERE f2.follower_id = ? AND f2.followee_id = u.id))' : '';
   const poolArgs = [req.me.id, req.me.id, req.me.id, req.me.id, session];
   if (following) poolArgs.push(req.me.id, req.me.id);
-  const pool = db.all(`${FEED_SQL} WHERE p.kind = 'video' AND COALESCE(p.surface, 'feed') = 'reels' AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) AND NOT EXISTS (SELECT 1 FROM watched_videos w WHERE w.user_id = ? AND w.post_id = p.id AND w.session <> ?)${scopeSql} ORDER BY p.id DESC LIMIT 400`, ...poolArgs);
+  const pool = db.all(`${FEED_SQL} WHERE p.kind = 'video' AND ${PLAYABLE_VIDEO} AND COALESCE(p.surface, 'feed') = 'reels' AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) AND NOT EXISTS (SELECT 1 FROM watched_videos w WHERE w.user_id = ? AND w.post_id = p.id AND w.session <> ?)${scopeSql} ORDER BY p.id DESC LIMIT 400`, ...poolArgs);
   const rows = reelsShuffle(pool, reelsSeed(req.me)).slice(0, limit);
   res.json({ videos: rows.map(r => viewPost(r, req.me.id)) });
 });
@@ -1217,7 +1220,7 @@ app.get('/api/tags/:tag', requireUser, (req, res) => {
   const before = validId(req.query.before) || Number.MAX_SAFE_INTEGER;
   const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 15));
   const rows = db.all(`${FEED_SQL} JOIN post_tags tg ON tg.post_id = p.id AND tg.tag = ?
-    WHERE p.id < ? AND u.is_bot = 0 AND u.username <> 'deleted-account'
+    WHERE ${PLAYABLE_VIDEO} AND p.id < ? AND u.is_bot = 0 AND u.username <> 'deleted-account'
       AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
       AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))
     ORDER BY p.id DESC LIMIT ?`, req.me.id, tag, before, req.me.id, req.me.id, req.me.id, req.me.id, limit);
@@ -1381,7 +1384,7 @@ app.post('/api/posts/:id/save', requireUser, (req, res) => {
 });
 
 app.get('/api/saved', requireUser, (req, res) => {
-  const rows = db.all(`${FEED_SQL} JOIN post_saves sv ON sv.post_id = p.id AND sv.user_id = ? ORDER BY sv.created_at DESC LIMIT 50`, req.me.id, req.me.id);
+  const rows = db.all(`${FEED_SQL} JOIN post_saves sv ON sv.post_id = p.id AND sv.user_id = ? WHERE ${PLAYABLE_VIDEO} ORDER BY sv.created_at DESC LIMIT 50`, req.me.id, req.me.id);
   res.json({ posts: rows.map(r => viewPost(r, req.me.id)) });
 });
 
