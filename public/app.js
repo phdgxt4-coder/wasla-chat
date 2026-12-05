@@ -148,6 +148,29 @@ async function api(method, url, body) {
   return data;
 }
 
+function uploadRaw(url, blob, onProgress, signal) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url, true);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader('Content-Type', blob.type || 'application/octet-stream');
+    const abort = () => xhr.abort();
+    if (signal) {
+      if (signal.aborted) return reject(Object.assign(new Error('aborted'), { aborted: true }));
+      signal.addEventListener('abort', abort, { once: true });
+    }
+    xhr.upload.onprogress = e => { if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100)); };
+    xhr.onerror = () => reject(Object.assign(new Error('network'), { network: true }));
+    xhr.onabort = () => reject(Object.assign(new Error('aborted'), { aborted: true }));
+    xhr.onload = () => {
+      let data = null; try { data = JSON.parse(xhr.responseText || 'null'); } catch (_) { /* no json */ }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+      else { const e = new Error('http ' + xhr.status); e.status = xhr.status; e.data = data; reject(e); }
+    };
+    xhr.send(blob);
+  });
+}
+
 // ---------- end-to-end encryption (Web Crypto) ----------
 // The password wrapping lives in keywrap.js (WaslaWrap), shared with the tests.
 
@@ -1309,7 +1332,9 @@ async function drawComments(card) {
 
 function cpSync() {
   const f = $('#postPhoto').files[0];
+  const v = $('#postVideo') && $('#postVideo').files[0];
   $('#postPhotoName').textContent = f ? f.name : '';
+  if (v) $('#postPhotoName').textContent = v.name;
   const prev = $('#cpPrev');
   if (cpUrl) { URL.revokeObjectURL(cpUrl); cpUrl = ''; }
   if (f) { cpUrl = URL.createObjectURL(f); $('#cpImg').src = cpUrl; }
@@ -1318,6 +1343,7 @@ function cpSync() {
 }
 let cpUrl = '';
 let cpTrack = null;
+let publishAbort = null;
 function cpPaintMusic() {
   $('#cpMusic').classList.toggle('hidden', !cpTrack);
   $('#cpMusicName').textContent = cpTrack ? cpTrack.name + (cpTrack.artist ? ' · ' + cpTrack.artist : '') : '';
@@ -1399,6 +1425,8 @@ function buildPostMusic(m) {
 }
 function openComposer() {
   S.profileUser = null;
+  $('#postGo').textContent = 'انشر';
+  cpSetStatus('');
   cpPaintMusic();
   $('#cpName').textContent = S.me || '';
   $('#cpAv').textContent = String(S.me || '؟').trim().charAt(0);
@@ -1413,7 +1441,14 @@ function closeComposer() {
   document.body.classList.remove('cp-open');
 }
 
-// Post composer: text post, or a photo post with the text as its caption.
+function cpSetStatus(text, kind = '') {
+  const n = $('#cpStatus');
+  if (!n) return;
+  n.textContent = text || '';
+  n.className = 'cp-status' + (kind ? ' ' + kind : '');
+}
+
+// Post composer: text post, or a photo/video post with the text as its caption.
 async function publishPost() {
   const ta = $('#postText');
   const body = ta.value.trim();
@@ -1421,13 +1456,18 @@ async function publishPost() {
   const vfile = $('#postVideo') && $('#postVideo').files[0];
   if (!file && !vfile && !body && !cpTrack) return toast('اكتب حاجة الأول');
   const btn = $('#postGo');
+  const cancel = $('#cpCancel');
+  const originalText = btn.textContent;
+  publishAbort = new AbortController();
   btn.disabled = true;
+  if (cancel) cancel.classList.remove('hidden');
+  cpSetStatus(vfile || file ? 'تحضير الرفع…' : 'بننشر…');
   try {
     if (vfile) {
-      const r = await api('POST', '/api/posts/video?caption=' + encodeURIComponent(body), vfile);
+      const r = await uploadRaw('/api/posts/video?caption=' + encodeURIComponent(body), vfile, p => { btn.textContent = p + '%'; cpSetStatus('رفع الفيديو ' + p + '%'); }, publishAbort.signal);
       S.feed.unshift(r.post);
     } else if (file) {
-      const r = await api('POST', '/api/posts/photo?caption=' + encodeURIComponent(body) + (cpTrack ? '&music_id=' + encodeURIComponent(cpTrack.id) : ''), file);
+      const r = await uploadRaw('/api/posts/photo?caption=' + encodeURIComponent(body) + (cpTrack ? '&music_id=' + encodeURIComponent(cpTrack.id) : ''), file, p => { btn.textContent = p + '%'; cpSetStatus('رفع الصورة ' + p + '%'); }, publishAbort.signal);
       S.feed.unshift(r.post);
     } else {
       const r = await api('POST', '/api/posts', cpTrack ? { body, music_id: cpTrack.id } : { body });
@@ -1442,9 +1482,17 @@ async function publishPost() {
     closeComposer();
     showTab('explore');
     renderFeed();
-    toast('اتنشر');
-  } catch (e) { toast(errText(e)); }
-  finally { btn.disabled = false; }
+    toast(vfile ? 'الفيديو اتنشر في الاستكشاف' : file ? 'الصورة اتنشرت في الاستكشاف' : 'المنشور اتنشر في الاستكشاف');
+  } catch (e) {
+    if (e.aborted) cpSetStatus('الرفع اتلغى', 'bad');
+    else { cpSetStatus('فشل النشر — جرّب تاني', 'bad'); toast(errText(e)); }
+    btn.textContent = 'إعادة النشر';
+  } finally {
+    publishAbort = null;
+    btn.disabled = false;
+    if (cancel) cancel.classList.add('hidden');
+    if (btn.textContent !== 'إعادة النشر') btn.textContent = originalText;
+  }
 }
 
 // ---------- stories ----------
@@ -2315,7 +2363,8 @@ function wire() {
     document.querySelectorAll('.side-tabs button').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', String(on)); });
   });
   $('#newPostBtn').onclick = openComposer;
-  $('#cpClose').onclick = closeComposer;
+  $('#cpClose').onclick = () => { if (publishAbort) { publishAbort.abort(); return; } closeComposer(); };
+  $('#cpCancel').onclick = () => { if (publishAbort) publishAbort.abort(); };
   $('#cpMusicBtn').onclick = () => { $('#cpPick').classList.remove('hidden'); $('#cpPickQ').value = ''; cpLoadTracks(''); };
   $('#cpPickX').onclick = () => $('#cpPick').classList.add('hidden');
   $('#cpMusicRm').onclick = () => { cpTrack = null; cpPaintMusic(); };
@@ -2377,6 +2426,7 @@ function wire() {
 
   $('#postGo').onclick = publishPost;
   $('#postPhoto').addEventListener('change', cpSync);
+  $('#postVideo').addEventListener('change', cpSync);
   $('#feedMore').onclick = () => loadFeed(false);
   const feedScroll = document.querySelector('#paneExplore .post-wrap');
   if (feedScroll) {
