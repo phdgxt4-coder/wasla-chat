@@ -482,7 +482,7 @@
       o = Object.assign({ api: '/api/stories', onReply: function () { return Promise.reject(new Error('onReply مش متوصل')); } }, opts);
       o.mountEl = typeof o.mount === 'string' ? document.querySelector(o.mount) : o.mount;
       if (!o.mountEl) throw new Error('WaslaStories: mount مش موجود');
-      build(); return load().then(function () { return { reload: load }; });
+      build(); return load().then(function () { return { reload: load, create: newSheet }; });
     }
   };
 })();
