@@ -45,6 +45,7 @@ const signupByIp = makeLimiter({ limit: 20, windowMs: 60 * 60 * 1000 });
 const codeByUser = makeLimiter({ limit: 5, windowMs: 15 * 60 * 1000 });   // code requests per member
 const codeTryByUser = makeLimiter({ limit: 5, windowMs: 10 * 60 * 1000 }); // wrong code tries
 const resetByIp = makeLimiter({ limit: 10, windowMs: 60 * 60 * 1000 });
+const linkByIp = makeLimiter({ limit: 10, windowMs: 60 * 60 * 1000 });   // email-link code sends per IP
 const confirmByIp = makeLimiter({ limit: 20, windowMs: 15 * 60 * 1000 }); // reset-code confirm attempts per IP
 const deleteByUser = makeLimiter({ limit: 5, windowMs: 15 * 60 * 1000 }); // account delete password tries
 const postByUser = makeLimiter({ limit: 20, windowMs: 10 * 60 * 1000 });
@@ -536,8 +537,9 @@ app.post('/api/account/email/start', requireUser, async (req, res) => {
   const email = cleanEmail(req.body && req.body.email);
   if (!email) return res.status(400).json({ error: 'bad_email' });
   const key = 'link:' + req.me.id;
-  if (codeByUser.blocked(key)) return res.status(429).json({ error: 'too_many', retryAfterSec: codeByUser.retryAfterSec(key) });
+  if (linkByIp.blocked(req.ip) || codeByUser.blocked(key)) return res.status(429).json({ error: 'too_many', retryAfterSec: codeByUser.retryAfterSec(key) });
   if (db.get('SELECT 1 AS x FROM users WHERE email = ? AND id != ?', email, req.me.id)) return res.status(409).json({ error: 'email_taken' });
+  linkByIp.hit(req.ip);
   codeByUser.hit(key);
   const code = newCode();
   storeCode(req.me.id, 'link', code, email);
@@ -551,6 +553,8 @@ app.post('/api/account/email/start', requireUser, async (req, res) => {
 });
 
 app.post('/api/account/email/confirm', requireUser, (req, res) => {
+  if (confirmByIp.blocked(req.ip)) return res.status(429).json({ error: 'too_many' });
+  confirmByIp.hit(req.ip);
   const code = cleanCode(req.body && req.body.code);
   if (!code) return res.status(400).json({ error: 'bad_code' });
   const r = checkCode(req.me.id, 'link', code);
