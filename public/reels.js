@@ -16,6 +16,11 @@
     list = document.getElementById('reelsFeed');
     if (!root || !list) return false;
     document.getElementById('reelsClose').addEventListener('click', close);
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape' || !root || root.classList.contains('hidden')) return;
+      var sheet = document.querySelector('.reel-sheet, .reel-share-sheet');
+      if (sheet) sheet.remove(); else close();
+    });
     list.addEventListener('scroll', function () {
       var i = Math.round(list.scrollTop / Math.max(1, list.clientHeight));
       if (i !== cur && i >= 0 && i < items.length) { cur = i; activate(); }
@@ -46,6 +51,7 @@
     if (!b || !v) return;
     b.innerHTML = v.muted ? icon('M11 5 6 9H3v6h3l5 4zM16 9l5 6M21 9l-5 6') : icon('M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13');
     b.setAttribute('aria-label', v.muted ? 'تشغيل الصوت' : 'كتم الصوت');
+    b.setAttribute('aria-pressed', String(!v.muted));
     b.title = v.muted ? 'تشغيل الصوت' : 'كتم الصوت';
   }
   function bindVideo(v, slide) {
@@ -128,13 +134,13 @@
     else av.textContent = (dname || '؟').slice(0, 1);
     av.onclick = function (e) { e.stopPropagation(); if (uname) { close(); if (A.openProfile) A.openProfile(uname); } };
     if (uname && !p.mine && !author.following) {
-      var fb = h('button', 'reel-follow', '+'); fb.type = 'button'; fb.setAttribute('aria-label', 'متابعة ' + dname);
+      var fb = h('button', 'reel-follow', '+'); fb.type = 'button'; fb.setAttribute('aria-label', 'متابعة ' + dname); fb.setAttribute('aria-pressed', 'false');
       fb.onclick = function (e) {
-        e.stopPropagation(); fb.disabled = true;
+        e.stopPropagation(); fb.disabled = true; fb.setAttribute('aria-busy', 'true');
         api('POST', '/api/follow/' + encodeURIComponent(uname)).then(function (r) {
           if (r && (r.followed || r.requested)) { fb.remove(); author.following = true; if (A.toast) A.toast(r.requested ? 'طلب المتابعة اتبعت' : 'بقيت بتتابع ' + dname); }
-          else fb.disabled = false;
-        }).catch(function () { fb.disabled = false; if (A.toast) A.toast('المتابعة مش متاحة دلوقتي'); });
+          else { fb.disabled = false; fb.removeAttribute('aria-busy'); }
+        }).catch(function () { fb.disabled = false; fb.removeAttribute('aria-busy'); if (A.toast) A.toast('المتابعة مش متاحة دلوقتي'); });
       };
       av.appendChild(fb);
     }
@@ -142,9 +148,9 @@
 
     // 2) القلب وعدد الإعجابات
     var likes = Number(p.likes || 0);
-    var like = h('button', 'reel-btn' + (p.liked ? ' on' : '')); like.type = 'button'; like.innerHTML = icon('M12 20.5S4 15.6 4 10.2A4.6 4.6 0 0 1 12 7.1a4.6 4.6 0 0 1 8 3.1c0 5.4-8 10.3-8 10.3z');
+    var like = h('button', 'reel-btn' + (p.liked ? ' on' : '')); like.type = 'button'; like.innerHTML = icon('M12 20.5S4 15.6 4 10.2A4.6 4.6 0 0 1 12 7.1a4.6 4.6 0 0 1 8 3.1c0 5.4-8 10.3-8 10.3z'); like.setAttribute('aria-pressed', String(!!p.liked));
     var likeN = h('small', 'reel-count', fmt(likes)); like.appendChild(likeN); like.setAttribute('aria-label', 'إعجاب');
-    like.onclick = function (e) { e.stopPropagation(); api('POST', '/api/posts/' + p.id + '/like').then(function (r) { likes = Number(r.likes || 0); likeN.textContent = fmt(likes); like.classList.toggle('on', !!r.liked); }).catch(function () { if (A.toast) A.toast('التفاعل مش متاح دلوقتي'); }); };
+    like.onclick = function (e) { e.stopPropagation(); if (like.disabled) return; like.disabled = true; like.setAttribute('aria-busy', 'true'); api('POST', '/api/posts/' + p.id + '/like').then(function (r) { likes = Number(r.likes || 0); likeN.textContent = fmt(likes); like.classList.toggle('on', !!r.liked); like.setAttribute('aria-pressed', String(!!r.liked)); }).catch(function () { if (A.toast) A.toast('التفاعل مش متاح دلوقتي'); }).finally(function () { like.disabled = false; like.removeAttribute('aria-busy'); }); };
     side.appendChild(like);
 
     // 3) التعليقات
@@ -155,9 +161,9 @@
     side.appendChild(cm);
 
     // 4) الحفظ في المحفوظات
-    var sv = h('button', 'reel-btn' + (p.saved ? ' on' : '')); sv.type = 'button'; sv.innerHTML = icon('M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z');
+    var sv = h('button', 'reel-btn' + (p.saved ? ' on' : '')); sv.type = 'button'; sv.innerHTML = icon('M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z'); sv.setAttribute('aria-pressed', String(!!p.saved));
     var svN = h('small', 'reel-count', fmt(p.saves || 0)); sv.appendChild(svN); sv.setAttribute('aria-label', 'حفظ');
-    sv.onclick = function (e) { e.stopPropagation(); api('POST', '/api/posts/' + p.id + '/save').then(function (r) { p.saved = !!r.saved; sv.classList.toggle('on', p.saved); svN.textContent = fmt(r.saves); if (A.toast) A.toast(r.saved ? 'اتحفظ في المحفوظات' : 'اتشال من المحفوظات'); }).catch(function () { if (A.toast) A.toast('الحفظ مش متاح دلوقتي'); }); };
+    sv.onclick = function (e) { e.stopPropagation(); if (sv.disabled) return; sv.disabled = true; sv.setAttribute('aria-busy', 'true'); api('POST', '/api/posts/' + p.id + '/save').then(function (r) { p.saved = !!r.saved; sv.classList.toggle('on', p.saved); sv.setAttribute('aria-pressed', String(p.saved)); svN.textContent = fmt(r.saves); if (A.toast) A.toast(r.saved ? 'اتحفظ في المحفوظات' : 'اتشال من المحفوظات'); }).catch(function () { if (A.toast) A.toast('الحفظ مش متاح دلوقتي'); }).finally(function () { sv.disabled = false; sv.removeAttribute('aria-busy'); }); };
     side.appendChild(sv);
 
     // 5) المشاركة
