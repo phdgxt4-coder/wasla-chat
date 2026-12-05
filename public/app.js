@@ -1241,7 +1241,8 @@ function buildPost(p) {
   card.append(el('header', { class: 'post-head' }, [
     avatarNode(p.author, 'sm'),
     el('div', { class: 'who' }, [
-      el('button', { class: 'linkish handle', type: 'button', text: atUser(p.author.username), onclick: () => openProfile(p.author.username) }),
+      // الاسم مش زرار: عمر طلب إن الاسم ما يفتحش البروفايل، الصورة بس هي اللي بتفتحه.
+      el('span', { class: 'handle', text: atUser(p.author.username) }),
       el('small', { text: fmtDay(p.ts) + ' · ' + fmtTime(p.ts) }),
     ]),
   ]));
@@ -1435,7 +1436,7 @@ async function drawComments(card) {
   const items = list.map(c => el('div', { class: 'cmt-row' }, [
     avatarNode(c.author, 'xs'),
     el('div', { class: 'cmt-body' }, [
-      el('b', { class: 'linkish', text: atUser(c.author.username), onclick: () => openProfile(c.author.username) }),
+      el('b', { class: 'cmt-name', text: atUser(c.author.username) }),
       el('p', { rich: c.body }),
       el('div', { class: 'cmt-acts' }, [el('button', { class: 'like-c' + (c.liked ? ' on' : ''), type: 'button', 'aria-pressed': String(!!c.liked), onclick: async () => {
         try {

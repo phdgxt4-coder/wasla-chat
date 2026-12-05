@@ -241,7 +241,8 @@
     s.appendChild(stage); // المسرح الأول، والكابشن بعده تحته
     var meta = h('div', 'reel-meta');
     var who = h('b', '', dname);
-    who.onclick = function () { close(); if (A.openProfile && uname) A.openProfile(uname); };
+    // اسم صاحب الريل مش زرار: الصورة بس هي اللي بتفتح البروفايل.
+    who.style.cursor = 'default';
     meta.appendChild(who);
     var bodyText = String(p.body || '');
     if (bodyText) {
