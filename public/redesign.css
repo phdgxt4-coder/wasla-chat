@@ -1360,3 +1360,5 @@ html[data-theme="dark"] {
 #peerState{min-height:1.2em;display:block;transition:color .18s ease;white-space:nowrap;}
 #peerState.offline{color:var(--muted)!important;}
 #peerState.online{color:var(--accent)!important;}
+
+.grp-titles small.typing{color:var(--accent);}
