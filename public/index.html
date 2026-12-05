@@ -457,6 +457,10 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 .post-video{width:100%;border-radius:14px;display:block;background:#000;max-height:70vh}
 .reels{position:fixed;inset:0;z-index:120;background:#000;display:flex;flex-direction:column}
 .reels.hidden{display:none}
+/* الريلز جوه التطبيق: نفس الشاشة الجديدة بس من غير صفحة جديدة ولا إعادة تحميل ولا سبلاش. */
+.reels-frame{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;z-index:5}
+.reels.embedded>#reelsFrame{display:block}
+.reels.embedded>:not(#reelsFrame):not(.tabbar){display:none!important}
 .reels-feed{flex:1;overflow-y:auto;scroll-snap-type:y mandatory;-webkit-overflow-scrolling:touch}
 .reel{position:relative;height:100%;min-height:100%;scroll-snap-align:start;display:flex;flex-direction:column;align-items:stretch;background:#000;padding-bottom:calc(64px + env(safe-area-inset-bottom))}
 .reel-stage{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#000;overflow:hidden}
@@ -1175,6 +1179,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 <script src="/app.js" defer></script>
 <script src="/tags.js" defer></script>
 <section id="reels" class="reels hidden" role="dialog" aria-modal="true" aria-label="فيديوهات">
+  <iframe id="reelsFrame" class="reels-frame" title="ريلز" src="about:blank" allow="autoplay; fullscreen; encrypted-media" referrerpolicy="same-origin"></iframe>
   <button id="reelsClose" class="reels-x" type="button" aria-label="اقفل">&times;</button>
   <button id="reelsPost" class="reels-post" type="button" aria-label="انشر ريل">+</button>
   <input id="reelsFile" type="file" accept="video/*" class="hidden">

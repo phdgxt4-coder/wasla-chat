@@ -299,9 +299,38 @@
   if (postBtn && fileInput) { postBtn.addEventListener('click', function () { fileInput.click(); }); fileInput.addEventListener('change', function () { var f = fileInput.files && fileInput.files[0]; if (!f) return; postBtn.disabled = true; postBtn.textContent = '…'; var prepared = window.WaslaMedia ? window.WaslaMedia.prepareVideo(f) : Promise.resolve(f); prepared.then(function (blob) { return fetch('/api/posts/video?surface=reels', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': blob.type || f.type || 'video/mp4' }, body: blob }); }).then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error((d && d.error) || 'err'); return d; }); }).then(function () { fileInput.value = ''; postBtn.disabled = false; postBtn.textContent = '+'; if (A.toast) A.toast('اتنشر في الريلز'); load(); }).catch(function () { fileInput.value = ''; postBtn.disabled = false; postBtn.textContent = '+'; if (A.toast) A.toast('مش راضي ينشر دلوقتي، جرّب تاني'); }); }); }
   // الريلز بقت صفحة مستقلة على /reels — التاب بيفتحها بدل ما يفتح طبقة جوه التطبيق.
   window.WaslaReels = {
-    open: function () { location.href = '/reels'; },
-    openAt: function (id) { location.href = '/reels' + (id ? '?post=' + encodeURIComponent(id) : ''); },
-    close: close
+    open: function () { return showFrame(0); },
+    openAt: function (id) { return showFrame(id); },
+    close: function () { stopFrame(); return close(); }
   };
+  // الشاشة الجديدة بتتفتح جوه التطبيق نفسه: نفس الشل ونفس شريط التابات، من غير أي تنقل.
+  function frame() { return document.getElementById('reelsFrame'); }
+  function showFrame(id) {
+    var r = document.getElementById('reels'), f = frame();
+    if (!r || !f) return false;
+    root = r;
+    r.classList.remove('hidden'); r.classList.add('embedded');
+    document.body.style.overflow = 'hidden';
+    moveTabbarIn();
+    var want = Number(id) || 0;
+    if (f.dataset.on !== '1') {
+      f.dataset.on = '1';
+      f.src = '/reels?embed=1' + (want ? '&post=' + want : '');
+    } else if (want) {
+      try { f.contentWindow.postMessage({ wasla: 'reel', id: want }, location.origin); } catch (e) {}
+    }
+    return true;
+  }
+  function stopFrame() {
+    var f = frame(); if (!f || f.dataset.on !== '1') return;
+    try { f.contentWindow.postMessage({ wasla: 'stop' }, location.origin); } catch (e) {}
+  }
+  window.addEventListener('message', function (e) {
+    if (e.origin !== location.origin || !e.data || e.data.wasla !== 'share') return;
+    var id = Number(e.data.id) || 0;
+    if (!id) return;
+    close(); document.getElementById('reels').classList.add('hidden');
+    if (window.WaslaApp && window.WaslaApp.shareReel) window.WaslaApp.shareReel(id);
+  });
   if (/^\/reels\/?$/.test(location.pathname)) { var tries = 0, iv = setInterval(function () { tries++; var app = document.getElementById('app'); if (app && !app.classList.contains('hidden')) { clearInterval(iv); open(); } else if (tries > 240) clearInterval(iv); }, 500); }
 })();

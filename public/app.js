@@ -2250,6 +2250,10 @@ async function shareReelFlow() {
   const id = Number(q.get('shareReel')) || 0;
   if (!id) return;
   history.replaceState(null, '', location.pathname);
+  return shareReelSheet(id);
+}
+async function shareReelSheet(id) {
+  if (!id) return;
   await loadContacts();
   const cs = (S.contacts || []).filter(c => !c.isBot);
   const sheet = el('div', { class: 'reel-share-sheet' });
@@ -2828,5 +2832,5 @@ boot();
 // استكشاف بيستخدم نفس كروت المنشورات ونفس صفحة البروفايل، مش نسخة تانية منهم.
 window.WaslaApp = {
   api, el, toast, errText, openProfile, buildPost, avatarNode, fmtDay, fmtTime,
-  state: S, showTab, loadContacts, openChat, setFeedFilter, sendReel, fmtCount, arNum, openSaved,
+  state: S, showTab, loadContacts, openChat, setFeedFilter, sendReel, fmtCount, arNum, openSaved, shareReel: shareReelSheet,
 };

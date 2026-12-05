@@ -12,6 +12,17 @@ nt:'<svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.500" cy="1
 play:'<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',
 pause:'<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>'};
 var state=[],active=-1,paused=false,tab="all",ME=null,watchT=null,watched={};
+// جوه التطبيق (embed=1): الشاشة بتشيل زر الرجوع وشريط التنقل بتاعها، والتطبيق هو اللي بيتحكم فيها.
+var EMBED=/[?&]embed=1/.test(location.search);
+if(EMBED){
+  var bk0=document.getElementById("back");if(bk0)bk0.style.display="none";
+  var nv0=document.getElementById("nav");if(nv0)nv0.style.display="none";
+  document.documentElement.classList.add("embed");
+  // شريط تابات الموقع بيفضل تحت، فبنرفع الكابشن والريل شوية عشان مايتغطاش.
+  var st=document.createElement("style");
+  st.textContent=".rail,.info{bottom:calc(env(safe-area-inset-bottom,0px) + 152px)!important}.bar{bottom:calc(env(safe-area-inset-bottom,0px) + 126px)!important}";
+  document.head.appendChild(st);
+}
 
 function toast(t){var el=$("#toast");el.textContent=t;el.classList.add("show");clearTimeout(toast.h);toast.h=setTimeout(function(){el.classList.remove("show")},1800)}
 function flash(r,k){var f=r.querySelector(".flash");if(!f)return;f.innerHTML=k==="p"?I.pause:I.play;f.classList.add("show");clearTimeout(f.h);f.h=setTimeout(function(){f.classList.remove("show")},500)}
@@ -85,6 +96,12 @@ function startReel(i){
 }
 function togglePause(r){if(WA.justUnlocked())return;paused=WA.toggle();flash(r,paused?"p":"y")}
 
+window.addEventListener("message",function(e){
+  if(e.origin!==location.origin||!e.data)return;
+  var d=e.data;
+  if(d.wasla==="stop"){WA.stop()}
+  else if(d.wasla==="reel"){var i=state.findIndex(function(x){return Number(x.id)===Number(d.id)});if(i>=0){feed.scrollTo(0,i*feed.clientHeight);setActive(i)}}
+});
 async function load(which){
   var q=which==="fol"?'/api/videos?limit=20&scope=following':'/api/videos?limit=30';
   try{var d=await api(q);paint(d.videos||[]);return d.videos||[]}catch(e){feed.innerHTML='<div class="empty">مش قادرين نجيب الفيديوهات دلوقتي.</div>';return []}
@@ -133,7 +150,7 @@ function openShare(s,r){
   $("#sheet").classList.add("share");$("#shT").textContent="مشاركة الريل";
   var l=$("#list");l.innerHTML="";
   var link=location.origin+"/?post="+s.id;
-  [["إرسال في الشات",function(){location.href="/?shareReel="+s.id}],
+  [["إرسال في الشات",function(){if(EMBED){try{window.parent.postMessage({wasla:"share",id:s.id},location.origin)}catch(e){}closeCm()}else{location.href="/?shareReel="+s.id}}],
    ["نسخ الرابط",function(){navigator.clipboard.writeText(link).then(function(){toast("تم نسخ الرابط")},function(){toast("تعذّر نسخ الرابط")})}],
    ["بلّغ عن الريل",function(){api('/api/report/'+encodeURIComponent(s.author.username),{method:'POST',body:{reason:'video'}}).then(function(){closeCm();toast("وصلنا بلاغك")},function(){toast("مش متاح دلوقتي")})}],
    ["احظر @"+s.author.username,function(){api('/api/block/'+encodeURIComponent(s.author.username),{method:'POST'}).then(function(){closeCm();toast("اتحظر");setTimeout(function(){load(tab)},400)},function(){toast("مش متاح دلوقتي")})}]
