@@ -460,12 +460,35 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 .reel-btn.on svg{fill:currentColor}
 .reel-btn.on{background:rgba(233,196,106,.35);color:#ffd76a}
 .reel-btn small{font-size:11px;color:#fff;opacity:.9}
+.reel-top{position:absolute;top:calc(12px + env(safe-area-inset-top));inset-inline-start:12px;z-index:4}
+.reel-control{width:44px;height:44px;border:1px solid rgba(255,255,255,.28);border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.42);color:#fff;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.reel-control svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .reel-meta{position:absolute;inset-inline:14px;bottom:28px;color:#fff;text-align:start;max-width:78%}
 .reel-meta b{display:inline-block;margin-bottom:4px}
 .reel-meta p{margin:0;font-size:.9rem;opacity:.92;line-height:1.5}
+.reel-state{display:block;color:rgba(255,255,255,.72);font-size:.76rem;margin-top:3px}
+.reel.failed .reel-state{color:#ffb4ab}
+.reel-progress{position:absolute;z-index:4;left:12px;right:12px;bottom:12px;height:3px;border-radius:9px;background:rgba(255,255,255,.28);overflow:hidden}
+.reel-progress i{display:block;width:0;height:100%;background:var(--accent);transition:width .12s linear}
 .reels-post{position:absolute;top:12px;inset-inline-end:12px;z-index:5;width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.28);display:grid;place-items:center;font-size:24px;line-height:1;backdrop-filter:blur(8px)}
 .reels-x{position:absolute;top:calc(10px + env(safe-area-inset-top));inset-inline-end:12px;z-index:3;width:40px;height:40px;border-radius:50%;border:0;background:rgba(0,0,0,.5);color:#fff;font-size:22px}
-.reels-empty{color:#fff;padding:40px 20px;text-align:center}
+.reels-empty{color:#fff;padding:40px 20px;text-align:center;display:grid;place-items:center;align-content:center;gap:8px;min-height:100%}
+.reels-empty p{margin:0}.reels-empty small{color:rgba(255,255,255,.7)}
+.reels-spinner{width:28px;height:28px;border:3px solid rgba(255,255,255,.25);border-top-color:var(--accent);border-radius:50%;animation:reelspin .7s linear infinite}
+@keyframes reelspin{to{transform:rotate(360deg)}}
+.reels-retry{min-height:44px;padding:0 18px;border:0;border-radius:12px;background:var(--accent);color:var(--accent-ink);font:inherit;font-weight:700}
+.reel-sheet,.reel-share-sheet{position:fixed;inset-inline:0;bottom:0;z-index:130;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:20px 20px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));max-height:min(70vh,640px);display:flex;flex-direction:column;gap:10px;box-shadow:0 -12px 35px rgba(0,0,0,.4)}
+.reel-sheet-head{display:flex;align-items:center;justify-content:space-between;font-weight:800;min-height:36px}
+.reel-sheet-close{margin-inline-start:auto;width:44px;height:44px;border:0;border-radius:12px;background:transparent;color:var(--muted);font-size:24px}
+.reel-comments{overflow-y:auto;display:flex;flex-direction:column;gap:8px;min-height:80px;overscroll-behavior:contain}
+.reel-comments p{margin:0;padding:8px 10px;border-radius:12px;background:var(--bg2);overflow-wrap:anywhere}
+.reel-comments .reel-comments-empty{color:var(--muted);background:transparent;text-align:center}
+.reel-comment-form{display:flex;gap:8px;padding-top:4px}
+.reel-comment-form input{flex:1;min-width:0;min-height:46px;border:1px solid var(--field);border-radius:14px;background:var(--av);color:var(--ink);padding:0 12px;outline:0}
+.reel-comment-form input:focus{border-color:var(--accent)}
+.reel-comment-form button{min-width:64px;min-height:46px;border:0;border-radius:14px;background:var(--accent);color:var(--accent-ink);font-weight:800}
+.reel-share-sheet{max-height:60vh}.reel-share-sheet>b{padding:4px 0 8px}.reel-share-row{min-height:48px;padding:0 12px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);text-align:start;font:inherit}
+@media (prefers-reduced-motion:reduce){.reels-spinner{animation:none}.reel-progress i{transition:none}}
 </style>
 <link rel="stylesheet" href="/redesign.css">
 <link rel="stylesheet" href="/entry.css">
