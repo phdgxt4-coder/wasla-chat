@@ -374,3 +374,8 @@
 - Fix: on every socket open, the client re-syncs the open 1:1 chat and the open group (`window.WaslaGroups.refresh`), and `loadMessages` keeps messages that have no server id yet (a message still being sent is not wiped by the re-sync).
 - Live proof at 390 as @amr: killed the socket, posted from a second tab during the outage (missing, as expected), reconnected -> the missed message appeared, nothing duplicated. Backgrounded simulation (socket killed while hidden, message sent, then visible) -> appeared on return, no duplicates. Ordering: 6 messages 120 ms apart stayed in order with unique ids, and a full reload showed the same 6 in the same order; 20 more in 4.8 s gave 30 rows still in order. Scroll: 30 rows / 2551 px stays pinned to the bottom, scrolling to the top works.
 - Not proven: live push of another person's message while both are connected (only one account available), a real network drop, iOS backgrounding.
+
+## Groups: forward (49fa3e2)
+- The message sheet now has تحويل next to رد and نسخ. It opens a list of my rooms (pending invites excluded); picking one re-encrypts the text with that room's key and posts it there, so the message is sealed twice by two different room keys and the server never sees either copy.
+- Live proof at 390 as @amr: the sheet listed both rooms (ع, عمرو), picking عمرو posted the copy next to the source. Test messages deleted and hidden afterwards; the room is back to its one-line empty state.
+- Not built in this sheet yet: حفظ, and forwarding a photo or voice note (only text carries the payload right now).
