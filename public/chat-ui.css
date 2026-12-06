@@ -172,3 +172,8 @@ html body .chat-in.has-wp #msgs,html body .chat-in.has-wp .msgs{background:trans
 #grpMembers #grpMembersBody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:14px 18px calc(20px + env(safe-area-inset-bottom))}
 
 .gi-badge.admin{color:#F1F5F9;background:var(--accent,#2C7A7B);border-color:transparent;font-weight:700}
+/* خلفية جروب بصورة: الصورة كاملة، والفراغ بنسخة مموّهة منها */
+#grpMsgs{position:relative;isolation:isolate}
+#grpMsgs.gw-img{background-image:var(--gw);background-size:contain;background-position:center;background-repeat:no-repeat}
+#grpMsgs.gw-img::before{content:'';position:absolute;inset:-24px;background-image:var(--gw);background-size:cover;background-position:center;background-repeat:no-repeat;filter:blur(22px) saturate(1.1);transform:scale(1.08);z-index:-1;pointer-events:none}
+.gw-dot.gw-photo{background-size:cover;background-position:center}

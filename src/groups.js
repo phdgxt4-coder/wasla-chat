@@ -501,7 +501,13 @@ function mount(app, deps) {
     }
     let ip = cur.invite_perm || 'admins', hp = cur.history_perm || 'all', av = cur.avatar || null, ttl = cur.ttl || 0, wp = cur.wallpaper || null;
     // خلفية الجروب: رمز من قايمة ثابتة بس، مفيش CSS ولا صور من السيرفر.
-    if (b.wallpaper !== undefined) { if (b.wallpaper === null || b.wallpaper === '') wp = null; else if (typeof b.wallpaper === 'string' && /^p[1-8]$/.test(b.wallpaper)) wp = b.wallpaper; else return res.status(400).json({ error: 'bad_setting' }); }
+    if (b.wallpaper !== undefined) {
+      if (b.wallpaper === null || b.wallpaper === '') wp = null;
+      else if (typeof b.wallpaper === 'string' && /^p[1-8]$/.test(b.wallpaper)) wp = b.wallpaper;
+      // صورة من معرض الموبايل: نفس مسار صورة الجروب (data URL)، بحجم أقصى محدود.
+      else if (typeof b.wallpaper === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(b.wallpaper) && b.wallpaper.length <= 240000) wp = b.wallpaper;
+      else return res.status(400).json({ error: 'bad_setting' });
+    }
     if (b.invitePerm !== undefined) { if (b.invitePerm !== 'all' && b.invitePerm !== 'admins') return res.status(400).json({ error: 'bad_setting' }); ip = b.invitePerm; }
     if (b.historyPerm !== undefined) { if (b.historyPerm !== 'all' && b.historyPerm !== 'none') return res.status(400).json({ error: 'bad_setting' }); hp = b.historyPerm; }
     if (b.ttl !== undefined) { if (![0, 86400, 604800, 7776000].includes(Number(b.ttl))) return res.status(400).json({ error: 'bad_setting' }); ttl = Number(b.ttl); }

@@ -585,7 +585,31 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     const box = $g('grpMsgs');
     if (!box) return;
     for (const p of WP) box.classList.remove('gw-' + p);
-    if (d && d.wallpaper && WP.includes(d.wallpaper)) box.classList.add('gw-' + d.wallpaper);
+    const w = d && d.wallpaper;
+    const isImg = !!(w && /^data:image\//.test(w));
+    // صورة من المعرض: الصورة كاملة (contain) والفراغ بيتغطى بنسخة مموّهة منها.
+    box.classList.toggle('gw-img', isImg);
+    if (isImg) box.style.setProperty('--gw', 'url("' + w + '")'); else box.style.removeProperty('--gw');
+    if (w && WP.includes(w)) box.classList.add('gw-' + w);
+  }
+  function pickGroupWallpaper() {
+    const inp = el('input', { type: 'file', accept: 'image/*', class: 'hidden' });
+    inp.addEventListener('change', async () => {
+      const f = inp.files && inp.files[0];
+      if (!f) return;
+      try {
+        const bmp = await createImageBitmap(f);
+        const max = 1080, scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+        const w = Math.max(1, Math.round(bmp.width * scale)), h = Math.max(1, Math.round(bmp.height * scale));
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        c.getContext('2d').drawImage(bmp, 0, 0, w, h);
+        let q = 0.82, url = c.toDataURL('image/jpeg', q);
+        while (url.length > 220000 && q > 0.3) { q -= 0.1; url = c.toDataURL('image/jpeg', q); }
+        if (url.length > 240000) { toast('الصورة كبيرة، جرب واحدة أصغر'); return; }
+        await setWallpaper(url);
+      } catch (e) { toast('الصورة دي مش راضية تتفتح'); }
+    });
+    document.body.append(inp); inp.click(); setTimeout(() => inp.remove(), 60000);
   }
   async function setWallpaper(token) {
     try { await api('PUT', `/api/groups/${G.open}`, { wallpaper: token || null }); await loadDetail(G.open); paintWallpaper(G.detail.get(G.open)); openMembers(); }
@@ -684,6 +708,10 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       body.push(el('div', { class: 'gi-sec' }, [
         el('h4', { text: 'خلفية الجروب' }),
         el('p', { class: 'muted', text: 'بتتغير عند كل الأعضاء' }),
+        (d.wallpaper && /^data:image\//.test(d.wallpaper)) ? el('div', { class: 'gw-grid' }, [
+          el('button', { type: 'button', class: 'gw-dot gw-photo on', style: 'background-image:url("' + d.wallpaper + '")', 'aria-label': 'الصورة الحالية', onclick: admin ? () => setWallpaper(null) : null }),
+        ]) : null,
+        admin ? el('div', { class: 'grp-add' }, [btn('صورة من المعرض', pickGroupWallpaper, true)]) : null,
         el('div', { class: 'gw-grid' }, (admin ? [''].concat(WP) : []).map(p => el('button', {
           type: 'button',
           class: 'gw-dot' + (p ? ' gw-' + p : ' gw-none') + ((d.wallpaper || '') === p ? ' on' : ''),
