@@ -6,7 +6,7 @@ ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=7860 \
     DATA_DIR=/app/data \
-    UPLOAD_DIR=/app/uploads
+    UPLOAD_DIR=/app/data/uploads
 
 WORKDIR /app
 

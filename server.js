@@ -393,6 +393,17 @@ app.get('/healthz', async (req, res) => {
         groups: db.get('SELECT COUNT(*) AS n FROM chat_groups').n,
         groupsEmpty: db.get('SELECT COUNT(*) AS n FROM chat_groups g WHERE NOT EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.pending = 0)').n };
       try { out.mail = { mode: mail.mode(), last: mail.lastError() }; } catch (_) {}
+      // Upload volume totals by extension: counts and bytes only, no file names.
+      try {
+        const by = {}; let files = 0, bytes = 0;
+        for (const n of fs.readdirSync(UPLOAD_ABS)) {
+          let st; try { st = fs.statSync(path.join(UPLOAD_ABS, n)); } catch (_) { continue; }
+          if (!st.isFile()) continue;
+          const ext = path.extname(n).slice(1).toLowerCase() || 'none';
+          by[ext] = by[ext] || { files: 0, bytes: 0 }; by[ext].files++; by[ext].bytes += st.size; files++; bytes += st.size;
+        }
+        out.uploads = { dir: UPLOAD_ABS, files, bytes, by };
+      } catch (e) { out.uploads = { error: String(e.message).slice(0, 80) }; }
       // Whose Brevo key is configured: asks Brevo, prints nothing secret. The address is masked because this page is public.
       if (req.query.mailacct === '1' && process.env.BREVO_API_KEY) {
         out.brevoAccount = await brevoAccount();
