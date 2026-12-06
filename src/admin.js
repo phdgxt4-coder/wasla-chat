@@ -69,6 +69,7 @@ function mount(app, { db, requireUser, removeAccountData }) {
   };
 
   app.post(base + '/api/import/probe', gate, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const links = String((req.body && req.body.links) || '').split('\n').map(s => s.trim()).filter(Boolean);
     if (!links.length) return res.status(400).json({ error: 'no_links' });
     if (links.length > tiktokProbe.MAX_LINKS) return res.status(400).json({ error: 'too_many_links' });

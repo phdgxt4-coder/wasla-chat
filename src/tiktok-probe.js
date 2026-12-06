@@ -81,7 +81,14 @@ async function fetchPage(url, opts, fetchImpl) {
     if (parsed.protocol !== 'https:') return { error: 'not_https', redirects: chain };
     if (!hostAllowed(parsed.hostname)) return { error: 'host_not_allowed', redirects: chain };
     const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), REQ_TIMEOUT_MS);
+    // المهلة بتتقاس على الوقت الفاضل من المهلة الكلية كمان، مش على الطلب لوحده.
+    let budget = REQ_TIMEOUT_MS;
+    if (o.deadline) {
+      const left = o.deadline - Date.now();
+      if (left <= 0) return { error: 'deadline', redirects: chain };
+      budget = Math.min(REQ_TIMEOUT_MS, left);
+    }
+    const timer = setTimeout(() => ac.abort(), budget);
     let res;
     try {
       const headers = Object.assign({ 'user-agent': o.ua || UA_MOBILE }, o.headers || {});
@@ -104,12 +111,40 @@ async function fetchPage(url, opts, fetchImpl) {
     }
     const len = Number(res.headers.get('content-length') || 0);
     if (len > MAX_BYTES) return { error: 'too_large', status: res.status, redirects: chain };
+    // القراءة محدودة وهي بتقرا: لو السيرفر كدب في content-length أو مبعتش واحد، بنقطع عند الحد
+    // بدل ما نقرا الميجابايتات كلها في الذاكرة وبعدين نرفض.
     let text = '';
-    try { text = await res.text(); } catch (_) { return { error: 'read_failed', status: res.status, redirects: chain }; }
-    if (text.length > MAX_BYTES) return { error: 'too_large', status: res.status, redirects: chain };
+    try { text = await readCapped(res, MAX_BYTES); } catch (e) {
+      const tooBig = e && e.message === 'too_large';
+      return { error: tooBig ? 'too_large' : 'read_failed', status: res.status, redirects: chain };
+    }
     return { status: res.status, ct: res.headers.get('content-type') || '', bytes: text.length, text, finalUrl: cur, redirects: chain };
   }
   return { error: 'too_many_redirects', redirects: chain };
+}
+
+async function readCapped(res, cap) {
+  const body = res && res.body;
+  if (body && typeof body.getReader === 'function') {
+    const reader = body.getReader();
+    const chunks = [];
+    let bytes = 0;
+    for (;;) {
+      const step = await reader.read();
+      if (step.done) break;
+      const v = step.value || new Uint8Array(0);
+      bytes += v.length;
+      if (bytes > cap) {
+        try { await reader.cancel(); } catch (_) { /* the stream is being dropped anyway */ }
+        throw new Error('too_large');
+      }
+      chunks.push(Buffer.from(v));
+    }
+    return Buffer.concat(chunks).toString('utf8');
+  }
+  const t = await res.text();
+  if (t.length > cap) throw new Error('too_large');
+  return t;
 }
 
 function looksBlocked(html) {
@@ -152,6 +187,9 @@ function videoFacts(html) {
   if (out.playAddr) {
     try { out.mediaHost = new URL(out.playAddr).hostname; } catch (_) { out.playAddr = null; }
   }
+  // صفحة تحقق أو statusCode مش صفر معناها إن اللي رجع مش بيانات الفيديو، حتى لو فيها playAddr سايب.
+  out.blocked = looksBlocked(html) || (out.statusCode !== null && out.statusCode !== 0);
+  if (out.blocked) { out.playAddr = null; out.mediaHost = null; }
   return out;
 }
 
@@ -163,6 +201,7 @@ function profileFacts(html) {
   const list = (ud && Array.isArray(ud.itemList)) ? ud.itemList : [];
   const ids = String(html || '').match(/\/video\/\d{15,25}/g) || [];
   return {
+    // النجاح من itemList بس: أي /video/<id> في الصفحة مش دليل إن الليستة اتقرأت.
     itemCount: list.length,
     linkedVideoIds: ids.length,
     top: list.map(x => ({ id: x.id, views: x.stats ? x.stats.playCount : null }))
@@ -211,23 +250,42 @@ function runYtdlp(url, timeoutMs) {
   });
 }
 
+// الفيديو جاهز بس لما الصفحة مش محجوبة وفعلاً فيها رابط ميديا.
+function readyFacts(r) {
+  if (!r || !r.text) return null;
+  const f = videoFacts(r.text);
+  return f.playAddr ? f : null;
+}
+
+function pastDeadline(ctx) { return !!(ctx && ctx.deadline && Date.now() > ctx.deadline); }
+
 async function probeVideo(id, ctx, user) {
   const canonical = 'https://www.tiktok.com/@' + (user || 'i') + '/video/' + id;
   const attempts = [];
-  const cold = await fetchPage(canonical, {}, ctx.fetchImpl);
+  const cold = await fetchPage(canonical, { deadline: ctx.deadline }, ctx.fetchImpl);
   attempts.push(classify('page_cold', cold));
-  if (mediaUrlOf(cold && cold.text ? videoFacts(cold.text) : null)) return { ok: true, attempts, facts: videoFacts(cold.text) };
+  let f = readyFacts(cold);
+  if (f) return { ok: true, attempts, facts: f };
+  if (pastDeadline(ctx)) return { ok: false, attempts, facts: null, url: canonical, reason: 'deadline' };
   const jar = {};
-  await fetchPage('https://www.tiktok.com/', { jar }, ctx.fetchImpl);
-  const warm = await fetchPage(canonical, { jar, headers: { referer: 'https://www.tiktok.com/' } }, ctx.fetchImpl);
+  await fetchPage('https://www.tiktok.com/', { jar, deadline: ctx.deadline }, ctx.fetchImpl);
+  const warm = await fetchPage(canonical, { jar, deadline: ctx.deadline, headers: { referer: 'https://www.tiktok.com/' } }, ctx.fetchImpl);
   attempts.push(classify('page_warm', warm));
-  if (mediaUrlOf(warm && warm.text ? videoFacts(warm.text) : null)) return { ok: true, attempts, facts: videoFacts(warm.text) };
-  const full = await fetchPage(canonical, { ua: UA_DESKTOP, headers: Object.assign({ referer: 'https://www.tiktok.com/' }, FULL_HEADERS) }, ctx.fetchImpl);
+  f = readyFacts(warm);
+  if (f) return { ok: true, attempts, facts: f };
+  if (pastDeadline(ctx)) return { ok: false, attempts, facts: null, url: canonical, reason: 'deadline' };
+  const full = await fetchPage(canonical, { ua: UA_DESKTOP, deadline: ctx.deadline, headers: Object.assign({ referer: 'https://www.tiktok.com/' }, FULL_HEADERS) }, ctx.fetchImpl);
   attempts.push(classify('page_headers', full));
-  if (mediaUrlOf(full && full.text ? videoFacts(full.text) : null)) return { ok: true, attempts, facts: videoFacts(full.text) };
-  const yt = await runYtdlp(canonical);
+  f = readyFacts(full);
+  if (f) return { ok: true, attempts, facts: f };
+  const left = ctx.deadline ? Math.max(1000, ctx.deadline - Date.now()) : 30000;
+  const yt = await runYtdlp(canonical, left);
   attempts.push(yt);
   if (yt.ok) return { ok: true, attempts, facts: null, via: 'ytdlp' };
+  const blockedAny = attempts.some(a => a.blocked);
+  // 404/410 معناها الفيديو نفسه مش موجود، مش إن تيك توك منعنا. الخلط بينهم بيظلم نسبة المنع.
+  const gone = attempts.some(a => a.status === 404 || a.status === 410);
+  if (!blockedAny && gone) return { ok: false, attempts, facts: null, url: canonical, notFound: true };
   return { ok: false, attempts, facts: null, url: canonical };
 }
 
@@ -247,18 +305,19 @@ function classify(strategy, r) {
 async function probeProfile(user, ctx) {
   const attempts = [];
   const url = 'https://www.tiktok.com/@' + user;
-  const mobile = await fetchPage(url, {}, ctx.fetchImpl);
+  const mobile = await fetchPage(url, { deadline: ctx.deadline }, ctx.fetchImpl);
   const mf = mobile && mobile.text ? profileFacts(mobile.text) : null;
   attempts.push({ strategy: 'profile_mobile', status: (mobile && mobile.status) || null, bytes: (mobile && mobile.bytes) || null,
     error: (mobile && mobile.error) || null, blocked: mobile && mobile.text ? looksBlocked(mobile.text) : false,
     items: mf ? mf.itemCount : null, linked: mf ? mf.linkedVideoIds : null });
-  if (mf && (mf.itemCount > 0 || mf.linkedVideoIds > 0)) return { ok: true, attempts, facts: mf, url };
-  const desk = await fetchPage(url, { ua: UA_DESKTOP, headers: FULL_HEADERS }, ctx.fetchImpl);
+  if (mf && mf.itemCount > 0) return { ok: true, attempts, facts: mf, url };
+  if (pastDeadline(ctx)) return { ok: false, attempts, facts: mf, url, reason: 'deadline' };
+  const desk = await fetchPage(url, { ua: UA_DESKTOP, deadline: ctx.deadline, headers: FULL_HEADERS }, ctx.fetchImpl);
   const df = desk && desk.text ? profileFacts(desk.text) : null;
   attempts.push({ strategy: 'profile_desktop', status: (desk && desk.status) || null, bytes: (desk && desk.bytes) || null,
     error: (desk && desk.error) || null, blocked: desk && desk.text ? looksBlocked(desk.text) : false,
     items: df ? df.itemCount : null, linked: df ? df.linkedVideoIds : null });
-  if (df && (df.itemCount > 0 || df.linkedVideoIds > 0)) return { ok: true, attempts, facts: df, url };
+  if (df && df.itemCount > 0) return { ok: true, attempts, facts: df, url };
   return { ok: false, attempts, facts: df || mf, url };
 }
 
@@ -271,6 +330,7 @@ function summarize(items) {
     no_list: 0,
     bad_link: 0,
     skipped: 0,
+    not_found: 0,
     error: 0,
     strategies: {},
   };
@@ -280,6 +340,7 @@ function summarize(items) {
     else if (it.result === 'no_list') s.no_list++;
     else if (it.result === 'bad_link') s.bad_link++;
     else if (it.result === 'skipped') s.skipped++;
+    else if (it.result === 'not_found') s.not_found++;
     else s.error++;
     for (const a of it.attempts || []) {
       const k = a.strategy;
@@ -289,36 +350,41 @@ function summarize(items) {
       if (a.blocked) s.strategies[k].blocked++;
     }
   }
-  s.block_rate_percent = s.links ? Math.round((100 * (s.blocked + s.no_list + s.error)) / s.links) : null;
+  // اللي اتخطى واللينك الغلط والفيديو المش موجود مالهمش علاقة بالمنع، فمابيدخلوش المقام.
+  s.denominator = Math.max(0, s.links - s.skipped - s.bad_link - s.not_found);
+  s.block_rate_percent = s.denominator ? Math.round((100 * (s.blocked + s.no_list + s.error)) / s.denominator) : null;
   return s;
 }
 
 async function runProbe(links, opts) {
   const o = opts || {};
-  const ctx = { fetchImpl: o.fetchImpl || globalThis.fetch };
+  const total = Number(o.deadlineMs) > 0 ? Number(o.deadlineMs) : RUN_DEADLINE_MS;
   const started = Date.now();
+  const ctx = { fetchImpl: o.fetchImpl || globalThis.fetch, deadline: started + total };
   const items = [];
   const list = (Array.isArray(links) ? links : []).slice(0, MAX_LINKS);
   for (const line of list) {
-    if (Date.now() - started > RUN_DEADLINE_MS) { items.push({ line, result: 'skipped', reason: 'deadline', attempts: [] }); continue; }
+    if (Date.now() - started > total) { items.push({ line, result: 'skipped', reason: 'deadline', attempts: [] }); continue; }
     const parsed = parseLink(line);
     if (parsed.error) { items.push({ line, result: 'bad_link', attempts: [] }); continue; }
     if (parsed.kind === 'short') {
-      const hop = await fetchPage(parsed.url, {}, ctx.fetchImpl);
+      const hop = await fetchPage(parsed.url, { deadline: ctx.deadline }, ctx.fetchImpl);
       const resolved = hop && hop.finalUrl ? parseLink(hop.finalUrl) : { error: 'bad_link' };
       if (resolved.error) { items.push({ line, result: 'bad_link', attempts: [{ strategy: 'short_resolve', status: hop.status || null, error: hop.error || null }] }); continue; }
       Object.assign(parsed, resolved);
     }
     if (parsed.kind === 'video') {
       const r = await probeVideo(parsed.id, ctx, parsed.user);
-      items.push({ line, kind: 'video', id: parsed.id, result: r.ok ? 'media_ready' : 'blocked', attempts: r.attempts });
+      const result = r.ok ? 'media_ready' : (r.notFound ? 'not_found' : (r.reason === 'deadline' ? 'skipped' : 'blocked'));
+      items.push({ line, kind: 'video', id: parsed.id, result, attempts: r.attempts });
     } else if (parsed.kind === 'profile') {
       const r = await probeProfile(parsed.user, ctx);
-      const anyItems = r.facts && (r.facts.itemCount > 0 || r.facts.linkedVideoIds > 0);
-      items.push({ line, kind: 'profile', user: parsed.user, result: anyItems ? 'media_ready' : (r.attempts.some(a => a.blocked) ? 'blocked' : 'no_list'), attempts: r.attempts });
+      const anyItems = !!(r.facts && r.facts.itemCount > 0);
+      const result = anyItems ? 'media_ready' : (r.attempts.some(a => a.blocked) ? 'blocked' : (r.reason === 'deadline' ? 'skipped' : 'no_list'));
+      items.push({ line, kind: 'profile', user: parsed.user, result, attempts: r.attempts });
     }
   }
   return { summary: summarize(items), items, ms: Date.now() - started };
 }
 
-module.exports = { parseLink, runProbe, summarize, videoFacts, profileFacts, looksBlocked, hostAllowed, runYtdlp, MAX_LINKS };
+module.exports = { parseLink, runProbe, summarize, videoFacts, profileFacts, looksBlocked, hostAllowed, runYtdlp, fetchPage, MAX_LINKS, MAX_BYTES, REQ_TIMEOUT_MS, RUN_DEADLINE_MS };

@@ -202,7 +202,7 @@
           '<small>نسبة المنع: ' + (s.block_rate_percent == null ? '-' : s.block_rate_percent + '%') + '</small></div>';
         var rows = (d.items || []).map(function (it) {
           var at = (it.attempts || []).map(function (a) {
-            return a.strategy + ': ' + (a.error ? a.error : ('HTTP ' + (a.status || '-') + (a.statusCode ? ' / ' + a.statusCode : '') + (a.items != null ? ' / ' + a.items + ' فيديو' : '') + (a.media ? ' / ملف ✔' : '')));
+            return esc(a.strategy + ': ' + (a.error ? a.error : ('HTTP ' + (a.status || '-') + (a.statusCode ? ' / ' + a.statusCode : '') + (a.items != null ? ' / ' + a.items + ' فيديو' : '') + (a.media ? ' / ملف ✔' : ''))));
           }).join('<br>');
           return '<tr><td>' + esc(String(it.line || '').slice(0, 60)) + '</td><td>' + esc(it.result || '') + '</td><td><small>' + at + '</small></td></tr>';
         }).join('');

@@ -67,7 +67,53 @@ const sum = probe.summarize([
 ]);
 ok(sum.media_ready === 1 && sum.blocked === 1 && sum.bad_link === 1, 'the summary counts each result');
 ok(sum.strategies.page_cold.tried === 2 && sum.strategies.page_cold.ok === 1, 'the summary counts each strategy');
-ok(sum.block_rate_percent === 33, 'the block rate is a plain percentage');
+ok(sum.denominator === 2 && sum.block_rate_percent === 50, 'the block rate leaves the bad link out of the denominator');
+
+// ===== الفخاخ اللي كانت بتخلي الرقم غلط =====
+const challengeHtml = '<div id="tiktok-verify-page"></div><script>"playAddr":"https://v16-webapp.tiktok.com/x.mp4"</script>';
+ok(probe.videoFacts(challengeHtml).playAddr === null, 'a challenge page with a loose playAddr is not media_ready');
+ok(probe.videoFacts(challengeHtml).blocked === true, 'a challenge page is marked blocked');
+
+const inlineOnly = '<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">{"__DEFAULT_SCOPE__":{"webapp.user-detail":{"itemList":[]}}}</script><a href="/@nasa/video/7569984589713606657">x</a>';
+ok(probe.profileFacts(inlineOnly).itemCount === 0, 'an inline video link is not a profile list');
+
+const fakeRes = (status, text) => ({ status, headers: { get: () => 'text/html', getSetCookie: () => [] }, text: async () => text });
+const one = async (line, res) => (await probe.runProbe([line], { fetchImpl: async () => res })).items[0];
+
+const profOnly = await one('https://www.tiktok.com/@nasa', fakeRes(200, inlineOnly));
+ok(profOnly.result === 'no_list', 'a profile with no itemList is no_list, not media_ready');
+
+const gone = await one('https://www.tiktok.com/@nasa/video/7569984589713606657', fakeRes(404, '<html>not found</html>'));
+ok(gone.result === 'not_found', 'a 404 video is not_found, not blocked');
+const goneSum = (await probe.runProbe(['https://www.tiktok.com/@nasa/video/7569984589713606657'], { fetchImpl: async () => fakeRes(404, '<html>not found</html>') })).summary;
+ok(goneSum.not_found === 1 && goneSum.block_rate_percent === null, 'a video that is gone makes no block rate');
+
+const ch = await one('https://www.tiktok.com/@nasa/video/7569984589713606657', fakeRes(200, challengeHtml));
+ok(ch.result === 'blocked', 'a challenge page is blocked even when it carries a playAddr');
+
+const sumSkip = probe.summarize([{ result: 'blocked', attempts: [] }, { result: 'skipped', attempts: [] }]);
+ok(sumSkip.denominator === 1 && sumSkip.block_rate_percent === 100, 'a skipped link does not water down the block rate');
+
+// الحد الأقصى بيقطع وهو بيقرا، مش بعد ما يحمّل كله
+let readBytes = 0, cancelled = false;
+const big = await probe.fetchPage('https://vm.tiktok.com/ABC123/', {}, async () => ({
+  status: 200, headers: { get: () => null, getSetCookie: () => [] },
+  body: { getReader: () => ({ read: async () => { readBytes += 1024 * 1024; return { done: false, value: new Uint8Array(1024 * 1024) }; }, cancel: async () => { cancelled = true; } }) },
+}));
+ok(big.error === 'too_large' && cancelled, 'a body with no content-length is cut at the cap');
+ok(readBytes <= probe.MAX_BYTES + 1024 * 1024, 'the read stops near the cap (' + readBytes + ' bytes)');
+
+// المهلة: ميزانية خلصت = مفيش طلب خالص
+let called = 0;
+const dead = await probe.fetchPage('https://vm.tiktok.com/ABC123/', { deadline: Date.now() - 1 }, async () => { called++; return fakeRes(200, ''); });
+ok(dead.error === 'deadline' && called === 0, 'an expired deadline makes no request');
+
+// طلب معلق بيتقطع بالمهلة الكلية، مش بمهلة الـ12 ثانية
+const t0 = Date.now();
+const hang = await probe.runProbe(['https://vm.tiktok.com/ABC123/'], { deadlineMs: 400, fetchImpl: (u, o) => new Promise((res, rej) => { o.signal.addEventListener('abort', () => rej(Object.assign(new Error('aborted'), { name: 'AbortError' }))); }) });
+const hangMs = Date.now() - t0;
+ok(hangMs < 5000, 'the whole run stops at the deadline (' + hangMs + 'ms)');
+ok(hang.items[0].result === 'bad_link', 'a short link that never resolves is reported, not retried');
 
 // ===== قياس yt-dlp: قياس بس، ومش جزء من الصورة =====
 delete process.env.YTDLP_BIN;
