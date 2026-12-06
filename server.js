@@ -55,6 +55,10 @@ db.run('DELETE FROM sessions WHERE expires_at < ?', Date.now());
 const tagsBackfilled = postTags.backfillTags(db);
 if (tagsBackfilled) log('tags: backfilled ' + tagsBackfilled + ' hashtags from older posts');
 
+// Backfill old photo layout metadata, without changing the original uploads.
+const photoDimensions = require('./src/photo-dimensions').backfillPhotoDimensions(db, UPLOAD_DIR);
+if (photoDimensions.scanned) log('photo dimensions:', JSON.stringify(photoDimensions));
+
 // ---------- rate limits ----------
 const loginByUser = makeLimiter({ limit: 5, windowMs: 15 * 60 * 1000 });
 const loginByIp = makeLimiter({ limit: 40, windowMs: 15 * 60 * 1000 });
@@ -362,6 +366,7 @@ app.get('/healthz', (req, res) => {
       out.counts = { users: db.get('SELECT COUNT(*) AS n FROM users').n, stories: db.get('SELECT COUNT(*) AS n FROM stories').n, posts: db.get('SELECT COUNT(*) AS n FROM posts').n,
         groups: db.get('SELECT COUNT(*) AS n FROM chat_groups').n,
         groupsEmpty: db.get('SELECT COUNT(*) AS n FROM chat_groups g WHERE NOT EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.pending = 0)').n };
+      out.photoDimensions = { boot: photoDimensions, missing: db.get("SELECT COUNT(*) AS n FROM posts WHERE kind = 'photo' AND (COALESCE(photo_w,0) <= 0 OR COALESCE(photo_h,0) <= 0)").n };
       out.wal = fs.existsSync(f + '-wal') ? fs.statSync(f + '-wal').size : null;
       out.uid = process.getuid && process.getuid();
       out.rail = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^RAILWAY_(DEPLOYMENT_ID|REPLICA_ID|REPLICA_REGION|VOLUME_MOUNT_PATH|SERVICE_ID|ENVIRONMENT_ID|GIT_COMMIT_SHA)$/.test(k)));
