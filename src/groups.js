@@ -211,7 +211,7 @@ function mount(app, deps) {
     const id = gid(req.params.id);
     const me = id ? member(id, req.me.id) : null;
     if (!me) return res.status(404).json({ error: 'not_found' });
-    const g = db.get('SELECT id, name, username, description, is_public, is_secret, key_epoch, needs_rotation, invite_perm, history_perm, avatar, ttl, created_at FROM chat_groups WHERE id = ?', id);
+    const g = db.get('SELECT id, name, username, description, is_public, is_secret, key_epoch, needs_rotation, invite_perm, history_perm, avatar, ttl, created_at, pinned_id FROM chat_groups WHERE id = ?', id);
     const myMute = db.get('SELECT muted FROM group_members WHERE group_id = ? AND user_id = ?', id, req.me.id);
     const members = db.all(
       `SELECT u.username, u.name, gm.role, gm.pending, u.pub_key FROM group_members gm JOIN users u ON u.id = gm.user_id
@@ -236,7 +236,7 @@ function mount(app, deps) {
       wsAll(id, { type: 'group_event', groupId: id, event: 'need_keys' }, req.me.id);
     }
     res.json({
-      id: g.id, name: g.name, username: g.username || null, description: g.description || '', public: !!g.is_public, invitePerm: g.invite_perm || 'admins', historyPerm: g.history_perm || 'all', avatar: g.avatar || null, ttl: g.ttl || 0, createdAt: g.created_at, muted: !!(myMute && myMute.muted), secret: !!g.is_secret, epoch: g.key_epoch, needsRotation: !!g.needs_rotation, role: me.role, pending: !!me.pending, keys, missing,
+      id: g.id, name: g.name, username: g.username || null, description: g.description || '', public: !!g.is_public, invitePerm: g.invite_perm || 'admins', historyPerm: g.history_perm || 'all', avatar: g.avatar || null, ttl: g.ttl || 0, createdAt: g.created_at, muted: !!(myMute && myMute.muted), pinnedId: g.pinned_id || null, secret: !!g.is_secret, epoch: g.key_epoch, needsRotation: !!g.needs_rotation, role: me.role, pending: !!me.pending, keys, missing,
       members: me.pending ? [] : members.map(m => ({ username: m.username, name: m.name, role: m.role, pending: !!m.pending, publicKey: m.pub_key ? JSON.parse(m.pub_key) : null })),
     });
   });
@@ -533,6 +533,18 @@ function mount(app, deps) {
     if (!t || t.role !== 'admin') return res.status(404).json({ error: 'not_found' });
     if (db.get("SELECT COUNT(*) AS n FROM group_members WHERE group_id = ? AND pending = 0 AND role = 'admin'", id).n < 2) return res.status(400).json({ error: 'last_admin' });
     db.run("UPDATE group_members SET role = 'member' WHERE group_id = ? AND user_id = ?", id, u.id);
+    wsAll(id, { type: 'group_event', groupId: id, event: 'members' }, req.me.id);
+    res.json({ ok: true });
+  });
+  // Pin one message for everyone in the group. Only the message number is stored, never its text.
+  app.put('/api/groups/:id/pin', requireUser, (req, res) => {
+    const id = gid(req.params.id);
+    const me = id ? activeMember(id, req.me.id) : null;
+    if (!me) return res.status(404).json({ error: 'not_found' });
+    if (me.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
+    const mid = req.body && req.body.messageId ? gid(req.body.messageId) : 0;
+    if (mid && !db.get('SELECT 1 AS x FROM group_messages WHERE id = ? AND group_id = ? AND deleted_at IS NULL', mid, id)) return res.status(404).json({ error: 'not_found' });
+    db.run('UPDATE chat_groups SET pinned_id = ? WHERE id = ?', mid || null, id);
     wsAll(id, { type: 'group_event', groupId: id, event: 'members' }, req.me.id);
     res.json({ ok: true });
   });

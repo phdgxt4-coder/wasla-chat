@@ -381,6 +381,7 @@ function openDatabase(file) {
   if (!gcols.includes('history_perm')) db.exec("ALTER TABLE chat_groups ADD COLUMN history_perm TEXT NOT NULL DEFAULT 'all'");
   if (!gcols.includes('avatar')) db.exec('ALTER TABLE chat_groups ADD COLUMN avatar TEXT');
   if (!gcols.includes('ttl')) db.exec('ALTER TABLE chat_groups ADD COLUMN ttl INTEGER NOT NULL DEFAULT 0');
+  if (!gcols.includes('pinned_id')) db.exec('ALTER TABLE chat_groups ADD COLUMN pinned_id INTEGER');
   const gmcols = db.prepare('PRAGMA table_info(group_members)').all().map(c => c.name);
   if (!gmcols.includes('muted')) db.exec('ALTER TABLE group_members ADD COLUMN muted INTEGER NOT NULL DEFAULT 0');
   // الجروب السري: جروب عادي + كود دخول لمرة واحدة + منع رجوع. ومش بيتشمسح ابدا.

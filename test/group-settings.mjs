@@ -94,6 +94,19 @@ async function main() {
   ok(r.status === 200, 'an admin can be demoted when another admin remains');
   r = await call('DELETE', `/api/groups/${G}/admins/uann`, undefined, uben);
   ok(r.status === 403, 'a plain member cannot demote');
+  const mr = await call('POST', `/api/groups/${G}/messages`, { text: W('m'), epoch: 1, cid: 'c1' }, uann);
+  const mid = mr.data && mr.data.message && mr.data.message.id;
+  r = await call('PUT', `/api/groups/${G}/pin`, { messageId: mid }, uben);
+  ok(r.status === 403, 'a plain member cannot pin');
+  r = await call('PUT', `/api/groups/${G}/pin`, { messageId: mid }, uann);
+  ok(r.status === 200, 'an admin pins a message');
+  r = await call('GET', '/api/groups/' + G, undefined, uben);
+  ok(r.data.pinnedId === mid, 'members see the pinned message number');
+  r = await call('PUT', `/api/groups/${G}/pin`, { messageId: 99999 }, uann);
+  ok(r.status === 404, 'a message that is not in the group cannot be pinned');
+  r = await call('PUT', `/api/groups/${G}/pin`, { messageId: 0 }, uann);
+  r = await call('GET', '/api/groups/' + G, undefined, uann);
+  ok(r.data.pinnedId === null, 'unpin clears it');
 }
 main().catch(e => { console.log('FAIL crashed: ' + e.message); failures++; }).finally(() => {
   if (server) server.kill();

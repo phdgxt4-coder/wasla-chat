@@ -50,11 +50,12 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc_.encode(JSON.stringify(obj))));
     return b64(concat(iv, ct));
   }
-  async function sealText(id, epoch, text) {
+  async function sealText(id, epoch, text, q) {
     const key = G.aes.get(id) && G.aes.get(id).get(epoch);
     if (!key) throw new Error('nokey');
     const iv = crypto.getRandomValues(new Uint8Array(12));
-    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc_.encode(JSON.stringify({ t: text }))));
+    const body = q ? { t: text, q } : { t: text };
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc_.encode(JSON.stringify(body))));
     return b64(concat(iv, ct));
   }
   async function openText(id, m) {
@@ -66,6 +67,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12) }, key, raw.slice(12));
       const o = JSON.parse(dec_.decode(pt));
       // الريل مش نص: الرسالة شايلة رقم البوست بس، والكارت هو اللي بيعرضه.
+      if (o.q && typeof o.q === 'object') m.q = { f: String(o.q.f || '').slice(0, 40), t: String(o.q.t || '').slice(0, 120) };
       return m.kind === 'reel' ? { r: String(o.r || '') } : o.t;
     } catch (e) { return null; }
   }
@@ -213,6 +215,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   async function openGroup(id) {
     stopGroupTyping(true);
     G.open = id;
+    G.reply = null; paintReply();
     // الشاشة بتتفتكر: لو قفل التطبيق ورجع، بيرجع لنفس الغرفة.
     try { if (window.WaslaApp && window.WaslaApp.route) window.WaslaApp.route({ tab: 'chat', group: id }); } catch (e) { /* ignore */ }
     $g('grpView').classList.remove('hidden');
@@ -242,7 +245,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   async function loadMessages(id) {
     const r = await api('GET', `/api/groups/${id}/messages?limit=100`);
     const out = [];
-    for (const m of r.messages) out.push({ ...m, dec: await openText(id, m) });
+    for (const m of r.messages) { const dec = await openText(id, m); out.push({ ...m, dec }); }
     G.msgs.set(id, out);
     if (G.open === id) renderMessages();
   }
@@ -274,6 +277,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
         if (m.fromAvatar) av.style.background = "url('" + String(m.fromAvatar).replace(/'/g, '%27') + "') center/cover";
         bubble.append(el('div', { class: 'grp-who' }, [av, el('small', { class: 'grp-from', text: m.fromName || atUser(m.from), onclick: () => openProfile(m.from) })]));
       }
+      if (!m.deleted && m.q && m.q.t) bubble.append(el('div', { class: 'gi-quote' }, [el('b', { text: m.q.f }), el('span', { text: m.q.t })]));
       const isReel = !m.deleted && m.kind === 'reel';
       const text = m.deleted ? (mine ? 'مسحت الرسالة دي' : 'الرسالة دي اتمسحت') : (m.dec === null ? 'الرسالة دي مش مفتوحة على الجهاز ده' : (isReel ? '' : m.dec));
       if (isReel && m.dec !== null && typeof reelCard === 'function') {
@@ -294,17 +298,27 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       if (m.id) {
         const d = G.detail.get(id);
         const isAdmin = d && d.role === 'admin';
-        const kids = [el('button', { type: 'button', class: 'act danger', text: 'امسح عندي', onclick: () => hideMsg(m) })];
+        const kids = [];
+        if (!m.deleted && typeof m.dec === 'string' && m.dec) {
+          kids.push(el('button', { type: 'button', class: 'act', text: 'رد', onclick: () => startReply(m) }));
+          kids.push(el('button', { type: 'button', class: 'act', text: 'نسخ', onclick: async () => { try { await navigator.clipboard.writeText(m.dec); toast('اتنسخت'); } catch (e) { toast('مقدرتش أنسخ'); } } }));
+        }
+        if (!m.deleted && isAdmin) kids.push(el('button', { type: 'button', class: 'act', text: d && d.pinnedId === m.id ? 'إلغاء التثبيت' : 'تثبيت', onclick: () => pinMsg(m) }));
+        kids.push(el('button', { type: 'button', class: 'act danger', text: 'امسح عندي', onclick: () => hideMsg(m) }));
         if (mine || isAdmin) kids.push(el('button', { type: 'button', class: 'act danger', text: 'امسح عند الكل', onclick: () => delMsg(m) }));
         const parts = [];
         if (!m.deleted) parts.push(el('div', { class: 'palette' }, REACTION_SET.map(e => el('button', { type: 'button', class: 'emo', text: e, 'aria-label': 'تفاعل ' + e, onclick: () => reactMsg(m, e) }))));
         parts.push(el('div', { class: 'act-row' }, kids));
         bubble.append(el('div', { class: 'msg-acts' }, parts));
         bubble.addEventListener('click', e => { if (!e.target.closest('button')) row.classList.toggle('show-acts'); });
+        let lp = null;
+        bubble.addEventListener('touchstart', () => { lp = setTimeout(() => { row.classList.add('show-acts'); if (navigator.vibrate) navigator.vibrate(12); }, 450); }, { passive: true });
+        for (const ev of ['touchend', 'touchmove', 'touchcancel']) bubble.addEventListener(ev, () => clearTimeout(lp), { passive: true });
       }
       return row;
     }));
     if (near || !box.dataset.scrolled) { box.scrollTop = box.scrollHeight; box.dataset.scrolled = '1'; }
+    paintPin();
   }
   async function markRead(id) {
     try { const r = await api('POST', `/api/groups/${id}/read`); const g = G.list.find(x => x.id === id); if (g) { g.unread = r.unread; renderList(); } } catch (e) { /* ignore */ }
@@ -359,7 +373,9 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     input.value = '';
     stopGroupTyping(false);
     const cid = uid();
-    const local = { cid, from: S.me, text: '', epoch: 0, ts: Date.now(), dec: text, id: 0 };
+    const q = G.reply && G.reply.group === id ? { f: G.reply.from, t: G.reply.text } : null;
+    G.reply = null; paintReply();
+    const local = { cid, from: S.me, text: '', epoch: 0, ts: Date.now(), dec: text, id: 0, q };
     if (!G.msgs.has(id)) G.msgs.set(id, []);
     G.msgs.get(id).push(local);
     renderMessages();
@@ -368,9 +384,9 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       for (;;) {
         const d = G.detail.get(id);
         try {
-          const ct = await sealText(id, d.epoch, text);
+          const ct = await sealText(id, d.epoch, text, q);
           const r = await api('POST', `/api/groups/${id}/messages`, { text: ct, epoch: d.epoch, cid });
-          Object.assign(local, r.message, { dec: text });
+          Object.assign(local, r.message, { dec: text, q });
           break;
         } catch (e) {
           const code = e && e.data && e.data.error;
@@ -466,6 +482,34 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     } catch (_) { box.replaceChildren(el('small', { class: 'muted', text: 'الملف مش مفتوح على الجهاز ده' })); }
   }
   const REACTION_SET = ['\u{1F44D}', '❤️', '\u{1F602}', '\u{1F62E}', '\u{1F622}', '\u{1F64F}'];
+  function startReply(m) {
+    G.reply = { group: G.open, from: m.fromName || m.from, text: String(m.dec).replace(/\s+/g, ' ').slice(0, 120) };
+    paintReply();
+    $g('grpInput').focus();
+  }
+  function paintReply() {
+    let bar = $g('grpReply');
+    if (!bar) { bar = el('div', { id: 'grpReply', class: 'gi-replybar hidden' }); $g('grpComposer').before(bar); }
+    if (!G.reply || G.reply.group !== G.open) { bar.classList.add('hidden'); bar.replaceChildren(); return; }
+    bar.classList.remove('hidden');
+    bar.replaceChildren(el('div', {}, [el('b', { text: G.reply.from }), el('span', { text: G.reply.text })]), el('button', { type: 'button', 'aria-label': 'إلغاء الرد', text: '×', onclick: () => { G.reply = null; paintReply(); } }));
+  }
+  async function pinMsg(m) {
+    const d = G.detail.get(G.open);
+    try { await api('PUT', `/api/groups/${G.open}/pin`, { messageId: d && d.pinnedId === m.id ? 0 : m.id }); await loadDetail(G.open); paintPin(); renderMessages(); }
+    catch (e) { toast(gErr(e)); }
+  }
+  function paintPin() {
+    let bar = $g('grpPin');
+    if (!bar) { bar = el('div', { id: 'grpPin', class: 'gi-pinbar hidden' }); $g('grpMsgs').before(bar); }
+    const d = G.detail.get(G.open);
+    const m = d && d.pinnedId ? (G.msgs.get(G.open) || []).find(x => x.id === d.pinnedId) : null;
+    if (!d || !d.pinnedId) { bar.classList.add('hidden'); bar.replaceChildren(); return; }
+    bar.classList.remove('hidden');
+    const txt = m && typeof m.dec === 'string' && m.dec ? m.dec.replace(/\s+/g, ' ').slice(0, 80) : 'رسالة مثبتة';
+    bar.replaceChildren(el('span', { 'aria-hidden': 'true', text: '📌' }), el('span', { class: 'gi-pintxt', text: txt }));
+    bar.onclick = () => { const i = (G.msgs.get(G.open) || []).findIndex(x => x.id === d.pinnedId); const rows = $g('grpMsgs').querySelectorAll('.row'); const off = G.msgs.get(G.open) && $g('grpMsgs').querySelector('.gi-start') ? 1 : 0; const r = rows[i]; if (r) r.scrollIntoView({ block: 'center' }); };
+  }
   async function reactMsg(m, emoji) {
     try { const r = await api('POST', `/api/groups/${G.open}/messages/${m.id}/react`, { emoji }); m.reactions = r.reactions || []; renderMessages(); }
     catch (e) { toast(gErr(e)); }
@@ -817,6 +861,19 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     $g('grpCreateGo').addEventListener('click', doCreate);
     $g('grpBack').addEventListener('click', closeGroup);
     $g('grpInfoBtn').addEventListener('click', openMembers);
+    $g('grpInput').addEventListener('input', () => {
+      let box = $g('grpMention');
+      if (!box) { box = el('div', { id: 'grpMention', class: 'gi-mention hidden' }); $g('grpComposer').before(box); }
+      const inp = $g('grpInput');
+      const m = inp.value.match(/(^|\s)@([A-Za-z0-9_]*)$/);
+      const d = G.open && G.detail.get(G.open);
+      if (!m || !d) { box.classList.add('hidden'); return; }
+      const q = m[2].toLowerCase();
+      const hits = d.members.filter(x => !x.pending && x.username !== S.me && x.username.toLowerCase().startsWith(q)).slice(0, 5);
+      if (!hits.length) { box.classList.add('hidden'); return; }
+      box.classList.remove('hidden');
+      box.replaceChildren(...hits.map(x => el('button', { type: 'button', text: '@' + x.username, onclick: () => { inp.value = inp.value.replace(/@([A-Za-z0-9_]*)$/, '@' + x.username + ' '); box.classList.add('hidden'); inp.focus(); } })));
+    });
     $g('grpMembersClose').addEventListener('click', () => $g('grpMembers').classList.add('hidden'));
     $g('grpSend').addEventListener('click', send);
     // صور وفويس في الجروب
