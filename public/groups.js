@@ -131,15 +131,22 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   }
 
   // ----- sidebar list -----
-  // الغرفة السرية ليها شكلها: علامة قفل وعنوان صغير فوق الاسم، وخط دهبي تحت الهيدر،
-  // وسطر واحد بيقول إن الرسايل مش بتتقرأ على جهاز من غير المفتاح. مفيش لون جديد.
+  // الغرفة السرية ليها شكلها: علامة قفل وعنوان صغير فوق الاسم، وخط دهبي تحت الهيدر. مفيش لون جديد.
+  // السطر الأبيض تحت اللابل هو اسم الغرفة اللي اتكتب وقت إنشائها. لو الغرفة نفسها اسمها هو اللابل،
+  // بنعرضه مرة واحدة بس (الذهبي) عشان الهيدر ميكررش نفس الكلمتين.
   function paintSecret(d) {
     const on = !!(d && d.secret);
     const bar = document.querySelector('.grp-bar');
     if (bar) bar.style.boxShadow = on ? 'inset 0 -2px 0 var(--gold)' : '';
-    for (const id of ['grpEyebrow', 'grpNote', 'grpLock']) {
+    for (const id of ['grpEyebrow', 'grpLock']) {
       const el2 = $g(id);
       if (el2) el2.classList.toggle('hidden', !on);
+    }
+    const title = $g('grpTitle');
+    if (title) {
+      const label = String(($g('grpEyebrow') && $g('grpEyebrow').textContent) || '').replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
+      const name = String((d && d.name) || '').replace(/\s+/g, ' ').trim();
+      title.classList.toggle('hidden', on && (!name || name === label));
     }
   }
   function renderGroupSub(id, d) {

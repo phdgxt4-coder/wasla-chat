@@ -192,7 +192,7 @@ html[data-theme] body .mine .bubble{background:linear-gradient(135deg,#63e3cf,#3
 html[data-theme] body .composer{background:rgba(10,18,32,.86);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-top:1px solid var(--m-line)}
 html[data-theme] body .composer .input{border:1px solid var(--m-line);background:var(--m-track)}
 html[data-theme] body .composer .input:focus-within{border-color:var(--m-accent-line);box-shadow:0 0 0 4px rgba(82,217,196,.08)}
-html[data-theme] body .composer #sendBtn.ready,html[data-theme] body .composer #micBtn{background:linear-gradient(135deg,#63e3cf,#2cc0ad);color:var(--accent-ink);box-shadow:0 6px 16px rgba(82,217,196,.25)}
+html[data-theme] body .composer #sendBtn.ready,html[data-theme] body .composer .mic:not(.rec){background:linear-gradient(135deg,#63e3cf,#2cc0ad);color:var(--accent-ink);box-shadow:0 6px 16px rgba(82,217,196,.25)}
 
 /* ---------- الإعدادات ---------- */
 html[data-theme] body #paneSettings{background:transparent}
