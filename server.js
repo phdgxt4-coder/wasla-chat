@@ -469,7 +469,7 @@ app.get('/api/stats/queue', (req, res) => {
 });
 app.post('/api/stats/fresh', express.raw({ type: '*/*', limit: '5mb' }), (req, res) => {
   if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
-  try { fs.writeFileSync(path.join(BLOB_DIR, 'fresh.json'), req.body); } catch (e) { return res.status(500).json({ error: 'write_failed' }); }
+  try { fs.mkdirSync(BLOB_DIR, { recursive: true }); fs.writeFileSync(path.join(BLOB_DIR, 'fresh.json'), req.body); } catch (e) { return res.status(500).json({ error: 'write_failed', detail: String(e.message).slice(0, 60) }); }
   let n = 0; try { n = (JSON.parse(String(req.body)).items || []).length; } catch (_) {}
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.json({ ok: true, items: n });
