@@ -443,3 +443,19 @@
 - The settings tab gets a "صورة من المعرض" button that shrinks the picked photo to at most 1080px and ~220KB of JPEG and sets it for the whole group, plus a swatch showing the current image.
 - Rendering: `#grpMsgs.gw-img` shows the whole image (`contain`) over a blurred copy (`::before`, `z-index:-1`, `isolation:isolate`), so a portrait or landscape photo is never cut.
 - Verified at 390: the group chat renders a real portrait image complete with the blurred fill (`/downloads/cloud-browser-20261206-225834.png`), and a non-admin PUT of a wallpaper returns 403. The upload path itself was not exercised live because it needs the group's admin account (@phdgxt, the owner's); @amr is a plain member in the only group he has.
+
+## Gate background: the clip is trimmed to its clean window (3e2929a)
+- The first crop (bottom 288px removed) was not enough: the TikTok mark fades in at the top-left of the frame from 0.0s to 5.0s, and the clip ends on a TikTok end card from 61.5s.
+- `gate-fire.mp4` is now the 6.0s-61.5s window of the source, cropped to 576x736, no audio, 55.5s, 7.7MB. A per-frame scan of all 1,665 frames finds no mark (best match 0.47, pure noise; the mark scores 0.8+ when present).
+- The gate unlocks on the 21-second song, not on the video, so a shorter loop is fine.
+
+## Greeting gate verified live at 390 (f0e24a6, 2be212e)
+- Full-screen gate on the real viewport with the fire background, hero line "دي تحية لعمك مورا", play button with a filling ring and a live time.
+- Tapped play: ring fills and the time runs (`/downloads/cloud-browser-20261206-233902.png`). At 21s the gate clears straight into the chat list with no extra step (`/downloads/cloud-browser-20261206-233920.png`), and `GET /api/greeting` returns `{pending:null}` afterwards, so the completion is server-side, not local storage.
+- Reloaded the page afterwards: the gate does not come back.
+
+## Wallpaper crop editor (da6802a)
+- Chat wallpaper sheet and group wallpaper both get: drag to move, pinch or the "الحجم" slider to zoom (100-300%), and "رجّع الصورة كاملة" to reset to whole-image contain, which stays the default when nobody touches it.
+- The frame is the chat area's own aspect ratio, and the render uses the same geometry function (`WaslaCrop.geom`) as the preview, so what is framed is what lands.
+- Chat stores the crop in the encrypted wallpaper payload (`w.c` + `w.ar`); groups store it in a new `chat_groups.wallpaper_crop` column, validated server-side (z 1-3, x/y 0-1, ar 0.05-20), cleared whenever the wallpaper is a preset or removed.
+- Verified at 390: the sheet renders the crop section and the geometry paints a real frame at 160% zoom and an offset centre (`/downloads/cloud-browser-20261206-234813.png`). Not yet exercised: picking a photo through the gallery input, saving, and seeing the crop on the peer's side; and the group crop save round-trip.
