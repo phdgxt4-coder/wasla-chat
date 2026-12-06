@@ -1,0 +1,108 @@
+'use strict';
+// Web Push for the browser path only. One row per device endpoint, sender name and nothing else:
+// real chats store ciphertext the server cannot read, so a push can never carry the message text.
+const crypto = require('crypto');
+
+let webpush = null;
+try { webpush = require('web-push'); } catch (e) { webpush = null; }
+
+function mount(app, { db, requireUser, sockets, log }) {
+  db.run(`CREATE TABLE IF NOT EXISTS push_subs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    endpoint TEXT NOT NULL UNIQUE,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    ua TEXT,
+    created_at INTEGER NOT NULL,
+    last_used_at INTEGER
+  )`);
+  db.run('CREATE INDEX IF NOT EXISTS push_subs_user ON push_subs(user_id)');
+  db.run('CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT)');
+
+  const getSet = (k) => { const r = db.get('SELECT value FROM app_settings WHERE key = ?', k); return r ? r.value : null; };
+  const putSet = (k, v) => db.run('INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', k, v);
+
+  // VAPID: the env pair wins; otherwise one pair is generated once and kept in the database,
+  // so a restart or a redeploy keeps the same key and existing subscriptions stay valid.
+  let pub = process.env.VAPID_PUBLIC || getSet('vapid_public');
+  let priv = process.env.VAPID_PRIVATE || getSet('vapid_private');
+  if (webpush && (!pub || !priv)) {
+    const pair = webpush.generateVAPIDKeys();
+    pub = pair.publicKey; priv = pair.privateKey;
+    putSet('vapid_public', pub); putSet('vapid_private', priv);
+  }
+  const subject = process.env.VAPID_SUBJECT || 'mailto:push@wasla.local';
+  const enabled = !!(webpush && pub && priv);
+  if (enabled) webpush.setVapidDetails(subject, pub, priv);
+  else if (log) log('push disabled: web-push module or VAPID keys missing');
+
+  app.get('/api/push/key', (req, res) => {
+    if (!enabled) return res.status(503).json({ error: 'push_off' });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ key: pub });
+  });
+
+  app.post('/api/push/subscribe', requireUser, (req, res) => {
+    if (!enabled) return res.status(503).json({ error: 'push_off' });
+    const s = (req.body && req.body.subscription) || {};
+    const keys = s.keys || {};
+    const endpoint = typeof s.endpoint === 'string' && /^https:\/\/[^\s]{8,900}$/.test(s.endpoint) ? s.endpoint : '';
+    const p256dh = typeof keys.p256dh === 'string' && keys.p256dh.length >= 20 && keys.p256dh.length <= 200 ? keys.p256dh : '';
+    const auth = typeof keys.auth === 'string' && keys.auth.length >= 8 && keys.auth.length <= 100 ? keys.auth : '';
+    if (!endpoint || !p256dh || !auth) return res.status(400).json({ error: 'bad_sub' });
+    const ua = String(req.headers['user-agent'] || '').slice(0, 200);
+    db.run(`INSERT INTO push_subs (user_id, endpoint, p256dh, auth, ua, created_at, last_used_at) VALUES (?,?,?,?,?,?,NULL)
+            ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, ua = excluded.ua`,
+      req.me.id, endpoint, p256dh, auth, ua, Date.now());
+    res.json({ ok: true });
+  });
+
+  app.post('/api/push/unsubscribe', requireUser, (req, res) => {
+    const endpoint = String((req.body && req.body.endpoint) || '');
+    if (endpoint) db.run('DELETE FROM push_subs WHERE endpoint = ? AND user_id = ?', endpoint, req.me.id);
+    res.json({ ok: true });
+  });
+
+  app.get('/api/push/state', requireUser, (req, res) => {
+    const n = db.get('SELECT COUNT(*) AS n FROM push_subs WHERE user_id = ?', req.me.id).n;
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ enabled, devices: n });
+  });
+
+  // The socket is the in-app path: if it delivered the message, no push is sent for it.
+  const hasLiveSocket = (userId) => {
+    const set = sockets.get(userId);
+    if (!set) return false;
+    for (const ws of set) if (ws.readyState === 1) return true;
+    return false;
+  };
+
+  function afterMessage(toId, fromUser) {
+    if (!enabled || !toId) return;
+    if (hasLiveSocket(toId)) return;
+    const subs = db.all('SELECT id, endpoint, p256dh, auth FROM push_subs WHERE user_id = ?', toId);
+    if (!subs.length) return;
+    const uname = String((fromUser && fromUser.username) || '').replace(/^@/, '');
+    const payload = JSON.stringify({
+      title: (fromUser && fromUser.name) || ('@' + uname),
+      body: 'بعتلك رسالة',
+      url: '/?tab=chat' + (uname ? '&u=' + encodeURIComponent(uname) : ''),
+      tag: 'dm:' + ((fromUser && fromUser.id) || uname || 'x'),
+    });
+    for (const s of subs) {
+      Promise.resolve()
+        .then(() => webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 3600, urgency: 'high' }))
+        .then(() => db.run('UPDATE push_subs SET last_used_at = ? WHERE id = ?', Date.now(), s.id))
+        .catch((err) => {
+          const code = (err && (err.statusCode || err.status)) || 0;
+          if (code === 404 || code === 410) db.run('DELETE FROM push_subs WHERE id = ?', s.id);
+          else if (log) log('push send failed ' + code + ' ' + String((err && err.message) || err).slice(0, 120));
+        });
+    }
+  }
+
+  return { enabled, afterMessage };
+}
+
+module.exports = { mount };

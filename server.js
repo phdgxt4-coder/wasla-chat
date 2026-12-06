@@ -2365,6 +2365,9 @@ app.use((err, req, res, next) => {
 });
 
 // ---------- WebSocket ----------
+// Web Push (browser path): subscriptions per device, sender name only.
+const push = require('./src/push').mount(app, { db, requireUser, sockets, log });
+
 const server = http.createServer(app);
 const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 
@@ -2455,6 +2458,7 @@ wss.on('connection', (ws, req, me) => {
       if (isBot) return botHandle(me.id, row);
       notify(target.id, me.id, 'message', row.id);
       sendTo(target.id, { type: 'message', msg: viewFor(row, target.id) });
+      try { push.afterMessage(target.id, { id: me.id, username: me.username, name: me.name }); } catch (e) { /* push never blocks a message */ }
       return;
     }
     if (data.type === 'group_typing_start' || data.type === 'group_typing_stop') {

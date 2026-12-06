@@ -1,10 +1,10 @@
 // Wasla service worker: keeps the app installable and fast on weak networks.
-const V = 'wasla-v8';
+const V = 'wasla-v9';
 const MEDIA_CACHE = 'wasla-media-v2';
 const MAX_MEDIA_ENTRIES = 80;
 const SHELL = [
   '/', '/index.html', '/redesign.css', '/modern.css', '/entry.css', '/theme.js', '/media.js',
-  '/pwa.js', '/sw.js', '/manifest.webmanifest', '/features.js', '/app.js', '/audio.js', '/explore.js', '/links.js', '/keywrap.js',
+  '/pwa.js', '/push.js', '/sw.js', '/manifest.webmanifest', '/features.js', '/app.js', '/audio.js', '/explore.js', '/links.js', '/keywrap.js',
   '/tags.js', '/reels.html', '/reels-page.js', '/perf.css', '/perf.js', '/icons/icon-192.png', '/icons/icon-512.png'
 ];
 
@@ -50,6 +50,43 @@ self.addEventListener('activate', (e) => {
       .then((keys) => Promise.all(keys.filter((k) => k !== V && k !== MEDIA_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
+});
+
+// Web Push: the sender's name only. Message text is encrypted end to end and never leaves the server.
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (_) { d = {}; }
+  const title = (d && d.title) || 'وصلة';
+  const body = (d && d.body) || 'عندك رسالة جديدة';
+  e.waitUntil(self.registration.showNotification(title, {
+    body: body,
+    tag: (d && d.tag) || 'wasla',
+    renotify: false,
+    dir: 'rtl',
+    lang: 'ar',
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
+    data: { url: (d && d.url) || '/' },
+  }));
+});
+
+// Tapping the notification focuses an open Wasla window and takes it to that conversation,
+// or opens a new one on the same url.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const target = (e.notification.data && e.notification.data.url) || '/';
+  e.waitUntil((async () => {
+    const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of list) {
+      try {
+        if (new URL(c.url).origin !== self.location.origin) continue;
+        await c.focus();
+        try { await c.navigate(target); } catch (_) { if (c.postMessage) c.postMessage({ type: 'wasla-open', url: target }); }
+        return;
+      } catch (_) { /* try the next window */ }
+    }
+    if (self.clients.openWindow) await self.clients.openWindow(target);
+  })());
 });
 
 self.addEventListener('message', (e) => {

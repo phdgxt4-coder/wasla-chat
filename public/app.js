@@ -447,6 +447,18 @@ function enterApp() {
   if (wantTab && /^(explore|reels|chat|me)$/.test(wantTab)) { try { showTab(wantTab); } catch (e) { /* keep the default tab */ } }
   // لينك /publish الدايركت بقى يوصّل هنا (?publish=1) ويفتح أوفرلاي النشر جوه الشل.
   const q = new URLSearchParams(location.search);
+  // لينك إشعار (?tab=chat&u=username) بيفتح المحادثة نفسها مش القايمة بس.
+  const wantPeer = new URLSearchParams(location.search).get('u');
+  if (wantPeer) {
+    try { history.replaceState(null, '', '/'); } catch (e) { /* keep the url */ }
+    let tries = 0;
+    const openWhenReady = () => {
+      const peer = (S.contacts || []).find(c => String(c.username || '').toLowerCase() === wantPeer.toLowerCase());
+      if (peer) { try { openChat(peer); } catch (e) { /* stay on the list */ } return; }
+      if (++tries < 40) setTimeout(openWhenReady, 250);
+    };
+    setTimeout(openWhenReady, 250);
+  }
   if (q.get('publish')) {
     const ptype = q.get('type');
     try { history.replaceState(null, '', '/'); } catch (e) { /* keep the url */ }
@@ -708,7 +720,7 @@ function onEvent(d) {
     case 'typing_stop':
       if (d.from === S.chat) { S.typingUntil = 0; renderChatHead(); }
       break;
-    case 'ack': onAck(d); break;
+    case 'ack': onAck(d); if (window.WaslaPush) WaslaPush.maybeAsk(); break;
     case 'edit': onEditEvent(d.msg); break;
     case 'deleted': onDeletedEvent(d.msg); break;
     case 'reaction': onReactionEvent(d); break;
@@ -716,7 +728,7 @@ function onEvent(d) {
     case 'gone': onGone(d); break;
     case 'pin': onPinEvent(d); break;
     case 'error': onSendError(d); break;
-    case 'message': onIncoming(d.msg); break;
+    case 'message': onIncoming(d.msg); if (window.WaslaPush) WaslaPush.maybeAsk(); break;
     case 'notification': refreshBell(); break;
     case 'mlike': {
       const m = S.byId.get(d.id);
