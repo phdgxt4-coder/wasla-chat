@@ -124,6 +124,13 @@ ok(Array.isArray(mixed.json.items) && mixed.json.items.length === 2, 'every line
 const after = new Database(join(DATA_DIR, 'wasla.db')).prepare('SELECT COUNT(*) AS n FROM posts').get().n;
 ok(before === after, 'the probe creates no post');
 
+// الحد: 3 مرات كل 10 دقايق لكل أدمن
+const r2 = await call('/api/import/probe', { links: 'https://example.com/b' }, adminCookie);
+const r3 = await call('/api/import/probe', { links: 'https://example.com/c' }, adminCookie);
+const r4 = await call('/api/import/probe', { links: 'https://example.com/d' }, adminCookie);
+ok(r2.status === 200 && r3.status === 200, 'the first runs of a session are allowed (' + r2.status + ', ' + r3.status + ')');
+ok(r4.status === 429, 'a fourth run inside ten minutes is refused (' + r4.status + ')');
+
 server.kill('SIGTERM');
 console.log(failures ? `\n${failures} probe checks failed` : '\nall probe checks passed');
 process.exit(failures ? 1 : 0);
