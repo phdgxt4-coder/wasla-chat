@@ -374,7 +374,8 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   // إرسال ريل لجروب: نفس فكرة الشات العادي — الرسالة بتشاور على البوست، مش بترفع فيديو،
   // فالرفع (لو أصلاً بيحصل) مابيقفلش الكمبوزر ومابيمنعش إرسال رسالة عادية.
   async function sendReelTo(id, postId) {
-    const d = G.detail.get(id);
+    let d = G.detail.get(id);
+    if (!d) { try { d = await loadDetail(id); } catch (e) { toast(gErr(e)); return; } }
     if (!d) { toast('افتح الجروب الأول'); return; }
     const cid = uid();
     const local = { cid, from: S.me, fromName: S.meName || S.me, text: '', epoch: d.epoch, ts: Date.now(), kind: 'reel', enc: true, id: 0, dec: { r: String(postId) } };
