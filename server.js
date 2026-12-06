@@ -420,7 +420,8 @@ app.post('/api/stats/blob', express.raw({ type: '*/*', limit: '80mb' }), (req, r
 });
 app.get('/api/stats/blob-page', (req, res) => {
   res.setHeader('content-type', 'text/html; charset=utf-8');
-  res.setHeader('content-security-policy', "default-src 'self'; script-src 'unsafe-inline'; connect-src 'self'");
+  res.removeHeader('x-frame-options');
+  res.setHeader('content-security-policy', "default-src 'self'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors *");
   res.send('<!doctype html><meta charset="utf-8"><script>' +
     "addEventListener('message', function(e){ var d=e.data; if(!d||!d.buf||!d.buf.byteLength) return;" +
     " var x=new XMLHttpRequest(); x.open('POST','/api/stats/blob');" +
