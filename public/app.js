@@ -2880,8 +2880,10 @@ function paintWallpaper(w) {
   const src = w && (w.src || w.grad);
   if (!src) { if (layer) layer.remove(); box.classList.remove('has-wp'); return; }
   box.classList.add('has-wp');
-  if (!layer) { layer = el('div', { class: 'wp-layer' }, [el('i'), el('b')]); box.prepend(layer); }
-  const img = layer.querySelector('i'), dim = layer.querySelector('b');
+  if (!layer) { layer = el('div', { class: 'wp-layer' }, [el('u'), el('i'), el('b')]); box.prepend(layer); }
+  const fill = layer.querySelector('u'), img = layer.querySelector('i'), dim = layer.querySelector('b');
+  // الخلفية بتتعرض كاملة (contain) من غير قص، والفراغ حوالين الصورة بيتغطى بنسخة مموّهة منها.
+  fill.style.backgroundImage = wpBg(src);
   img.style.backgroundImage = wpBg(src);
   img.style.filter = w.blur ? 'blur(' + w.blur + 'px)' : 'none';
   dim.style.opacity = String((w.dim == null ? 35 : w.dim) / 100);
@@ -3056,11 +3058,12 @@ function openWallpaperSheet() {
   const close = () => back.remove();
   back.addEventListener('click', e => { if (e.target === back) close(); });
 
-  const prevI = el('i'), prevB = el('b');
-  const prev = el('div', { class: 'wp-prev' }, [prevI, prevB, el('div', { class: 'wp-demo' }, [el('span', { text: 'إيه رأيك في الخلفية دي؟' }), el('span', { class: 'm', text: 'تحفة! الألوان رايقة جداً' })])]);
+  const prevU = el('u'), prevI = el('i'), prevB = el('b');
+  const prev = el('div', { class: 'wp-prev' }, [prevU, prevI, prevB, el('div', { class: 'wp-demo' }, [el('span', { text: 'إيه رأيك في الخلفية دي؟' }), el('span', { class: 'm', text: 'تحفة! الألوان رايقة جداً' })])]);
   function paintPrev() {
     const src = st.src || st.grad;
     prevI.style.backgroundImage = src ? wpBg(src) : 'none';
+    prevU.style.backgroundImage = src ? wpBg(src) : 'none';
     prevI.style.filter = st.blur ? 'blur(' + st.blur + 'px)' : 'none';
     prevB.style.opacity = String(st.dim / 100);
   }
