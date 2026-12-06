@@ -60,3 +60,7 @@
 - Isolated390/DPR3 Slow3G+CPU6 median FCP5.620 ->1.524s (three runs each), LCP10.656 ->10.480s (effectively unchanged). Earlier first paint only, not authenticated usable-app timing. Resource requests35 ->29.
 - Resource-only transfer437.5 ->404.2KB excludes navigation HTML. CSS moved into HTML, so this is NOT evidence of total-byte savings. Document-inclusive weights remain open.
 - Ten-minute hidden/frozen test incomplete due retained browser process loss during idle. Do not call cold start/resume passed. Real Android kill/restart and authenticated reconnect remain unverified.
+
+## 2026-12-06 09:47 optional-feature deferral
+- `f9c92c2` live390/768 inspected. Stories/groups/reels-shell/publish-shell load in order before authenticated interactive entry, not on signed-out login. Retry-safe loader,7 regression checks,full suite exit0. Authenticated startup/socket/contacts/groups/stories/reels/direct-reels/publish navigation checked read-only. No account/content mutations.6users/197posts unchanged.
+- Three isolated390/DPR3 Slow3G+CPU6 runs: median FCP1.500 ->1.512s (no gain); LCP10.424 ->9.968s (small/variable, no decisive visible win). Median document bytes53205 ->53190; total including document457417 ->432081bytes(~5.5% less); resource requests29 ->26; JS errors0. Eventual login still downloads deferred feature code, so do not call this a total authenticated-session byte reduction.
