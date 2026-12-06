@@ -11,7 +11,7 @@
   mp.style.strokeDasharray=Lp+' '+Lp;mp.style.strokeDashoffset=Lp;
   function nearest(x,y,a,b){var best=1e9,bl=a;for(var l=a;l<=b;l+=3){var p=mp.getPointAtLength(l),d=Math.hypot(p.x-x,p.y-y);if(d<best){best=d;bl=l}}return bl}
   var fc=nearest(705,362,Lp*.3,Lp*.8)/Lp, fx=nearest(518,288,0,fc*Lp)/Lp;   // الوصول للشخص التاني / أول مرور في النص
-  var T0=600,D1=800,D2=600,hd=$('hd'),cross=document.querySelector('.cross'),lit=false,crossed=false,t0=null;
+  var T0=240,D1=320,D2=240,hd=$('hd'),cross=document.querySelector('.cross'),lit=false,crossed=false,t0=null;
   function ease(u){return u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2}
   function out(u){return 1-Math.pow(1-u,3)}
   function setP(p){mp.style.strokeDashoffset=Lp*(1-p);var q=mp.getPointAtLength(p*Lp);hd.setAttribute('cx',q.x);hd.setAttribute('cy',q.y)}
@@ -19,20 +19,20 @@
   function lightUp(){if(lit)return;lit=true;svg.classList.add('lit')}
   function frame(now){
     if(t0===null)t0=now;var t=now-t0;
-    fade($('pd'),0,1,900,t-300);
-    fade($('dr'),0,1,900,t-300);
+    fade($('pd'),0,1,360,t-120);
+    fade($('dr'),0,1,360,t-120);
     var p=0;
     if(t>T0){p=t<T0+D1?fc*ease((t-T0)/D1):(t<T0+D1+D2?fc+(1-fc)*out((t-T0-D1)/D2):1)}
     setP(p);
     hd.setAttribute('opacity',p>0&&p<1?Math.min(1,(t-T0)/200):Math.max(0,1-(t-T0-D1-D2)/300));
     if(!crossed&&p>=fx){crossed=true;cross.classList.add('go')}
     if(t>=T0+D1){            // اتوصلوا: الشخصيتين تنوّر
-      var u=Math.min((t-T0-D1)/600,1);
+      var u=Math.min((t-T0-D1)/240,1);
       $('pl').setAttribute('opacity',u);$('pd').setAttribute('opacity',1-u);$('dr').setAttribute('opacity',1-u);
-      var f=u<1?Math.sin(u*Math.PI):Math.max(0,.35-(t-T0-D1-600)/1400*.35);
+      var f=u<1?Math.sin(u*Math.PI):Math.max(0,.35-(t-T0-D1-240)/560*.35);
       $('fa').setAttribute('opacity',f);$('fb').setAttribute('opacity',f);
       lightUp()}
-    if(t<T0+D1+D2+700)requestAnimationFrame(frame);else svg.classList.add('done')}
+    if(t<T0+D1+D2+280)requestAnimationFrame(frame);else svg.classList.add('done')}
   if(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches){setP(1);$('pl').setAttribute('opacity',1);hd.setAttribute('opacity',0);svg.classList.add('done')}
   else requestAnimationFrame(frame);
   var done=false, ready=false, born=Date.now();
@@ -50,7 +50,7 @@
     close();
   }
   setInterval(check,250);
-  document.querySelector('.sw').addEventListener('animationend',function(){setTimeout(function(){ready=true;check()},600)});
-  setTimeout(function(){ready=true},3200);
+  document.querySelector('.sw').addEventListener('animationend',function(){setTimeout(function(){ready=true;check()},240)});
+  setTimeout(function(){ready=true},2400);
   s.addEventListener('click',function(){ready=true;check()});
 })();
