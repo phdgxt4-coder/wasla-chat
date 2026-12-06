@@ -344,3 +344,8 @@
 - Railway volume backups exist and can be scheduled, but are gated to paid plans (https://docs.railway.com/volumes/backups).
 - Free and reachable today: his own Google Drive (15 GB, needs a one-time account connection, covers DB and uploads), a private GitHub repo with the vault token (uploads only, privacy cost, history growth), a Telegram bot (50 MB per file, 56 messages a night).
 - Decision left with the parent: connect Drive for a nightly backup including the database, or a private-repo uploads-only mirror. Nothing was uploaded or changed.
+
+## Reel upload keeps running in the background (17c968e)
+- The publish iframe stays alive (hidden) when he leaves it mid-upload; a circular ring (#pubRing) shows the real XHR upload.onprogress percentage. Tap the ring to return. Network or session failure shows a red "!" ring plus a plain message; he taps and presses publish again (restarts that upload, the file stays selected).
+- Live proof at 390 (as @amr): a slow-link simulation of upload.onprogress (real post still sent) kept climbing 30% to 60% while he went explore then chat, then the post landed (id 260, deleted afterwards). On the real link a 17 MB file finishes under 0.25 s, so a real climb cannot be sampled.
+- Not done: true resume from a partial offset (needs a chunked server endpoint).
