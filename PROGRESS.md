@@ -379,3 +379,10 @@
 - The message sheet now has تحويل next to رد and نسخ. It opens a list of my rooms (pending invites excluded); picking one re-encrypts the text with that room's key and posts it there, so the message is sealed twice by two different room keys and the server never sees either copy.
 - Live proof at 390 as @amr: the sheet listed both rooms (ع, عمرو), picking عمرو posted the copy next to the source. Test messages deleted and hidden afterwards; the room is back to its one-line empty state.
 - Not built in this sheet yet: حفظ, and forwarding a photo or voice note (only text carries the payload right now).
+
+## Groups: group wallpaper, admin-only (2f8ccfc, 26df71a)
+- A "خلفية الجروب" section in the group settings tab with the line "بتتغير عند كل الأعضاء": eight presets plus "افتراضي". Only an admin can tap one (the settings endpoint was already admin-gated); a plain member sees the same section read-only with "المشرف بس هو اللي بيغيّرها".
+- What is stored is a token (`p1`..`p8`, or null) in a new `chat_groups.wallpaper` column, validated server side. No CSS, no images and no user text reach the server, so the wallpaper cannot carry a payload.
+- The message area takes the gradient on every device the moment the group details are re-read (the settings save already broadcasts a members event).
+- Live proof at 390 and at 768 as @amr: the section appears with nine swatches, tapping one applied `gw-p3` and the area turned the brown gradient, the header/start card/bubbles/composer stayed readable (`/downloads/cloud-browser-20261206-2025025.png` and `-202615.png`). Reset to "افتراضي" afterwards and the class is gone.
+- The first set of gradients was too dark to read as a wallpaper on the dark theme, so the presets were brightened (26df71a) and re-proven.
