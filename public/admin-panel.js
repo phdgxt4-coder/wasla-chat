@@ -100,6 +100,21 @@
       }).join('');
       $('stories').innerHTML = '<table><tr><th>#</th><th>صاحب القصة</th><th>النوع</th><th>النص</th><th></th></tr>' +
         (stories || '<tr><td colspan="5">مفيش قصص</td></tr>') + '</table>';
+      var reels = (x.d && x.d.reels) || { total: 0, sources: [] };
+      var blocks = (reels.sources || []).map(function (src) {
+        var label = src.handle ? '@' + esc(src.handle) : 'من غير مصدر';
+        var rows = (src.posts || []).map(function (r) {
+          return '<tr><td>' + r.id + '</td><td>' + esc(r.source_video_id || '') + '</td><td>' +
+            esc((r.body || '').slice(0, 70)) + '</td><td>' + dt(r.created_at) + '</td><td>' +
+            '<button class="danger" data-p="' + r.id + '">حذف</button></td></tr>';
+        }).join('');
+        return '<details' + (src.count <= 40 ? ' open' : '') + '><summary>' + label + ' — ' + src.count + ' ريل' +
+          (src.handle ? ' <button class="danger" data-src="' + esc(src.handle) + '">حذف ريلز الحساب ده</button>' : '') +
+          '</summary><table><tr><th>#</th><th>فيديو تيك توك</th><th>الوصف</th><th>التاريخ</th><th></th></tr>' +
+          (rows || '<tr><td colspan="5">مفيش</td></tr>') + '</table></details>';
+      }).join('');
+      $('reels').innerHTML = '<div class="row"><small>إجمالي الريلز: ' + (reels.total || 0) + ' — ' +
+        (reels.sources || []).length + ' حساب مصدر</small></div>' + (blocks || '<small>مفيش ريلز</small>');
     });
   }
 
@@ -116,6 +131,14 @@
     if (d.s) {
       if (!confirm('حذف القصة ' + d.s + '؟')) return;
       api('/stories/' + d.s, { method: 'DELETE' }).then(function () { msg('اتمسحت القصة ' + d.s); all(); });
+    }
+    if (d.src) {
+      if (!confirm('حذف كل ريلز @' + d.src + '؟')) return;
+      if (!confirm('تأكيد تاني: حذف كل ريلز @' + d.src + ' نهائيًا؟')) return;
+      api('/reels/source/' + encodeURIComponent(d.src), { method: 'DELETE' }).then(function (x) {
+        msg(x.s === 200 ? ('اتمسح ' + ((x.d && x.d.deleted) || 0) + ' ريل') : ('مش اتمسح (' + x.s + ')'));
+        all();
+      });
     }
     if (d.delgroup) {
       var gg = d.delgroup.split('|');

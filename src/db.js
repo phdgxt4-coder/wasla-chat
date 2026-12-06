@@ -26,6 +26,9 @@ const USER_COLUMNS = {
 // Post columns added later: video posts keep only an external link.
 const POST_COLUMNS = {
   surface: 'TEXT',
+  source_handle: 'TEXT',
+  source_video_id: 'TEXT',
+  source_batch: 'TEXT',
   music_start: 'INTEGER NOT NULL DEFAULT 0',
   music_len: 'INTEGER NOT NULL DEFAULT 30',
   video_url: 'TEXT',

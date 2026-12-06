@@ -411,7 +411,7 @@ const blobTokOk = (req) => {
 };
 app.options('/api/stats/blob', (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Headers', 'x-blob-key, x-caption, content-type');
+  res.setHeader('Access-Control-Allow-Headers', 'x-blob-key, x-caption, x-src-handle, x-src-id, x-src-batch, content-type');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.status(204).end();
 });
@@ -422,7 +422,14 @@ app.post('/api/stats/blob', express.raw({ type: '*/*', limit: '80mb' }), (req, r
   try { fs.mkdirSync(BLOB_DIR, { recursive: true }); } catch (_) {}
   const name = Date.now().toString(36) + '-' + crypto.randomBytes(4).toString('hex') + '.mp4';
   fs.writeFileSync(path.join(BLOB_DIR, name), buf);
-  try { fs.writeFileSync(path.join(BLOB_DIR, name + '.txt'), String(req.get('x-caption') || '').slice(0, 400)); } catch (_) {}
+  try {
+    fs.writeFileSync(path.join(BLOB_DIR, name + '.txt'), JSON.stringify({
+      caption: String(req.get('x-caption') || '').slice(0, 400),
+      handle: String(req.get('x-src-handle') || '').replace(/^@/, '').slice(0, 60),
+      videoId: String(req.get('x-src-id') || '').replace(/[^0-9]/g, '').slice(0, 30),
+      batch: String(req.get('x-src-batch') || '').slice(0, 40)
+    }));
+  } catch (_) {}
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.json({ ok: true, name, bytes: buf.length, sha256: crypto.createHash('sha256').update(buf).digest('hex') });
 });
@@ -433,7 +440,7 @@ app.get('/api/stats/blob-page', (req, res) => {
   res.send('<!doctype html><meta charset="utf-8"><script>' +
     "addEventListener('message', function(e){ var d=e.data; if(!d||!d.buf||!d.buf.byteLength) return;" +
     " var x=new XMLHttpRequest(); x.open('POST','/api/stats/blob');" +
-    " x.setRequestHeader('x-blob-key', d.key||''); x.setRequestHeader('x-caption', d.caption||''); x.setRequestHeader('content-type','application/octet-stream');" +
+    " x.setRequestHeader('x-blob-key', d.key||''); x.setRequestHeader('x-caption', d.caption||''); x.setRequestHeader('x-src-handle', d.handle||''); x.setRequestHeader('x-src-id', d.videoId||''); x.setRequestHeader('x-src-batch', d.batch||''); x.setRequestHeader('content-type','application/octet-stream');" +
     " x.onload=function(){ parent.postMessage({ok:true, body:String(x.responseText).slice(0,300)}, '*'); };" +
     " x.onerror=function(){ parent.postMessage({ok:false, err:'xhr', status:x.status}, '*'); };" +
     " x.send(d.buf); });" +
@@ -443,7 +450,7 @@ app.get('/api/stats/blob-page', (req, res) => {
 app.get('/api/stats/blobs', (req, res) => {
   if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
   let names = [];
-  try { names = fs.readdirSync(BLOB_DIR).filter(n2 => n2.endsWith('.mp4')).map(n2 => { let cap = ''; try { cap = fs.readFileSync(path.join(BLOB_DIR, n2 + '.txt'), 'utf8'); } catch (_) {} return { name: n2, bytes: fs.statSync(path.join(BLOB_DIR, n2)).size, caption: cap }; }).sort((a, b) => a.name.localeCompare(b.name)); } catch (_) {}
+  try { names = fs.readdirSync(BLOB_DIR).filter(n2 => n2.endsWith('.mp4')).map(n2 => { let meta = {}; try { meta = JSON.parse(fs.readFileSync(path.join(BLOB_DIR, n2 + '.txt'), 'utf8')); } catch (_) {} return { name: n2, bytes: fs.statSync(path.join(BLOB_DIR, n2)).size, caption: meta.caption || '', handle: meta.handle || '', videoId: meta.videoId || '', batch: meta.batch || '' }; }).sort((a, b) => a.name.localeCompare(b.name)); } catch (_) {}
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.json({ blobs: names });
 });
@@ -1500,7 +1507,11 @@ app.post('/api/posts/video', requireUser, rawVideo, async (req, res) => {
   const clip = postClip(req.query.music_start, req.query.music_len);
   const vt = uploadToken(req);
   if (vt && cancelledUploads.has(vt)) { cancelledUploads.delete(vt); return log('video upload cancelled by client, post skipped: ' + req.me.id); }
-  const info = db.run("INSERT INTO posts (user_id, kind, body, file, video_url, video_host, surface, created_at, music_track_id, music_start, music_len) VALUES (?, 'video', ?, NULL, ?, ?, ?, ?, ?, ?, ?)", req.me.id, caption || '', up.url, up.provider, surface, Date.now(), musicId, clip.start, clip.len);
+  // مصدر الفيديو (حساب تيك توك ورقم الفيديو والدفعة) بيتسجل على صف المنشور نفسه.
+  const srcHandle = String(req.query.src_handle || '').slice(0, 60).replace(/^@/, '');
+  const srcId = String(req.query.src_id || '').replace(/[^0-9]/g, '').slice(0, 30);
+  const srcBatch = String(req.query.src_batch || '').slice(0, 40);
+  const info = db.run("INSERT INTO posts (user_id, kind, body, file, video_url, video_host, surface, created_at, music_track_id, music_start, music_len, source_handle, source_video_id, source_batch) VALUES (?, 'video', ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", req.me.id, caption || '', up.url, up.provider, surface, Date.now(), musicId, clip.start, clip.len, srcHandle || null, srcId || null, srcBatch || null);
   postTags.saveTags(db, Number(info.lastInsertRowid), caption || '');
   res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
 });

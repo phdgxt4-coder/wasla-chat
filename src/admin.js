@@ -213,9 +213,30 @@ function mount(app, { db, requireUser, removeAccountData }) {
 
   // ===== مراجعة المحتوى =====
   app.get(base + '/api/content', gate, (req, res) => {
-    const posts = db.all('SELECT p.id, p.body, p.created_at, u.username FROM posts p JOIN users u ON u.id = p.user_id ORDER BY p.id DESC LIMIT 50');
+    const rows = db.all(`SELECT p.id, p.kind, p.body, p.created_at, COALESCE(p.surface, 'feed') AS surface,
+        p.source_handle, p.source_video_id, p.source_batch, u.username
+      FROM posts p JOIN users u ON u.id = p.user_id ORDER BY p.id DESC LIMIT 400`);
+    const isReel = (r) => r.kind === 'video' && r.surface === 'reels';
+    const posts = rows.filter(r => !isReel(r)).slice(0, 50);
+    const reels = rows.filter(isReel);
+    const bySource = new Map();
+    for (const r of reels) {
+      const key = r.source_handle || '';
+      if (!bySource.has(key)) bySource.set(key, []);
+      bySource.get(key).push(r);
+    }
+    const sources = [...bySource.entries()].map(([handle, list]) => ({ handle, count: list.length, posts: list.slice(0, 200) }))
+      .sort((a, b) => b.count - a.count);
     const stories = db.all('SELECT s.id, s.kind, s.text, s.caption, s.created_at, u.username FROM stories s JOIN users u ON u.id = s.user_id ORDER BY s.id DESC LIMIT 50');
-    res.json({ posts, stories });
+    res.json({ posts, stories, reels: { total: reels.length, sources } });
+  });
+
+  // حذف كل ريلز حساب مصدر واحد مرة واحدة.
+  app.delete(base + '/api/reels/source/:handle', gate, (req, res) => {
+    const handle = String(req.params.handle || '').replace(/^@/, '').slice(0, 60);
+    const rows = db.all("SELECT id FROM posts WHERE kind = 'video' AND COALESCE(surface, 'feed') = 'reels' AND COALESCE(source_handle, '') = ?", handle);
+    for (const r of rows) db.run('DELETE FROM posts WHERE id = ?', r.id);
+    res.json({ ok: true, deleted: rows.length, handle });
   });
 
   app.delete(base + '/api/posts/:id', gate, (req, res) => {
@@ -278,8 +299,9 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--muted);font-size:13px;
 <h2>قياس سحب تيك توك</h2><div id="probe"></div>
 <h2>المستخدمون</h2><div id="users"></div>
 <h2>الجروبات</h2><div id="groups"></div>
-<h2>المنشورات</h2><div id="posts"></div>
 <h2>القصص</h2><div id="stories"></div>
+<h2>المنشورات العادية</h2><div id="posts"></div>
+<h2>الريلز</h2><div id="reels"></div>
 <script src="/a/${t}/panel.js" defer></script>
 </body></html>`;
 }
