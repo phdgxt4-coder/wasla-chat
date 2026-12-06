@@ -2312,15 +2312,8 @@ function reelCard(m) {
     const v = document.createElement('video');
     v.className = 'reel-card-video';
     v.src = p.video || ''; v.loop = true; v.muted = true; v.setAttribute('playsinline', ''); v.preload = 'metadata';
-    // البوستر بيتحط بس لو اتحمّل صورة فعلاً: لينك بيفشل أو بيرجع صفحة خطأ بيخلي كروم
-    // يرسم أيقونة صورة مكسورة في ركن الكارت، وأحسن من كده إن الفيديو يعرض أول فريم بتاعه.
     const poster = reelPoster(p.video);
-    if (poster) {
-      const im = new Image();
-      im.onload = () => { if (im.naturalWidth > 0 && im.naturalHeight > 0) v.poster = poster; };
-      im.onerror = () => { /* من غير بوستر */ };
-      im.src = poster;
-    }
+    if (poster) { const im = new Image(); im.onload = () => { v.poster = poster; }; im.src = poster; }
     const play = el('span', { class: 'reel-card-play', text: '▶' });
     v.onclick = () => {
       if (v.paused) { const q = v.play(); if (q && q.catch) q.catch(() => {}); if (play) play.style.display = 'none'; }
