@@ -134,9 +134,10 @@ function startReel(i){
 function togglePause(r){if(WA.justUnlocked())return;if(!WA.active()){paused=false;WA.reclaim();return}paused=WA.toggle();flash(r,paused?"p":"y")}
 
 window.addEventListener("message",function(e){
-  if(e.origin!==location.origin||!e.data)return;
+  if(e.origin!==location.origin||e.source!==window.parent||!e.data)return;
   var d=e.data;
   if(d.wasla==="stop"){WA.stop()}
+  else if(d.wasla==="resume"){if(active>=0)startReel(active)}
   else if(d.wasla==="reel"){var i=state.findIndex(function(x){return Number(x.id)===Number(d.id)});if(i>=0){feed.scrollTo(0,i*feed.clientHeight);setActive(i)}}
 });
 async function load(which){
