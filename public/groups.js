@@ -268,7 +268,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       el('b', { text: gd.name }),
       el('small', { class: 'muted', text: 'مجموعة · ' + gd.members.filter(x => !x.pending).length + ' عضو' }),
       gd.role === 'admin' && !gd.description ? el('button', { class: 'gi-link', type: 'button', text: 'ضيف وصف للمجموعة', onclick: setDescription }) : null,
-      gd.role === 'admin' ? el('button', { class: 'gi-pill', type: 'button', text: 'ضيف أعضاء', onclick: () => { G.tab = 'members'; openMembers(); } }) : null,
+      (gd.role === 'admin' || gd.role === 'mod') ? el('button', { class: 'gi-pill', type: 'button', text: 'ضيف أعضاء', onclick: () => { G.tab = 'members'; openMembers(); } }) : null,
       (gd.role === 'admin' || gd.invitePerm === 'all') ? el('button', { class: 'gi-pill', type: 'button', text: 'ابعت دعوة برابط', onclick: () => { G.tab = 'settings'; openMembers(); } }) : null,
     ]) : null;
     box.replaceChildren(...[startCard].filter(Boolean), ...list.map(m => {
@@ -300,7 +300,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       const row = el('div', { class: 'row ' + (mine ? 'mine' : 'theirs') }, [bubble]);
       if (m.id) {
         const d = G.detail.get(id);
-        const isAdmin = d && d.role === 'admin';
+        const isAdmin = d && (d.role === 'admin' || d.role === 'mod');
         const kids = [];
         if (!m.deleted && typeof m.dec === 'string' && m.dec) {
           kids.push(el('button', { type: 'button', class: 'act', text: 'رد', onclick: () => startReply(m) }));
@@ -629,7 +629,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       const q = el('input', { id: 'giSearch', class: 'input gi-search', type: 'search', placeholder: 'دوّر في الأعضاء', value: G.memQ });
       q.addEventListener('input', () => { G.memQ = q.value; paintMembers(); });
       body.push(q);
-      if (admin) {
+      if (admin || d.role === 'mod') {
         const here = new Set(d.members.map(m => m.username));
         const options = S.contacts.filter(c => !c.isBot && !here.has(c.username));
         if (options.length) {
@@ -716,11 +716,12 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     box.replaceChildren(...rows.map(m => el('div', { class: 'grp-mem' }, [
       el('span', { class: 'avatar sm', text: initial(m.username) }),
       el('b', { class: 'linkish', text: atUser(m.username) + (m.username === S.me ? ' (أنت)' : '') + (m.pending ? ' (طلب انضمام)' : ''), onclick: () => openProfile(m.username) }),
-      m.role === 'admin' && !m.pending ? el('span', { class: 'gi-badge', text: 'مشرف المجموعة' }) : null,
+      m.role === 'admin' && !m.pending ? el('span', { class: 'gi-badge admin', text: 'أدمن' }) : null,
+      m.role === 'mod' && !m.pending ? el('span', { class: 'gi-badge', text: 'مشرف' }) : null,
       admin && m.pending ? btn('قبول', () => approve(m)) : null,
       admin && m.pending ? btn('رفض', () => removeMember(m.username), true) : null,
-      admin && !m.pending && m.role !== 'admin' ? btn('خليه مشرف', () => makeAdmin(m.username), true) : null,
-      admin && !m.pending && m.role === 'admin' && m.username !== S.me ? btn('شيل الإشراف', () => demote(m.username), true) : null,
+      admin && !m.pending && m.role === 'member' && m.username !== S.me ? btn('خليه مشرف', () => makeAdmin(m.username), true) : null,
+      admin && !m.pending && m.role === 'mod' ? btn('شيل الإشراف', () => demote(m.username), true) : null,
       admin && !m.pending && m.role !== 'admin' ? btn('شيله', () => removeMember(m.username), true) : null,
     ])));
     if (!rows.length) box.append(el('p', { class: 'muted', text: 'مفيش حد بالاسم ده.' }));
@@ -739,7 +740,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   }
   async function demote(username) {
     try { await api('DELETE', `/api/groups/${G.open}/admins/${encodeURIComponent(username)}`); await afterChange(); }
-    catch (e) { toast(e && e.data && e.data.error === 'last_admin' ? 'لازم يفضل مشرف واحد على الأقل' : gErr(e)); }
+    catch (e) { toast(e && e.data && e.data.error === 'cannot_touch_admin' ? 'مشرف المجموعة مش بيتشالش' : gErr(e)); }
   }
   async function toggleMute() {
     const d = G.detail.get(G.open);

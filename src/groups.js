@@ -93,6 +93,9 @@ function mount(app, deps) {
   const gid = v => { const n = Number(v); return Number.isSafeInteger(n) && n > 0 ? n : 0; };
   const member = (groupId, userId) => db.get('SELECT role, pending FROM group_members WHERE group_id = ? AND user_id = ?', groupId, userId);
   const activeMember = (groupId, userId) => { const m = member(groupId, userId); return m && !m.pending ? m : null; };
+  // Three levels: admin (the group owner, one only) > mod (مشرف) > member.
+  const isAdmin = m => !!m && !m.pending && m.role === 'admin';
+  const canModerate = m => !!m && !m.pending && (m.role === 'admin' || m.role === 'mod');
   const activeIds = groupId => db.all('SELECT user_id FROM group_members WHERE group_id = ? AND pending = 0', groupId).map(r => r.user_id);
   const userByName = name => db.get('SELECT id, username, name, pub_key FROM users WHERE username = ? AND is_bot = 0', cleanUsername(name));
   const wsAll = (groupId, payload, exceptId) => { for (const id of activeIds(groupId)) if (id !== exceptId) sendTo(id, payload); };
@@ -289,7 +292,7 @@ function mount(app, deps) {
     if (!m) return res.status(404).json({ error: 'not_found' });
     const me = activeMember(id, req.me.id);
     // Delete for everyone: your own message, or any message if you are an admin.
-    if (m.from_id !== req.me.id && me.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
+    if (m.from_id !== req.me.id && !canModerate(me)) return res.status(403).json({ error: 'forbidden' });
     db.run("UPDATE group_messages SET deleted_at = ?, text = 'AA==', file = NULL WHERE id = ?", Date.now(), mid);
     db.run('DELETE FROM group_reactions WHERE message_id = ?', mid);
     if (m.file && removeBlob && fileInUse && !fileInUse(m.file)) removeBlob(m.file);
@@ -339,7 +342,7 @@ function mount(app, deps) {
     const id = gid(req.params.id);
     const me = id ? activeMember(id, req.me.id) : null;
     if (!me) return res.status(404).json({ error: 'not_found' });
-    if (me.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
+    if (!canModerate(me)) return res.status(403).json({ error: 'forbidden' });
     const u = userByName(req.body && req.body.username);
     if (!u || !u.pub_key || !isContact(req.me.id, u.id) || isBlockedEither(req.me.id, u.id)) return res.status(400).json({ error: 'bad_member' });
     if (member(id, u.id) && !member(id, u.id).pending) return res.status(409).json({ error: 'already_member' });
@@ -520,8 +523,10 @@ function mount(app, deps) {
     if (!me) return res.status(404).json({ error: 'not_found' });
     if (me.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
     const u = userByName(req.params.username);
-    if (!u || !activeMember(id, u.id)) return res.status(404).json({ error: 'not_found' });
-    db.run("UPDATE group_members SET role = 'admin' WHERE group_id = ? AND user_id = ?", id, u.id);
+    const t = u ? activeMember(id, u.id) : null;
+    if (!t) return res.status(404).json({ error: 'not_found' });
+    if (t.role === 'admin') return res.status(403).json({ error: 'cannot_touch_admin' });
+    db.run("UPDATE group_members SET role = 'mod' WHERE group_id = ? AND user_id = ?", id, u.id);
     res.json({ ok: true });
   });
 
@@ -532,8 +537,8 @@ function mount(app, deps) {
     if (me.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
     const u = userByName(req.params.username);
     const t = u ? activeMember(id, u.id) : null;
-    if (!t || t.role !== 'admin') return res.status(404).json({ error: 'not_found' });
-    if (db.get("SELECT COUNT(*) AS n FROM group_members WHERE group_id = ? AND pending = 0 AND role = 'admin'", id).n < 2) return res.status(400).json({ error: 'last_admin' });
+    if (!t) return res.status(404).json({ error: 'not_found' });
+    if (t.role === 'admin') return res.status(403).json({ error: 'cannot_touch_admin' });
     db.run("UPDATE group_members SET role = 'member' WHERE group_id = ? AND user_id = ?", id, u.id);
     wsAll(id, { type: 'group_event', groupId: id, event: 'members' }, req.me.id);
     res.json({ ok: true });
@@ -543,7 +548,7 @@ function mount(app, deps) {
     const id = gid(req.params.id);
     const me = id ? activeMember(id, req.me.id) : null;
     if (!me) return res.status(404).json({ error: 'not_found' });
-    if (me.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
+    if (!canModerate(me)) return res.status(403).json({ error: 'forbidden' });
     const mid = req.body && req.body.messageId ? gid(req.body.messageId) : 0;
     if (mid && !db.get('SELECT 1 AS x FROM group_messages WHERE id = ? AND group_id = ? AND deleted_at IS NULL', mid, id)) return res.status(404).json({ error: 'not_found' });
     db.run('UPDATE chat_groups SET pinned_id = ? WHERE id = ?', mid || null, id);
