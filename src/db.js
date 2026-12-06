@@ -340,6 +340,8 @@ function openDatabase(file) {
   // Greeting rows get their own text (admin sends can carry a custom line).
   const grHave = new Set(all0(db, 'PRAGMA table_info(greetings)').map(r => r.name));
   if (!grHave.has('title')) db.exec('ALTER TABLE greetings ADD COLUMN title TEXT');
+  if (!grHave.has('scene')) db.exec('ALTER TABLE greetings ADD COLUMN scene INTEGER');
+  if (!grHave.has('started_at')) db.exec('ALTER TABLE greetings ADD COLUMN started_at INTEGER');
 
   // Moderation: reports get a handled flag for the owner dashboard.
   const repHave = new Set(all0(db, 'PRAGMA table_info(reports)').map(r => r.name));

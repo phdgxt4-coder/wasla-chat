@@ -360,6 +360,8 @@ function recDone() {
   $('#recKeyVal').textContent = '';
   $('#recConfirm').value = '';
   const cb = S.recKeyDone; S.recKeyDone = null;
+  // نفس اللمسة دي هي اللي بتبدأ صوت التحية
+  if (window.WaslaGate) window.WaslaGate.prime();
   if (cb) cb();
 }
 // After sign-up: the account exists and the session is open. Offer the optional email code step.
@@ -381,6 +383,7 @@ async function mailResend() {
   } catch (e) { $('#mailErr').textContent = errText(e); }
 }
 async function mailConfirm() {
+  if (window.WaslaGate) window.WaslaGate.prime();
   const code = $('#mailCode').value.trim();
   $('#mailErr').textContent = '';
   if (!/^\d{6}$/.test(code)) return ($('#mailErr').textContent = 'الكود 6 أرقام');
@@ -559,7 +562,7 @@ function enterApp() {
   }
   showOnly('app');
   // بوابة التحية: أول فتح للحساب أو تحية من الإدارة. البوابة فوق كل الشاشات وبتتقفل على السيرفر.
-  greetingGate();
+  if (window.WaslaGate) window.WaslaGate.show();
   const getApp = $('#getAppBtn');
   if (getApp) getApp.classList.toggle('hidden', !/android/i.test(navigator.userAgent || ''));
   // A screen can be opened straight from a link (?tab=explore|reels|chat|me), like the tab bar on /publish.
