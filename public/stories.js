@@ -109,8 +109,16 @@
   var first = function (u) { return String(nm(u)).trim().charAt(0) || '؟'; };
   var hash = function (s) { var h = 0; s = String(s); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; };
   var colOf = function (u) { return COL[hash(u.id) % COL.length]; };
+  var safePhotoUrl = function (value) {
+    if (typeof value !== 'string') return '';
+    try {
+      var url = new URL(value, window.location.origin);
+      return url.origin === window.location.origin && /^\/uploads\/[a-f0-9]{32}\.(?:jpg|png|gif|webp)$/.test(url.pathname) ? url.pathname : '';
+    } catch (_) { return ''; }
+  };
   var setAv = function (el, u) {
-    if (u.avatar) { el.style.background = "url('" + u.avatar.replace(/'/g, '%27') + "') center/cover"; el.textContent = ''; }
+    var photo = safePhotoUrl(u.avatar);
+    if (photo) { el.style.background = 'url("' + photo + '") center/cover'; el.textContent = ''; }
     else { el.style.background = colOf(u); el.textContent = first(u); }
   };
   function ago(t) {
@@ -183,7 +191,8 @@
     var list = (MINE ? [MINE] : []).concat(others());
     list.forEach(function (g) {
       var l = g.stories[g.stories.length - 1], seen = g.stories.every(function (s) { return s.viewed; }), mine = g === MINE;
-      var bgs = l.media ? "url('" + l.media + "')" : G[l.bg || 0];
+      var photo = safePhotoUrl(l.media);
+      var bgs = photo ? 'url("' + photo + '")' : G[l.bg || 0];
       h += '<div class="ws-c" data-id="' + esc(g.user.id) + '" style="background:' + bgs + ' center/cover"><div class="ws-rg' + (seen ? ' sn' : '') + '"><div class="ws-av" data-av="' + esc(g.user.id) + '"></div></div>' +
         (l.music_url ? '<span class="ws-mi">🎵</span>' : '') + (g.stories.length > 1 ? '<span class="ws-n">' + g.stories.length + ' قصص</span>' : '') +
         '<b>' + (mine ? 'قصتك' : esc(nm(g.user))) + '</b></div>';
@@ -274,10 +283,10 @@
     L.classList.add('on'); show();
   }
   function show() {
-    var s = U.stories[si], me = U === MINE, stg = $('wsS');
-    L.style.setProperty('--im', s.media ? "url('" + s.media + "')" : 'none');
-    L.style.background = s.media ? '#05080f' : G[s.bg || 0];
-    stg.style.background = s.media ? '#000' : G[s.bg || 0];
+    var s = U.stories[si], me = U === MINE, stg = $('wsS'), photo = safePhotoUrl(s.media);
+    L.style.setProperty('--im', photo ? 'url("' + photo + '")' : 'none');
+    L.style.background = photo ? '#05080f' : G[s.bg || 0];
+    stg.style.background = photo ? '#000' : G[s.bg || 0];
     window.WaslaLinks.set($('wsX'), s.text || ''); $('wsX').style.display = s.text ? 'block' : 'none';
     $('wsC').innerHTML = s.caption ? '<span>' + window.WaslaLinks.html(esc(s.caption)) + '</span>' : '';
     setAv($('wsA'), U.user); $('wsN').textContent = me ? 'قصتك' : nm(U.user); $('wsM').textContent = ago(s.created_at);
