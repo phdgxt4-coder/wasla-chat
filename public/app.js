@@ -238,7 +238,7 @@ const S = {
   pinnedByPeer: new Map(), pinnedMsgByPeer: new Map(),
   typingUntil: 0, typingFrom: null, typingActive: false, typingStopTimer: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], online: new Set(), connection: 'offline', historyBusy: new Set(), noMore: new Set(), chatOpenedAt: 0,
   feed: [], feedMore: true, feedBusy: false, feedScope: 'all', feedSeq: 0, chatFilter: 'all', openComments: new Set(), profileUser: null,
-  storyGroups: [], storyTimer: null, storyUi: null, storyBusy: false, mode: 'login', resetStep: 1, recording: false, pendingDelete: false,
+  storyGroups: [], storyTimer: null, storyUi: null, mode: 'login', resetStep: 1, recording: false, pendingDelete: false,
 };
 
 async function sharedKey(peer) {
@@ -461,8 +461,8 @@ function enterApp() {
   connect();
   loadContacts();
   if (window.WaslaGroups) window.WaslaGroups.init();
-  // الشات هو أول تاب، فالقصص والفيد بيستنّوا لحد ما الاستكشاف يتفتح فعلاً (أو لينك ?tab=explore يفتحه).
-  if ((S.tab || 'chat') === 'explore') primeExplore();
+  loadStories();
+  if (!S.feed.length) loadFeed(true);
   if (!S.chat) renderContacts();
   refreshBell();
 }
@@ -1770,18 +1770,6 @@ async function storyReply(peer, text) {
   return queueMessage(username, '↩️ رد على قصتك: ' + text);
 }
 
-// القصص والفيد مش بيتبعتوا مع الدخول: بيتطلبوا أول ما تاب الاستكشاف يتفتح، مرة واحدة بس.
-function primeStories() {
-  if (S.storyUi || S.storyBusy) return;
-  S.storyBusy = true;
-  const done = () => { S.storyBusy = false; };
-  loadStories().then(done, done);
-}
-function primeExplore() {
-  if (!S.feed.length && !S.feedBusy) loadFeed(true);
-  primeStories();
-}
-
 async function loadStories() {
   if (!window.WaslaStories || !S.meId) return;
   try {
@@ -2760,9 +2748,7 @@ function showTab(name) {
   // الشاشة بترجع لنفس المكان اللي سبتها فيه، مش لأول القايمة.
   const nextSc = paneScroller(name);
   if (nextSc && scrollMem[name] != null) requestAnimationFrame(() => { try { nextSc.scrollTop = scrollMem[name]; } catch (e) {} });
-  // التحميل الأول بيبدأ قبل الرسم عشان الهيكل (skeleton) يظهر بدل رسالة "مفيش منشورات"،
-  // والحارس بيمنع طلب تاني لو رجع للتاب والطلب لسه ماشي.
-  if (name === 'explore') { primeExplore(); renderFeed(); }
+  if (name === 'explore') { renderFeed(); if (!S.feed.length) loadFeed(true); }
   if (name === 'me' && !S.profileUser) openProfile(S.me);
 }
 
