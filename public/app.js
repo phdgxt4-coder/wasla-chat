@@ -289,7 +289,7 @@ function setMode(mode) {
   $('#forgot').classList.remove('hidden');
   $('#aGo').textContent = mode === 'login' ? 'دخول' : 'اعمل حسابي';
   $('#aPass').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
-  $('#aHint').textContent = mode === 'login' ? '' : 'اسم المستخدم من 3 لـ 20 حرف (إنجليزي صغير، أرقام أو _). الباسورد 8 حروف على الأقل فيه حروف وأرقام.';
+  $('#aHint').textContent = mode === 'login' ? '' : 'اسم المستخدم من 3 لـ 20 حرف (إنجليزي صغير، أرقام أو _). كلمة السر من 8 إلى 64 حرفًا، وتحتوي على حرف إنجليزي ورقم.';
   $('#aErr').textContent = '';
   $('#resetBox').classList.add('hidden');
   $('#mailStep').classList.add('hidden');
@@ -300,12 +300,20 @@ function setMode(mode) {
   $('#aEmail').value = mode === 'signup' ? $('#aEmail').value : '';
   $('#forgotBtn').classList.toggle('hidden', mode !== 'login');
   $('#rememberRow').classList.toggle('hidden', mode !== 'login');
+  $('#rememberHint').classList.toggle('hidden', mode !== 'login');
+  $('#aPass').type = 'password';
+  $('#togglePass').textContent = 'إظهار';
+  $('#togglePass').setAttribute('aria-label', 'إظهار كلمة المرور');
+  $('#togglePass').setAttribute('aria-pressed', 'false');
 }
 
 // Recovery key step: shown once after sign-up (or when creating a key from settings).
 function showRecoveryStep(key, onDone) {
   S.recKeyDone = onDone || null;
   $('#recKeyVal').textContent = key;
+  $('#recConfirm').value = '';
+  $('#recConfirm').setAttribute('aria-invalid', 'false');
+  $('#recDone').disabled = true;
   $('#authForm').classList.add('hidden');
   $('#mailStep').classList.add('hidden');
   $('#recStep').classList.remove('hidden');
@@ -329,8 +337,18 @@ function recDownload() {
   URL.revokeObjectURL(a.href);
 }
 function recDone() {
+  const expected = $('#recKeyVal').textContent.slice(-4).toUpperCase();
+  const entered = $('#recConfirm').value.trim().toUpperCase();
+  if (entered !== expected) {
+    $('#recConfirm').setAttribute('aria-invalid', 'true');
+    $('#recConfirmErr').textContent = 'الأحرف غير مطابقة. راجع آخر 4 أحرف من المفتاح.';
+    $('#recConfirm').focus();
+    return;
+  }
+  $('#recConfirmErr').textContent = '';
   $('#recStep').classList.add('hidden');
   $('#recKeyVal').textContent = '';
+  $('#recConfirm').value = '';
   const cb = S.recKeyDone; S.recKeyDone = null;
   if (cb) cb();
 }
@@ -2784,6 +2802,21 @@ function showTab(name) {
 // ---------- wire up ----------
 function wire() {
   $('#switchBtn').onclick = () => setMode(S.mode === 'login' ? 'signup' : 'login');
+  $('#togglePass').onclick = () => {
+    const showing = $('#aPass').type === 'password';
+    $('#aPass').type = showing ? 'text' : 'password';
+    $('#togglePass').textContent = showing ? 'إخفاء' : 'إظهار';
+    $('#togglePass').setAttribute('aria-label', showing ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور');
+    $('#togglePass').setAttribute('aria-pressed', String(showing));
+  };
+  $('#recConfirm').addEventListener('input', () => {
+    const input = $('#recConfirm');
+    input.value = input.value.toUpperCase().replace(/[^ABCDEFGHJKMNPQRSTUVWXYZ23456789]/g, '').slice(0, 4);
+    const valid = input.value === $('#recKeyVal').textContent.slice(-4).toUpperCase();
+    $('#recDone').disabled = !valid;
+    input.setAttribute('aria-invalid', String(input.value.length === 4 && !valid));
+    if (valid) $('#recConfirmErr').textContent = '';
+  });
   const savedOpenBtn = $('#savedOpen'); if (savedOpenBtn) savedOpenBtn.onclick = openSaved;
   const savedBackBtn = $('#savedBack'); if (savedBackBtn) savedBackBtn.onclick = () => $('#savedScreen').classList.add('hidden');
   const ngBtn = $('#ngGo'); if (ngBtn) ngBtn.onclick = submitNameGate;

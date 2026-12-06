@@ -103,6 +103,7 @@ img{max-width:100%}
 .input:focus-within{border-color:var(--accent);box-shadow:0 0 0 4px rgba(45,212,191,.14)}
 .input input,.input textarea{flex:1;min-width:0;width:100%;border:0;outline:0;background:transparent;padding:12px 0;font-size:1rem}
 .input input::placeholder,textarea::placeholder{color:var(--faint)}
+.pw-toggle{flex:none;min-width:56px;min-height:40px;padding:0 8px;border:0;border-radius:10px;background:transparent;color:var(--accent);font-size:.85rem;font-weight:700}
 .btn{display:block;width:100%;min-height:54px;margin-top:24px;border:0;border-radius:16px;background:var(--accent);color:var(--accent-ink);font-weight:800;font-size:1.05rem;box-shadow:0 8px 24px rgba(45,212,191,.22)}
 .btn:active{transform:scale(.98)}
 .btn:disabled{opacity:.6;cursor:progress}
@@ -623,15 +624,16 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
           <div class="input"><input id="aName" name="name" placeholder="مثال: عمر" maxlength="30" autocomplete="name" required></div>
         </div>
         <div class="field">
-          <label for="aPass">الباسورد</label>
-          <div class="input"><input id="aPass" class="ltr" type="password" name="password" placeholder="••••••••" autocomplete="current-password" maxlength="64" required></div>
+          <label for="aPass">كلمة السر</label>
+          <div class="input"><input id="aPass" class="ltr" type="password" name="password" placeholder="••••••••" autocomplete="current-password" maxlength="64" required><button id="togglePass" class="pw-toggle" type="button" aria-label="إظهار كلمة المرور" aria-pressed="false">إظهار</button></div>
         </div>
         <label id="rememberRow" class="remember-row" for="rememberMe"><input id="rememberMe" type="checkbox"><span>تذكرني على هذا الجهاز لمدة 30 يومًا</span></label>
+        <p id="rememberHint" class="hint-txt hidden">على جهاز مشترك أو عام، اترك هذا الخيار مغلقًا.</p>
         <div id="aEmailField" class="field hidden">
           <label for="aEmail">الإيميل (اختياري)</label>
-          <div class="input"><input id="aEmail" class="ltr" type="email" name="email" placeholder="name@gmail.com" autocomplete="email" maxlength="120"></div>
+          <div class="input"><input id="aEmail" class="ltr" type="email" name="email" placeholder="name@example.com" autocomplete="email" maxlength="120"></div>
         </div>
-        <p id="aExplain" class="explain hidden">الإيميل اختياري. تسجيل الخروج ما بيمسحش حسابك ولا حاجة فيه. الإيميل بيساعدك ترجّع الحساب لو نسيت الباسورد. من غيره لازم تفتكر الباسورد.</p>
+        <p id="aExplain" class="explain hidden">البريد اختياري، لكنه وسيلة استعادة الحساب بعد ربطه وتأكيده؛ من دونه قد تفقد الوصول إلى الحساب. مفتاح الاسترجاع يستعيد الرسائل المشفرة القديمة فقط، ولا يستعيد الحساب.</p>
         <p id="aHint" class="hint-txt"></p>
         <p id="aErr" class="err" aria-live="polite"></p>
         <button id="aGo" class="btn" type="submit">دخول</button>
@@ -667,14 +669,16 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
       </div>
       <div id="recStep" class="step-box hidden">
         <h2 class="auth-title">احفظ مفتاح رسائلك</h2>
-        <p class="hint-txt" style="text-align:center">لو نسيت كلمة السر، المفتاح ده بيرجّع رسايلك المشفرة القديمة. مفيش حد غيرك شافه، فاحفظه في مكان آمن.</p>
+        <p class="explain">احفظ المفتاح الآن؛ لن يظهر مرة أخرى. لو نسيت كلمة السر، البريد بعد ربطه وتأكيده يساعدك على استعادة الحساب، ومفتاح الاسترجاع يفتح الرسائل المشفرة القديمة فقط. من دون بريد قد تفقد الوصول إلى الحساب، ومن دون المفتاح لا يمكن فتح الرسائل القديمة.</p>
         <div id="recKeyVal" class="rec-key ltr" dir="ltr"></div>
         <div class="link-row split">
           <button id="recCopy" class="link" type="button">انسخ المفتاح</button>
           <button id="recDown" class="link" type="button">نزّله ملف</button>
         </div>
-        <p class="hint-txt">الإيميل بيرجّع الحساب، والمفتاح بيرجّع الرسايل القديمة.</p>
-        <button id="recDone" class="btn" type="button">حفظته، كمّل</button>
+        <p class="hint-txt">للتأكد من أنك حفظته، اكتب آخر 4 أحرف من المفتاح.</p>
+        <div class="field"><label for="recConfirm">آخر 4 أحرف من المفتاح</label><div class="input"><input id="recConfirm" class="ltr" dir="ltr" maxlength="4" minlength="4" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-describedby="recConfirmErr"></div></div>
+        <p id="recConfirmErr" class="err" aria-live="polite"></p>
+        <button id="recDone" class="btn" type="button" disabled>حفظته، كمّل</button>
       </div>
       <p class="lock-line"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>رسايلك مشفّرة من طرف لطرف</p>
     </div>
