@@ -211,7 +211,7 @@ function mount(app, deps) {
     const id = gid(req.params.id);
     const me = id ? member(id, req.me.id) : null;
     if (!me) return res.status(404).json({ error: 'not_found' });
-    const g = db.get('SELECT id, name, username, description, is_public, key_epoch, needs_rotation FROM chat_groups WHERE id = ?', id);
+    const g = db.get('SELECT id, name, username, description, is_public, is_secret, key_epoch, needs_rotation FROM chat_groups WHERE id = ?', id);
     const members = db.all(
       `SELECT u.username, u.name, gm.role, gm.pending, u.pub_key FROM group_members gm JOIN users u ON u.id = gm.user_id
        WHERE gm.group_id = ? ORDER BY gm.role, u.username`, id)
@@ -223,8 +223,13 @@ function mount(app, deps) {
        WHERE m.group_id = ? AND m.pending = 0 AND u.pub_key IS NOT NULL
          AND NOT EXISTS (SELECT 1 FROM group_keys k WHERE k.group_id = m.group_id AND k.epoch = ? AND k.user_id = m.user_id)`,
       id, g.key_epoch).map(r => r.username);
+    // Someone opened the group without the current key while others hold it: ask a holder to hand it over,
+    // instead of leaving them staring at "not readable on this device" until a holder happens to reopen.
+    if (!me.pending && !keys.some(k => k.epoch === g.key_epoch) && db.get('SELECT COUNT(*) AS n FROM group_keys WHERE group_id = ? AND epoch = ?', id, g.key_epoch).n) {
+      wsAll(id, { type: 'group_event', groupId: id, event: 'need_keys' }, req.me.id);
+    }
     res.json({
-      id: g.id, name: g.name, username: g.username || null, description: g.description || '', public: !!g.is_public, epoch: g.key_epoch, needsRotation: !!g.needs_rotation, role: me.role, pending: !!me.pending, keys, missing,
+      id: g.id, name: g.name, username: g.username || null, description: g.description || '', public: !!g.is_public, secret: !!g.is_secret, epoch: g.key_epoch, needsRotation: !!g.needs_rotation, role: me.role, pending: !!me.pending, keys, missing,
       members: me.pending ? [] : members.map(m => ({ username: m.username, name: m.name, role: m.role, pending: !!m.pending, publicKey: m.pub_key ? JSON.parse(m.pub_key) : null })),
     });
   });
@@ -406,8 +411,10 @@ function mount(app, deps) {
     if (!id || !activeMember(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
     const g = db.get('SELECT key_epoch, needs_rotation FROM chat_groups WHERE id = ?', id);
     if (!g.needs_rotation) return res.status(409).json({ error: 'not_needed', epoch: g.key_epoch });
-    const wraps = checkWraps(req.body && req.body.keys, new Set(activeIds(id)));
-    if (!wraps) return res.status(400).json({ error: 'bad_keys' });
+    const canWrap = db.all(`SELECT u.id AS id FROM group_members m JOIN users u ON u.id = m.user_id
+      WHERE m.group_id = ? AND m.pending = 0 AND u.pub_key IS NOT NULL`, id).map(r => r.id);
+    const wraps = checkWraps(req.body && req.body.keys, new Set(canWrap));
+    if (!wraps || !wraps.has(req.me.id)) return res.status(400).json({ error: 'bad_keys' });
     const next = g.key_epoch + 1;
     db.tx(() => {
       for (const [uid, w] of wraps) db.run('INSERT INTO group_keys (group_id, epoch, user_id, wrapped) VALUES (?, ?, ?, ?)', id, next, uid, w);

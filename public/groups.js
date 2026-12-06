@@ -100,7 +100,15 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       if (u === S.me) continue;
       try {
         const keys = {};
-        for (const [epoch, raw] of G.raw.get(id) || []) keys[String(epoch)] = await wrapFor(u, raw);
+        // Secret room: only the epoch we are writing in now. Older epochs stay unreadable to a newcomer,
+        // which is what the room promised the people who wrote them.
+        if (d.secret) {
+          const cur = G.raw.get(id) && G.raw.get(id).get(d.epoch);
+          if (!cur) continue;
+          keys[String(d.epoch)] = await wrapFor(u, cur);
+        } else {
+          for (const [epoch, raw] of G.raw.get(id) || []) keys[String(epoch)] = await wrapFor(u, raw);
+        }
         await api('POST', '/api/groups/' + id + '/keys/' + encodeURIComponent(u), { keys });
       } catch (e) { /* next open tries again */ }
     }
@@ -230,7 +238,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
         bubble.append(el('div', { class: 'grp-who' }, [av, el('small', { class: 'grp-from', text: m.fromName || atUser(m.from), onclick: () => openProfile(m.from) })]));
       }
       const text = m.deleted ? (mine ? 'مسحت الرسالة دي' : 'الرسالة دي اتمسحت') : (m.dec === null ? 'الرسالة دي مش مفتوحة على الجهاز ده' : m.dec);
-      if (!m.deleted && (m.kind === 'photo' || m.kind === 'voice')) {
+      if (!m.deleted && m.dec !== null && (m.kind === 'photo' || m.kind === 'voice')) {
         const mbox = el('div', { class: 'grp-media' }, [el('small', { class: 'muted', text: '...' })]);
         bubble.append(mbox);
         setTimeout(() => openMedia(id, m, mbox), 0);
@@ -309,7 +317,13 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
           await loadDetail(id);
         }
       }
-    } catch (e) { local.failed = true; toast(e.message === 'nokey' ? 'المفتاح مش على الجهاز ده' : gErr(e)); }
+    } catch (e) {
+      local.failed = true;
+      if (e && e.message === 'nokey') {
+        toast('بنجهز مفتاح الغرفة… دوس تاني بعد لحظة');
+        try { await loadDetail(id); } catch (_) { /* stay as it is */ }
+      } else toast(gErr(e));
+    }
     renderMessages();
   }
   async function sealBytes(id, epoch, bytes) {
@@ -349,6 +363,9 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   async function openMedia(id, m, box) {
     const key = G.aes.get(id) && G.aes.get(id).get(m.epoch);
     if (!key || !m.media) return;
+    const list = $g('grpMsgs');
+    const near = list.scrollHeight - list.scrollTop - list.clientHeight < 160;
+    const pin = () => { if (near && G.open === id) list.scrollTop = list.scrollHeight; };
     try {
       let url = mediaCache.get(m.media);
       if (!url) {
@@ -359,8 +376,9 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
         url = URL.createObjectURL(new Blob([pt]));
         mediaCache.set(m.media, url);
       }
-      if (m.kind === 'photo') { const img = el('img', { class: 'grp-photo', src: url, alt: 'صورة' }); box.replaceChildren(img); }
-      else { const au = el('audio', { class: 'grp-voice', controls: '', src: url }); box.replaceChildren(au); }
+      if (m.kind === 'photo') { const img = el('img', { class: 'photo', src: url, alt: 'صورة' }); img.addEventListener('load', pin); box.replaceChildren(img); }
+      else { const au = el('audio', { class: 'grp-voice', controls: '', src: url, style: 'width:min(260px,70vw)' }); box.replaceChildren(au); }
+      pin();
     } catch (_) { box.replaceChildren(el('small', { class: 'muted', text: 'الملف مش مفتوح على الجهاز ده' })); }
   }
   const REACTION_SET = ['\u{1F44D}', '❤️', '\u{1F602}', '\u{1F62E}', '\u{1F622}', '\u{1F64F}'];
@@ -391,7 +409,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       if (!d.needsRotation || d.pending) return;
       const K = newKey();
       const keys = {};
-      for (const m of d.members) if (!m.pending) keys[m.username] = await wrapFor(m.username, K);
+      for (const m of d.members) if (!m.pending && m.publicKey) keys[m.username] = await wrapFor(m.username, K);
       await api('POST', `/api/groups/${id}/rotate`, { keys });
       await loadDetail(id);
     } catch (e) { /* another member may have done it first */ }
