@@ -462,6 +462,12 @@ app.get('/api/stats/queue', (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   try { res.type('application/json').send(fs.readFileSync(path.join(BLOB_DIR, 'queue.json'), 'utf8')); } catch (_) { res.json({ items: [] }); }
 });
+app.get('/api/stats/imported', (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  const rows = db.all("SELECT source_handle AS handle, source_video_id AS id, COUNT(*) AS n FROM posts WHERE source_video_id IS NOT NULL GROUP BY source_handle, source_video_id");
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.json({ imported: rows });
+});
 app.get('/api/stats/blobs', (req, res) => {
   if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
   let names = [];
