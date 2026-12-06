@@ -86,3 +86,12 @@
 
 /* سطر عدد الأعضاء في هيدر الجروب: أوضح على الموبايل، نفس المقاس ونفس اللون */
 .grp-bar small,.grp-bar .grp-sub,#grpSub{font-weight:600}
+
+/* الدايرة بتاعة الرفع في الخلفية: نسبة حقيقية من البايتات */
+#pubRing { position: fixed; z-index: 150; inset-inline-end: 14px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%; background: rgba(20,20,24,.92); box-shadow: 0 6px 18px rgba(0,0,0,.35); cursor: pointer; display: grid; place-items: center; }
+#pubRing.hidden { display: none; }
+#pubRing svg { position: absolute; inset: 0; }
+#pubRing #pubRingArc { transition: stroke-dashoffset .25s linear; }
+#pubRing #pubRingTxt { position: relative; font: 700 12px/1 system-ui, sans-serif; color: #fff; }
+#pubRing.err #pubRingArc { stroke: #e5484d; }
+@media (min-width: 900px) { #pubRing { bottom: 24px; } }

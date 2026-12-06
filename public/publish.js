@@ -41,12 +41,12 @@
       xhr.upload.onprogress = function (e) { if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100)); };
       xhr.onload = function () {
         state.abort = null;
-        if (xhr.status === 401) { location.replace('/'); return reject(new Error('auth')); }
+        if (xhr.status === 401) { if (embed) return reject(new Error('الجلسة انتهت. سجّل دخول تاني وارجع اضغط انشر، والفيديو لسه متحدد.')); location.replace('/'); return reject(new Error('auth')); }
         var d = null; try { d = JSON.parse(xhr.responseText); } catch (e) { d = null; }
         if (xhr.status >= 200 && xhr.status < 300) return resolve(d);
         reject(new Error((d && d.error) || 'err'));
       };
-      xhr.onerror = function () { state.abort = null; reject(new Error('net')); };
+      xhr.onerror = function () { state.abort = null; reject(new Error('الشبكة قطعت والرفع وقف. اضغط انشر تاني وهيرفع من الأول.')); };
       xhr.onabort = function () { state.abort = null; var e = new Error('aborted'); e.aborted = true; reject(e); };
       xhr.send(blob);
     });
@@ -54,6 +54,11 @@
 
   // الإلغاء بيشتغل في كل مرحلة: لو الرفع بدأ بنلغي الـ xhr، ولو لسه بنجهّز الفيديو
   // بنعلّم cancelled وبنسيب التحضير يخلص وبعدها منرفعش حاجة.
+  // بنبلّغ الشل بحالة الرفع الحقيقية (نسبة البايتات اللي اتبعتت فعلًا) عشان الدايرة تفضل ظاهرة برا صفحة النشر.
+  function report(stage, pct, msg) {
+    if (!embed) return;
+    try { parent.postMessage({ wasla: 'publish-progress', stage: stage, pct: pct, msg: msg || '', kind: state.type }, location.origin); } catch (e) {}
+  }
   function abortedErr() { var e = new Error('aborted'); e.aborted = true; return e; }
   function checkCancelled() { if (state.cancelled) throw abortedErr(); }
   // لو المستخدم لغى والرفع كان خلص فعلًا (100%)، البوست بيكون اتعمل على السيرفر — بنمسحه
@@ -211,11 +216,11 @@
     try {
       if (state.type === 'reel') {
         if (!state.vid) throw new Error('اختار فيديو الأول');
-        status('بنجهّز الفيديو…');
-        var prepared = window.WaslaMedia ? await window.WaslaMedia.prepareVideo(state.vid, { onProgress: function (p) { if (!state.cancelled) status('ضغط الفيديو ' + p + '%'); } }) : state.vid;
+        status('بنجهّز الفيديو…'); report('prep', 0);
+        var prepared = window.WaslaMedia ? await window.WaslaMedia.prepareVideo(state.vid, { onProgress: function (p) { if (!state.cancelled) { status('ضغط الفيديو ' + p + '%'); report('prep', p); } } }) : state.vid;
         checkCancelled();
         status('بنرفع الفيديو…');
-        var rv = await upload('/api/posts/video?surface=reels&caption=' + encodeURIComponent(text) + musicQuery(), prepared, prepared.type || 'video/mp4', function (p) { btn.textContent = p + '%'; status('رفع الفيديو ' + p + '%'); });
+        var rv = await upload('/api/posts/video?surface=reels&caption=' + encodeURIComponent(text) + musicQuery(), prepared, prepared.type || 'video/mp4', function (p) { btn.textContent = p + '%'; status('رفع الفيديو ' + p + '%'); report('upload', p); });
         await undoIfCancelled('post', rv);
         toast('الريل اتنشر');
       } else if (state.type === 'story') {
@@ -249,13 +254,15 @@
         toast('المنشور اتنشر');
       }
       state.busy = false;
-      if (state.cancelled) { status('الرفع اتلغى', 'bad'); btn.textContent = 'انشر'; btn.disabled = false; cancel.classList.add('hidden'); return; }
+      report('done', 100);
+      if (state.cancelled) { report('cancel', 0); status('الرفع اتلغى', 'bad'); btn.textContent = 'انشر'; btn.disabled = false; cancel.classList.add('hidden'); return; }
       setTimeout(function () { done(state.type); }, 400);
     } catch (e) {
       state.busy = false;
-      if (e && e.aborted) { status('الرفع اتلغى', 'bad'); btn.textContent = 'انشر'; btn.disabled = false; cancel.classList.add('hidden'); return; }
+      if (e && e.aborted) { report('cancel', 0); status('الرفع اتلغى', 'bad'); btn.textContent = 'انشر'; btn.disabled = false; cancel.classList.add('hidden'); return; }
       var m = e && e.message && e.message !== 'err' ? e.message : 'مش راضي ينشر دلوقتي، جرّب تاني';
       if (m === 'auth') return;
+      report('error', 0, m);
       status(m, 'bad');
       btn.disabled = false; btn.textContent = 'انشر';
     } finally {
