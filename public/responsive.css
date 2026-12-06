@@ -1,21 +1,27 @@
 /* وصلة — حجم اللمس الموحّد.
-   بيتحمّل آخر حاجة في الصفحة عشان يكسب على القواعد القديمة (زي ".icon-btn" جوه @media 360px).
-   الهدف: أي زرار أو تبويب أو فلتر ياخد 44px على الأقل في الارتفاع (والعرض لو زرار أيقونة). */
+   بيتحمّل آخر حاجة في الصفحة، وبـ !important عشان يكسب على القواعد القديمة
+   (زي "#app .icon-btn" و"#paneChat .chat-filters button" و"@media 360px").
+   الهدف: أي زرار أو تبويب أو فلتر ياخد 44px على الأقل في الارتفاع (والعرض لو زرار أيقونة).
+   ملحوظة: لو زرار بيتقاس بمقاس تاني لازم يتعدّل هنا بس، مش في الملفات القديمة. */
 
 .icon-btn,
+#app .icon-btn,
 #photoBtn,
 .mic,
 .send {
-  min-width: var(--touch);
-  min-height: var(--touch);
+  min-width: var(--touch) !important;
+  min-height: var(--touch) !important;
 }
-.icon-btn {
-  width: var(--touch);
-  height: var(--touch);
+.icon-btn,
+#app .icon-btn {
+  width: var(--touch) !important;
+  height: var(--touch) !important;
 }
 
 .seg button,
+.side-tabs button,
 .chat-filters button,
+#paneChat .chat-filters button,
 .feed-tabs button,
 .ex-tabs button,
 [role="tab"],
@@ -23,5 +29,5 @@ button[data-filter],
 button[data-etab],
 button[data-efilter],
 #savedOpen {
-  min-height: var(--touch);
+  min-height: var(--touch) !important;
 }
