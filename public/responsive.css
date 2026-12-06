@@ -2,7 +2,9 @@
    بيتحمّل آخر حاجة في الصفحة، وبـ !important عشان يكسب على القواعد القديمة
    (زي "#app .icon-btn" و"#paneChat .chat-filters button" و"@media 360px").
    الهدف: أي زرار أو تبويب أو فلتر ياخد 44px على الأقل في الارتفاع (والعرض لو زرار أيقونة).
-   ملحوظة: لو زرار بيتقاس بمقاس تاني لازم يتعدّل هنا بس، مش في الملفات القديمة. */
+   ملحوظة: القواعد القديمة فيها ids وclasses كتير، فالتبويبات والفلاتر بقت تبدأ بـ "#app"
+   (وبأسماء الصفحات لما لازم) عشان الخصوصية تكون أعلى منها. لو زرار بيتقاس بمقاس تاني
+   لازم يتعدّل هنا بس، مش في الملفات القديمة. */
 
 .icon-btn,
 #app .icon-btn,
@@ -18,16 +20,19 @@
   height: var(--touch) !important;
 }
 
-.seg button,
-.side-tabs button,
-.chat-filters button,
-#paneChat .chat-filters button,
-.feed-tabs button,
-.ex-tabs button,
-[role="tab"],
-button[data-filter],
-button[data-etab],
-button[data-efilter],
-#savedOpen {
+#app .seg button,
+#app .side-tabs button,
+#app .chat-filters button,
+#app #paneChat .chat-filters button,
+#app #paneChat .seg button,
+#app #paneFeed .feed-tabs button,
+#app .feed-tabs button,
+#app .ex-tabs button,
+#app .ex-filters button,
+#app [role="tab"],
+#app button[data-filter],
+#app button[data-etab],
+#app button[data-efilter],
+#app #savedOpen {
   min-height: var(--touch) !important;
 }
