@@ -368,3 +368,9 @@
 - Live proof as @amr in group 12 (solo room), at 390: the action panel showed the five buttons; تثبيت raised the pin bar with "📌test pin one"; رد raised the reply bar and the sent message rendered `.gi-quote` with "amr / test pin one". At 768 the room renders with the header, start card, bubbles and composer intact (`/downloads/cloud-browser-20261206-195637.png`).
 - Test messages "test pin one" and "reply two" were unpinned and deleted for all afterwards; the pin bar is hidden again.
 - Not built yet: polls, event card, media/files tabs, group wallpaper, forward, save, system lines, report, clear chat.
+
+## Chat stability: catch up after a dropped socket (ca8c376)
+- What was wrong: if the websocket dropped, anything sent during the outage never showed up, even after reconnecting. Nothing re-fetched the difference; only the visibility handler did, and only for the 1:1 chat.
+- Fix: on every socket open, the client re-syncs the open 1:1 chat and the open group (`window.WaslaGroups.refresh`), and `loadMessages` keeps messages that have no server id yet (a message still being sent is not wiped by the re-sync).
+- Live proof at 390 as @amr: killed the socket, posted from a second tab during the outage (missing, as expected), reconnected -> the missed message appeared, nothing duplicated. Backgrounded simulation (socket killed while hidden, message sent, then visible) -> appeared on return, no duplicates. Ordering: 6 messages 120 ms apart stayed in order with unique ids, and a full reload showed the same 6 in the same order; 20 more in 4.8 s gave 30 rows still in order. Scroll: 30 rows / 2551 px stays pinned to the bottom, scrolling to the top works.
+- Not proven: live push of another person's message while both are connected (only one account available), a real network drop, iOS backgrounding.
