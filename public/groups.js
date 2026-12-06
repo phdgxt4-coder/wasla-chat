@@ -262,6 +262,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     }
     const near = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
     const gd = G.detail.get(id);
+    paintWallpaper(gd);
     const startCard = gd ? el('div', { class: 'gi-start' }, [
       grpAvatar(gd, 'lg'),
       el('b', { text: gd.name }),
@@ -578,6 +579,18 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
 
   // ----- members sheet -----
   const btn = (label, fn, ghost) => el('button', { class: 'mini' + (ghost ? ' ghost' : ''), type: 'button', onclick: fn }, [el('span', { text: label })]);
+  // ----- خلفية الجروب: رموز ثابتة، الأدمن بس اللي بيغيّرها وبتظهر عند الكل -----
+  const WP = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'];
+  function paintWallpaper(d) {
+    const box = $g('grpMsgs');
+    if (!box) return;
+    for (const p of WP) box.classList.remove('gw-' + p);
+    if (d && d.wallpaper && WP.includes(d.wallpaper)) box.classList.add('gw-' + d.wallpaper);
+  }
+  async function setWallpaper(token) {
+    try { await api('PUT', `/api/groups/${G.open}`, { wallpaper: token || null }); await loadDetail(G.open); paintWallpaper(G.detail.get(G.open)); openMembers(); }
+    catch (e) { toast(gErr(e)); }
+  }
   // ----- group info screen: header, actions, tabs (members / settings) -----
   const TTL_OPTS = [[0, 'مقفول'], [86400, '24 ساعة'], [604800, '7 أيام'], [7776000, '90 يوم']];
   G.tab = 'members'; G.memQ = '';
@@ -646,6 +659,17 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
           el('div', { id: 'grpLinkActs', class: 'grp-add hidden' }),
         ]));
       }
+      body.push(el('div', { class: 'gi-sec' }, [
+        el('h4', { text: 'خلفية الجروب' }),
+        el('p', { class: 'muted', text: 'بتتغير عند كل الأعضاء' }),
+        el('div', { class: 'gw-grid' }, (admin ? [''].concat(WP) : []).map(p => el('button', {
+          type: 'button',
+          class: 'gw-dot' + (p ? ' gw-' + p : ' gw-none') + ((d.wallpaper || '') === p ? ' on' : ''),
+          'aria-label': p ? 'خلفية ' + p : 'افتراضي',
+          onclick: admin ? () => setWallpaper(p) : null,
+        }))),
+        !admin ? el('p', { class: 'muted', text: 'المشرف بس هو اللي بيغيّرها.' }) : null,
+      ].filter(Boolean)));
       if (admin) {
         body.push(el('div', { class: 'gi-sec' }, [
           el('h4', { text: 'بيانات المجموعة' }),

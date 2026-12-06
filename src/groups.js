@@ -211,7 +211,7 @@ function mount(app, deps) {
     const id = gid(req.params.id);
     const me = id ? member(id, req.me.id) : null;
     if (!me) return res.status(404).json({ error: 'not_found' });
-    const g = db.get('SELECT id, name, username, description, is_public, is_secret, key_epoch, needs_rotation, invite_perm, history_perm, avatar, ttl, created_at, pinned_id FROM chat_groups WHERE id = ?', id);
+    const g = db.get('SELECT id, name, username, description, is_public, is_secret, key_epoch, needs_rotation, invite_perm, history_perm, avatar, ttl, created_at, pinned_id, wallpaper FROM chat_groups WHERE id = ?', id);
     const myMute = db.get('SELECT muted FROM group_members WHERE group_id = ? AND user_id = ?', id, req.me.id);
     const members = db.all(
       `SELECT u.username, u.name, gm.role, gm.pending, u.pub_key FROM group_members gm JOIN users u ON u.id = gm.user_id
@@ -236,7 +236,7 @@ function mount(app, deps) {
       wsAll(id, { type: 'group_event', groupId: id, event: 'need_keys' }, req.me.id);
     }
     res.json({
-      id: g.id, name: g.name, username: g.username || null, description: g.description || '', public: !!g.is_public, invitePerm: g.invite_perm || 'admins', historyPerm: g.history_perm || 'all', avatar: g.avatar || null, ttl: g.ttl || 0, createdAt: g.created_at, muted: !!(myMute && myMute.muted), pinnedId: g.pinned_id || null, secret: !!g.is_secret, epoch: g.key_epoch, needsRotation: !!g.needs_rotation, role: me.role, pending: !!me.pending, keys, missing,
+      id: g.id, name: g.name, username: g.username || null, description: g.description || '', public: !!g.is_public, invitePerm: g.invite_perm || 'admins', historyPerm: g.history_perm || 'all', avatar: g.avatar || null, ttl: g.ttl || 0, createdAt: g.created_at, muted: !!(myMute && myMute.muted), pinnedId: g.pinned_id || null, wallpaper: g.wallpaper || null, secret: !!g.is_secret, epoch: g.key_epoch, needsRotation: !!g.needs_rotation, role: me.role, pending: !!me.pending, keys, missing,
       members: me.pending ? [] : members.map(m => ({ username: m.username, name: m.name, role: m.role, pending: !!m.pending, publicKey: m.pub_key ? JSON.parse(m.pub_key) : null })),
     });
   });
@@ -496,7 +496,9 @@ function mount(app, deps) {
       if (u && db.get('SELECT id FROM chat_groups WHERE username = ? COLLATE NOCASE AND id != ?', u, id)) return res.status(409).json({ error: 'username_taken' });
       uname = u || null;
     }
-    let ip = cur.invite_perm || 'admins', hp = cur.history_perm || 'all', av = cur.avatar || null, ttl = cur.ttl || 0;
+    let ip = cur.invite_perm || 'admins', hp = cur.history_perm || 'all', av = cur.avatar || null, ttl = cur.ttl || 0, wp = cur.wallpaper || null;
+    // خلفية الجروب: رمز من قايمة ثابتة بس، مفيش CSS ولا صور من السيرفر.
+    if (b.wallpaper !== undefined) { if (b.wallpaper === null || b.wallpaper === '') wp = null; else if (typeof b.wallpaper === 'string' && /^p[1-8]$/.test(b.wallpaper)) wp = b.wallpaper; else return res.status(400).json({ error: 'bad_setting' }); }
     if (b.invitePerm !== undefined) { if (b.invitePerm !== 'all' && b.invitePerm !== 'admins') return res.status(400).json({ error: 'bad_setting' }); ip = b.invitePerm; }
     if (b.historyPerm !== undefined) { if (b.historyPerm !== 'all' && b.historyPerm !== 'none') return res.status(400).json({ error: 'bad_setting' }); hp = b.historyPerm; }
     if (b.ttl !== undefined) { if (![0, 86400, 604800, 7776000].includes(Number(b.ttl))) return res.status(400).json({ error: 'bad_setting' }); ttl = Number(b.ttl); }
@@ -507,7 +509,7 @@ function mount(app, deps) {
     }
     if (b.public !== undefined) pub = b.public ? 1 : 0;
     if (pub && !uname) return res.status(400).json({ error: 'public_needs_username' });
-    db.run('UPDATE chat_groups SET name = ?, description = ?, username = ?, is_public = ?, invite_perm = ?, history_perm = ?, avatar = ?, ttl = ? WHERE id = ?', name, desc, uname, pub, ip, hp, av, ttl, id);
+    db.run('UPDATE chat_groups SET name = ?, description = ?, username = ?, is_public = ?, invite_perm = ?, history_perm = ?, avatar = ?, ttl = ?, wallpaper = ? WHERE id = ?', name, desc, uname, pub, ip, hp, av, ttl, wp, id);
     wsAll(id, { type: 'group_event', groupId: id, event: 'members' }, req.me.id);
     res.json({ ok: true });
   });
