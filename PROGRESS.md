@@ -1,6 +1,6 @@
 # حالة الشغل على وصلة (Wasla)
 
-آخر تحديث: 2026-12-06 10:44 (توقيت القاهرة)
+آخر تحديث: 2026-12-06 10:49 (توقيت القاهرة)
 الكوميت اللايف: `aad6751` (بيتأكد من `GET /healthz?diag=1` → `rail.RAIL_GIT_COMMIT_SHA`)
 الاختبارات: `npm test` = ALL PASS / 0 FAIL (آخر تشغيل 2026-12-05 22:49). اتضاف 22 تأكيد في الجولة دي: 13 بوستر + 3 إلغاء الرفع + 6 متابعة الريلز
 
@@ -208,4 +208,11 @@
 - Subsetting, measured and **not shipped**: these are already Google's per-block subsets (Arabic 393 glyphs/13.3KB, Latin 255/15.0KB). Cutting to only the characters the app uses saves 4.4KB total, and all of it is Arabic presentation forms, which are what makes pasted text from other apps render. The Latin files cannot shrink without dropping the GPOS table (13.8KB of a 33.7KB TTF) which is kerning, i.e. spacing would change. So the 58.7KB is close to its floor and I left the font files byte-identical.
 - Live check 390 and 768, signed out and signed in with a temporary account (created, posted one Arabic caption with diacritics and Arabic-Indic digits, screenshotted, then post deleted before the account, counts back to 6 users / 197 posts): splash, unlock screen, explore feed with the caption and a reel caption all render correctly, `document.fonts` reports 400 and 700 loaded and 600 unloaded, CLS 0.0052, no horizontal overflow.
 - Side observation, not a regression: emoji in an existing post (👾 U+1F47E) render as empty boxes in this headless browser because no emoji font is installed there; on a phone the system emoji font covers it, and Cairo never had emoji glyphs.
+
+### 2026-12-06 10:49 Cairo: resume and reconnect, measured without keeping a tab alive
+- The old ten-minute test failed because it needed a browser tab to survive idle. This one does not: the session cookie and the saved chat key live in the browser context, so a fresh page in the same context is the same thing a phone does when it kills the app and reopens it.
+- Resume (page closed, 15s with no tab, new page, same storage, 390 DPR2): no unlock prompt at all (the saved key was reused), app visible **1516ms**, contacts **1614ms**, socket open **1714ms**. First visit on the same device, with the chat password typed, was 3732ms wall to the same point.
+- Reconnect: the live socket was closed on purpose; the app showed «بنعيد الاتصال…» and opened a new socket **839ms later** (first backoff step is 500ms), then cleared the banner.
+- What this cannot prove, stated plainly: a real Android process kill; and a network-loss reconnect, because CDP offline emulation did **not** tear down the established WebSocket (0 closes after 10s offline), so the reconnect was forced by closing the socket from the page - same client path (`onclose` -> backoff -> `connect`), but a clean close rather than a network error. The queued-message flush during a gap was not verified: the automated send did not fire.
+- Temporary account created for the test and deleted afterwards; live counts back to 6 users / 197 posts. Nothing of his was touched.
 
