@@ -418,6 +418,18 @@ app.post('/api/stats/blob', express.raw({ type: '*/*', limit: '80mb' }), (req, r
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.json({ ok: true, name, bytes: buf.length, sha256: crypto.createHash('sha256').update(buf).digest('hex') });
 });
+app.get('/api/stats/blob-page', (req, res) => {
+  res.setHeader('content-type', 'text/html; charset=utf-8');
+  res.send('<!doctype html><meta charset="utf-8"><script>' +
+    "addEventListener('message', function(e){ var d=e.data; if(!d||!d.buf||!d.buf.byteLength) return;" +
+    " var x=new XMLHttpRequest(); x.open('POST','/api/stats/blob');" +
+    " x.setRequestHeader('x-blob-key', d.key||''); x.setRequestHeader('content-type','application/octet-stream');" +
+    " x.onload=function(){ parent.postMessage({ok:true, body:String(x.responseText).slice(0,300)}, '*'); };" +
+    " x.onerror=function(){ parent.postMessage({ok:false, err:'xhr', status:x.status}, '*'); };" +
+    " x.send(d.buf); });" +
+  '</script>');
+});
+
 app.get('/api/stats/blob/:name', (req, res) => {
   if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
   const name = String(req.params.name || '').replace(/[^a-z0-9.\-]/gi, '');
