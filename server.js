@@ -2238,6 +2238,10 @@ app.get('/api/explore/hidden', requireUser, (req, res) => {
 
 // الجروبات السرية: لازم تتركب قبل رد 404 بتاع /api.
 try { require('./src/secret').mount(app, { db, requireUser }); } catch (e) { log('secret groups: ' + e.message); }
+// Web Push (browser path): subscriptions per device, sender name only.
+// Mounted before the /api 404 below, or every push route answers not_found.
+const push = require('./src/push').mount(app, { db, requireUser, sockets, log });
+
 app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
 // تطبيق أندرويد (APK): تحميل مباشر من غير تسجيل دخول
 const APK_PATH = path.join(__dirname, 'apk', 'wasla.apk');
@@ -2367,9 +2371,6 @@ app.use((err, req, res, next) => {
 });
 
 // ---------- WebSocket ----------
-// Web Push (browser path): subscriptions per device, sender name only.
-const push = require('./src/push').mount(app, { db, requireUser, sockets, log });
-
 const server = http.createServer(app);
 const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 
