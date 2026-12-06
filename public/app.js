@@ -2930,16 +2930,19 @@ function wallpaperRow(m) {
     el('b', { text: cleared ? who + ' شال خلفية الشات' : who + ' غيّر خلفية الشات' }),
     el('span', { text: fmtTime(m.ts) + ' · مشفّرة من طرف لطرف' }),
   ]);
-  const list = S.msgs.get(S.chat) || [];
-  const at = list.findIndex(x => x === m || (x.id && x.id === m.id));
-  let prev = null;
-  for (let k = at - 1; k >= 0; k--) { const x = list[k]; if (x.kind === 'wallpaper' && x.dec && x.dec.w && !x.dec.w.clear) { prev = x; break; } }
-  if (!cleared && prev) line.append(el('button', { type: 'button', text: 'رجّع القديمة', onclick: () => revertWallpaper(m, prev) }));
   return el('div', { class: 'row sys' }, [line]);
 }
 
 async function pushWallpaper(peer, w, blob) {
+  const sig = JSON.stringify({ d: w && w.d, b: w && w.b, v: w && w.v, c: w && w.clear, blob: !!blob });
+  const now = Date.now();
+  if (S._wpBusy) return;
+  // A repeat of the same change, or a second tap within 10s, is the same system line.
+  if (S._wpLast && S._wpLast.peer === peer && now - S._wpLast.ts < 10000 && S._wpLast.sig === sig) return;
+  S._wpBusy = true;
+  setTimeout(() => { S._wpBusy = false; }, 1500);
   const cid = uid();
+  S._wpLast = { peer: peer, ts: now, sig: sig };
   let file = null;
   if (blob) {
     const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -2958,20 +2961,6 @@ async function pushWallpaper(peer, w, blob) {
   wsSend({ type: 'message', to: peer, text: local.text, enc: 1, kind: 'wallpaper', file: file || undefined, cid });
   S._wpSig = null;
   renderMessages(true);
-}
-
-async function revertWallpaper(m, prev) {
-  if (!S.chat) return;
-  try {
-    let blob = null;
-    if (prev.voice) {
-      const src = await wallpaperSrc(prev);
-      const r = await fetch(src);
-      blob = await r.blob();
-    }
-    await pushWallpaper(S.chat, { d: prev.dec.w.d, b: prev.dec.w.b, v: 1 }, blob);
-    toast('رجّعت الخلفية القديمة');
-  } catch (e) { toast('تعذر رجوع الخلفية، جرب تاني'); }
 }
 
 function loadImgFile(file) {
