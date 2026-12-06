@@ -420,7 +420,6 @@ async function afterSignIn(user, password) {
   }
   await enterApp();
   shareReelFlow();
-  greetingGate();
 }
 /* ---------- بوابة التحية: أول فتح للحساب، أو تحية من الإدارة ---------- */
 // البوابة بتتقفل على السيرفر (صف مستني لكل مستخدم)، وبتتقفل بس لما المقطع يوصل لآخره.
@@ -549,6 +548,8 @@ function enterApp() {
     });
   }
   showOnly('app');
+  // بوابة التحية: أول فتح للحساب أو تحية من الإدارة. البوابة فوق كل الشاشات وبتتقفل على السيرفر.
+  greetingGate();
   const getApp = $('#getAppBtn');
   if (getApp) getApp.classList.toggle('hidden', !/android/i.test(navigator.userAgent || ''));
   // A screen can be opened straight from a link (?tab=explore|reels|chat|me), like the tab bar on /publish.
