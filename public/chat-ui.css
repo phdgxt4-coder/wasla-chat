@@ -57,8 +57,7 @@
 .wp-layer i{position:absolute;inset:-16px;display:block;background-size:cover;background-position:center;background-repeat:no-repeat}
 .wp-layer b{position:absolute;inset:0;display:block;background:#0B1220;opacity:.35}
 .chat-in>.chat-head,.chat-in>.chat-note,.chat-in>#pinBar,.chat-in>#msgs,.chat-in>#ctxBar,.chat-in>.composer{position:relative;z-index:1}
-.chat-in.has-wp #msgs{background:transparent}
-.chat-in.has-wp .msgs{background:transparent}
+html body .chat-in.has-wp #msgs,html body .chat-in.has-wp .msgs{background:transparent;background-image:none}
 
 /* منتقي الخلفية */
 .wp-prev{position:relative;height:158px;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:var(--card);margin-bottom:10px}
