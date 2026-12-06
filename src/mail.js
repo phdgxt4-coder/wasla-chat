@@ -55,7 +55,7 @@ function getTransport(kind) {
 
 // آخر نتيجة إرسال، عشان لوحة التشخيص تقدر تقول سبب الفشل من غير ما تسرب أي مفتاح.
 const last = { code: null, at: null, ok: null };
-function lastError() { return { code: last.code, at: last.at, ok: last.ok }; }
+function lastError() { return { code: last.code, at: last.at, ok: last.ok, detail: last.detail || null }; }
 
 // Error codes never carry the provider's raw text: the server logs a short code, the browser gets a plain Arabic message.
 function mailError(code) {
@@ -86,7 +86,13 @@ async function sendBrevo({ to, subject, text, html }) {
   } finally {
     clearTimeout(timer);
   }
-  if (!res.ok) throw mailError('brevo_http_' + res.status);
+  if (!res.ok) {
+    // Brevo's own words, short and without any header: it says whether it is the key, the sender or the account.
+    let detail = '';
+    try { detail = String(await res.text()).replace(/\s+/g, ' ').slice(0, 240); } catch (_) {}
+    last.detail = detail;
+    throw mailError('brevo_http_' + res.status);
+  }
   return true;
 }
 
