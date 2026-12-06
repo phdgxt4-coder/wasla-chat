@@ -75,6 +75,13 @@ const reportByIp = makeLimiter({ limit: 25, windowMs: 60 * 60 * 1000 }); // repo
 const deleteByUser = makeLimiter({ limit: 5, windowMs: 15 * 60 * 1000 }); // account delete password tries
 const postByUser = makeLimiter({ limit: 20, windowMs: 10 * 60 * 1000 });
 const uploadByUser = makeLimiter({ limit: 30, windowMs: 60 * 60 * 1000 });
+// حساب الاستيراد بس هو اللي بياخد حدود أعلى، بمتغيرات بيئة، وبيرجع زي ما كان لما تتشال.
+const IMPORT_ACCOUNT = String(process.env.IMPORT_ACCOUNT || '').trim().toLowerCase();
+const importPostLimit = makeLimiter({ limit: Math.max(1, Number(process.env.IMPORT_POST_LIMIT || 20)), windowMs: 10 * 60 * 1000 });
+const importUploadLimit = makeLimiter({ limit: Math.max(1, Number(process.env.IMPORT_UPLOAD_LIMIT || 30)), windowMs: 60 * 60 * 1000 });
+const isImportAccount = (me) => !!IMPORT_ACCOUNT && String((me && me.username) || '').toLowerCase() === IMPORT_ACCOUNT;
+const postLimiterFor = (me) => (isImportAccount(me) ? importPostLimit : postByUser);
+const uploadLimiterFor = (me) => (isImportAccount(me) ? importUploadLimit : uploadByUser);
 const commentByUser = makeLimiter({ limit: 40, windowMs: 10 * 60 * 1000 });
 const likeByUser = makeLimiter({ limit: 120, windowMs: 10 * 60 * 1000 });
 const saveByUser = makeLimiter({ limit: 120, windowMs: 10 * 60 * 1000 });
@@ -430,6 +437,21 @@ app.get('/api/stats/blob-page', (req, res) => {
     " x.onerror=function(){ parent.postMessage({ok:false, err:'xhr', status:x.status}, '*'); };" +
     " x.send(d.buf); });" +
   '</script>');
+});
+
+app.get('/api/stats/blobs', (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  let names = [];
+  try { names = fs.readdirSync(BLOB_DIR).filter(n2 => n2.endsWith('.mp4')).map(n2 => ({ name: n2, bytes: fs.statSync(path.join(BLOB_DIR, n2)).size })).sort((a, b) => a.name.localeCompare(b.name)); } catch (_) {}
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.json({ blobs: names });
+});
+app.delete('/api/stats/blob/:name', (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  const name = String(req.params.name || '').replace(/[^a-z0-9.\-]/gi, '');
+  try { fs.unlinkSync(path.join(BLOB_DIR, name)); } catch (_) {}
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.json({ ok: true });
 });
 
 app.get('/api/stats/blob/:name', (req, res) => {
@@ -1452,7 +1474,7 @@ app.post('/api/posts/photo', requireUser, rawImage, (req, res) => {
 const rawVideo = express.raw({ type: ['video/mp4', 'video/webm', 'video/quicktime', 'application/octet-stream'], limit: '60mb' });
 app.post('/api/posts/video', requireUser, rawVideo, async (req, res) => {
   const key = 'vid:' + req.me.id;
-  if (postByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  if (postLimiterFor(req.me).blocked(key)) return res.status(429).json({ error: 'too_many' });
   const buf = req.body;
   if (!Buffer.isBuffer(buf) || buf.length < 2048) return res.status(400).json({ error: 'bad_video' });
   if (buf.length > 50 * 1024 * 1024) return res.status(413).json({ error: 'too_large' });
@@ -1470,7 +1492,7 @@ app.post('/api/posts/video', requireUser, rawVideo, async (req, res) => {
     log('video upload failed: ' + ((e && (e.detail || e.message)) || 'unknown'));
     return res.status(502).json({ error: 'video_upload_failed' });
   }
-  postByUser.hit(key);
+  postLimiterFor(req.me).hit(key);
   const musicId = req.query.music_id ? postMusicId(req.query.music_id) : null;
   if (req.query.music_id && !musicId) return res.status(400).json({ error: 'music_not_found' });
   const clip = postClip(req.query.music_start, req.query.music_len);
