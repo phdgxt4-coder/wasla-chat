@@ -139,7 +139,7 @@ window.addEventListener("message",function(e){
   if(d.wasla==="stop"){WA.stop()}
   else if(d.wasla==="resume"){if(active>=0)startReel(active)}
   else if(d.wasla==="reel"){var i=state.findIndex(function(x){return Number(x.id)===Number(d.id)});if(i>=0){feed.scrollTo(0,i*feed.clientHeight);setActive(i)}}
-  else if(d.wasla==="at"){var k=Number(d.i);if(k>=0&&k<state.length){setTimeout(function(){var r=reel(k);if(r)feed.scrollTo(0,r.offsetTop);setActive(k)},60)}}
+  else if(d.wasla==="at"){var k=Number(d.i);if(k>=0&&k<state.length){setTimeout(function(){var r=reel(k);if(r)feed.scrollTo(0,r.offsetTop);if(k===active){paused=false;startReel(k)}else{setActive(k)}},60)}}
 });
 async function load(which){
   var q=which==="fol"?'/api/videos?limit=20&scope=following':'/api/videos?limit=30';
