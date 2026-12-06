@@ -1,7 +1,7 @@
 # حالة الشغل على وصلة (Wasla)
 
-آخر تحديث: 2026-12-06 10:05 (توقيت القاهرة)
-الكوميت اللايف: `2d44550` (بيتأكد من `GET /healthz?diag=1` → `rail.RAIL_GIT_COMMIT_SHA`)
+آخر تحديث: 2026-12-06 10:16 (توقيت القاهرة)
+الكوميت اللايف: `264819f` (بيتأكد من `GET /healthz?diag=1` → `rail.RAIL_GIT_COMMIT_SHA`)
 الاختبارات: `npm test` = ALL PASS / 0 FAIL (آخر تشغيل 2026-12-05 22:49). اتضاف 22 تأكيد في الجولة دي: 13 بوستر + 3 إلغاء الرفع + 6 متابعة الريلز
 
 ## قواعد الشغل
@@ -192,4 +192,12 @@
 - Live verify at 390 and 768: every image decodes (`missing=[]`), fonts loaded, `scrollWidth` equals the viewport, screenshots inspected. Auth-screen pixel diff against the previous live build: 390 max 21 / 0.07% of pixels >4; 768 max 19 / 0.10% - compression noise only.
 - Honest note: 330KB against the "roughly half of 432KB" target (216KB) is 76% of the way. LCP moved a lot; FCP did not. Next: take the intro artwork off the critical path, then split app code.
 - New `test/avif-variants.mjs` (26 assertions): every AVIF has a same-size WebP twin and is lighter; the server answers `image/avif` only with the right Accept header, always varies on it, and falls back to WebP. Full suite ALL PASS.
+
+### 2026-12-06 10:16 Cairo: brotli on the wire, splash-art priority dropped
+- Edge proven first: Railway's proxy only gzips. Asking for `Accept-Encoding: br` alone returns the plain 235,804-byte document; with gzip in the list it answers gzip (52,889). So the origin now brotli-compresses the entry document and every text file in `public/` once at startup and serves those bytes with `Content-Encoding: br` + `Vary: Accept-Encoding`; anything that does not advertise br falls through untouched. Live proof after `37d2eac`: `/` 52,889 -> 42,974 bytes and `/app.js` 42,057 -> 34,247, both `content-encoding: br`, both passed through by the edge unchanged (the body the client receives is byte-identical after decoding, checked by test).
+- Same isolated signed-out 390/DPR3 Slow3G+CPU6 harness, three runs: totalTransferBytes 329,684 -> **309,122 (-20,562, -6.2%)**. documentBytes 53,190 -> 43,274. FCP 1532 -> 1284/1284/1260, median **1284 (-248ms)**. Requests 26. JS errors 0.
+- New probe for the user-facing moment (50ms poll until `#aUser` is visible, same harness): the login form is up at 7030/7033/7096ms, ~7.0s. On the pre-brotli build the hard floor was 8.227s because that is when `/api/me` finished, so the form now appears about 1.2s earlier.
+- **LCP correction, and it matters:** on this page the LCP candidate alternates between the splash background (~4.4s) and the auth section after its font-swap repaint (~7.95-8.2s). Two of three runs record the section at ~7.95s; one records only the splash background. The "-54% LCP" logged at 10:02 was therefore an under-read on a run where only the splash background was counted, not a real 5.4s win. The honest LCP statement for this page is "4.4s to 8.2s depending on which element the browser counts"; the stable number to quote is the login-form time.
+- `f053c79` tried `fetchpriority="low"` on the four splash `<img>`s so the app and fonts win the bandwidth. Measured: login 7142/6831/7138ms against 7096/7174/7104ms without it - no improvement, bytes unchanged. Reverted in `264819f`. The ceiling was measured too: with all splash art blocked outright the form appears at 5.39/5.48/5.39s and total drops to 229,551 bytes, so the art really does cost ~1.65s - but 68KB of it is SVG `<image>` (loop 24.9, chars 12.9, emblem 10.3) which `fetchpriority` cannot touch, and the four `<img>`s are not what holds the bandwidth.
+- Net state: 309KB against the 216KB half target. What is left is splash art (owner's call), fonts (58.7KB) and app.js (34.2KB after brotli).
 
