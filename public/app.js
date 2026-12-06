@@ -894,7 +894,8 @@ function renderContacts() {
       const row = el('button', { class: 'contact' + (S.chat === c.username ? ' on' : ''), type: 'button', onclick: () => openChat(c.username) }, [
         el('span', { class: 'avatar', onclick: (e) => { e.stopPropagation(); openProfile(c.username); } }, c.avatar ? [el('img', { src: c.avatar, alt: '' })] : [initial(c.name)]),
         el('span', { class: 'cinfo' }, [
-          el('b', { text: (c.name || atUser(c.username)) + (c.isBot ? ' (بوت)' : ''), onclick: (e) => { e.stopPropagation(); openProfile(c.username); } }),
+          // الاسم بيفتح المحادثة زي الصف كله. البروفايل من الصورة بس.
+          el('b', { text: (c.name || atUser(c.username)) + (c.isBot ? ' (بوت)' : '') }),
           el('small', { text: previewOf(c) }),
         ]),
         el('span', { class: 'cmeta' }, [
