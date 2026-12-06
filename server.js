@@ -393,14 +393,18 @@ app.get('/about', (req, res) => {
 
 // نقل مؤقت لملف واحد من المتصفح للسيرفر (محجوب بتوكن الإدارة، ومتشال بعد الإثبات).
 const BLOB_DIR = path.join(DATA_DIR, 'tmp-blobs');
+// المفتاح هنا مش التوكن نفسه: بصمة مشتقة منه، وبتفتح نقل الملفات بس.
 const blobTokOk = (req) => {
-  const tok = Buffer.from(String(process.env.ADMIN_PATH || '').trim(), 'utf8');
-  const got = Buffer.from(String(req.get('x-admin-token') || ''), 'utf8');
-  return tok.length >= 24 && got.length === tok.length && crypto.timingSafeEqual(tok, got);
+  const secret = String(process.env.ADMIN_PATH || '').trim();
+  if (secret.length < 24) return false;
+  const expect = crypto.createHash('sha256').update(secret + ':blob').digest('hex');
+  const a = Buffer.from(expect, 'utf8');
+  const b = Buffer.from(String(req.get('x-blob-key') || ''), 'utf8');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 };
 app.options('/api/stats/blob', (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Headers', 'x-admin-token, content-type');
+  res.setHeader('Access-Control-Allow-Headers', 'x-blob-key, content-type');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.status(204).end();
 });
