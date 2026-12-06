@@ -304,6 +304,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
         if (!m.deleted && typeof m.dec === 'string' && m.dec) {
           kids.push(el('button', { type: 'button', class: 'act', text: 'رد', onclick: () => startReply(m) }));
           kids.push(el('button', { type: 'button', class: 'act', text: 'نسخ', onclick: async () => { try { await navigator.clipboard.writeText(m.dec); toast('اتنسخت'); } catch (e) { toast('مقدرتش أنسخ'); } } }));
+          kids.push(el('button', { type: 'button', class: 'act', text: 'تحويل', onclick: () => pickForward(m) }));
         }
         if (!m.deleted && isAdmin) kids.push(el('button', { type: 'button', class: 'act', text: d && d.pinnedId === m.id ? 'إلغاء التثبيت' : 'تثبيت', onclick: () => pinMsg(m) }));
         kids.push(el('button', { type: 'button', class: 'act danger', text: 'امسح عندي', onclick: () => hideMsg(m) }));
@@ -484,6 +485,35 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     } catch (_) { box.replaceChildren(el('small', { class: 'muted', text: 'الملف مش مفتوح على الجهاز ده' })); }
   }
   const REACTION_SET = ['\u{1F44D}', '❤️', '\u{1F602}', '\u{1F62E}', '\u{1F622}', '\u{1F64F}'];
+  // تحويل: الرسالة بتتشفر تاني بمفتاح الغرفة اللي بتبعتها لها، مش بتتنقل زي ما هي.
+  function pickForward(m) {
+    const back = el('div', { class: 'sheet-back' });
+    const sheet = el('div', { class: 'sheet' });
+    const close = () => back.remove();
+    back.addEventListener('click', e => { if (e.target === back) close(); });
+    sheet.append(el('div', { class: 'sheet-grab' }), el('h3', { text: 'تحويل إلى' }));
+    for (const g of G.list) {
+      if (g.pending) continue;
+      sheet.append(el('button', { type: 'button', class: 'sheet-row', onclick: async () => { close(); await forwardTo(m, g.id); } }, [el('span', { text: g.name })]));
+    }
+    back.append(sheet);
+    document.body.append(back);
+  }
+  async function forwardTo(m, targetId) {
+    const text = typeof m.dec === 'string' ? m.dec : '';
+    if (!text) return toast('الرسالة دي مش نص');
+    try {
+      let d = G.detail.get(targetId);
+      if (!d || !G.aes.get(targetId) || !G.aes.get(targetId).has(d.epoch)) { d = await loadDetail(targetId); }
+      if (!d) return toast('مقدرتش أفتح الغرفة');
+      const cid = uid();
+      const ct = await sealText(targetId, d.epoch, text);
+      await api('POST', `/api/groups/${targetId}/messages`, { text: ct, epoch: d.epoch, cid });
+      toast('اتحولت');
+      if (G.open === targetId) { await loadMessages(targetId); }
+      loadList();
+    } catch (e) { toast(gErr(e)); }
+  }
   function startReply(m) {
     G.reply = { group: G.open, from: m.fromName || m.from, text: String(m.dec).replace(/\s+/g, ' ').slice(0, 120) };
     paintReply();
