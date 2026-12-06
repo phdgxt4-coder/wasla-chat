@@ -1285,7 +1285,7 @@ app.get('/api/videos', requireUser, (req, res) => {
   // اللي اتشاف قبل كده بيروح ورا: الجديد الأول (ترتيب ثابت للجلسة)، وبعده المتشاف من الأقدم مشاهدة للأحدث.
   // لو كله اتشاف الفيد مابيفضلش فاضي، بيبدأ من أقدم واحد اتشاف.
   const seenAt = new Map(db.all('SELECT post_id, watched_at FROM watched_videos WHERE user_id = ?', req.me.id).map(r => [r.post_id, r.watched_at]));
-  const fresh = reelsShuffle(pool.filter(r => !seenAt.has(r.id)), reelsSeed(req.me));
+  const fresh = reelsShuffle(pool, reelsSeed(req.me)).filter(r => !seenAt.has(r.id));
   const seen = pool.filter(r => seenAt.has(r.id)).sort((a, b) => seenAt.get(a.id) - seenAt.get(b.id));
   const rows = fresh.concat(seen).slice(0, limit);
   res.json({ videos: rows.map(r => viewPost(r, req.me.id)) });
