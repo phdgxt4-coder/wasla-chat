@@ -57,7 +57,7 @@ function reelHtml(p,idx){
   var music=p.music&&p.music.name?(p.music.name+(p.music.artist?" · "+p.music.artist:"")):("الصوت الأصلي · "+nm);
   var av=a.avatar?'<img src="'+esc(a.avatar)+'" alt="">':esc(nm.charAt(0));
   return '<section class="reel" data-i="'+idx+'" data-f="'+(fol?1:0)+'" data-pid="'+p.id+'">'+
-    '<video src="'+esc(p.video)+'" loop playsinline preload="metadata"></video>'+
+    '<video data-src="'+esc(p.video)+'" loop playsinline preload="none"></video>'+
     '<div class="shade"></div><div class="flash"></div>'+
     '<div class="rail">'+
       '<div class="av'+(fol?" fol":"")+'"><div class="pic">'+av+'</div>'+
@@ -88,10 +88,21 @@ var io=new IntersectionObserver(function(es){
 },{root:feed,threshold:[.6]});
 function reel(i){return feed.querySelector('.reel[data-i="'+i+'"]')}
 function vid(i){var r=reel(i);return r&&r.querySelector("video")}
+function prime(i){
+  // بنطلب الفيديو اللي بيتفرج عليه واللي جنبه بس. قبل كده الـ30 كلهم كانوا بيطلبوا مع بعض،
+  // وعلى نت ضعيف (3G) الطلبات كانت بتزحم بعضها والفيديو الظاهر نفسه ماكانش بيوصل.
+  var rs=feed.querySelectorAll(".reel");
+  for(var k=0;k<rs.length;k++){
+    var j=+rs[k].dataset.i,v=rs[k].querySelector("video");
+    if(!v)continue;
+    if(Math.abs(j-i)<=1){if(!v.getAttribute("src")&&v.dataset.src){v.preload="auto";v.setAttribute("src",v.dataset.src)}}
+    else if(v.getAttribute("src")){try{v.pause()}catch(e){}}
+  }
+}
 function setActive(i){
   if(i===active)return;
   var pv=vid(active);if(pv){pv.pause()}
-  active=i;paused=false;
+  active=i;paused=false;prime(i);
   feed.querySelectorAll(".bar i").forEach(function(b){b.style.transform="scaleX(0)"});
   startReel(i);
 }
