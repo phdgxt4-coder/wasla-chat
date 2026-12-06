@@ -236,7 +236,7 @@ const S = {
   me: null, meKeys: null, timers: new Map(), ctx: null, priv: null, contacts: [], contactInfo: new Map(),
   chat: null, msgs: new Map(), loaded: new Set(), byId: new Map(), peerPub: new Map(), shared: new Map(),
   pinnedByPeer: new Map(), pinnedMsgByPeer: new Map(),
-  typingUntil: 0, typingFrom: null, typingActive: false, typingStopTimer: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], online: new Set(), connection: 'offline', historyBusy: new Set(),
+  typingUntil: 0, typingFrom: null, typingActive: false, typingStopTimer: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], online: new Set(), connection: 'offline', historyBusy: new Set(), noMore: new Set(), chatOpenedAt: 0,
   feed: [], feedMore: true, feedBusy: false, feedScope: 'all', feedSeq: 0, chatFilter: 'all', openComments: new Set(), profileUser: null,
   storyGroups: [], storyTimer: null, storyUi: null, mode: 'login', resetStep: 1, recording: false, pendingDelete: false,
 };
@@ -463,7 +463,7 @@ async function logoutNow() {
   catch (e) { toast('تعذر إنهاء الجلسة الآن. تحقق من الاتصال وحاول مرة أخرى.'); return; }
   await forgetKey();
   if (window.WaslaCache) window.WaslaCache.clearMedia();
-  S.me = null; S.meId = null; S.meEmail = false; S.priv = null; S.contacts = []; S.msgs.clear(); S.loaded.clear(); S.byId.clear(); S.queue = [];
+  S.me = null; S.meId = null; S.meEmail = false; S.priv = null; S.contacts = []; S.msgs.clear(); S.loaded.clear(); S.byId.clear(); S.noMore.clear(); S.queue = [];
   S.shared.clear(); S.peerPub.clear(); S.chat = null; S.feed = []; S.openComments.clear();
   $('#contacts').replaceChildren(); $('#feed').replaceChildren(); $('#msgs').replaceChildren();
   $('#stories-slot').replaceChildren(); S.storyUi = null;
@@ -853,6 +853,7 @@ function openChat(peer) {
   clearCtx();
   stopTyping(true);
   S.chat = peer;
+  S.chatOpenedAt = Date.now();
   S.typingUntil = 0;
   const info = S.contactInfo.get(peer);
   if (info) info.unread = 0;
@@ -907,6 +908,56 @@ async function loadHistory(peer) {
     if (S.chat === peer) { renderMessages(true); renderPinBar(); }
   } catch (e) { toast(errText(e)); }
   finally { S.historyBusy.delete(peer); }
+}
+
+/* الرسايل الأقدم: الشات كان بيقف عند آخر 50 رسالة ومفيش طريقة تقرا اللي قبلهم.
+   لما المستخدم يوصل لأول القايمة بنجيب الصفحة اللي قبلها، وبنحافظ على مكان السكرول. */
+function showOlderLoading(on) {
+  const box = $('#msgs');
+  if (!box) return;
+  const have = box.querySelector('.older-loading');
+  if (on) {
+    if (have) return;
+    const row = el('div', { class: 'row theirs older-loading' }, [el('div', { class: 'bubble' }, [el('p', { class: 'txt gone-txt', text: 'بنجيب الرسايل الأقدم…' })])]);
+    box.insertBefore(row, box.firstElementChild);
+  } else if (have) have.remove();
+}
+
+async function loadOlder(peer) {
+  if (!peer || S.historyBusy.has(peer) || S.noMore.has(peer)) return;
+  const cur = S.msgs.get(peer) || [];
+  const oldest = cur.find(m => m.id);
+  if (!oldest) return;
+  S.historyBusy.add(peer);
+  const box = $('#msgs');
+  const prevH = box.scrollHeight, prevTop = box.scrollTop;
+  showOlderLoading(true);
+  try {
+    const r = await api('GET', '/api/messages?with=' + encodeURIComponent(peer) + '&limit=50&before=' + oldest.id);
+    const got = [];
+    for (const m of r.messages) {
+      const x = { ...m, key: 'm' + m.id, mine: m.from === S.me };
+      await ensureDec(x);
+      got.push(x);
+    }
+    if (!got.length) { S.noMore.add(peer); return; }
+    const now = S.msgs.get(peer) || [];
+    S.msgs.set(peer, got.concat(now));
+    for (const x of got) S.byId.set(x.id, x);
+    if (S.chat === peer) {
+      renderMessages(false);
+      box.scrollTop = box.scrollHeight - prevH + prevTop;
+    }
+  } catch (e) { /* الشبكة قطعت: السكرول التاني بيحاول تاني */ }
+  finally { S.historyBusy.delete(peer); showOlderLoading(false); }
+}
+
+function onMsgsScroll() {
+  const box = $('#msgs');
+  if (!box || !S.chat) return;
+  if (Date.now() - S.chatOpenedAt < 800) return;
+  if (box.scrollTop > 80) return;
+  loadOlder(S.chat);
 }
 
 async function markChatViewed(peer) {
@@ -2679,6 +2730,7 @@ function wire() {
   $('#rGo2').onclick = resetConfirm;
   $('#rBack').onclick = () => { $('#resetBox').classList.add('hidden'); $('#authForm').classList.remove('hidden'); $('#forgot').classList.remove('hidden'); };
   $('#unlockForm').addEventListener('submit', submitUnlock);
+  $('#msgs').addEventListener('scroll', onMsgsScroll, { passive: true });
   $('#unlockOut').onclick = askLogout;
 
   for (const b of $$('[data-tab]')) b.addEventListener('click', () => {
