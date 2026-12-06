@@ -1,7 +1,7 @@
 # حالة الشغل على وصلة (Wasla)
 
-آخر تحديث: 2026-12-06 10:16 (توقيت القاهرة)
-الكوميت اللايف: `264819f` (بيتأكد من `GET /healthz?diag=1` → `rail.RAIL_GIT_COMMIT_SHA`)
+آخر تحديث: 2026-12-06 10:44 (توقيت القاهرة)
+الكوميت اللايف: `aad6751` (بيتأكد من `GET /healthz?diag=1` → `rail.RAIL_GIT_COMMIT_SHA`)
 الاختبارات: `npm test` = ALL PASS / 0 FAIL (آخر تشغيل 2026-12-05 22:49). اتضاف 22 تأكيد في الجولة دي: 13 بوستر + 3 إلغاء الرفع + 6 متابعة الريلز
 
 ## قواعد الشغل
@@ -200,4 +200,12 @@
 - **LCP correction, and it matters:** on this page the LCP candidate alternates between the splash background (~4.4s) and the auth section after its font-swap repaint (~7.95-8.2s). Two of three runs record the section at ~7.95s; one records only the splash background. The "-54% LCP" logged at 10:02 was therefore an under-read on a run where only the splash background was counted, not a real 5.4s win. The honest LCP statement for this page is "4.4s to 8.2s depending on which element the browser counts"; the stable number to quote is the login-form time.
 - `f053c79` tried `fetchpriority="low"` on the four splash `<img>`s so the app and fonts win the bandwidth. Measured: login 7142/6831/7138ms against 7096/7174/7104ms without it - no improvement, bytes unchanged. Reverted in `264819f`. The ceiling was measured too: with all splash art blocked outright the form appears at 5.39/5.48/5.39s and total drops to 229,551 bytes, so the art really does cost ~1.65s - but 68KB of it is SVG `<image>` (loop 24.9, chars 12.9, emblem 10.3) which `fetchpriority` cannot touch, and the four `<img>`s are not what holds the bandwidth.
 - Net state: 309KB against the 216KB half target. What is left is splash art (owner's call), fonts (58.7KB) and app.js (34.2KB after brotli).
+
+### 2026-12-06 10:44 Cairo: the Cairo faces now arrive before the login screen
+- Problem measured, not guessed: the four faces were requested only when the auth screen laid out its text at ~6.6s, so the last one landed at 7.3-7.9s and swapped in after the screen was already up.
+- Three variants measured on the same harness before choosing: all four preloaded -> form at 7506/7811/7702ms (worse, +0.6s); Arabic only -> 6753/6812/6839; Arabic + Latin regular -> 7029/6803/6781. Shipped the third (`1cd6930` then `7bac2d0` then `aad6751`): the two Arabic faces plus the Latin regular, which is what the login screen actually paints. Latin bold stays on demand because preloading it is what cost the 0.6s.
+- Baseline (brotli build, no preloads) form at 7030/7033/7096ms, median **7096**. Now 7029/6803/6781, median **6803** (-293ms). Total bytes unchanged: 309,122 -> 309,183 (+61 bytes of preload markup).
+- Subsetting, measured and **not shipped**: these are already Google's per-block subsets (Arabic 393 glyphs/13.3KB, Latin 255/15.0KB). Cutting to only the characters the app uses saves 4.4KB total, and all of it is Arabic presentation forms, which are what makes pasted text from other apps render. The Latin files cannot shrink without dropping the GPOS table (13.8KB of a 33.7KB TTF) which is kerning, i.e. spacing would change. So the 58.7KB is close to its floor and I left the font files byte-identical.
+- Live check 390 and 768, signed out and signed in with a temporary account (created, posted one Arabic caption with diacritics and Arabic-Indic digits, screenshotted, then post deleted before the account, counts back to 6 users / 197 posts): splash, unlock screen, explore feed with the caption and a reel caption all render correctly, `document.fonts` reports 400 and 700 loaded and 600 unloaded, CLS 0.0052, no horizontal overflow.
+- Side observation, not a regression: emoji in an existing post (👾 U+1F47E) render as empty boxes in this headless browser because no emoji font is installed there; on a phone the system emoji font covers it, and Cairo never had emoji glyphs.
 
