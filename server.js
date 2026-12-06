@@ -386,6 +386,11 @@ app.get('/about', (req, res) => {
 });
 
 app.get('/healthz', async (req, res) => {
+  // Public answer: only that the server is up. Diagnostics (paths, counts, mail and upload details) are for the owner only.
+  if (req.query.diag !== '1') return res.json({ ok: true });
+  const me = currentUser(req);
+  if (!me) return res.status(401).json({ error: 'not_signed_in' });
+  if (me.username !== MUSIC_ADMIN_USERNAME) return res.status(403).json({ error: 'admin_only' });
   const out = { ok: true, host: require('os').hostname(), started: BOOT_AT, pid: process.pid };
   if (req.query.diag === '1') {
     try {
