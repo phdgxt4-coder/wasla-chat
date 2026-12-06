@@ -1,7 +1,7 @@
 # حالة الشغل على وصلة (Wasla)
 
-آخر تحديث: 2026-12-06 10:49 (توقيت القاهرة)
-الكوميت اللايف: `aad6751` (بيتأكد من `GET /healthz?diag=1` → `rail.RAIL_GIT_COMMIT_SHA`)
+آخر تحديث: 2026-12-06 13:00 (توقيت القاهرة)
+الكوميت اللايف: `7a25881` (بيتأكد من `GET /healthz?diag=1` → `rail.RAIL_GIT_COMMIT_SHA`)
 الاختبارات: `npm test` = ALL PASS / 0 FAIL (آخر تشغيل 2026-12-05 22:49). اتضاف 22 تأكيد في الجولة دي: 13 بوستر + 3 إلغاء الرفع + 6 متابعة الريلز
 
 ## قواعد الشغل
@@ -215,4 +215,12 @@
 - Reconnect: the live socket was closed on purpose; the app showed «بنعيد الاتصال…» and opened a new socket **839ms later** (first backoff step is 500ms), then cleared the banner.
 - What this cannot prove, stated plainly: a real Android process kill; and a network-loss reconnect, because CDP offline emulation did **not** tear down the established WebSocket (0 closes after 10s offline), so the reconnect was forced by closing the socket from the page - same client path (`onclose` -> backoff -> `connect`), but a clean close rather than a network error. The queued-message flush during a gap was not verified: the automated send did not fire.
 - Temporary account created for the test and deleted afterwards; live counts back to 6 users / 197 posts. Nothing of his was touched.
+
+### 2026-12-06 13:00 Cairo: the intro now finishes instead of being cut off (`7a25881`)
+- What was actually happening, measured: the intro's absolute timings (logo 3.7s, tagline 4.3s, swoosh 4.7s) ran past the moment the app became ready. On a normal connection the reveal started at **3.69s** while the swoosh only finished at **~5.6s**; on the slow harness the login form appeared at 6.55s while the swoosh was still running at **7.53s**. So the finale was always cut.
+- Change: the whole timeline scaled by ~0.4 - pull 7s -> 2.4s, background fade 1.4s -> 0.6s, logo 3.7s -> 1.48s, tagline 4.3s -> 1.72s, swoosh 4.7s -> 1.88s, character animation 600/800/600ms -> 240/320/240ms, ready fallback 3200ms -> 2400ms. Same artwork, same keyframes, same layout, one commit so a single revert restores the old pacing.
+- Normal connection, 390 DPR3, no throttle, 3 runs: reveal starts **3.69s -> 2.88s** (-0.81s), splash fully gone **4.71s -> 3.88s** (-0.83s), login form ready at 0.66s in both. Animation ends at 2.63s, before the reveal for the first time.
+- Same isolated 390/DPR3 Slow3G+CPU6 harness: login form **6576 -> 6551ms** (noise, the app is the limiter there), total bytes 309,183 -> 309,169, swoosh end **7530 -> 4149ms**.
+- Screenshots inspected at 390 and 768, mid-animation (1.0s) and final state (2.2s): loop, logo, tagline, swoosh, dots, skyline and waves all present and in place.
+- Honest note: the floor I could measure was 3.2s (the ready fallback), not 6.2s. The gain on a normal phone is ~0.8s of perceived wait plus an intro that is no longer truncated; on a slow link the form itself still decides.
 
