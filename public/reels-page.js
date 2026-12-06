@@ -128,7 +128,7 @@ function startReel(i){
   var pid=+r.dataset.pid;
   if(pid&&!watched[pid]){
     clearTimeout(watchT);
-    watchT=setTimeout(function(){watched[pid]=1;api('/api/posts/'+pid+'/watched',{method:'POST'}).catch(function(){})},2000);
+    watchT=setTimeout(function(){watched[pid]=1;api('/api/posts/'+pid+'/watched',{method:'POST'}).catch(function(){})},1500);
   }
 }
 function togglePause(r){if(WA.justUnlocked())return;if(!WA.active()){paused=false;WA.reclaim();return}paused=WA.toggle();flash(r,paused?"p":"y")}

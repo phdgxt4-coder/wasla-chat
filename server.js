@@ -1279,10 +1279,15 @@ app.get('/api/videos', requireUser, (req, res) => {
   // تبويب "المتابَعون": فيديوهات الناس اللي بتتابعهم بس (وشغلي).
   const following = req.query.scope === 'following';
   const scopeSql = following ? ' AND (u.id = ? OR EXISTS (SELECT 1 FROM follows f2 WHERE f2.follower_id = ? AND f2.followee_id = u.id))' : '';
-  const poolArgs = [req.me.id, req.me.id, req.me.id, req.me.id, session];
+  const poolArgs = [req.me.id, req.me.id, req.me.id];
   if (following) poolArgs.push(req.me.id, req.me.id);
-  const pool = db.all(`${FEED_SQL} WHERE p.kind = 'video' AND ${PLAYABLE_VIDEO} AND COALESCE(p.surface, 'feed') = 'reels' AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) AND NOT EXISTS (SELECT 1 FROM watched_videos w WHERE w.user_id = ? AND w.post_id = p.id AND w.session <> ?)${scopeSql} ORDER BY p.id DESC LIMIT 400`, ...poolArgs);
-  const rows = reelsShuffle(pool, reelsSeed(req.me)).slice(0, limit);
+  const pool = db.all(`${FEED_SQL} WHERE p.kind = 'video' AND ${PLAYABLE_VIDEO} AND COALESCE(p.surface, 'feed') = 'reels' AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))${scopeSql} ORDER BY p.id DESC LIMIT 400`, ...poolArgs);
+  // اللي اتشاف قبل كده بيروح ورا: الجديد الأول (ترتيب ثابت للجلسة)، وبعده المتشاف من الأقدم مشاهدة للأحدث.
+  // لو كله اتشاف الفيد مابيفضلش فاضي، بيبدأ من أقدم واحد اتشاف.
+  const seenAt = new Map(db.all('SELECT post_id, watched_at FROM watched_videos WHERE user_id = ?', req.me.id).map(r => [r.post_id, r.watched_at]));
+  const fresh = reelsShuffle(pool.filter(r => !seenAt.has(r.id)), reelsSeed(req.me));
+  const seen = pool.filter(r => seenAt.has(r.id)).sort((a, b) => seenAt.get(a.id) - seenAt.get(b.id));
+  const rows = fresh.concat(seen).slice(0, limit);
   res.json({ videos: rows.map(r => viewPost(r, req.me.id)) });
 });
 

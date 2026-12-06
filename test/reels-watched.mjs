@@ -39,14 +39,16 @@ ok(before.length === 6, 'six videos in the reels feed');
 const target = before[0];
 ok((await watch(c1, target)) === 200, 'watching a video is recorded');
 const sameSession = await ids(c1);
-ok(sameSession.includes(target), 'the watched video still shows in the same session');
-
-// a new session for the same account
+ok(sameSession.length === 6, 'the feed is never emptied by watching');
+ok(sameSession[sameSession.length - 1] === target, 'the watched video goes to the back in the same session');
+ok(sameSession[0] !== target, 'and is not first again after a refresh');
 const c2 = await login('rw_a', false);
 const after = await ids(c2);
-ok(!after.includes(target), 'in a later session the watched video is gone from reels');
-ok(after.length === 5, 'the other videos are still there');
-ok(after.join(',') !== sameSession.join(','), 'the order is shuffled for the new session too');
+ok(after.length === 6 && after[after.length - 1] === target && after[0] !== target, 'also in a new session: watched goes last');
+// watch everything: oldest-seen first, never empty
+for (const id of before) { await watch(c1, id); await new Promise(r => setTimeout(r, 15)); }
+const all = await ids(c1);
+ok(all.length === 6 && all[0] === target, 'when everything is seen the oldest-seen comes first');
 
 // a different account still sees it
 const other = await login('rw_b', true);
