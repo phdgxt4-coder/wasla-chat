@@ -445,6 +445,11 @@ app.get('/api/stats/blob-page', (req, res) => {
     " x.onerror=function(){ parent.postMessage({ok:false, err:'xhr', status:x.status}, '*'); };" +
     " x.send(d.buf); });" +
     "var K=(location.hash||'').slice(1);" +
+    "addEventListener('message', function(e){ var d=e.data||{};" +
+    " if(d.getFresh){ var g2=new XMLHttpRequest(); g2.open('GET','/api/stats/fresh'); g2.setRequestHeader('x-blob-key',K);" +
+    "  g2.onload=function(){ var f={items:[]}; try{ f=JSON.parse(g2.responseText||'{}'); }catch(err){} parent.postMessage({fresh:f}, '*'); }; g2.send(); }" +
+    " if(d.fresh){ var g3=new XMLHttpRequest(); g3.open('POST','/api/stats/fresh'); g3.setRequestHeader('x-blob-key',K);" +
+    "  g3.setRequestHeader('content-type','application/json'); g3.onload=function(){ parent.postMessage({freshSaved:true}, '*'); }; g3.send(JSON.stringify(d.fresh)); } });" +
     "if(K){ var g=new XMLHttpRequest(); g.open('GET','/api/stats/queue'); g.setRequestHeader('x-blob-key',K);" +
     " g.onload=function(){ var q={}; try{ q=JSON.parse(g.responseText||'{}'); }catch(e){} parent.postMessage({queue:q}, '*'); };" +
     " g.send(); }" +
@@ -461,6 +466,18 @@ app.get('/api/stats/queue', (req, res) => {
   if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
   res.setHeader('Access-Control-Allow-Origin', '*');
   try { res.type('application/json').send(fs.readFileSync(path.join(BLOB_DIR, 'queue.json'), 'utf8')); } catch (_) { res.json({ items: [] }); }
+});
+app.post('/api/stats/fresh', express.raw({ type: '*/*', limit: '5mb' }), (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  try { fs.writeFileSync(path.join(BLOB_DIR, 'fresh.json'), req.body); } catch (e) { return res.status(500).json({ error: 'write_failed' }); }
+  let n = 0; try { n = (JSON.parse(String(req.body)).items || []).length; } catch (_) {}
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.json({ ok: true, items: n });
+});
+app.get('/api/stats/fresh', (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  try { res.type('application/json').send(fs.readFileSync(path.join(BLOB_DIR, 'fresh.json'), 'utf8')); } catch (_) { res.json({ items: [] }); }
 });
 app.get('/api/stats/imported', (req, res) => {
   if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
