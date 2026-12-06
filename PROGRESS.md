@@ -1,7 +1,7 @@
 # حالة الشغل على وصلة (Wasla)
 
-آخر تحديث: 2026-12-06 08:55 (توقيت القاهرة)
-الكوميت اللايف: `5e47c75` (بيتأكد من `GET /healthz?diag=1` → `rail.RAIL_GIT_COMMIT_SHA`)
+آخر تحديث: 2026-12-06 10:05 (توقيت القاهرة)
+الكوميت اللايف: `2d44550` (بيتأكد من `GET /healthz?diag=1` → `rail.RAIL_GIT_COMMIT_SHA`)
 الاختبارات: `npm test` = ALL PASS / 0 FAIL (آخر تشغيل 2026-12-05 22:49). اتضاف 22 تأكيد في الجولة دي: 13 بوستر + 3 إلغاء الرفع + 6 متابعة الريلز
 
 ## قواعد الشغل
@@ -183,3 +183,13 @@
   - Before document53202/53214/53205bytes, median53205; after53194/53190/53187, median53190.
   - Before total including HTML457417/457431/457414bytes, median457417; after432080/432083/432081, median432081. Reduction25336bytes(~5.5%), resource requests29 ->26 (four scripts deferred, one small loader added). Captured JS errors0.
 - Timed-out/deploy-transition trials excluded. These are initial signed-out figures, not total bytes after eventual login or authenticated-ready time. Features still must download once before authenticated app entry. Ten-minute background/process-death test remains incomplete.
+
+### 2026-12-06 10:05 Cairo: AVIF twins for the hero and intro art
+- `2d44550` deployed. Nine `.avif` files sit beside the existing WebP copies at identical pixel dimensions: no artwork was redrawn, no size was changed, no markup touched. A middleware in `server.js` swaps `.webp` -> `.avif` only when the request advertises `image/avif`, always sends `Vary: Accept`, and leaves every other browser on the WebP file. Same URLs, same `srcset`, same layout.
+- On disk 280,890 -> 171,557 bytes (-109,333, -38.9%). Per asset before -> after: loop 74,180 -> 24,580; chars-lit 21,820 -> 7,154; chars-dark 13,160 -> 5,097; bg 19,080 -> 15,604; brand 16,188 -> 10,979; tagline 16,056 -> 11,177; swoosh 4,032 -> 2,880; hero-1800 80,804 -> 65,453; hero-900 35,570 -> 28,633. `emblem.min` stays WebP (its AVIF came out larger).
+- Quality checked before wiring: each AVIF composited over the splash background and compared with its WebP twin. SSIM loop 0.9980, chars-lit 0.9994, chars-dark 0.9997, brand 0.9988, tagline 0.9992, swoosh 0.9985, bg 0.9961, hero-1800 0.9893, hero-900 0.9871. The loop pair (the 67% cut) was inspected at 1:1: no banding, glow and grain intact.
+- SAME isolated signed-out 390/DPR3 Slow3G 400kbps/400ms + CPUx6 harness, three runs: totalTransferBytes 432080 -> 329684/329684/329676, median **329684 (-102,396 bytes, -23.7%)**. documentBytes 53194 -> 53190. FCP 1520 -> 1532/1540/1532, median 1532 (flat, the splash is CSS). LCP 10012 -> 5160/4436/4616, median **4616 (-5396ms, -54%)**. TBT 2530/575/499, median 575 against a 454 baseline (run 1 is an outlier). Requests 26 -> 26. JS errors 0.
+- Live verify at 390 and 768: every image decodes (`missing=[]`), fonts loaded, `scrollWidth` equals the viewport, screenshots inspected. Auth-screen pixel diff against the previous live build: 390 max 21 / 0.07% of pixels >4; 768 max 19 / 0.10% - compression noise only.
+- Honest note: 330KB against the "roughly half of 432KB" target (216KB) is 76% of the way. LCP moved a lot; FCP did not. Next: take the intro artwork off the critical path, then split app code.
+- New `test/avif-variants.mjs` (26 assertions): every AVIF has a same-size WebP twin and is lighter; the server answers `image/avif` only with the right Accept header, always varies on it, and falls back to WebP. Full suite ALL PASS.
+

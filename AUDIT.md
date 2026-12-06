@@ -1,7 +1,7 @@
 # أوديت وصلة: حالة كل بند بالدليل
 
-آخر تحديث: 2026-12-06 08:55 (توقيت القاهرة)
-الكوميت اللايف وقت القياس: `5e47c75`
+آخر تحديث: 2026-12-06 10:05 (توقيت القاهرة)
+الكوميت اللايف وقت القياس: `2d44550`
 طريقة القياس: متصفح حقيقي على الموقع اللايف، عرض 390 (و768 حيث مكتوب)، بكليكات حقيقية على حساب `@amr`. أي رقم هنا مقاس، ومش تقدير.
 
 الحالات: **LIVE-BROKEN** = المشكلة موجودة على اللايف / **ALREADY-FIXED** = اتصلحت والقياس بيوري كده / **OPEN** = لسه متصلحتش / **NOT-APPLICABLE** = مش منطبقة.
@@ -64,3 +64,5 @@
 ## 2026-12-06 09:47 optional-feature deferral
 - `f9c92c2` live390/768 inspected. Stories/groups/reels-shell/publish-shell load in order before authenticated interactive entry, not on signed-out login. Retry-safe loader,7 regression checks,full suite exit0. Authenticated startup/socket/contacts/groups/stories/reels/direct-reels/publish navigation checked read-only. No account/content mutations.6users/197posts unchanged.
 - Three isolated390/DPR3 Slow3G+CPU6 runs: median FCP1.500 ->1.512s (no gain); LCP10.424 ->9.968s (small/variable, no decisive visible win). Median document bytes53205 ->53190; total including document457417 ->432081bytes(~5.5% less); resource requests29 ->26; JS errors0. Eventual login still downloads deferred feature code, so do not call this a total authenticated-session byte reduction.
+
+| A19 — وزن أول شاشة: الهيرو وصور الإنترو على AVIF | FIXED (الوزن) / LCP اتحسن | نفس اللينكات ونفس المقاسات: ملفات `.avif` جنب الـWebP، والسيرفر بيبعت الـAVIF بس لو المتصفح بيقبلها (`Vary: Accept`) وإلا بيفضل WebP. على الديسك 280,890 → 171,557 بايت (-38.9%). لايف 390 DPR3 + Slow3G + CPU×6، 3 قياسات: إجمالي النقل **432,080 → 329,684 بايت (-23.7%)**، FCP 1520 → 1532 (ثابت)، **LCP 10,012 → 4,616ms (-54%)**، الطلبات 26 → 26، أخطاء JS 0. تحقق بصري: SSIM لكل أصل ≥0.987 وفرق الشاشة 0.07% من البكسلات | `2d44550` |
