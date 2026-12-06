@@ -352,13 +352,38 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
+// Asks Brevo which account the configured key belongs to. Never returns the key, and masks the address.
+async function brevoAccount() {
+  try {
+    const res = await fetch('https://api.brevo.com/v3/account', { headers: { 'api-key': process.env.BREVO_API_KEY, accept: 'application/json' } });
+    const body = await res.text();
+    let j = null; try { j = JSON.parse(body); } catch (_) {}
+    const email = j && (j.email || '');
+    const masked = email ? email.replace(/^(.{2})[^@]*(@.*)$/, '$1***$2') : null;
+    const plans = (j && j.plan) || [];
+    return {
+      status: res.status,
+      email: masked,
+      emailDomain: email ? String(email).split('@')[1] : null,
+      company: (j && j.companyName) || null,
+      firstName: (j && j.firstName) || null,
+      lastName: (j && j.lastName) || null,
+      plan: plans.map(p => ({ type: p.type, credits: p.credits, creditsType: p.creditsType })),
+      relay: (j && j.relayEnabled) || null,
+      marketing: (j && j.marketingAutomation) ? 'on' : null,
+      message: j && j.message ? String(j.message).slice(0, 120) : null,
+      body: j ? null : String(body).replace(/\s+/g, ' ').slice(0, 120),
+    };
+  } catch (e) { return { error: String(e && e.message || e).slice(0, 80) }; }
+}
+
 // صفحة «عن وصلة»
 app.get('/about', (req, res) => {
   res.setHeader('Cache-Control', 'no-cache');
   res.sendFile(path.join(__dirname, 'public', 'about.html'));
 });
 
-app.get('/healthz', (req, res) => {
+app.get('/healthz', async (req, res) => {
   const out = { ok: true, host: require('os').hostname(), started: BOOT_AT, pid: process.pid };
   if (req.query.diag === '1') {
     try {
@@ -368,6 +393,10 @@ app.get('/healthz', (req, res) => {
         groups: db.get('SELECT COUNT(*) AS n FROM chat_groups').n,
         groupsEmpty: db.get('SELECT COUNT(*) AS n FROM chat_groups g WHERE NOT EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.pending = 0)').n };
       try { out.mail = { mode: mail.mode(), last: mail.lastError() }; } catch (_) {}
+      // Whose Brevo key is configured: asks Brevo, prints nothing secret. The address is masked because this page is public.
+      if (req.query.mailacct === '1' && process.env.BREVO_API_KEY) {
+        out.brevoAccount = await brevoAccount();
+      }
       out.photoDimensions = { boot: photoDimensions, missing: db.get("SELECT COUNT(*) AS n FROM posts WHERE kind = 'photo' AND (COALESCE(photo_w,0) <= 0 OR COALESCE(photo_h,0) <= 0)").n };
       out.wal = fs.existsSync(f + '-wal') ? fs.statSync(f + '-wal').size : null;
       out.uid = process.getuid && process.getuid();
