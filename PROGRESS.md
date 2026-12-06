@@ -142,3 +142,10 @@
 
 ### 2026-12-06 09:13 Cairo: reels deeplink
 - `d8387ce`: `showTab('reels')` opens the single renderer. Verified live deployed SHA `d8387cee26b92b91372d89b310deeca95be09c48` at `/?tab=reels`, both 390x844 and 768x1024, with actual screenshots inspected. No empty nonexistent pane. Full npm test passed before push.
+
+### 2026-12-06 09:20 Cairo: confirmation and isolated QA cleanup
+- `a0be9c0`: post deletion now asks in-app using existing warn-box/warn-row classes. Cancel is focused by default, Escape cancels, Tab stays between the two choices. No CSS restyle. Full npm test passed. Verified live screenshots at 390/768, cancel kept test post 242, confirmation deleted it.
+- Real upload cancellation: temporary account qa0909wasla, 8.676MB/60-second synthetic video, UI showed 75% upload, cancel returned to publish with cancellation status; posts remained 197. Verified at 768, prior preparation-cancel evidence remains separate.
+- Then published test reel 242 with music 44. The song played unmuted (readyState 4, time 3.3 -> 27.1s), but video request in this browser route failed with media error 4. The exact uploaded file played in separate local Chrome (readyState 4, 5.97s elapsed). Treat this as browser-environment-specific evidence, not a confirmed renderer defect or a verified mix. This round does not re-close A7.
+- Cleanup order verified: deleted post 242 via new UI, profile returned posts=0, then deleted qa0909wasla via existing in-app password confirmation. Removed temporary credential. Live counts returned to users=6, posts=197, stories=0, groups=2. Existing orphan account intentionally untouched.
+- Background-tab attempt invalid: cloud page visibility remained visible despite selecting another tab. No ten-minute-background or Android cold-restart claim is supported by that attempt.

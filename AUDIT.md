@@ -43,3 +43,10 @@
 - Live SHA field is `rail.RAILWAY_GIT_COMMIT_SHA`, not the earlier misspelled lookup. There was no missing deployment SHA.
 - Image references accidentally reverted by interrupted A/B work in `9d5c282` were restored in `df9ddb3`. Live 390/768 image loading and screenshots now inspected; originals unchanged. FCP improvement is not established.
 - Single reels renderer in `7c0c72c`, verified deployed with `df9ddb3`: `reels-page.js` handles both modes, shell controller has no renderer/upload path. Live 390/768 video, tabbar, open/close/reopen and publish overlay checked. Initial video sources 2/30. Eleven new behavioral tests pass. Song picker checked at 768; upload cancellation and music mixed over video not re-tested in this round.
+
+## 2026-12-06 09:20 QA correction
+- Direct `?tab=reels` fixed by `d8387ce`, visually verified at 390/768 on deployed SHA. Uses the same renderer as standalone reels.
+- `a0be9c0`: post delete confirmation is in-app, existing warning classes. Live 390/768 inspected, cancel and confirm both exercised. Account delete already has in-app password confirmation, unchanged.
+- A11 active upload cancellation at 75% verified at 768 on throwaway account, posts unchanged at 197. Existing preparation-cancel evidence is separate.
+- A7 this round: song on test reel 242 played, but video delivery failed in the cloud test browser while the identical uploaded video played in normal Chrome. Browser-environment artifact is the working explanation, not a proven renderer defect. Simultaneous music/video playback was NOT re-verified this round. Test reel and account both deleted, in that order; users 6 / posts 197 restored.
+- A14 ten-minute tab-background attempt did not make document.visibilityState hidden, so it is invalid. Do not count it as a pass, and do not equate a desktop-browser resume test with a killed Android process.
