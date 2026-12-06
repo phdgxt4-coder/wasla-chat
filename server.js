@@ -455,6 +455,7 @@ app.post('/api/stats/queue', express.raw({ type: '*/*', limit: '5mb' }), (req, r
 });
 app.get('/api/stats/queue', (req, res) => {
   if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  res.setHeader('Access-Control-Allow-Origin', '*');
   try { res.type('application/json').send(fs.readFileSync(path.join(BLOB_DIR, 'queue.json'), 'utf8')); } catch (_) { res.json({ items: [] }); }
 });
 app.get('/api/stats/blobs', (req, res) => {
