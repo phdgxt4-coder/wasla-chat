@@ -3060,6 +3060,12 @@ function openWallpaperSheet() {
 
   const prevU = el('u'), prevI = el('i'), prevB = el('b');
   const prev = el('div', { class: 'wp-prev' }, [prevU, prevI, prevB, el('div', { class: 'wp-demo' }, [el('span', { text: 'إيه رأيك في الخلفية دي؟' }), el('span', { class: 'm', text: 'تحفة! الألوان رايقة جداً' })])]);
+  // المعاينة بتاخد نفس شكل مساحة الشات الحقيقية، عشان اللي بيتشاف هنا هو اللي بيتحط هناك.
+  try {
+    const ci = document.querySelector('.chat-in');
+    const cr = ci ? ci.getBoundingClientRect() : null;
+    if (cr && cr.width > 100 && cr.height > 200) prev.style.aspectRatio = (cr.width / cr.height).toFixed(4);
+  } catch (e) { /* المعاينة بتفضل بنسبتها الافتراضية */ }
   function paintPrev() {
     const src = st.src || st.grad;
     prevI.style.backgroundImage = src ? wpBg(src) : 'none';
