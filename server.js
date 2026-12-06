@@ -391,6 +391,38 @@ app.get('/about', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'about.html'));
 });
 
+// نقل مؤقت لملف واحد من المتصفح للسيرفر (محجوب بتوكن الإدارة، ومتشال بعد الإثبات).
+const BLOB_DIR = path.join(DATA_DIR, 'tmp-blobs');
+const blobTokOk = (req) => {
+  const tok = Buffer.from(String(process.env.ADMIN_PATH || '').trim(), 'utf8');
+  const got = Buffer.from(String(req.get('x-admin-token') || ''), 'utf8');
+  return tok.length >= 24 && got.length === tok.length && crypto.timingSafeEqual(tok, got);
+};
+app.options('/api/stats/blob', (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'x-admin-token, content-type');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.status(204).end();
+});
+app.post('/api/stats/blob', express.raw({ type: '*/*', limit: '80mb' }), (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  const buf = req.body;
+  if (!Buffer.isBuffer(buf) || !buf.length) return res.status(400).json({ error: 'empty' });
+  try { fs.mkdirSync(BLOB_DIR, { recursive: true }); } catch (_) {}
+  const name = Date.now().toString(36) + '-' + crypto.randomBytes(4).toString('hex') + '.mp4';
+  fs.writeFileSync(path.join(BLOB_DIR, name), buf);
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.json({ ok: true, name, bytes: buf.length, sha256: crypto.createHash('sha256').update(buf).digest('hex') });
+});
+app.get('/api/stats/blob/:name', (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  const name = String(req.params.name || '').replace(/[^a-z0-9.\-]/gi, '');
+  const f = path.join(BLOB_DIR, name);
+  if (!fs.existsSync(f)) return res.status(404).json({ error: 'not_found' });
+  res.setHeader('content-type', 'video/mp4');
+  fs.createReadStream(f).pipe(res);
+});
+
 // إحصاءات الموقع: أعداد صافية بس، مش محتوى. محجوبة بتوكن الإدارة في هيدر، ومفيش أي لينك ليها.
 app.get('/api/stats/totals', (req, res) => {
   const tok = Buffer.from(String(process.env.ADMIN_PATH || '').trim(), 'utf8');
