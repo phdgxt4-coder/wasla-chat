@@ -1,6 +1,6 @@
 # حالة الشغل على وصلة (Wasla)
 
-آخر تحديث: 2026-12-06 13:08 (توقيت القاهرة)
+آخر تحديث: 2026-12-06 13:12 (توقيت القاهرة)
 الكوميت اللايف: `a971898` (بيتأكد من `GET /healthz?diag=1` → `rail.RAIL_GIT_COMMIT_SHA`)
 الاختبارات: `npm test` = ALL PASS / 0 FAIL (آخر تشغيل 2026-12-05 22:49). اتضاف 22 تأكيد في الجولة دي: 13 بوستر + 3 إلغاء الرفع + 6 متابعة الريلز
 
@@ -228,4 +228,10 @@
 - A7 (music over a reel): the earlier "the song never plays" was wrong. The reels list is shuffled per account and capped at 20, so my test reel usually was not on screen; the player was showing someone else's reel, which has no music. With the reel pinned by deep link (`/reels?post=<id>`) the read while it was the active reel was: video `paused=false, muted=false, t=2.21, readyState=4`, and `WaslaReelAudio()` `{playing:true, post:253, t:2.2, start:0, len:8}` - song and video audio running together. The music element is created once, `play()` resolves with no error, and it stops when the active reel changes, which is the intended single-audio rule.
 - A14 refreshed on the current build (`a971898`), 390 DPR3, Slow3G 400kbps/400ms + CPUx6, three isolated runs with a real session: unlock screen **6.87s**, app visible after the password **9.4s**, contacts rendered **9.8s**, socket open **9.9s**, FCP 1.86s, LCP 4.76s, total bytes 312KB, no JS errors. The old audit line said "app usable 12.2s".
 - Still open on A14: the 200-message chat run and the 60s reel run, both of which need seeding (200 messages / a 60s upload) and did not fit this run.
+
+### 2026-12-06 13:12 Cairo: A14 chat and 60s reel runs on the current build
+- 200-message chat (`a971898`, 390 DPR2, real session): the conversation opened with 50 messages and each scroll to the top added 50 more - 50 -> 100 -> 150 -> 200 -> 250 -> 300 -> 350 (the bot answers too), every page inside ~1.2s, and the scroll position stayed on the same message instead of jumping to the bottom. Seeding had to respect the socket's own limit: 40 messages per 10 seconds, which is why the first pass only landed 40.
+- 60s reel (`a971898`, 390 DPR2, Slow3G 400kbps/400ms + CPUx6): a 60s 360x640 clip published as a reel plays - duration 60s, readyState 3, `paused=false`, currentTime advancing 0.2 -> 0.7, 326KB transferred at that point (it streams, it does not wait for the whole 6.8MB). Metadata arrives at 12.8s, against 11.6s in the older run - same order, no regression.
+- Test reel deleted before its account, the seeded chat account deleted too; live counts back to 7 users / 197 posts (the 7th is the unknown account the parent is investigating, untouched).
+- Note for the record: I have no Railway access (no token, no CLI), so the deploy-log check the parent asked for is not something I can do.
 
