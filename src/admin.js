@@ -31,7 +31,9 @@ function mount(app, { db, requireUser, removeAccountData }) {
     const json = res.json.bind(res);
     res.json = (body) => (hide ? NOT_FOUND(res) : json(body));
     const status = res.status.bind(res);
-    res.status = (code) => { if (code === 401 || code === 403) hide = true; return res; };
+    // res.status لازم ترجّع res بعد ما تحط الكود فعلاً؛ قبل كده كانت بترجّع res من غير ما تحط الكود،
+    // فكل رد خطأ في اللوحة كان بيرجع 200 مع {error}، والواجهة كانت بتتعامل معاه كأنه نجاح.
+    res.status = (code) => { if (code === 401 || code === 403) hide = true; return status(code); };
     requireUser(req, res, () => {
       if (!isAdmin(req)) return NOT_FOUND(res);
       next();
