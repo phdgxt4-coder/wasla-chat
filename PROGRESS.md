@@ -160,3 +160,12 @@
 - Signed-out Chrome,390x844,DPR3,Slow3G400kbps/400ms,CPU6, three separate browser contexts to prevent service-worker/cache reuse. Initial attempts reusing contexts served cached assets and were discarded.
 - FCP:5624,5604,5620ms (median5620ms). LCP:10656,10656,8120ms (median10656ms). Transferred:437455,437465,437459 bytes,35 resource requests. TBT:678,575,888ms. No captured JS errors. Hero uses1800w compressed copy.
 - This is a signed-out landing-page measurement, NOT time to authenticated usable chat. Compared with earlier ~5.6s FCP, no supported FCP improvement. Fewer image bytes remains the demonstrated win. Earlier authenticated app/unlock timings are separate and cannot be compared directly with this signed-out run.
+
+### 2026-12-06 09:36 Cairo: first-paint request bottleneck
+- Prepaint trace: five render-blocking stylesheets began~0.73s, redesign.css finished5.45s, FCP5.62s. Thirty-one asset requests already started before paint, including hidden app/groups/stories code, intro artwork and hero.
+- `b4f8691` embeds the exact five stylesheet contents in the original order plus the unchanged small theme bootstrap. Design files are untouched. Six blocking requests removed; exact-byte/order test added, full suite exit0.
+- Deployed SHA verified. Live screenshots inspected390/768: complete images, loaded fonts, no horizontal overflow. Separate before/after screenshots inspected with same source/style content; visible layout retained.
+- SAME isolated signed-out390/DPR3 Slow3G400kbps/400ms+CPU6 harness, three runs: before FCP5624/5604/5620ms, after1508/1524/1524ms. Median5620 ->1524ms (~73% earlier first paint). LCP median10656 ->10480ms, essentially unchanged. This is earlier first paint, NOT a faster authenticated chat/unlock claim.
+- Resource request count35 ->29, resource-only bytes437.5KB ->404.2KB. IMPORTANT: Performance resource entries exclude the HTML document, and CSS moved into that document. Do NOT claim these figures as total-byte savings. Full document-inclusive transfer comparison remains to be measured.
+- Remaining cold-start bottleneck: large splash artwork/hero and full app script tree compete after first paint. No artwork or feature was dropped. Defer/lazy strategy is the next experiment, only after logging this verified round.
+- Ten-minute hidden/frozen attempt: visibility verified hidden at09:20:46, but the retained browser process did not survive idle until09:30:50. Test incomplete, neither a product pass nor failure. Real Android process death/authenticated reconnect still unverified.
