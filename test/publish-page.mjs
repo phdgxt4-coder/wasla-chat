@@ -48,7 +48,7 @@ ok(js.includes('/api/stories'), 'story publishes through the stories endpoint');
 ok(!/reels\?post|location\.href\s*=\s*['"]\/reels/.test(js), 'publish page never sends the user to the reels feed');
 
 const idx = readFileSync(join(ROOT, 'public/index.html'), 'utf8');
-ok(idx.includes('id="publishFrame"') && idx.includes('/publish-layer.js'), 'the app shell carries the publish overlay iframe');
+ok(idx.includes('id="publishFrame"') && (idx.includes('/publish-layer.js') || (idx.includes('/features.js') && readFileSync(join(ROOT, 'public/features.js'), 'utf8').includes('/publish-layer.js'))), 'the app shell carries the publish overlay iframe');
 const layerjs = readFileSync(join(ROOT, 'public/publish-layer.js'), 'utf8');
 ok(layerjs.includes("open(") && layerjs.includes('publish-done'), 'overlay opens /publish?embed=1 and closes on done');
 const pubcss = readFileSync(join(ROOT, 'public/publish.css'), 'utf8');

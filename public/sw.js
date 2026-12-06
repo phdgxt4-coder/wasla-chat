@@ -1,11 +1,11 @@
 // Wasla service worker: keeps the app installable and fast on weak networks.
-const V = 'wasla-v7';
+const V = 'wasla-v8';
 const MEDIA_CACHE = 'wasla-media-v2';
 const MAX_MEDIA_ENTRIES = 80;
 const SHELL = [
   '/', '/index.html', '/redesign.css', '/modern.css', '/entry.css', '/theme.js', '/media.js',
-  '/pwa.js', '/sw.js', '/manifest.webmanifest', '/app.js', '/groups.js', '/stories.js', '/audio.js', '/explore.js', '/links.js', '/keywrap.js',
-  '/reels.js', '/tags.js', '/reels.html', '/reels-page.js', '/perf.css', '/perf.js', '/icons/icon-192.png', '/icons/icon-512.png'
+  '/pwa.js', '/sw.js', '/manifest.webmanifest', '/features.js', '/app.js', '/audio.js', '/explore.js', '/links.js', '/keywrap.js',
+  '/tags.js', '/reels.html', '/reels-page.js', '/perf.css', '/perf.js', '/icons/icon-192.png', '/icons/icon-512.png'
 ];
 
 function isMediaRequest(req, url) {

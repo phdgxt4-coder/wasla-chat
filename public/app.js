@@ -390,7 +390,7 @@ async function afterSignIn(user, password) {
     else if (password) { S.priv = await unlockKey(password, user.keys.wrapped); await saveLocalKey(S.priv); }
     else return showUnlock('unlock');
   }
-  enterApp();
+  await enterApp();
   shareReelFlow();
 }
 async function saveLocalKey(priv) {
@@ -430,6 +430,15 @@ async function submitNameGate() {
 }
 
 function enterApp() {
+  if (window.WaslaFeatures && !window.WaslaFeatures.isReady()) {
+    showOnly('sessionWait');
+    $('#sessionWaitText').textContent = 'بنجهّز التطبيق…';
+    $('#sessionRetry').classList.add('hidden');
+    return window.WaslaFeatures.load().then(enterApp).catch(() => {
+      $('#sessionWaitText').textContent = 'تعذر تحميل التطبيق. بياناتك محفوظة، جرّب تاني.';
+      $('#sessionRetry').classList.remove('hidden');
+    });
+  }
   showOnly('app');
   const getApp = $('#getAppBtn');
   if (getApp) getApp.classList.toggle('hidden', !/android/i.test(navigator.userAgent || ''));
