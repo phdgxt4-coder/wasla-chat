@@ -4,7 +4,7 @@
 #splash.out{opacity:0;transform:scale(1.05);visibility:hidden}
 .scene{position:absolute;left:50%;bottom:max(calc(var(--W)*.13),calc((100vh - var(--W)*1.626)*.45));width:var(--W);aspect-ratio:1058/1720;transform:translateX(-50%);
   -webkit-mask-image:linear-gradient(transparent,#000 7%,#000 93%,transparent);mask-image:linear-gradient(transparent,#000 7%,#000 93%,transparent)}
-.inner{position:absolute;inset:0;transform-origin:50% 75%;animation:pull 2.4s cubic-bezier(.2,.6,.2,1) forwards;
+.inner{position:absolute;inset:0;transform-origin:50% 75%;animation:pull 2.4s cubic-bezier(.2,.6,.2,1) forwards,breath 3s 2.4s ease-in-out infinite alternate;
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
 @keyframes pull{from{transform:scale(1.12)}to{transform:scale(1)}}
 .inner img{position:absolute;display:block;max-width:none;user-select:none;-webkit-user-drag:none}
