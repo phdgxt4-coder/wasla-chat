@@ -1784,6 +1784,8 @@ function removeAccountData(userId) {
   try { mine = db.all('SELECT DISTINCT group_id FROM group_members WHERE user_id = ?', userId).map(r => r.group_id); } catch (_) {}
   removeFiles(accounts.deleteAccount(db, userId));
   closeSockets(userId);
+  // A deleted account must not keep receiving pushes: drop its device subscriptions too.
+  try { db.run('DELETE FROM push_subs WHERE user_id = ?', userId); } catch (e) { /* table not created yet */ }
   try { require('./src/groups').pruneEmptyGroups(db, mine); } catch (e) { log('groups prune: ' + e.message); }
 }
 
