@@ -73,6 +73,16 @@ const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.t
 const initial = name => (name || '?').trim().charAt(0).toUpperCase() || '?';
 const fmtTime = ts => new Date(ts).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
 const fmtDay = ts => new Date(ts).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
+// فاصل اليوم زي الشاشات: النهاردة / امبارح / اسم اليوم / التاريخ.
+function dayLabel(ts) {
+  const d = new Date(ts), now = new Date(), one = 86400000;
+  const dd = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const tn = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  if (dd === tn) return 'النهاردة';
+  if (dd === tn - one) return 'امبارح';
+  if (dd > tn - 7 * one) return d.toLocaleDateString('ar-EG', { weekday: 'long' });
+  return fmtDay(ts);
+}
 const fmtDur = s => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const enc_ = new TextEncoder(), dec_ = new TextDecoder();
 const ECDH = { name: 'ECDH', namedCurve: 'P-256' };
@@ -1094,7 +1104,7 @@ function buildMsg(m) {
   const row = el('div', { class: 'row ' + (mine ? 'mine' : 'theirs') }, [bubble]);
   if (S.daySep && S.daySep.has(m.key || ('m' + m.id))) {
     row.classList.add('has-day');
-    row.prepend(el('div', { class: 'day-sep' }, [el('span', { text: fmtDay(m.ts) })]));
+    row.prepend(el('div', { class: 'day-sep' }, [el('span', { text: dayLabel(m.ts) })]));
   }
   if (m.id && !m.deleted) bubble.addEventListener('click', e => { if (!e.target.closest('button')) row.classList.toggle('show-acts'); });
   if (m.id) row.dataset.mid = String(m.id);
