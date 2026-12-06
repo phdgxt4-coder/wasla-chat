@@ -3,6 +3,7 @@
 const http = require('http');
 const net = require('net');
 const fs = require('fs');
+const zlib = require('zlib');
 const path = require('path');
 const { titleOf: TITLE_OF } = require('./src/titles');
 const videoHosts = require('./src/video-hosts');
@@ -2266,9 +2267,16 @@ app.get('/app/version.json', (req, res) => {
 // صفحة تحميل التطبيق (صفحة مستقلة بلينك ثابت) + لينك مباشر للريلز.
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const entryHtml = require('./src/page-shell').pageShell(PUBLIC_DIR);
+const entryBr = zlib.brotliCompressSync(Buffer.from(entryHtml, 'utf8'), { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } });
 app.get(['/', '/index.html'], (req, res) => {
   res.setHeader('Cache-Control', 'no-cache, must-revalidate');
-  res.type('html').send(entryHtml);
+  res.type('html');
+  if (/\bbr\b/.test(String(req.headers['accept-encoding'] || ''))) {
+    res.setHeader('Vary', 'Accept-Encoding');
+    res.setHeader('Content-Encoding', 'br');
+    return res.send(entryBr);
+  }
+  res.send(entryHtml);
 });
 app.get('/app', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'app.html')));
 app.get('/download', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'app.html')));
@@ -2280,6 +2288,39 @@ app.get('/publish', (req, res) => {
   if (String(req.query.embed) === '1') return res.sendFile(path.join(PUBLIC_DIR, 'publish.html'));
   const t = String(req.query.type || '').trim();
   res.redirect(302, '/?publish=1' + (/^(post|reel|story)$/.test(t) ? '&type=' + t : ''));
+});
+// ---------- Brotli for text ----------
+// الـedge بيضغط gzip بس، فبنعمل brotli في السيرفر نفسه وبنبعته للمتصفحات اللي بتقبله،
+// وأي حد تاني بيفضل على مساره القديم (الـedge بيضغطه gzip زي ما كان).
+const BROTLI_EXT = new Set(['.js', '.mjs', '.css', '.html', '.json', '.svg', '.webmanifest', '.txt']);
+const brotliFiles = new Map();
+(function buildBrotli(dir) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) { buildBrotli(p); continue; }
+    if (!BROTLI_EXT.has(path.extname(e.name).toLowerCase())) continue;
+    try {
+      const raw = fs.readFileSync(p);
+      if (raw.length > 1024 * 1024) continue;
+      brotliFiles.set('/' + path.relative(PUBLIC_DIR, p).split(path.sep).join('/'),
+        zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } }));
+    } catch (err) { /* file unreadable: leave it to express.static */ }
+  }
+})(PUBLIC_DIR);
+app.use((req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+  const body = brotliFiles.get(req.path);
+  if (!body) return next();
+  res.setHeader('Vary', 'Accept-Encoding');
+  if (!/\bbr\b/.test(String(req.headers['accept-encoding'] || ''))) return next();
+  const ext = path.extname(req.path).toLowerCase();
+  res.setHeader('Content-Encoding', 'br');
+  if (ext === '.webmanifest') res.type('application/manifest+json; charset=utf-8');
+  else res.type(ext);
+  if (ext === '.html' || req.path === '/app.js' || req.path === '/sw.js') res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+  else res.setHeader('Cache-Control', 'public, max-age=0');
+  if (req.path === '/sw.js') res.setHeader('Service-Worker-Allowed', '/');
+  res.send(body);
 });
 // ---------- AVIF content negotiation ----------
 // نفس اللينك ونفس الشكل: لو المتصفح بيقبل AVIF بنبعت النسخة الأخف اللي جنبها بنفس المقاس،
