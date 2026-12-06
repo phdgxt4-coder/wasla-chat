@@ -38,3 +38,8 @@
 | A17 — ريلز بتطلب الـ30 فيديو مرة واحدة | FIXED | `reels-page.js` كان بيرسم `src` + `preload="metadata"` لكل الريل. على 3G الريل الظاهر ماكانش بيجيب ميتاداتا (`duration=0` بعد 10s). بعد (`1ac6b30`): `data-src` + `prime(i)` للريل الحالي واللي جنبه. لايف 390 + 3G: طلبين بدل 30، ميتاداتا عند 11.6s، `duration=60` | `1ac6b30` |
 
 | A18 — وزن أصول أول تحميل (الهيرو 507KB + الإنترو 277KB) | FIXED (الوزن) / FCP ماتحسّنش | نسخ مصغّرة جديدة والأصل زي ما هو: الهيرو 507KB → 35.5KB (900w) / 79KB (1800w على DPR3)، الإنترو 277KB → 174KB، وإجمالي أول تحميل على اللايف 993KB → 446KB (‎-55%). تحقق بصري `AE` 0.24% من البكسلات. **FCP على 3G: 5.6s → 5.4–5.7s (مفيش تحسن)** لأن عنصر الـFCP هو السبلاش مش الهيرو. `appAt` 1.4s → 2.4s على نت عادي و`unlockMs` 624ms → 1330ms — **مش منسوب**، مسجل كسؤال مفتوح | `4b21518` + `5e47c75` |
+
+## 2026-12-06 09:08 correction and verification
+- Live SHA field is `rail.RAILWAY_GIT_COMMIT_SHA`, not the earlier misspelled lookup. There was no missing deployment SHA.
+- Image references accidentally reverted by interrupted A/B work in `9d5c282` were restored in `df9ddb3`. Live 390/768 image loading and screenshots now inspected; originals unchanged. FCP improvement is not established.
+- Single reels renderer in `7c0c72c`, verified deployed with `df9ddb3`: `reels-page.js` handles both modes, shell controller has no renderer/upload path. Live 390/768 video, tabbar, open/close/reopen and publish overlay checked. Initial video sources 2/30. Eleven new behavioral tests pass. Song picker checked at 768; upload cancellation and music mixed over video not re-tested in this round.
