@@ -288,3 +288,10 @@
 - Small defect seen in that screenshot, not introduced here: the reel card shows a broken-image glyph in its top-left corner, because the poster URL it derives from the Cloudinary video fails. The private chat uses the same card, so it has the same glyph. Worth fixing next, separately from C.
 - `npm test`: the group suite passes. One check in `test/e2e.mjs` fails with "fetch failed (other side closed)" after the password-reset section; it fails identically on the commit before this work (`279896e` in a clean worktree), so it is pre-existing, not caused by C.
 - Cleanup: four temp accounts deleted (200 each, login after 401), live counts back to 7 users / 197 posts / 2 groups.
+
+### 2026-12-06 17:24 Cairo: the reel-card broken-image glyph is not fixed yet (`517ad18`)
+- First attempt: `reelCard` now sets the video's poster only when the preloaded image really has pixels (`naturalWidth`/`naturalHeight` above zero), so a poster URL that returns a page instead of an image can never be attached.
+- Verified live at 390 and 768 in both a group and a private chat: the card renders, the poster attribute is the Cloudinary `so_0` JPEG (which answers 200, `image/jpeg`, 576x1024), and the DOM has no `img` inside the card at all, zero broken images, no broken-card state.
+- But the glyph is still visible in the screenshot, in the same top-left corner. So it is not an `img` and not the poster attribute: something else in or over the media box draws it. Not fixed yet; next pass is an element hit-test at that corner on the live card, plus a screenshot taken well after load to rule out a load-time artifact.
+- Screenshots: `/downloads/live-poster-390-group.png` (glyph visible), `live-poster-390-dm.png`, `live-poster-768-group.png`, `live-poster-768-dm.png`.
+- Cleanup: two temp accounts deleted (200 each, login after 401), live counts back to 7 users / 197 posts / 2 groups.
