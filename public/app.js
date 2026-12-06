@@ -2408,6 +2408,21 @@ async function shareReelSheet(id) {
     };
     sheet.append(b);
   });
+  // جروبات: نفس شيت المشاركة، والريل بيتحفظ كرسالة في الجروب مش كفيديو مرفوع تاني.
+  let gs = [];
+  try { const r = await api('GET', '/api/groups'); gs = (r.groups || r || []).filter(g => g && !g.pending); } catch (e) { gs = []; }
+  if (gs.length && window.WaslaGroups && window.WaslaGroups.sendReel) {
+    sheet.append(el('b', { class: 'reel-share-head', text: 'أو ابعت لجروب' }));
+    gs.forEach(g => {
+      const b = el('button', { class: 'reel-share-row', type: 'button', text: g.name });
+      b.onclick = async () => {
+        b.disabled = true;
+        try { await window.WaslaGroups.sendReel(g.id, id); sheet.remove(); toast('اتبعت للجروب'); }
+        catch (e) { b.disabled = false; }
+      };
+      sheet.append(b);
+    });
+  }
   document.body.append(sheet);
 }
 

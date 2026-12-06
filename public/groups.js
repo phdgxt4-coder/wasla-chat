@@ -43,6 +43,13 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       } catch (e) { /* this epoch cannot be opened on this device */ }
     }
   }
+  async function sealPayload(id, epoch, obj) {
+    const key = G.aes.get(id) && G.aes.get(id).get(epoch);
+    if (!key) throw new Error('nokey');
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc_.encode(JSON.stringify(obj))));
+    return b64(concat(iv, ct));
+  }
   async function sealText(id, epoch, text) {
     const key = G.aes.get(id) && G.aes.get(id).get(epoch);
     if (!key) throw new Error('nokey');
@@ -57,7 +64,9 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     try {
       const raw = unb64(m.text);
       const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12) }, key, raw.slice(12));
-      return JSON.parse(dec_.decode(pt)).t;
+      const o = JSON.parse(dec_.decode(pt));
+      // الريل مش نص: الرسالة شايلة رقم البوست بس، والكارت هو اللي بيعرضه.
+      return m.kind === 'reel' ? { r: String(o.r || '') } : o.t;
     } catch (e) { return null; }
   }
 
@@ -237,8 +246,11 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
         if (m.fromAvatar) av.style.background = "url('" + String(m.fromAvatar).replace(/'/g, '%27') + "') center/cover";
         bubble.append(el('div', { class: 'grp-who' }, [av, el('small', { class: 'grp-from', text: m.fromName || atUser(m.from), onclick: () => openProfile(m.from) })]));
       }
-      const text = m.deleted ? (mine ? 'مسحت الرسالة دي' : 'الرسالة دي اتمسحت') : (m.dec === null ? 'الرسالة دي مش مفتوحة على الجهاز ده' : m.dec);
-      if (!m.deleted && m.dec !== null && (m.kind === 'photo' || m.kind === 'voice')) {
+      const isReel = !m.deleted && m.kind === 'reel';
+      const text = m.deleted ? (mine ? 'مسحت الرسالة دي' : 'الرسالة دي اتمسحت') : (m.dec === null ? 'الرسالة دي مش مفتوحة على الجهاز ده' : (isReel ? '' : m.dec));
+      if (isReel && m.dec !== null && typeof reelCard === 'function') {
+        bubble.append(reelCard(m));
+      } else if (!m.deleted && m.dec !== null && (m.kind === 'photo' || m.kind === 'voice')) {
         const mbox = el('div', { class: 'grp-media' }, [el('small', { class: 'muted', text: '...' })]);
         bubble.append(mbox);
         setTimeout(() => openMedia(id, m, mbox), 0);
@@ -356,6 +368,27 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     } catch (e) {
       local.failed = true;
       toast(e && e.message === 'nokey' ? 'المفتاح مش على الجهاز ده' : gErr(e));
+    }
+    renderMessages();
+  }
+  // إرسال ريل لجروب: نفس فكرة الشات العادي — الرسالة بتشاور على البوست، مش بترفع فيديو،
+  // فالرفع (لو أصلاً بيحصل) مابيقفلش الكمبوزر ومابيمنعش إرسال رسالة عادية.
+  async function sendReelTo(id, postId) {
+    const d = G.detail.get(id);
+    if (!d) { toast('افتح الجروب الأول'); return; }
+    const cid = uid();
+    const local = { cid, from: S.me, fromName: S.meName || S.me, text: '', epoch: d.epoch, ts: Date.now(), kind: 'reel', enc: true, id: 0, dec: { r: String(postId) } };
+    if (!G.msgs.has(id)) G.msgs.set(id, []);
+    G.msgs.get(id).push(local);
+    if (G.open !== id) openGroup(id);
+    renderMessages();
+    try {
+      const ct = await sealPayload(id, d.epoch, { t: '', r: String(postId) });
+      const r = await api('POST', `/api/groups/${id}/messages`, { text: ct, epoch: d.epoch, cid, kind: 'reel' });
+      Object.assign(local, r.message, { dec: { r: String(postId) } });
+    } catch (e) {
+      local.failed = true;
+      toast(e && e.message === 'nokey' ? 'المفتاح مش على الجهاز دلوقتي' : gErr(e));
     }
     renderMessages();
   }
@@ -612,5 +645,5 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     if (h) { history.replaceState(null, '', location.pathname + location.search); joinWith(h[1]); }
   }
 
-  window.WaslaGroups = { init, onEvent };
+  window.WaslaGroups = { init, onEvent, sendReel: sendReelTo, list: () => G.list.slice() };
 })();

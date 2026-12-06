@@ -255,10 +255,11 @@ function mount(app, deps) {
     const epoch = Number(req.body && req.body.epoch);
     const cid = typeof (req.body && req.body.cid) === 'string' && req.body.cid.length <= 64 ? req.body.cid : null;
     // صورة أو فويس في الجروب: البايتات مشفرة وموجودة في blobs، والرسالة بتشاور عليها.
-    const kind = ['photo', 'voice'].includes(req.body && req.body.kind) ? req.body.kind : 'text';
-    const file = kind === 'text' ? null : String((req.body && req.body.file) || '');
+    const kind = ['photo', 'voice', 'reel'].includes(req.body && req.body.kind) ? req.body.kind : 'text';
+    // ريل في الجروب: مش بنرفع حاجة، الرسالة بتشاور على بوست الفيديو اللي موجود أصلاً.
+    const file = (kind === 'text' || kind === 'reel') ? null : String((req.body && req.body.file) || '');
     if (!text) return res.status(400).json({ error: 'bad_text' });
-    if (kind !== 'text') {
+    if (kind === 'photo' || kind === 'voice') {
       if (!/^[a-f0-9]{32}\.bin$/.test(file)) return res.status(400).json({ error: 'bad_file' });
       if (!db.get('SELECT name FROM blobs WHERE name = ? AND user_id = ? AND attached = 0', file, req.me.id)) return res.status(400).json({ error: 'bad_file' });
     }
