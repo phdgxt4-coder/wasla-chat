@@ -335,3 +335,12 @@
 - Empty room: `renderMessages` now renders one quiet line, `لسه مفيش رسايل هنا. اكتب أول رسالة.`, using the existing `.empty-list` class and no new CSS. Live at 390 (`/downloads/cloud-browser-20261206-174833.png`) and at 768 (`/downloads/cloud-browser-20261206-174853.png`).
 - The group he screenshotted is stored as a single Arabic letter: group 22, name `ع`, 3 members. The header is not garbled and the member line under it is `3 عضو`. A real Arabic room name (group 12, `عمرو`) renders correctly at 390 in the same header, so there is no bidi or font bug to fix. Type changes on that line are design and were left alone.
 - Upload volume measured read-only through `/healthz?diag=1&` (counts and bytes only, no file names, `adff43c`): 56 files, 230,390,830 bytes. 44 `.mus` voice notes at 229,470,851 bytes and 12 `.jpg` at 919,979 bytes.
+
+### 2026-12-06 19:56 Cairo: upload backup, measured, not built (nothing changed on the server)
+- Volume, read-only from `/healthz?diag=1` at 18:51 (counts and bytes only): 56 files, 230,390,830 bytes. 44 `.mus` music tracks at 229,470,851 bytes, 12 `.jpg` at 919,979 bytes. No voice notes on disk (voice is encrypted `.bin` capped at 400 KB, none present) and no `.aud` story audio.
+- The database `wasla.db` sits on the same volume and is not inside `uploads`, so an uploads-only mirror would leave the most valuable data unbacked. The diag page now answers `admin_only` to a non-admin request, so the DB size could not be read.
+- Cloudinary: six clouds, each with only a cloud name and an unsigned preset (`bxmfhe3o`/`wasla_video`; `uhdgvzww`, `uu8dpszj`, `uhh3gted`, `sdifzwrb`/`wasla_app`; `n6tggq2f`/`wasla-app`). No API key or secret on the server, so usage cannot be read and nothing uploaded could be listed or deleted. Free plan is 25 monthly credits.
+- Firebase: Cloud Storage now requires Blaze (a card) even inside the free 5 GB; Spark returns 402/403. Source: https://firebase.google.com/docs/storage/faqs-storage-changes-announced-sept-2024
+- Railway volume backups exist and can be scheduled, but are gated to paid plans (https://docs.railway.com/volumes/backups).
+- Free and reachable today: his own Google Drive (15 GB, needs a one-time account connection, covers DB and uploads), a private GitHub repo with the vault token (uploads only, privacy cost, history growth), a Telegram bot (50 MB per file, 56 messages a night).
+- Decision left with the parent: connect Drive for a nightly backup including the database, or a private-repo uploads-only mirror. Nothing was uploaded or changed.
