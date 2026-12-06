@@ -391,6 +391,31 @@ app.get('/about', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'about.html'));
 });
 
+// إحصاءات الموقع: أعداد صافية بس، مش محتوى. محجوبة بتوكن الإدارة في هيدر، ومفيش أي لينك ليها.
+app.get('/api/stats/totals', (req, res) => {
+  const tok = Buffer.from(String(process.env.ADMIN_PATH || '').trim(), 'utf8');
+  const got = Buffer.from(String(req.get('x-admin-token') || ''), 'utf8');
+  if (tok.length < 24 || got.length !== tok.length || !crypto.timingSafeEqual(tok, got)) return res.status(404).json({ error: 'not_found' });
+  const n = (sql) => db.get(sql).n;
+  const byKind = {};
+  for (const r of db.all('SELECT kind, COUNT(*) AS n FROM posts GROUP BY kind')) byKind[r.kind] = r.n;
+  const bySurface = {};
+  for (const r of db.all("SELECT COALESCE(surface, 'feed') AS s, COUNT(*) AS n FROM posts WHERE kind = 'video' GROUP BY s")) bySurface[r.s] = r.n;
+  const byHost = {};
+  for (const r of db.all("SELECT COALESCE(video_host, 'none') AS h, COUNT(*) AS n FROM posts WHERE kind = 'video' GROUP BY h")) byHost[r.h] = r.n;
+  const authors = db.all("SELECT u.username, COUNT(*) AS n FROM posts p JOIN users u ON u.id = p.user_id GROUP BY u.username ORDER BY n DESC LIMIT 10");
+  res.json({
+    posts: n('SELECT COUNT(*) AS n FROM posts'),
+    reels: n("SELECT COUNT(*) AS n FROM posts WHERE kind = 'video' AND COALESCE(surface, 'feed') = 'reels'"),
+    feedVideos: n("SELECT COUNT(*) AS n FROM posts WHERE kind = 'video' AND COALESCE(surface, 'feed') <> 'reels'"),
+    byKind, bySurface, byHost,
+    authors: authors.map(r => r.username + ':' + r.n),
+    users: n('SELECT COUNT(*) AS n FROM users'),
+    liveUsers: n("SELECT COUNT(*) AS n FROM users WHERE username <> 'deleted-account'"),
+    stories: n('SELECT COUNT(*) AS n FROM stories')
+  });
+});
+
 app.get('/healthz', async (req, res) => {
   // Public answer: only that the server is up. Diagnostics (paths, counts, mail and upload details) are for the owner only.
   if (req.query.diag !== '1') return res.json({ ok: true });
