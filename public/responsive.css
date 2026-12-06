@@ -65,6 +65,9 @@
   min-width: var(--touch) !important;
   justify-content: center;
 }
+#auth #forgotBtn.hidden {
+  display: none !important;
+}
 #auth #rememberRow,
 #rememberRow {
   min-height: var(--touch);
