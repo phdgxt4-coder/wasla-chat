@@ -53,6 +53,10 @@ function getTransport(kind) {
   return transports[kind];
 }
 
+// آخر نتيجة إرسال، عشان لوحة التشخيص تقدر تقول سبب الفشل من غير ما تسرب أي مفتاح.
+const last = { code: null, at: null, ok: null };
+function lastError() { return { code: last.code, at: last.at, ok: last.ok }; }
+
 // Error codes never carry the provider's raw text: the server logs a short code, the browser gets a plain Arabic message.
 function mailError(code) {
   const e = new Error(code);
@@ -87,7 +91,7 @@ async function sendBrevo({ to, subject, text, html }) {
 }
 
 // Delivers one plain-text email with the first configured sender. Resolves with the mode used; rejects with an Error whose .code says why.
-async function deliver({ to, subject, text, html, onConsole }) {
+async function deliverInner({ to, subject, text, html, onConsole }) {
   const m = mode();
   if (m === 'brevo') {
     await sendBrevo({ to, subject, text, html });
@@ -100,15 +104,29 @@ async function deliver({ to, subject, text, html, onConsole }) {
     try {
       await getTransport(m).sendMail({ from: `وصلة <${from}>`, to, subject, text, html: html || undefined });
     } catch (e) {
-      throw mailError(m + '_' + (e && (e.code || e.responseCode) ? String(e.code || e.responseCode) : 'failed'));
+      const code = m + '_' + (e && (e.code || e.responseCode) ? String(e.code || e.responseCode) : 'failed');
+      last.code = code; last.at = Date.now(); last.ok = null;
+      throw mailError(code);
     }
     return m;
   }
   // Production without a sender must not pretend a message was sent.
-  if (process.env.NODE_ENV === 'production') throw mailError('not_configured');
+  if (process.env.NODE_ENV === 'production') { last.code = 'not_configured'; last.at = Date.now(); throw mailError('not_configured'); }
   // Logged right away (before any await) so the code is in the server log as soon as the request is answered.
   if (onConsole) onConsole();
   return 'console';
+}
+
+// One place that remembers how the last send went, so the diagnostics page can name the failure.
+async function deliver(opts) {
+  try {
+    const used = await deliverInner(opts);
+    last.ok = Date.now(); last.code = null;
+    return used;
+  } catch (e) {
+    last.code = (e && e.code) || 'unknown'; last.at = Date.now(); last.ok = null;
+    throw e;
+  }
 }
 
 // Sends a 6-digit code. Resolves with the mode used; rejects with an Error whose .code says why.
@@ -129,4 +147,4 @@ async function sendWarning({ to, days }) {
   return deliver({ to, subject: mail.subject, text: mail.text, html: mail.html });
 }
 
-module.exports = { configured, mode, sendCode, sendWarning, mailError };
+module.exports = { configured, mode, sendCode, sendWarning, mailError, lastError };

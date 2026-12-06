@@ -367,6 +367,7 @@ app.get('/healthz', (req, res) => {
       out.counts = { users: db.get('SELECT COUNT(*) AS n FROM users').n, stories: db.get('SELECT COUNT(*) AS n FROM stories').n, posts: db.get('SELECT COUNT(*) AS n FROM posts').n,
         groups: db.get('SELECT COUNT(*) AS n FROM chat_groups').n,
         groupsEmpty: db.get('SELECT COUNT(*) AS n FROM chat_groups g WHERE NOT EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.pending = 0)').n };
+      try { out.mail = { mode: mail.mode(), last: mail.lastError() }; } catch (_) {}
       out.photoDimensions = { boot: photoDimensions, missing: db.get("SELECT COUNT(*) AS n FROM posts WHERE kind = 'photo' AND (COALESCE(photo_w,0) <= 0 OR COALESCE(photo_h,0) <= 0)").n };
       out.wal = fs.existsSync(f + '-wal') ? fs.statSync(f + '-wal').size : null;
       out.uid = process.getuid && process.getuid();
