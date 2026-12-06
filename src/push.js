@@ -64,10 +64,57 @@ function mount(app, { db, requireUser, sockets, log }) {
     res.json({ ok: true });
   });
 
+  // FCM tokens for the Android app. Same idea as the browser rows: one row per device, and one
+  // place (dropToken) where a token that FCM says is dead gets removed.
+  db.run(`CREATE TABLE IF NOT EXISTS device_tokens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    token TEXT NOT NULL UNIQUE,
+    platform TEXT NOT NULL,
+    app TEXT,
+    ua TEXT,
+    created_at INTEGER NOT NULL,
+    last_seen_at INTEGER NOT NULL
+  )`);
+  db.run('CREATE INDEX IF NOT EXISTS device_tokens_user ON device_tokens(user_id)');
+
+  const PLATFORMS = new Set(['android', 'ios']);
+  const countTokens = (userId) => db.get('SELECT COUNT(*) AS n FROM device_tokens WHERE user_id = ?', userId).n;
+  function dropToken(token, userId) {
+    if (!token) return 0;
+    if (userId) return db.run('DELETE FROM device_tokens WHERE token = ? AND user_id = ?', token, userId).changes;
+    return db.run('DELETE FROM device_tokens WHERE token = ?', token).changes;
+  }
+
+  // The app registers its FCM token after sign-in. Nothing is sent from here yet: the sending side
+  // needs the Firebase service-account key, which is not on this server.
+  app.post('/api/push/register', requireUser, (req, res) => {
+    const b = (req.body && typeof req.body === 'object') ? req.body : {};
+    const token = typeof b.token === 'string' ? b.token.trim() : '';
+    const platform = typeof b.platform === 'string' ? b.platform.trim().toLowerCase() : '';
+    const appv = typeof b.app === 'string' ? b.app.trim().slice(0, 20) : '';
+    if (!/^[A-Za-z0-9_:.\-]{20,400}$/.test(token)) return res.status(400).json({ error: 'bad_token' });
+    if (!PLATFORMS.has(platform)) return res.status(400).json({ error: 'bad_platform' });
+    const ua = String(req.headers['user-agent'] || '').slice(0, 200);
+    const now = Date.now();
+    db.run(`INSERT INTO device_tokens (user_id, token, platform, app, ua, created_at, last_seen_at) VALUES (?,?,?,?,?,?,?)
+            ON CONFLICT(token) DO UPDATE SET user_id = excluded.user_id, platform = excluded.platform, app = excluded.app, ua = excluded.ua, last_seen_at = excluded.last_seen_at`,
+      req.me.id, token, platform, appv, ua, now, now);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, devices: countTokens(req.me.id) });
+  });
+
+  app.post('/api/push/unregister', requireUser, (req, res) => {
+    const token = typeof (req.body && req.body.token) === 'string' ? req.body.token.trim() : '';
+    if (token) dropToken(token, req.me.id);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, devices: countTokens(req.me.id) });
+  });
+
   app.get('/api/push/state', requireUser, (req, res) => {
     const n = db.get('SELECT COUNT(*) AS n FROM push_subs WHERE user_id = ?', req.me.id).n;
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ enabled, devices: n });
+    res.json({ enabled, devices: n, tokens: countTokens(req.me.id) });
   });
 
   // The socket is the in-app path: if it delivered the message, no push is sent for it.
@@ -102,7 +149,7 @@ function mount(app, { db, requireUser, sockets, log }) {
     }
   }
 
-  return { enabled, afterMessage };
+  return { enabled, afterMessage, dropToken };
 }
 
 module.exports = { mount };

@@ -1787,6 +1787,7 @@ function removeAccountData(userId) {
   closeSockets(userId);
   // A deleted account must not keep receiving pushes: drop its device subscriptions too.
   try { db.run('DELETE FROM push_subs WHERE user_id = ?', userId); } catch (e) { /* table not created yet */ }
+  try { db.run('DELETE FROM device_tokens WHERE user_id = ?', userId); } catch (e) { /* table not created yet */ }
   try { require('./src/groups').pruneEmptyGroups(db, mine); } catch (e) { log('groups prune: ' + e.message); }
 }
 
