@@ -36,3 +36,7 @@ check(!/createElement|api\/videos|api\/posts|function slide|function render/.tes
 const page = readFileSync(new URL('../public/reels-page.js', import.meta.url),'utf8');
 check(page.includes('d.wasla==="resume"') && page.includes('e.source!==window.parent'), 'shared renderer accepts resume only from its parent');
 console.log(count + ' PASS, 0 FAIL');
+
+const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+check(/function showTab\(name\) \{[\s\S]{0,500}if \(name === 'reels'\)/.test(app), 'direct reels links use the overlay instead of an absent pane');
+check(app.includes("showTab(wantTab)"), 'entry honors the requested tab');

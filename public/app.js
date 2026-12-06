@@ -2700,6 +2700,13 @@ function paneScroller(name) {
   return pane.querySelector(SCROLLERS[name] || '.prof') || pane;
 }
 function showTab(name) {
+  // Reels is an overlay, not a pane. Direct links and tab clicks share this path.
+  if (name === 'reels') {
+    closeOverlays();
+    for (const b of $$('[data-tab]')) b.classList.toggle('on', b.dataset.tab === 'reels');
+    if (window.WaslaReels) window.WaslaReels.open();
+    return;
+  }
   // شريط التابات بيفضل ظاهر فوق الريلز، فأي تاب بيقفل الريل ويرجع للتطبيق.
   const prevName = S.tab;
   if (prevName && prevName !== name) {
@@ -2736,9 +2743,7 @@ function wire() {
   for (const b of $$('[data-tab]')) b.addEventListener('click', () => {
     // تبويب الريلز بيفتح شاشة الريلز فوق التطبيق، مش بينقل بانل.
     if (b.dataset.tab === 'reels') {
-      closeOverlays();
-      for (const x of $$('[data-tab]')) x.classList.toggle('on', x.dataset.tab === 'reels');
-      if (window.WaslaReels) window.WaslaReels.open();
+      showTab('reels');
       return;
     }
     S.profileUser = b.dataset.tab === 'me' ? S.profileUser : null; showTab(b.dataset.tab);
