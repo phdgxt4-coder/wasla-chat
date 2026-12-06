@@ -393,3 +393,20 @@
 - Live at 390 as @amr: sent a real encrypted photo to group 12, the tab listed "1 صورة · 0 رسالة صوتية" and the thumbnail decoded at 400x400 (`/downloads/cloud-browser-20261206-203126.png`). The test photo was deleted for all and hidden afterwards; the room is back to its empty state.
 - At 768 the tab renders the same way: grid 482 px wide, cells 157 px, photo decoded (`/downloads/cloud-browser-20261206-203210.png`).
 - الملفات is still not built: group file uploads do not exist yet, so the tab would always be empty.
+
+## Fix: tapping a chat row opens the chat, not the profile (7ac6448)
+- In محادثاتي the whole row was wired to open the other person's profile, so a tap on the name/row went to the profile and the only way into the chat was the bubble side. The row tap now opens the chat; the profile opens from the avatar only.
+- Live proof at 390 as @amr: tapping the row (name area) opens the conversation, tapping the avatar opens the profile. Same at 768.
+
+## TikTok probe: correctness fixes, route stays dormant (623c449)
+- Blocked detection: `videoFacts` blocked now wins over a bare status code, so an attempt is not reported as fine when the page is the block page. `profileFacts` only reads `itemList`. A missing profile is `not_found` rather than blocked.
+- The denominator excludes `skipped`, `bad_link` and `not_found`, so the block rate is over attempts that actually loaded something.
+- The response streams: the cap is applied by `readCapped` and called from the fetch path instead of being defined and never used. A deadline now covers `fetchPage` and the yt-dlp call. Panel output is escaped. `no-store` on the JSON.
+- One probe run with the real `ADMIN_PATH` (2 @nasa links): links 2, media_ready 0, blocked 1, no_list 1, denominator 2, block_rate 100%, 1711 ms. Video page 200/10204 three times, yt-dlp unavailable in the container, profile itemList empty.
+- Known inconsistency left open: the per-attempt `blocked` flag can read false while the status code is 10204, because `videoFacts` and `looksBlocked` disagree. Not urgent per the owner; the rate itself already excludes those.
+- The TikTok import tool itself is cancelled by the owner. The route and files stay behind the admin gate, dormant, and are not being developed further.
+
+## Fix: settings screen was unreachable (ad1bd95)
+- The settings screen (الحساب، المظهر، الملف الشخصي، الخصوصية، المحظورين، الأمان، الأجهزة، عن وصلة، تسجيل الخروج، حذف الحساب نهائيًا) was fully built but nothing could open it: the boot route did not accept `?tab=settings` and there was no button in the UI.
+- The boot route now accepts `settings`, and the profile screen has an الإعدادات button next to the name.
+- Live proof at 390 as @amr: `?tab=settings` opens `paneSettings` with both تسجيل الخروج and حذف الحساب present; from the أنا tab the الإعدادات button opens the same pane. At 768 the whole list renders correctly (`/downloads/cloud-browser-20261206-210219.png`).
