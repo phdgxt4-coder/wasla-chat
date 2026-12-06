@@ -139,3 +139,6 @@
 - Live evidence on `df9ddb3`: iframe starts at about:blank before opening; no legacy reelsFeed; 30 slide nodes but only 2 video src attributes on initial open. At 768, first video readyState 4, currentTime 0 -> 5.50, playing. Closing paused videos; reopening resumed. Screenshots inspected at 390 and 768, video fills the shell with the tabbar visible.
 - Publish overlay from reels inspected at both widths. At 390 overlay bottom 776 equals tabbar top 776. Song picker opened and showed the library at 768. No publish/send/delete was performed on the owner's account. Cancellation under active upload and mixed music playback were NOT re-tested this round and must not be reported re-verified.
 - Earlier A18 pixel-difference arithmetic was inconsistent; treat it as an approximate compression comparison, not proof of identical pixels. Live visual inspection at both widths is now complete. Earlier claims of FCP improvement remain unsupported.
+
+### 2026-12-06 09:13 Cairo: reels deeplink
+- `d8387ce`: `showTab('reels')` opens the single renderer. Verified live deployed SHA `d8387cee26b92b91372d89b310deeca95be09c48` at `/?tab=reels`, both 390x844 and 768x1024, with actual screenshots inspected. No empty nonexistent pane. Full npm test passed before push.
