@@ -131,6 +131,17 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   }
 
   // ----- sidebar list -----
+  // الغرفة السرية ليها شكلها: علامة قفل وعنوان صغير فوق الاسم، وخط دهبي تحت الهيدر،
+  // وسطر واحد بيقول إن الرسايل مش بتتقرأ على جهاز من غير المفتاح. مفيش لون جديد.
+  function paintSecret(d) {
+    const on = !!(d && d.secret);
+    const bar = document.querySelector('.grp-bar');
+    if (bar) bar.style.boxShadow = on ? 'inset 0 -2px 0 var(--gold)' : '';
+    for (const id of ['grpEyebrow', 'grpNote', 'grpLock']) {
+      const el2 = $g(id);
+      if (el2) el2.classList.toggle('hidden', !on);
+    }
+  }
   function renderGroupSub(id, d) {
     if (G.open !== id || !d) return;
     const base = d.pending ? 'في انتظار موافقة الأدمن' : d.members.filter(m => !m.pending).length + ' عضو';
@@ -210,6 +221,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     let d;
     try { d = await loadDetail(id); } catch (e) { toast(gErr(e)); closeGroup(); return; }
     $g('grpTitle').textContent = d.name;
+    paintSecret(d);
     renderGroupSub(id, d);
     $g('grpComposer').classList.toggle('hidden', !!d.pending);
     $g('grpInfoBtn').classList.toggle('hidden', !!d.pending);
@@ -281,25 +293,47 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   async function markRead(id) {
     try { const r = await api('POST', `/api/groups/${id}/read`); const g = G.list.find(x => x.id === id); if (g) { g.unread = r.unread; renderList(); } } catch (e) { /* ignore */ }
   }
-  let rec = null, recChunks = [];
+  let rec = null, recChunks = [], recStart = 0, recTick = null, recCancelled = false;
+  // نفس شريط التسجيل بتاع الشات العادي: وقت بيمشي، وإلغاء، وابعت. قبل كده كان التسجيل في الجروب
+  // بيبدأ على طول ومفيش طريقة تلغيه، ولا حتى تشوف إنه شغال.
+  function recBar(on) {
+    const bar = $g('grpRecBar');
+    if (!bar) return;
+    bar.classList.toggle('hidden', !on);
+    if (!on) { clearInterval(recTick); recTick = null; const t = $g('grpRecTime'); if (t) t.textContent = '0:00'; }
+  }
   async function toggleRec() {
     const btn = $g('grpMic');
-    if (rec && rec.state === 'recording') { rec.stop(); return; }
+    if (rec && rec.state === 'recording') { stopRec(false); return; }
     if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder)) return $g('grpVoiceFile').click();
     let stream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (_) { return $g('grpVoiceFile').click(); }
     recChunks = [];
+    recCancelled = false;
     rec = new MediaRecorder(stream);
     rec.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
     rec.onstop = async () => {
       stream.getTracks().forEach(t => t.stop());
       btn.classList.remove('rec');
+      recBar(false);
       const blob = new Blob(recChunks, { type: (rec && rec.mimeType) || 'audio/webm' });
+      const cancelled = recCancelled;
       rec = null;
-      if (blob.size > 200) await sendMedia('voice', blob);
+      recChunks = [];
+      if (!cancelled && blob.size > 200) await sendMedia('voice', blob);
     };
     rec.start();
+    recStart = Date.now();
     btn.classList.add('rec');
+    recBar(true);
+    recTick = setInterval(() => {
+      const el = $g('grpRecTime');
+      if (el) el.textContent = typeof fmtDur === 'function' ? fmtDur((Date.now() - recStart) / 1000) : '0:00';
+    }, 250);
+  }
+  function stopRec(cancel) {
+    recCancelled = !!cancel;
+    if (rec && rec.state === 'recording') rec.stop();
   }
   async function send() {
     const id = G.open;
@@ -548,7 +582,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     await loadList();
     if (!$g('grpMembers').classList.contains('hidden')) await openMembers();
     const d = G.detail.get(G.open);
-    if (d) { $g('grpTitle').textContent = d.name; $g('grpSub').textContent = d.members.filter(m => !m.pending).length + ' عضو'; }
+    if (d) { $g('grpTitle').textContent = d.name; paintSecret(d); $g('grpSub').textContent = d.members.filter(m => !m.pending).length + ' عضو'; }
   }
 
   // ----- join by link or @username: preview first, then join -----
@@ -635,6 +669,8 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     $g('grpSend').addEventListener('click', send);
     // صور وفويس في الجروب
     $g('grpPhoto').addEventListener('click', () => $g('grpPhotoFile').click());
+    if ($g('grpRecCancel')) $g('grpRecCancel').addEventListener('click', () => stopRec(true));
+    if ($g('grpRecSend')) $g('grpRecSend').addEventListener('click', () => stopRec(false));
     $g('grpPhotoFile').addEventListener('change', async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) await sendMedia('photo', f); });
     $g('grpMic').addEventListener('click', toggleRec);
     $g('grpVoiceFile').addEventListener('change', async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) await sendMedia('voice', f); });
