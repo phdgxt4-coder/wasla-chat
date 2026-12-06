@@ -620,6 +620,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     ]);
     const tabs = el('div', { class: 'gi-tabs', role: 'tablist' }, [
       el('button', { type: 'button', role: 'tab', class: G.tab === 'members' ? 'on' : '', text: 'الأعضاء', onclick: () => { G.tab = 'members'; openMembers(); } }),
+      el('button', { type: 'button', role: 'tab', class: G.tab === 'media' ? 'on' : '', text: 'الوسائط', onclick: () => { G.tab = 'media'; openMembers(); } }),
       el('button', { type: 'button', role: 'tab', class: G.tab === 'settings' ? 'on' : '', text: 'الإعدادات', onclick: () => { G.tab = 'settings'; openMembers(); } }),
     ]);
     const body = [];
@@ -637,6 +638,27 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
         }
       }
       body.push(el('div', { id: 'giMembers' }));
+    } else if (G.tab === 'media') {
+      const id = G.open;
+      const all = (G.msgs.get(id) || []).filter(m => !m.deleted && (m.kind === 'photo' || m.kind === 'voice'));
+      const photos = all.filter(m => m.kind === 'photo');
+      const voices = all.filter(m => m.kind === 'voice');
+      body.push(el('div', { class: 'gi-sec' }, [
+        el('h4', { text: 'الوسائط والروابط' }),
+        el('p', { class: 'muted', text: photos.length + ' صورة · ' + voices.length + ' رسالة صوتية' }),
+      ]));
+      if (photos.length) {
+        const grid = el('div', { class: 'gm-grid' });
+        body.push(grid);
+        for (const m of photos.slice(-36).reverse()) { const cell = el('div', { class: 'gm-cell' }); grid.append(cell); openMedia(id, m, cell); }
+      }
+      if (voices.length) {
+        body.push(el('div', { class: 'gi-sec' }, [
+          el('h4', { text: 'رسايل صوتية' }),
+          ...voices.slice(-20).reverse().map(m => { const cell = el('div', { class: 'gm-voice' }); openMedia(id, m, cell); return cell; }),
+        ]));
+      }
+      if (!all.length) body.push(el('p', { class: 'muted', text: 'لسه مفيش صور ولا رسايل صوتية في الغرفة دي.' }));
     } else {
       body.push(el('div', { class: 'gi-sec' }, [
         el('h4', { text: 'الرسايل بتختفي' }),
