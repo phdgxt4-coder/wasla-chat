@@ -1,5 +1,7 @@
 {
   "versionCode": 3,
   "versionName": "1.2",
+  "publishedAt": "2026-12-05",
+  "sha256": "a0ef0389a76d3117f9c505a3ee29a3ccbdcff87b5afcc1c9a34c49a345d9cc9b",
   "changelog": "التطبيق بقى يسأل لوحده على أي نسخة جديدة، وينزّلها ويطلب تثبيتها بضغطة واحدة."
 }

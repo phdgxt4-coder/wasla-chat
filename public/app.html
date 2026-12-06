@@ -42,7 +42,8 @@
     box-shadow:0 14px 34px rgba(45,212,191,.32)}
   .btn:active{transform:translateY(1px)}
   .ghost{display:block;margin-top:12px;color:var(--dim);font-size:14px;text-decoration:none;padding:12px}
-  .meta{color:#6F819B;font-size:12px;margin-top:18px;line-height:1.7}
+  .meta{color:#6F819B;font-size:12px;margin-top:18px;line-height:1.7;overflow-wrap:anywhere}
+  .meta code{font-family:ui-monospace,monospace;font-size:11px;direction:ltr;unicode-bidi:embed}
   @media (max-width:360px){h1{font-size:23px}.card{padding:14px}}
 </style>
 </head>
@@ -61,17 +62,8 @@
     <a id="apkDownload" class="btn" href="/app/wasla.apk" download="wasla.apk">نزّل التطبيق (APK)</a>
     <a class="ghost" href="/">أو افتح وصلة من المتصفح</a>
     <p id="downloadMeta" class="meta">التطبيق لأندرويد. لو بتفتح من الآيفون استخدم «أضف إلى الشاشة الرئيسية» من سفاري.</p>
+    <p id="apkIntegrity" class="meta" aria-live="polite">جارٍ تحميل معلومات إصدار APK وبصمته…</p>
   </main>
-  <script>
-    (() => {
-      const ua = navigator.userAgent || '';
-      const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-      if (!isIos) return;
-      const download = document.getElementById('apkDownload');
-      const meta = document.getElementById('downloadMeta');
-      if (download) download.remove();
-      if (meta) meta.textContent = 'على الآيفون، افتح وصلة من سفاري ثم اضغط مشاركة ← أضف إلى الشاشة الرئيسية عشان تستخدمها كتطبيق.';
-    })();
-  </script>
+  <script src="/app-page.js" defer></script>
 </body>
 </html>
