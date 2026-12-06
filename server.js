@@ -69,6 +69,8 @@ const codeTryByUser = makeLimiter({ limit: 5, windowMs: 10 * 60 * 1000 }); // wr
 const resetByIp = makeLimiter({ limit: 10, windowMs: 60 * 60 * 1000 });
 const linkByIp = makeLimiter({ limit: 10, windowMs: 60 * 60 * 1000 });   // email-link code sends per IP
 const confirmByIp = makeLimiter({ limit: 20, windowMs: 15 * 60 * 1000 }); // reset-code confirm attempts per IP
+const reportByUser = makeLimiter({ limit: 5, windowMs: 60 * 60 * 1000 }); // reports per account
+const reportByIp = makeLimiter({ limit: 25, windowMs: 60 * 60 * 1000 }); // reports per IP
 const deleteByUser = makeLimiter({ limit: 5, windowMs: 15 * 60 * 1000 }); // account delete password tries
 const postByUser = makeLimiter({ limit: 20, windowMs: 10 * 60 * 1000 });
 const uploadByUser = makeLimiter({ limit: 30, windowMs: 60 * 60 * 1000 });
@@ -1917,12 +1919,19 @@ app.post('/api/block/:username', requireUser, (req, res) => {
 });
 
 app.post('/api/report/:username', requireUser, (req, res) => {
+  const userKey = 'u:' + req.me.id, ipKey = 'ip:' + req.ip;
+  const waitSec = Math.max(reportByUser.retryAfterSec(userKey), reportByIp.retryAfterSec(ipKey));
+  if (reportByUser.blocked(userKey) || reportByIp.blocked(ipKey)) {
+    res.setHeader('Retry-After', String(waitSec));
+    return res.status(429).json({ error: 'too_many', retry_after: waitSec });
+  }
   const u = targetUser(req);
   if (!u || u.is_bot) return res.status(404).json({ error: 'user_not_found' });
   if (u.id === req.me.id) return res.status(400).json({ error: 'bad_target' });
   const reason = cleanBody(req.body && req.body.reason, 300);
   if (!reason) return res.status(400).json({ error: 'bad_text' });
   db.run('INSERT INTO reports (reporter_id, target_id, reason, created_at) VALUES (?, ?, ?, ?)', req.me.id, u.id, reason, Date.now());
+  reportByUser.hit(userKey); reportByIp.hit(ipKey);
   res.status(201).json({ ok: true });
 });
 

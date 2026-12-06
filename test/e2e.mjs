@@ -452,6 +452,10 @@ async function socialChecks(mc, nc, M, N) {
   ok(noReason.status === 400, 'a report needs a reason');
   const rep = await call('POST', '/api/report/nour_e2e', { reason: 'رسايل مزعجة' }, mc);
   ok(rep.status === 201, 'a member can report another member');
+  let lastReport = rep;
+  for (let i = 0; i < 4; i++) lastReport = await call('POST', '/api/report/nour_e2e', { reason: 'بلاغ اختبار ' + i }, mc);
+  const limitedReport = await call('POST', '/api/report/nour_e2e', { reason: 'بلاغ زيادة' }, mc);
+  ok(lastReport.status === 201 && limitedReport.status === 429 && limitedReport.data.error === 'too_many', 'reports are rate limited per account');
 
   const b1 = await call('POST', '/api/block/nour_e2e', undefined, mc);
   ok(b1.status === 200 && b1.data.blocked === true, 'a member can block another member');
