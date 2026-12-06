@@ -2281,6 +2281,27 @@ app.get('/publish', (req, res) => {
   const t = String(req.query.type || '').trim();
   res.redirect(302, '/?publish=1' + (/^(post|reel|story)$/.test(t) ? '&type=' + t : ''));
 });
+// ---------- AVIF content negotiation ----------
+// نفس اللينك ونفس الشكل: لو المتصفح بيقبل AVIF بنبعت النسخة الأخف اللي جنبها بنفس المقاس،
+// ولو مش بيقبل بيفضل على WebP زي ما هو. مافيش أي تغيير في الـHTML ولا الـCSS.
+const avifFiles = new Set();
+(function scanAvif(dir) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) scanAvif(p);
+    else if (/\.avif$/i.test(e.name)) avifFiles.add('/' + path.relative(PUBLIC_DIR, p).split(path.sep).join('/'));
+  }
+})(PUBLIC_DIR);
+app.use((req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+  if (!/\.webp$/i.test(req.path)) return next();
+  res.setHeader('Vary', 'Accept');
+  if (!/\bimage\/avif\b/.test(String(req.headers.accept || ''))) return next();
+  const avif = req.path.replace(/\.webp$/i, '.avif');
+  if (!avifFiles.has(avif)) return next();
+  req.url = avif + req.url.slice(req.path.length);
+  next();
+});
 app.use(express.static(path.join(__dirname, 'public'), {
   index: 'index.html', dotfiles: 'ignore', maxAge: 0,
   setHeaders: (res, file) => {
