@@ -218,11 +218,17 @@ function mount(app, deps) {
       .filter(m => !m.pending || me.role === 'admin');
     const keys = me.pending ? [] : db.all('SELECT epoch, wrapped FROM group_keys WHERE group_id = ? AND user_id = ? ORDER BY epoch', id, req.me.id);
     // Members with no wrapped copy of the current epoch key: a member who has the key hands it to them.
-    const missing = me.pending ? [] : db.all(
-      `SELECT u.username AS username FROM group_members m JOIN users u ON u.id = m.user_id
-       WHERE m.group_id = ? AND m.pending = 0 AND u.pub_key IS NOT NULL
-         AND NOT EXISTS (SELECT 1 FROM group_keys k WHERE k.group_id = m.group_id AND k.epoch = ? AND k.user_id = m.user_id)`,
-      id, g.key_epoch).map(r => r.username);
+    // Every epoch that still exists in the room and a member has no wrapped copy of: the current one, and
+    // the older ones they may have joined after. One list, so a member who can hand keys over fills the gaps.
+    const liveEpochs = db.all('SELECT DISTINCT epoch FROM group_keys WHERE group_id = ?', id).map(r => r.epoch);
+    const holders = db.all('SELECT user_id, epoch FROM group_keys WHERE group_id = ?', id);
+    const hasEpoch = new Set(holders.map(r => Number(r.user_id) + ':' + Number(r.epoch)));
+    const membersAll = me.pending ? [] : db.all(
+      `SELECT u.id AS id, u.username AS username FROM group_members m JOIN users u ON u.id = m.user_id
+       WHERE m.group_id = ? AND m.pending = 0 AND u.pub_key IS NOT NULL`, id);
+    const missing = membersAll
+      .filter(m => liveEpochs.some(e => !hasEpoch.has(Number(m.id) + ':' + Number(e))))
+      .map(m => m.username);
     // Someone opened the group without the current key while others hold it: ask a holder to hand it over,
     // instead of leaving them staring at "not readable on this device" until a holder happens to reopen.
     if (!me.pending && !keys.some(k => k.epoch === g.key_epoch) && db.get('SELECT COUNT(*) AS n FROM group_keys WHERE group_id = ? AND epoch = ?', id, g.key_epoch).n) {
@@ -344,7 +350,7 @@ function mount(app, deps) {
   });
 
   // Stores the wrapped keys for a member and activates them. keys: { "<epoch>": "<wrapped>" } for epochs 1..current.
-  function giveKeys(groupId, userId, keys) {
+  function giveKeys(groupId, userId, keys, opts) {
     const g = db.get('SELECT key_epoch FROM chat_groups WHERE id = ?', groupId);
     if (!keys || typeof keys !== 'object' || Array.isArray(keys)) return 'bad_keys';
     const clean = [];
@@ -353,7 +359,11 @@ function mount(app, deps) {
       const w = cleanCipher(keys[String(e)]);
       if (w) clean.push([e, w]);
     }
-    if (!clean.some(([e]) => e === g.key_epoch)) return 'bad_keys';
+    // Adding a member has to hand over the epoch we write in now. Filling in older epochs for someone who
+    // already has the current one is a backfill and needs no current-epoch copy.
+    const requireCurrent = !(opts && opts.backfill);
+    if (requireCurrent && !clean.some(([e]) => e === g.key_epoch)) return 'bad_keys';
+    if (!clean.length) return 'bad_keys';
     db.tx(() => {
       for (const [e, w] of clean) db.run('INSERT OR REPLACE INTO group_keys (group_id, epoch, user_id, wrapped) VALUES (?, ?, ?, ?)', groupId, e, userId, w);
       db.run("INSERT INTO group_members (group_id, user_id, role, pending, joined_at) VALUES (?, ?, 'member', 0, ?) ON CONFLICT(group_id, user_id) DO UPDATE SET pending = 0", groupId, userId, Date.now());
@@ -453,13 +463,16 @@ function mount(app, deps) {
     const me = id ? activeMember(id, req.me.id) : null;
     if (!me) return res.status(404).json({ error: 'not_found' });
     const g = db.get('SELECT key_epoch FROM chat_groups WHERE id = ?', id);
-    const mine = db.get('SELECT COUNT(*) AS n FROM group_keys WHERE group_id = ? AND epoch = ? AND user_id = ?', id, g.key_epoch, req.me.id).n;
+    const mine = db.get('SELECT COUNT(*) AS n FROM group_keys WHERE group_id = ? AND user_id = ?', id, req.me.id).n;
     if (!mine) return res.status(403).json({ error: 'no_keys' });
     const u = userByName(req.params.username);
     const target = u ? activeMember(id, u.id) : null;
     if (!target) return res.status(404).json({ error: 'not_found' });
-    if (db.get('SELECT COUNT(*) AS n FROM group_keys WHERE group_id = ? AND epoch = ? AND user_id = ?', id, g.key_epoch, u.id).n) return res.json({ ok: true, already: true });
-    const err = giveKeys(id, u.id, req.body && req.body.keys);
+    // Nothing left to hand over: the target already holds every epoch this room still has.
+    const liveEpochs = db.all('SELECT DISTINCT epoch FROM group_keys WHERE group_id = ?', id).map(r => r.epoch);
+    const has = new Set(db.all('SELECT epoch FROM group_keys WHERE group_id = ? AND user_id = ?', id, u.id).map(r => r.epoch));
+    if (liveEpochs.length && liveEpochs.every(e => has.has(e))) return res.json({ ok: true, already: true });
+    const err = giveKeys(id, u.id, req.body && req.body.keys, { backfill: true });
     if (err) return res.status(400).json({ error: err });
     sendTo(u.id, { type: 'group_event', groupId: id, event: 'keys' });
     res.json({ ok: true });

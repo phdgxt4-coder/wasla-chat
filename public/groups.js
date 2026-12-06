@@ -108,16 +108,10 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     for (const u of (d.missing || [])) {
       if (u === S.me) continue;
       try {
+        // كل اللي إحنا ماسكينه من مفاتيح الغرفة، القديم والجديد: اللي دخل بعد ما الرسايل اتكتبت لازم يقدر يقراها.
         const keys = {};
-        // Secret room: only the epoch we are writing in now. Older epochs stay unreadable to a newcomer,
-        // which is what the room promised the people who wrote them.
-        if (d.secret) {
-          const cur = G.raw.get(id) && G.raw.get(id).get(d.epoch);
-          if (!cur) continue;
-          keys[String(d.epoch)] = await wrapFor(u, cur);
-        } else {
-          for (const [epoch, raw] of G.raw.get(id) || []) keys[String(epoch)] = await wrapFor(u, raw);
-        }
+        for (const [epoch, raw] of G.raw.get(id) || []) keys[String(epoch)] = await wrapFor(u, raw);
+        if (!Object.keys(keys).length) continue;
         await api('POST', '/api/groups/' + id + '/keys/' + encodeURIComponent(u), { keys });
       } catch (e) { /* next open tries again */ }
     }
@@ -138,10 +132,8 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     const on = !!(d && d.secret);
     const bar = document.querySelector('.grp-bar');
     if (bar) bar.style.boxShadow = on ? 'inset 0 -2px 0 var(--gold)' : '';
-    for (const id of ['grpEyebrow', 'grpLock']) {
-      const el2 = $g(id);
-      if (el2) el2.classList.toggle('hidden', !on);
-    }
+    const eyebrow = $g('grpEyebrow');
+    if (eyebrow) eyebrow.classList.toggle('hidden', !on);
     const title = $g('grpTitle');
     if (title) {
       const label = String(($g('grpEyebrow') && $g('grpEyebrow').textContent) || '').replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();

@@ -45,9 +45,9 @@ function mount(app, { db, requireUser }) {
     db.tx(() => {
       db.run('UPDATE secret_codes SET used_at = ? WHERE id = ?', Date.now(), row.id);
       db.run("INSERT OR IGNORE INTO group_members (group_id, user_id, role, pending, joined_at) VALUES (?, ?, 'member', 0, ?)", g.id, req.me.id, Date.now());
-      // A newcomer holds only the epoch that starts after they joined, so nothing written before they arrived
-      // becomes readable to them. Rotating is the members' devices' job; the server only flags it.
-      db.run('UPDATE chat_groups SET needs_rotation = 1 WHERE id = ?', g.id);
+      // Joining does not rotate anything: a newcomer is handed the room's existing key material (every live
+      // epoch) by a member who already holds it, so the history that is already there stays readable to them.
+      // The key is rotated on removal instead, which is what stops a removed member reading anything new.
     });
     res.json({ ok: true, name: g.name, id: g.id });
   });

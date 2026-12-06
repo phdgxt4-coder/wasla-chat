@@ -130,6 +130,8 @@ function mount(app, { db, requireUser, removeAccountData }) {
       db.run('DELETE FROM group_keys WHERE group_id = ? AND user_id = ?', g.id, u.id);
       db.run('UPDATE secret_codes SET revoked_at = ? WHERE group_id = ? AND user_id = ? AND used_at IS NULL', Date.now(), g.id, u.id);
       db.run('INSERT OR REPLACE INTO secret_blocks (group_id, user_id, blocked_at) VALUES (?, ?, ?)', g.id, u.id, Date.now());
+      // Removing someone rotates the room key: they keep what they already had and lose everything after.
+      db.run('UPDATE chat_groups SET needs_rotation = 1 WHERE id = ?', g.id);
     });
     res.json({ ok: true });
   });
