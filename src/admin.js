@@ -139,7 +139,8 @@ function mount(app, { db, requireUser, removeAccountData }) {
     const out = sends.map((s) => {
       const listened = db.get('SELECT COUNT(*) AS n FROM greetings WHERE send_id = ? AND played_at IS NOT NULL', s.id).n;
       const waiting = db.all('SELECT u.username FROM greetings g JOIN users u ON u.id = g.user_id WHERE g.send_id = ? AND g.played_at IS NULL ORDER BY u.username LIMIT 40', s.id).map((r) => r.username);
-      return { id: s.id, kind: s.kind, mode: s.mode, recipients: s.recipients, created_at: s.created_at, listened, waiting };
+      const t = db.get('SELECT title FROM greetings WHERE send_id = ? LIMIT 1', s.id);
+      return { id: s.id, kind: s.kind, mode: s.mode, recipients: s.recipients, created_at: s.created_at, listened, waiting, title: (t && t.title) || '' };
     });
     res.json({ sends: out });
   });
@@ -150,11 +151,12 @@ function mount(app, { db, requireUser, removeAccountData }) {
     const mode = b.mode === 'all' ? 'all' : (Array.isArray(b.usernames) && b.usernames.length > 1 ? 'many' : 'one');
     const users = greetUsers(mode, b.usernames);
     if (!users.length) return res.status(400).json({ error: 'no_recipients' });
+    const title = String(b.title == null ? '' : b.title).replace(/\s+/g, ' ').trim().slice(0, 120) || 'دي تحية لعمك مورا';
     const now = Date.now();
     let sid = 0;
     db.tx(() => {
       sid = Number(db.run("INSERT INTO greeting_sends (created_by, kind, mode, recipients, created_at) VALUES (?, 'admin', ?, ?, ?)", req.me.id, mode, users.length, now).lastInsertRowid);
-      for (const u of users) db.run("INSERT INTO greetings (user_id, send_id, kind, created_by, created_at) VALUES (?, ?, 'admin', ?, ?)", u.id, sid, req.me.id, now);
+      for (const u of users) db.run("INSERT INTO greetings (user_id, send_id, kind, created_by, created_at, title) VALUES (?, ?, 'admin', ?, ?, ?)", u.id, sid, req.me.id, now, title);
     });
     res.json({ ok: true, sent: users.length, sendId: sid });
   });
@@ -348,6 +350,7 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--muted);font-size:13px;
   <div class="row">
     <select id="gMode"><option value="one">مستخدم واحد</option><option value="many">أكتر من مستخدم</option><option value="all">كل الموجودين على المنصة</option></select>
     <input id="gName" placeholder="اسم المستخدم" style="min-width:180px">
+    <input id="gText" placeholder="نص التحية" value="دي تحية لعمك مورا" style="min-width:240px">
     <button id="gCheck" class="ghost">هات العدد</button>
     <button id="gSend">ابعت التحية</button>
   </div>

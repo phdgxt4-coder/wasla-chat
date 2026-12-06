@@ -518,8 +518,9 @@ const GREETING_TITLE = 'دي تحية لعمك مورا';
 
 app.get('/api/greeting', requireUser, (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  const row = db.get('SELECT id FROM greetings WHERE user_id = ? AND played_at IS NULL ORDER BY id LIMIT 1', req.me.id);
-  res.json({ pending: row ? { id: row.id, src: GREETING_SRC, title: GREETING_TITLE } : null });
+  const row = db.get('SELECT id, title FROM greetings WHERE user_id = ? AND played_at IS NULL ORDER BY id LIMIT 1', req.me.id);
+  // حساب جديد: النص ثابت. إرسال من الإدارة: النص اللي الأدمن كتبه وقت الإرسال.
+  res.json({ pending: row ? { id: row.id, src: GREETING_SRC, title: (row.title && String(row.title).trim()) || GREETING_TITLE } : null });
 });
 
 app.post('/api/greeting/:id/complete', requireUser, (req, res) => {

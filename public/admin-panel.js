@@ -254,10 +254,11 @@
   }
   function greetPayload() {
     var mode = $('gMode').value;
-    if (mode === 'all') return { mode: 'all' };
-    if (mode === 'one') { var n = ($('gName').value || '').trim(); return { mode: 'one', usernames: n ? [n] : [] }; }
+    var text = ($('gText') && $('gText').value || '').trim() || 'دي تحية لعمك مورا';
+    if (mode === 'all') return { mode: 'all', title: text };
+    if (mode === 'one') { var n = ($('gName').value || '').trim(); return { mode: 'one', title: text, usernames: n ? [n] : [] }; }
     var picked = [].slice.call($('gPick').querySelectorAll('input:checked')).map(function (i) { return i.value; });
-    return { mode: 'many', usernames: picked };
+    return { mode: 'many', title: text, usernames: picked };
   }
   $('gMode').onchange = function () {
     $('gName').style.display = $('gMode').value === 'one' ? '' : 'none';
@@ -294,10 +295,10 @@
       if (x.s !== 200) { $('gSends').innerHTML = '<p class="err">مش راجع (' + x.s + ')</p>'; return; }
       var rows = (x.d.sends || []).map(function (s) {
         var who = s.mode === 'all' ? 'الكل' : (s.mode === 'one' ? 'حساب واحد' : s.mode === 'many' ? 'مختارين' : 'أول فتح');
-        return '<tr><td>' + s.id + '</td><td>' + esc(who) + '</td><td>' + s.recipients + '</td><td>' + s.listened + '</td><td>' + dt(s.created_at) + '</td><td><small>' +
+        return '<tr><td>' + s.id + '</td><td>' + esc(who) + '</td><td>' + esc(s.title || '') + '</td><td>' + s.recipients + '</td><td>' + s.listened + '</td><td>' + dt(s.created_at) + '</td><td><small>' +
           (s.waiting.length ? 'لسه: ' + s.waiting.map(function (w) { return '@' + esc(w); }).join(', ') : 'الكل سمع') + '</small></td></tr>';
       }).join('');
-      $('gSends').innerHTML = '<table><tr><th>#</th><th>النوع</th><th>المستلمين</th><th>سمعوا</th><th>الوقت</th><th>اللي لسه</th></tr>' + (rows || '<tr><td colspan="6">مفيش إرسالات</td></tr>') + '</table>';
+      $('gSends').innerHTML = '<table><tr><th>#</th><th>النوع</th><th>الرسالة</th><th>المستلمين</th><th>سمعوا</th><th>الوقت</th><th>اللي لسه</th></tr>' + (rows || '<tr><td colspan="7">مفيش إرسالات</td></tr>') + '</table>';
     });
   }
   greetList(); greetSends();

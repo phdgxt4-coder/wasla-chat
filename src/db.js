@@ -182,7 +182,8 @@ function openDatabase(file) {
       created_by INTEGER,
       created_at INTEGER NOT NULL,
       played_at INTEGER,
-      played_ms INTEGER
+      played_ms INTEGER,
+      title TEXT
     );
     CREATE INDEX IF NOT EXISTS greetings_user ON greetings(user_id, played_at);
     CREATE TABLE IF NOT EXISTS stories (
@@ -335,6 +336,10 @@ function openDatabase(file) {
   for (const [col, type] of Object.entries({ ua: 'TEXT', last_seen: 'INTEGER' })) {
     if (!sesHave.has(col)) db.exec(`ALTER TABLE sessions ADD COLUMN ${col} ${type}`);
   }
+
+  // Greeting rows get their own text (admin sends can carry a custom line).
+  const grHave = new Set(all0(db, 'PRAGMA table_info(greetings)').map(r => r.name));
+  if (!grHave.has('title')) db.exec('ALTER TABLE greetings ADD COLUMN title TEXT');
 
   // Moderation: reports get a handled flag for the owner dashboard.
   const repHave = new Set(all0(db, 'PRAGMA table_info(reports)').map(r => r.name));
