@@ -246,7 +246,9 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     const r = await api('GET', `/api/groups/${id}/messages?limit=100`);
     const out = [];
     for (const m of r.messages) { const dec = await openText(id, m); out.push({ ...m, dec }); }
-    G.msgs.set(id, out);
+    // اللي لسه بيتبعت (من غير رقم) مابيتشالش بالسحب من السيرفر.
+    const unsent = (G.msgs.get(id) || []).filter(x => !x.id);
+    G.msgs.set(id, out.concat(unsent));
     if (G.open === id) renderMessages();
   }
   function renderMessages() {
@@ -891,5 +893,17 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     if (h) { history.replaceState(null, '', location.pathname + location.search); joinWith(h[1]); }
   }
 
-  window.WaslaGroups = { init, onEvent, sendReel: sendReelTo, list: () => G.list.slice(), openGroup, closeGroup };
+  // بعد ما الاتصال يرجع: نسحب الغرفة المفتوحة تاني عشان اللي فات يوصل.
+  async function refresh() {
+    const id = G.open;
+    if (!id) return;
+    try {
+      await loadDetail(id);
+      const d = G.detail.get(id);
+      if (d && !d.pending) await loadMessages(id);
+      paintPin();
+    } catch (e) { /* الاتصال نفسه هو اللي مهم */ }
+    loadList();
+  }
+  window.WaslaGroups = { init, onEvent, sendReel: sendReelTo, list: () => G.list.slice(), openGroup, closeGroup, refresh };
 })();

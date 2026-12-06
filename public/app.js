@@ -723,6 +723,11 @@ function connect() {
     while (S.queue.length && ws.readyState === 1) ws.send(S.queue.shift());
     clearInterval(S.wsTimer);
     S.wsTimer = setInterval(() => wsSend({ type: 'ping' }), 25000);
+    // اللي اتبعت والسوكت مقفول مش بيوصل، وأي رسالة جات في نفس الوقت ضاعت: بنسحب الفرق لما الاتصال يرجع.
+    try {
+      if (S.chat && S.loaded.has(S.chat)) loadHistory(S.chat);
+      if (window.WaslaGroups && window.WaslaGroups.refresh) window.WaslaGroups.refresh();
+    } catch (e) { /* الاتصال قايم على أي حال */ }
   };
   ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch (err) { return; } onEvent(d); };
   ws.onclose = () => {
