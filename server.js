@@ -2265,6 +2265,11 @@ app.get('/app/version.json', (req, res) => {
 });
 // صفحة تحميل التطبيق (صفحة مستقلة بلينك ثابت) + لينك مباشر للريلز.
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const entryHtml = require('./src/page-shell').pageShell(PUBLIC_DIR);
+app.get(['/', '/index.html'], (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+  res.type('html').send(entryHtml);
+});
 app.get('/app', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'app.html')));
 app.get('/download', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'app.html')));
 app.get('/reels', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'reels.html')));
