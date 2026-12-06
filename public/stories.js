@@ -488,7 +488,9 @@
       o = Object.assign({ api: '/api/stories', onReply: function () { return Promise.reject(new Error('onReply مش متوصل')); } }, opts);
       o.mountEl = typeof o.mount === 'string' ? document.querySelector(o.mount) : o.mount;
       if (!o.mountEl) throw new Error('WaslaStories: mount مش موجود');
-      build(); return load().then(function () { return { reload: load, create: newSheet }; });
+      // تراي فاضي (كارت الإنشاء بس) بيترسم فورًا، عشان الشريط يبقى موجود بالطول الصح
+      // والتاب ميبقاش فاضي أو ميت وهو مستني رد /api/stories.
+      build(); tray(); return load().then(function () { return { reload: load, create: newSheet }; });
     }
   };
 })();
