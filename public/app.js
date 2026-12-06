@@ -458,7 +458,17 @@ async function greetingGate() {
     el('div', { class: 'greet-player' }, [svg, playBtn]),
     time
   );
-  back.append(el('div', { class: 'greet-veil' }), card);
+  // الخلفية: فيديو النار بيلف على طول، والقفل على الأغنية (21 ثانية) مش على الفيديو.
+  const bg = el('div', { class: 'greet-bg' });
+  const vid = document.createElement('video');
+  vid.className = 'greet-video';
+  vid.src = '/gate-fire.mp4';
+  vid.poster = '/gate-fire.jpg';
+  vid.muted = true; vid.loop = true; vid.autoplay = true; vid.playsInline = true;
+  vid.setAttribute('muted', ''); vid.setAttribute('playsinline', ''); vid.setAttribute('aria-hidden', 'true');
+  bg.append(vid);
+  back.append(bg, el('div', { class: 'greet-veil' }), card);
+  try { const pv = vid.play(); if (pv && pv.catch) pv.catch(() => {}); } catch (e) { /* المتصفح ممكن يمنع التشغيل التلقائي */ }
   document.body.append(back);
   requestAnimationFrame(() => back.classList.add('in'));
 
