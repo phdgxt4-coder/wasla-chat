@@ -411,7 +411,7 @@ const blobTokOk = (req) => {
 };
 app.options('/api/stats/blob', (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Headers', 'x-blob-key, content-type');
+  res.setHeader('Access-Control-Allow-Headers', 'x-blob-key, x-caption, content-type');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.status(204).end();
 });
@@ -422,6 +422,7 @@ app.post('/api/stats/blob', express.raw({ type: '*/*', limit: '80mb' }), (req, r
   try { fs.mkdirSync(BLOB_DIR, { recursive: true }); } catch (_) {}
   const name = Date.now().toString(36) + '-' + crypto.randomBytes(4).toString('hex') + '.mp4';
   fs.writeFileSync(path.join(BLOB_DIR, name), buf);
+  try { fs.writeFileSync(path.join(BLOB_DIR, name + '.txt'), String(req.get('x-caption') || '').slice(0, 400)); } catch (_) {}
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.json({ ok: true, name, bytes: buf.length, sha256: crypto.createHash('sha256').update(buf).digest('hex') });
 });
@@ -432,7 +433,7 @@ app.get('/api/stats/blob-page', (req, res) => {
   res.send('<!doctype html><meta charset="utf-8"><script>' +
     "addEventListener('message', function(e){ var d=e.data; if(!d||!d.buf||!d.buf.byteLength) return;" +
     " var x=new XMLHttpRequest(); x.open('POST','/api/stats/blob');" +
-    " x.setRequestHeader('x-blob-key', d.key||''); x.setRequestHeader('content-type','application/octet-stream');" +
+    " x.setRequestHeader('x-blob-key', d.key||''); x.setRequestHeader('x-caption', d.caption||''); x.setRequestHeader('content-type','application/octet-stream');" +
     " x.onload=function(){ parent.postMessage({ok:true, body:String(x.responseText).slice(0,300)}, '*'); };" +
     " x.onerror=function(){ parent.postMessage({ok:false, err:'xhr', status:x.status}, '*'); };" +
     " x.send(d.buf); });" +
@@ -442,7 +443,7 @@ app.get('/api/stats/blob-page', (req, res) => {
 app.get('/api/stats/blobs', (req, res) => {
   if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
   let names = [];
-  try { names = fs.readdirSync(BLOB_DIR).filter(n2 => n2.endsWith('.mp4')).map(n2 => ({ name: n2, bytes: fs.statSync(path.join(BLOB_DIR, n2)).size })).sort((a, b) => a.name.localeCompare(b.name)); } catch (_) {}
+  try { names = fs.readdirSync(BLOB_DIR).filter(n2 => n2.endsWith('.mp4')).map(n2 => { let cap = ''; try { cap = fs.readFileSync(path.join(BLOB_DIR, n2 + '.txt'), 'utf8'); } catch (_) {} return { name: n2, bytes: fs.statSync(path.join(BLOB_DIR, n2)).size, caption: cap }; }).sort((a, b) => a.name.localeCompare(b.name)); } catch (_) {}
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.json({ blobs: names });
 });
@@ -450,6 +451,7 @@ app.delete('/api/stats/blob/:name', (req, res) => {
   if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
   const name = String(req.params.name || '').replace(/[^a-z0-9.\-]/gi, '');
   try { fs.unlinkSync(path.join(BLOB_DIR, name)); } catch (_) {}
+  try { fs.unlinkSync(path.join(BLOB_DIR, name + '.txt')); } catch (_) {}
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.json({ ok: true });
 });
