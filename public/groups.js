@@ -169,7 +169,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     if (!box) return;
     const ge = $g('groupEmpty'); if (ge) ge.classList.toggle('hidden', G.list.length > 0);
     box.replaceChildren(...G.list.map(g => el('button', { class: 'contact group-item' + (G.open === g.id ? ' on' : ''), type: 'button', onclick: () => openGroup(g.id) }, [
-      el('span', { class: 'avatar', text: initial(g.name) }),
+      grpAvatar(g, ''),
       el('span', { class: 'cinfo' }, [
         el('b', { text: g.name }),
         el('small', { text: g.pending ? 'في انتظار موافقة الأدمن' : (G.last.get(g.id) || (g.last ? 'رسالة مشفرة' : g.members + ' عضو')) }),
@@ -256,7 +256,16 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       return;
     }
     const near = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
-    box.replaceChildren(...list.map(m => {
+    const gd = G.detail.get(id);
+    const startCard = gd ? el('div', { class: 'gi-start' }, [
+      grpAvatar(gd, 'lg'),
+      el('b', { text: gd.name }),
+      el('small', { class: 'muted', text: 'مجموعة · ' + gd.members.filter(x => !x.pending).length + ' عضو' }),
+      gd.role === 'admin' && !gd.description ? el('button', { class: 'gi-link', type: 'button', text: 'ضيف وصف للمجموعة', onclick: setDescription }) : null,
+      gd.role === 'admin' ? el('button', { class: 'gi-pill', type: 'button', text: 'ضيف أعضاء', onclick: () => { G.tab = 'members'; openMembers(); } }) : null,
+      (gd.role === 'admin' || gd.invitePerm === 'all') ? el('button', { class: 'gi-pill', type: 'button', text: 'ابعت دعوة برابط', onclick: () => { G.tab = 'settings'; openMembers(); } }) : null,
+    ]) : null;
+    box.replaceChildren(...[startCard].filter(Boolean), ...list.map(m => {
       const mine = m.from === S.me;
       const bubble = el('div', { class: 'bubble' });
       if (!mine) {
@@ -493,38 +502,162 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
 
   // ----- members sheet -----
   const btn = (label, fn, ghost) => el('button', { class: 'mini' + (ghost ? ' ghost' : ''), type: 'button', onclick: fn }, [el('span', { text: label })]);
+  // ----- group info screen: header, actions, tabs (members / settings) -----
+  const TTL_OPTS = [[0, 'مقفول'], [86400, '24 ساعة'], [604800, '7 أيام'], [7776000, '90 يوم']];
+  G.tab = 'members'; G.memQ = '';
+  function grpAvatar(g, cls) {
+    const a = el('span', { class: 'avatar ' + (cls || ''), text: g.avatar ? '' : initial(g.name) });
+    if (g.avatar) a.style.cssText = 'background-image:url(' + g.avatar + ');background-size:cover;background-position:center';
+    return a;
+  }
   async function openMembers() {
     const id = G.open;
     if (!id) return;
     let d;
     try { d = await loadDetail(id); } catch (e) { toast(gErr(e)); return; }
     const admin = d.role === 'admin';
-    const parts = d.members.map(m => el('div', { class: 'grp-mem' }, [
+    const canLink = admin || d.invitePerm === 'all';
+    const active = d.members.filter(m => !m.pending);
+    const head = el('div', { class: 'gi-head' }, [
+      grpAvatar(d, 'xl'),
+      el('h3', { class: 'gi-name', text: d.name }),
+      el('p', { class: 'muted', text: 'مجموعة · ' + active.length + ' عضو' }),
+      d.description ? el('p', { class: 'gi-desc', text: d.description }) : (admin ? el('button', { class: 'gi-link', type: 'button', text: 'ضيف وصف للمجموعة', onclick: setDescription }) : null),
+    ]);
+    const actions = el('div', { class: 'gi-actions' }, [
+      el('button', { type: 'button', class: 'gi-act', onclick: () => { G.tab = 'members'; const q = $g('giSearch'); if (q) { q.focus(); } else { openMembers().then(() => { const q2 = $g('giSearch'); if (q2) q2.focus(); }); } } }, [el('b', { text: '🔍' }), el('small', { text: 'بحث' })]),
+      el('button', { type: 'button', class: 'gi-act', onclick: shareGroup }, [el('b', { text: '↗' }), el('small', { text: 'مشاركة' })]),
+      el('button', { type: 'button', class: 'gi-act' + (d.muted ? ' on' : ''), onclick: toggleMute }, [el('b', { text: d.muted ? '🔕' : '🔔' }), el('small', { text: d.muted ? 'مكتوم' : 'كتم' })]),
+    ]);
+    const tabs = el('div', { class: 'gi-tabs', role: 'tablist' }, [
+      el('button', { type: 'button', role: 'tab', class: G.tab === 'members' ? 'on' : '', text: 'الأعضاء', onclick: () => { G.tab = 'members'; openMembers(); } }),
+      el('button', { type: 'button', role: 'tab', class: G.tab === 'settings' ? 'on' : '', text: 'الإعدادات', onclick: () => { G.tab = 'settings'; openMembers(); } }),
+    ]);
+    const body = [];
+    if (G.tab === 'members') {
+      body.push(el('label', { class: 'sr', for: 'giSearch', text: 'دوّر في الأعضاء' }));
+      const q = el('input', { id: 'giSearch', class: 'input gi-search', type: 'search', placeholder: 'دوّر في الأعضاء', value: G.memQ });
+      q.addEventListener('input', () => { G.memQ = q.value; paintMembers(); });
+      body.push(q);
+      if (admin) {
+        const here = new Set(d.members.map(m => m.username));
+        const options = S.contacts.filter(c => !c.isBot && !here.has(c.username));
+        if (options.length) {
+          const sel = el('select', { class: 'input' }, options.map(c => el('option', { value: c.username, text: atUser(c.username) })));
+          body.push(el('div', { class: 'grp-add' }, [sel, btn('ضيف عضو', () => addMember(sel.value))]));
+        }
+      }
+      body.push(el('div', { id: 'giMembers' }));
+    } else {
+      body.push(el('div', { class: 'gi-sec' }, [
+        el('h4', { text: 'الرسايل بتختفي' }),
+        admin ? ttlSelect(d) : el('p', { class: 'muted', text: (TTL_OPTS.find(o => o[0] === d.ttl) || TTL_OPTS[0])[1] }),
+      ]));
+      if (admin) {
+        body.push(el('div', { class: 'gi-sec' }, [
+          el('h4', { text: 'مين يقدر يشارك رابط الدعوة' }),
+          radioRow('invitePerm', d.invitePerm, [['all', 'الكل'], ['admins', 'المشرفون فقط']]),
+          el('h4', { text: 'الرسايل القديمة للأعضاء الجداد' }),
+          radioRow('historyPerm', d.historyPerm, [['all', 'تظهر لهم'], ['none', 'ماتظهرش (من وقت انضمامهم)']]),
+          el('p', { class: 'muted', text: 'طلبات الانضمام بالرابط بتفضل محتاجة موافقة المشرف دايمًا، عشان مفتاح التشفير لازم يتسلّم من جهاز عضو.' }),
+        ]));
+      }
+      if (canLink) {
+        body.push(el('div', { class: 'gi-sec' }, [
+          el('h4', { text: 'رابط الدعوة' }),
+          el('div', { class: 'grp-add' }, [btn('اعمل رابط جديد', makeLink), admin ? btn('اقفل الرابط الحالي', resetLink, true) : null]),
+          el('p', { id: 'grpLinkOut', class: 'muted ltr', style: 'word-break:break-all' }),
+          el('div', { id: 'grpLinkActs', class: 'grp-add hidden' }),
+        ]));
+      }
+      if (admin) {
+        body.push(el('div', { class: 'gi-sec' }, [
+          el('h4', { text: 'بيانات المجموعة' }),
+          el('div', { class: 'grp-add' }, [btn('غيّر الاسم', renameGroup, true), btn('الوصف', setDescription, true), btn('صورة المجموعة', pickGroupPhoto, true), d.avatar ? btn('شيل الصورة', () => putGroup({ avatar: null }), true) : null]),
+          el('div', { class: 'grp-add' }, [btn('اليوزر: ' + (d.username ? atUser(d.username) : 'مفيش'), setUsername, true), btn(d.public ? 'خليه خاص' : 'خليه عام', togglePublic, true)]),
+        ]));
+      }
+      body.push(el('div', { class: 'gi-sec' }, [btn('اعمل مجموعة مشابهة', () => similarGroup(active), true)]));
+    }
+    body.push(el('button', { class: 'danger-btn', type: 'button', onclick: leave }, [el('span', { text: 'اخرج من الجروب' })]));
+    $g('grpMembersBody').replaceChildren(head, actions, tabs, ...body);
+    $g('grpMembers').classList.remove('hidden');
+    if (G.tab === 'members') { paintMembers(); }
+  }
+  function paintMembers() {
+    const id = G.open, d = id && G.detail.get(id);
+    const box = $g('giMembers');
+    if (!d || !box) return;
+    const admin = d.role === 'admin';
+    const q = (G.memQ || '').trim().toLowerCase().replace(/^@/, '');
+    const rows = d.members.filter(m => !q || m.username.toLowerCase().includes(q) || String(m.name || '').toLowerCase().includes(q));
+    box.replaceChildren(...rows.map(m => el('div', { class: 'grp-mem' }, [
       el('span', { class: 'avatar sm', text: initial(m.username) }),
-      el('b', { class: 'linkish', text: atUser(m.username) + (m.role === 'admin' && !m.pending ? ' (أدمن)' : '') + (m.pending ? ' (طلب انضمام)' : ''), onclick: () => openProfile(m.username) }),
+      el('b', { class: 'linkish', text: atUser(m.username) + (m.username === S.me ? ' (أنت)' : '') + (m.pending ? ' (طلب انضمام)' : ''), onclick: () => openProfile(m.username) }),
+      m.role === 'admin' && !m.pending ? el('span', { class: 'gi-badge', text: 'مشرف المجموعة' }) : null,
       admin && m.pending ? btn('قبول', () => approve(m)) : null,
       admin && m.pending ? btn('رفض', () => removeMember(m.username), true) : null,
-      admin && !m.pending && m.role !== 'admin' ? btn('خليه أدمن', () => makeAdmin(m.username), true) : null,
+      admin && !m.pending && m.role !== 'admin' ? btn('خليه مشرف', () => makeAdmin(m.username), true) : null,
+      admin && !m.pending && m.role === 'admin' && m.username !== S.me ? btn('شيل الإشراف', () => demote(m.username), true) : null,
       admin && !m.pending && m.role !== 'admin' ? btn('شيله', () => removeMember(m.username), true) : null,
-    ]));
-    if (admin) {
-      const here = new Set(d.members.map(m => m.username));
-      const options = S.contacts.filter(c => !c.isBot && !here.has(c.username));
-      if (options.length) {
-        const sel = el('select', { class: 'input' }, options.map(c => el('option', { value: c.username, text: atUser(c.username) })));
-        parts.push(el('div', { class: 'grp-add' }, [sel, btn('ضيف', () => addMember(sel.value))]));
-      }
-      parts.push(el('div', { class: 'grp-add' }, [btn('اعمل رابط دعوة', makeLink), btn('غيّر الاسم', renameGroup, true)]));
-      parts.push(el('div', { class: 'grp-add' }, [btn('اليوزر: ' + (d.username ? atUser(d.username) : 'مفيش'), setUsername, true), btn('الوصف', setDescription, true), btn(d.public ? 'خليه خاص' : 'خليه عام', togglePublic, true)]));
-      parts.push(el('p', { id: 'grpLinkOut', class: 'muted ltr', style: 'word-break:break-all' }));
-    }
-    parts.push(el('button', { class: 'danger-btn', type: 'button', onclick: leave }, [el('span', { text: 'اخرج من الجروب' })]));
-    $g('grpMembersBody').replaceChildren(...parts);
-    $g('grpMembers').classList.remove('hidden');
+    ])));
+    if (!rows.length) box.append(el('p', { class: 'muted', text: 'مفيش حد بالاسم ده.' }));
+  }
+  function ttlSelect(d) {
+    const sel = el('select', { class: 'input' }, TTL_OPTS.map(o => el('option', { value: String(o[0]), text: o[1], selected: o[0] === d.ttl ? 'selected' : null })));
+    sel.value = String(d.ttl || 0);
+    sel.addEventListener('change', () => putGroup({ ttl: Number(sel.value) }));
+    return sel;
+  }
+  function radioRow(key, cur, opts) {
+    return el('div', { class: 'gi-radio' }, opts.map(o => el('label', {}, [
+      el('input', { type: 'radio', name: 'gi_' + key, value: o[0], checked: cur === o[0] ? 'checked' : null, onchange: () => putGroup({ [key]: o[0] }) }),
+      el('span', { text: o[1] }),
+    ])));
+  }
+  async function demote(username) {
+    try { await api('DELETE', `/api/groups/${G.open}/admins/${encodeURIComponent(username)}`); await afterChange(); }
+    catch (e) { toast(e && e.data && e.data.error === 'last_admin' ? 'لازم يفضل مشرف واحد على الأقل' : gErr(e)); }
+  }
+  async function toggleMute() {
+    const d = G.detail.get(G.open);
+    try { await api('PUT', `/api/groups/${G.open}/mute`, { muted: !(d && d.muted) }); await afterChange(); } catch (e) { toast(gErr(e)); }
+  }
+  async function shareGroup() {
+    const d = G.detail.get(G.open);
+    const txt = 'انضم لمجموعة ' + (d ? d.name : '') + (d && d.username ? ' على وصلة: @' + d.username : ' على وصلة');
+    try { if (navigator.share) { await navigator.share({ text: txt, url: location.origin }); return; } } catch (e) { return; }
+    try { await navigator.clipboard.writeText(txt + ' ' + location.origin); toast('اتنسخ'); } catch (e) { toast(txt); }
+  }
+  function similarGroup(active) {
+    $g('grpMembers').classList.add('hidden');
+    closeGroup();
+    openCreate();
+    const want = new Set(active.map(m => m.username));
+    $g('grpPick').querySelectorAll('input').forEach(i => { i.checked = want.has(i.value); });
+  }
+  function pickGroupPhoto() {
+    const inp = el('input', { type: 'file', accept: 'image/*', class: 'hidden' });
+    inp.addEventListener('change', async () => {
+      const f = inp.files && inp.files[0];
+      if (!f) return;
+      try {
+        const bmp = await createImageBitmap(f);
+        const side = 192, c = document.createElement('canvas'); c.width = c.height = side;
+        const cx = c.getContext('2d'); const m = Math.min(bmp.width, bmp.height);
+        cx.drawImage(bmp, (bmp.width - m) / 2, (bmp.height - m) / 2, m, m, 0, 0, side, side);
+        let q = 0.8, url = c.toDataURL('image/jpeg', q);
+        while (url.length > 80000 && q > 0.3) { q -= 0.1; url = c.toDataURL('image/jpeg', q); }
+        await putGroup({ avatar: url });
+      } catch (e) { toast('الصورة دي مش راضية تتفتح'); }
+    });
+    document.body.append(inp); inp.click(); setTimeout(() => inp.remove(), 60000);
   }
   async function wrapAllEpochs(id, username) {
     const keys = {};
-    for (const [epoch, raw] of G.raw.get(id) || []) keys[String(epoch)] = await wrapFor(username, raw);
+    const d = G.detail.get(id);
+    const onlyNow = d && d.historyPerm === 'none';
+    for (const [epoch, raw] of G.raw.get(id) || []) { if (onlyNow && d.epoch && epoch !== d.epoch) continue; keys[String(epoch)] = await wrapFor(username, raw); }
     return keys;
   }
   const nokeyMsg = e => (e.nokey ? 'الشخص ده لسه مش جاهز للشات المشفر' : gErr(e));
@@ -575,8 +708,20 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       const r = await api('POST', `/api/groups/${G.open}/link`);
       const url = location.origin + '/#join=' + r.token;
       $g('grpLinkOut').textContent = url;
-      try { await navigator.clipboard.writeText(url); toast('الرابط اتنسخ'); } catch (e) { toast('الرابط ظهر تحت، انسخه'); }
+      const acts = $g('grpLinkActs');
+      if (acts) {
+        acts.classList.remove('hidden');
+        acts.replaceChildren(
+          btn('انسخ الرابط', async () => { try { await navigator.clipboard.writeText(url); toast('الرابط اتنسخ'); } catch (e) { toast('انسخه من فوق'); } }),
+          btn('شارك الرابط', async () => { try { if (navigator.share) await navigator.share({ url }); else { await navigator.clipboard.writeText(url); toast('الرابط اتنسخ'); } } catch (e) { /* closed */ } }, true),
+        );
+      }
+      try { await navigator.clipboard.writeText(url); toast('الرابط اتنسخ'); } catch (e) { /* shown above */ }
     } catch (e) { toast(gErr(e)); }
+  }
+  async function resetLink() {
+    if (!confirm('تقفل الرابط الحالي؟ اللي معاه الرابط مش هيعرف يدخل بيه.')) return;
+    try { await api('DELETE', `/api/groups/${G.open}/link`); toast('الرابط اتقفل'); } catch (e) { toast(gErr(e)); }
   }
   async function leave() {
     if (!confirm('تخرج من الجروب؟')) return;

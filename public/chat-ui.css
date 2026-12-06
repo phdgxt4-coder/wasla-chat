@@ -95,3 +95,28 @@
 #pubRing #pubRingTxt { position: relative; font: 700 12px/1 system-ui, sans-serif; color: #fff; }
 #pubRing.err #pubRingArc { stroke: #e5484d; }
 @media (min-width: 900px) { #pubRing { bottom: 24px; } }
+
+/* شاشة معلومات الجروب (تابات الأعضاء والإعدادات) وكارت بداية الجروب */
+#grpMembers .grp-box{width:min(100%,520px);max-height:92vh;overflow-y:auto}
+.gi-head{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding:6px 0 10px}
+.avatar.xl{width:84px;height:84px;font-size:2rem}
+.avatar.lg{width:64px;height:64px;font-size:1.5rem}
+.gi-name{margin:6px 0 0;font-size:1.15rem}
+.gi-desc{margin:4px 0 0;font-size:.9rem;line-height:1.6}
+.gi-link{background:none;border:0;color:var(--accent);font:inherit;font-size:.9rem;padding:6px;cursor:pointer}
+.gi-actions{display:flex;justify-content:center;gap:10px;padding:6px 0 10px}
+.gi-act{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:72px;padding:10px 8px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;cursor:pointer}
+.gi-act.on{border-color:var(--accent)}
+.gi-act b{font-size:1.1rem;font-weight:400}
+.gi-act small{font-size:.75rem}
+.gi-tabs{display:flex;border-bottom:1px solid var(--line);margin:4px 0 10px}
+.gi-tabs button{flex:1;padding:10px;background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);font:inherit;font-weight:600;cursor:pointer}
+.gi-tabs button.on{color:var(--ink);border-bottom-color:var(--accent)}
+.gi-search{width:100%;margin-bottom:8px}
+.gi-badge{font-size:.72rem;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.gi-sec{padding:10px 0;border-top:1px solid var(--line)}
+.gi-sec h4{margin:0 0 8px;font-size:.92rem}
+.gi-radio{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.gi-radio label{display:flex;align-items:center;gap:8px}
+.gi-start{display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 14px;margin:8px auto 14px;width:min(86%,320px);border-radius:16px;background:var(--card);border:1px solid var(--line);text-align:center}
+.gi-pill{width:100%;padding:10px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--accent);font:inherit;font-weight:600;cursor:pointer}

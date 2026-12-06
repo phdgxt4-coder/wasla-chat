@@ -376,6 +376,13 @@ function openDatabase(file) {
   if (!gcols.includes('username')) db.exec('ALTER TABLE chat_groups ADD COLUMN username TEXT');
   if (!gcols.includes('description')) db.exec("ALTER TABLE chat_groups ADD COLUMN description TEXT NOT NULL DEFAULT ''");
   if (!gcols.includes('is_public')) db.exec('ALTER TABLE chat_groups ADD COLUMN is_public INTEGER NOT NULL DEFAULT 0');
+  // إعدادات الجروب (من شاشة معلومات الجروب): صلاحية الرابط، الرسايل القديمة للجداد، صورة، رسايل بتختفي.
+  if (!gcols.includes('invite_perm')) db.exec("ALTER TABLE chat_groups ADD COLUMN invite_perm TEXT NOT NULL DEFAULT 'admins'");
+  if (!gcols.includes('history_perm')) db.exec("ALTER TABLE chat_groups ADD COLUMN history_perm TEXT NOT NULL DEFAULT 'all'");
+  if (!gcols.includes('avatar')) db.exec('ALTER TABLE chat_groups ADD COLUMN avatar TEXT');
+  if (!gcols.includes('ttl')) db.exec('ALTER TABLE chat_groups ADD COLUMN ttl INTEGER NOT NULL DEFAULT 0');
+  const gmcols = db.prepare('PRAGMA table_info(group_members)').all().map(c => c.name);
+  if (!gmcols.includes('muted')) db.exec('ALTER TABLE group_members ADD COLUMN muted INTEGER NOT NULL DEFAULT 0');
   // الجروب السري: جروب عادي + كود دخول لمرة واحدة + منع رجوع. ومش بيتشمسح ابدا.
   if (!gcols.includes('is_secret')) db.exec('ALTER TABLE chat_groups ADD COLUMN is_secret INTEGER NOT NULL DEFAULT 0');
   if (!gcols.includes('secret_slug')) db.exec('ALTER TABLE chat_groups ADD COLUMN secret_slug TEXT');

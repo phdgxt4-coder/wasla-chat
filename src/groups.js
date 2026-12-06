@@ -192,13 +192,13 @@ function mount(app, deps) {
 
   app.get('/api/groups', requireUser, (req, res) => {
     const rows = db.all(
-      `SELECT g.id, g.name, g.key_epoch, g.needs_rotation, gm.role, gm.pending FROM chat_groups g
+      `SELECT g.id, g.name, g.avatar, g.key_epoch, g.needs_rotation, gm.role, gm.pending FROM chat_groups g
        JOIN group_members gm ON gm.group_id = g.id WHERE gm.user_id = ? ORDER BY g.id DESC`, req.me.id);
     res.json({
       groups: rows.map(g => {
         const last = g.pending ? null : db.get(`${MSG_SQL} WHERE m.group_id = ? AND NOT EXISTS (SELECT 1 FROM hidden_messages h WHERE h.user_id = ? AND h.kind = 'g' AND h.message_id = m.id) ORDER BY m.id DESC LIMIT 1`, g.id, req.me.id);
         return {
-          id: g.id, name: g.name, role: g.role, pending: !!g.pending, epoch: g.key_epoch, needsRotation: !!g.needs_rotation,
+          id: g.id, name: g.name, avatar: g.avatar || null, role: g.role, pending: !!g.pending, epoch: g.key_epoch, needsRotation: !!g.needs_rotation,
           unread: g.pending ? 0 : unread(req.me.id, g.id), last: last ? msgView(last) : null,
           members: db.get('SELECT COUNT(*) AS n FROM group_members WHERE group_id = ? AND pending = 0', g.id).n,
         };
@@ -211,7 +211,8 @@ function mount(app, deps) {
     const id = gid(req.params.id);
     const me = id ? member(id, req.me.id) : null;
     if (!me) return res.status(404).json({ error: 'not_found' });
-    const g = db.get('SELECT id, name, username, description, is_public, is_secret, key_epoch, needs_rotation FROM chat_groups WHERE id = ?', id);
+    const g = db.get('SELECT id, name, username, description, is_public, is_secret, key_epoch, needs_rotation, invite_perm, history_perm, avatar, ttl, created_at FROM chat_groups WHERE id = ?', id);
+    const myMute = db.get('SELECT muted FROM group_members WHERE group_id = ? AND user_id = ?', id, req.me.id);
     const members = db.all(
       `SELECT u.username, u.name, gm.role, gm.pending, u.pub_key FROM group_members gm JOIN users u ON u.id = gm.user_id
        WHERE gm.group_id = ? ORDER BY gm.role, u.username`, id)
@@ -235,7 +236,7 @@ function mount(app, deps) {
       wsAll(id, { type: 'group_event', groupId: id, event: 'need_keys' }, req.me.id);
     }
     res.json({
-      id: g.id, name: g.name, username: g.username || null, description: g.description || '', public: !!g.is_public, secret: !!g.is_secret, epoch: g.key_epoch, needsRotation: !!g.needs_rotation, role: me.role, pending: !!me.pending, keys, missing,
+      id: g.id, name: g.name, username: g.username || null, description: g.description || '', public: !!g.is_public, invitePerm: g.invite_perm || 'admins', historyPerm: g.history_perm || 'all', avatar: g.avatar || null, ttl: g.ttl || 0, createdAt: g.created_at, muted: !!(myMute && myMute.muted), secret: !!g.is_secret, epoch: g.key_epoch, needsRotation: !!g.needs_rotation, role: me.role, pending: !!me.pending, keys, missing,
       members: me.pending ? [] : members.map(m => ({ username: m.username, name: m.name, role: m.role, pending: !!m.pending, publicKey: m.pub_key ? JSON.parse(m.pub_key) : null })),
     });
   });
@@ -495,9 +496,18 @@ function mount(app, deps) {
       if (u && db.get('SELECT id FROM chat_groups WHERE username = ? COLLATE NOCASE AND id != ?', u, id)) return res.status(409).json({ error: 'username_taken' });
       uname = u || null;
     }
+    let ip = cur.invite_perm || 'admins', hp = cur.history_perm || 'all', av = cur.avatar || null, ttl = cur.ttl || 0;
+    if (b.invitePerm !== undefined) { if (b.invitePerm !== 'all' && b.invitePerm !== 'admins') return res.status(400).json({ error: 'bad_setting' }); ip = b.invitePerm; }
+    if (b.historyPerm !== undefined) { if (b.historyPerm !== 'all' && b.historyPerm !== 'none') return res.status(400).json({ error: 'bad_setting' }); hp = b.historyPerm; }
+    if (b.ttl !== undefined) { if (![0, 86400, 604800, 7776000].includes(Number(b.ttl))) return res.status(400).json({ error: 'bad_setting' }); ttl = Number(b.ttl); }
+    if (b.avatar !== undefined) {
+      if (b.avatar === null || b.avatar === '') av = null;
+      else if (typeof b.avatar === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(b.avatar) && b.avatar.length <= 90000) av = b.avatar;
+      else return res.status(400).json({ error: 'bad_setting' });
+    }
     if (b.public !== undefined) pub = b.public ? 1 : 0;
     if (pub && !uname) return res.status(400).json({ error: 'public_needs_username' });
-    db.run('UPDATE chat_groups SET name = ?, description = ?, username = ?, is_public = ? WHERE id = ?', name, desc, uname, pub, id);
+    db.run('UPDATE chat_groups SET name = ?, description = ?, username = ?, is_public = ?, invite_perm = ?, history_perm = ?, avatar = ?, ttl = ? WHERE id = ?', name, desc, uname, pub, ip, hp, av, ttl, id);
     wsAll(id, { type: 'group_event', groupId: id, event: 'members' }, req.me.id);
     res.json({ ok: true });
   });
@@ -513,12 +523,32 @@ function mount(app, deps) {
     res.json({ ok: true });
   });
 
+  app.delete('/api/groups/:id/admins/:username', requireUser, (req, res) => {
+    const id = gid(req.params.id);
+    const me = id ? activeMember(id, req.me.id) : null;
+    if (!me) return res.status(404).json({ error: 'not_found' });
+    if (me.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
+    const u = userByName(req.params.username);
+    const t = u ? activeMember(id, u.id) : null;
+    if (!t || t.role !== 'admin') return res.status(404).json({ error: 'not_found' });
+    if (db.get("SELECT COUNT(*) AS n FROM group_members WHERE group_id = ? AND pending = 0 AND role = 'admin'", id).n < 2) return res.status(400).json({ error: 'last_admin' });
+    db.run("UPDATE group_members SET role = 'member' WHERE group_id = ? AND user_id = ?", id, u.id);
+    wsAll(id, { type: 'group_event', groupId: id, event: 'members' }, req.me.id);
+    res.json({ ok: true });
+  });
+  app.put('/api/groups/:id/mute', requireUser, (req, res) => {
+    const id = gid(req.params.id);
+    if (!id || !activeMember(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
+    db.run('UPDATE group_members SET muted = ? WHERE group_id = ? AND user_id = ?', req.body && req.body.muted ? 1 : 0, id, req.me.id);
+    res.json({ ok: true });
+  });
   // Invite link: the token is shown once and only its hash is kept. Making a new one replaces the old one.
   app.post('/api/groups/:id/link', requireUser, (req, res) => {
     const id = gid(req.params.id);
     const me = id ? activeMember(id, req.me.id) : null;
     if (!me) return res.status(404).json({ error: 'not_found' });
-    if (me.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
+    const lp = db.get('SELECT invite_perm FROM chat_groups WHERE id = ?', id);
+    if (me.role !== 'admin' && !(lp && lp.invite_perm === 'all')) return res.status(403).json({ error: 'forbidden' });
     const token = crypto.randomBytes(18).toString('base64url');
     db.run('UPDATE chat_groups SET invite_hash = ? WHERE id = ?', tokenHash(token), id);
     res.json({ token });
@@ -531,6 +561,15 @@ function mount(app, deps) {
     db.run('UPDATE chat_groups SET invite_hash = NULL WHERE id = ?', id);
     res.json({ ok: true });
   });
+  // رسايل بتختفي: الجروبات اللي ليها مدة بتتعلّم رسايلها القديمة محذوفة (زي المسح عند الكل).
+  const ttlTimer = setInterval(() => {
+    try {
+      for (const r of db.all('SELECT id, ttl FROM chat_groups WHERE ttl > 0')) {
+        db.run('UPDATE group_messages SET deleted_at = ? WHERE group_id = ? AND deleted_at IS NULL AND ts < ?', Date.now(), r.id, Date.now() - r.ttl * 1000);
+      }
+    } catch (e) { /* next round */ }
+  }, 5 * 60 * 1000);
+  if (ttlTimer.unref) ttlTimer.unref();
   const joinTries = new Map();
   app.post('/api/groups/join', requireUser, (req, res) => {
     const now = Date.now();
