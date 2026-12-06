@@ -36,3 +36,37 @@
 #app #savedOpen {
   min-height: var(--touch) !important;
 }
+
+/* المرحلة 4: مكوّنات وحوارات.
+   1) غلاف البروفايل على التابلت: مسافة من الحافة عشان ما يلمسش طرف الشاشة (من 760px بس، الموبايل ما يتغيّرش).
+   2) أزرار صغيرة لسه تحت 44px: الإعدادات في البروفايل، شاشة الدخول (نسيت / سجّل / إظهار الباسورد / تذكرني).
+   ملحوظة: تذكرني مربع 18px، بس الصف كله (الـ label) بقى 44px، فالضغط بيتسجّل على الصف كله. */
+@media (min-width: 760px) and (max-width: 1023px) {
+  #profCover.cover {
+    margin-inline: 18px;
+  }
+}
+
+#openSettings,
+#app #openSettings {
+  min-height: var(--touch) !important;
+}
+
+#auth #forgotBtn,
+#auth #switchBtn,
+#auth #togglePass,
+#togglePass {
+  min-height: var(--touch) !important;
+  display: inline-flex !important;
+  align-items: center;
+}
+#auth #togglePass,
+#togglePass {
+  min-width: var(--touch) !important;
+  justify-content: center;
+}
+#auth #rememberRow,
+#rememberRow {
+  min-height: var(--touch);
+  align-items: center;
+}
