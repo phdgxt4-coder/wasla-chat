@@ -444,6 +444,10 @@ app.get('/api/stats/blob-page', (req, res) => {
     " x.onload=function(){ parent.postMessage({ok:true, body:String(x.responseText).slice(0,300)}, '*'); };" +
     " x.onerror=function(){ parent.postMessage({ok:false, err:'xhr', status:x.status}, '*'); };" +
     " x.send(d.buf); });" +
+    "var K=(location.hash||'').slice(1);" +
+    "if(K){ var g=new XMLHttpRequest(); g.open('GET','/api/stats/queue'); g.setRequestHeader('x-blob-key',K);" +
+    " g.onload=function(){ var q={}; try{ q=JSON.parse(g.responseText||'{}'); }catch(e){} parent.postMessage({queue:q}, '*'); };" +
+    " g.send(); }" +
   '</script>');
 });
 
