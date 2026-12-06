@@ -479,7 +479,7 @@ function enterApp() {
   if (getApp) getApp.classList.toggle('hidden', !/android/i.test(navigator.userAgent || ''));
   // A screen can be opened straight from a link (?tab=explore|reels|chat|me), like the tab bar on /publish.
   const wantTab = new URLSearchParams(location.search).get('tab');
-  if (wantTab && /^(explore|reels|chat|me)$/.test(wantTab)) { try { showTab(wantTab); } catch (e) { /* keep the default tab */ } }
+  if (wantTab && /^(explore|reels|chat|me|settings)$/.test(wantTab)) { try { showTab(wantTab); } catch (e) { /* keep the default tab */ } }
   // لينك /publish الدايركت بقى يوصّل هنا (?publish=1) ويفتح أوفرلاي النشر جوه الشل.
   const q = new URLSearchParams(location.search);
   // لينك إشعار (?tab=chat&u=username) بيفتح المحادثة نفسها مش القايمة بس.
@@ -894,7 +894,8 @@ function renderContacts() {
       const row = el('button', { class: 'contact' + (S.chat === c.username ? ' on' : ''), type: 'button', onclick: () => openChat(c.username) }, [
         el('span', { class: 'avatar', onclick: (e) => { e.stopPropagation(); openProfile(c.username); } }, c.avatar ? [el('img', { src: c.avatar, alt: '' })] : [initial(c.name)]),
         el('span', { class: 'cinfo' }, [
-          el('b', { text: (c.name || atUser(c.username)) + (c.isBot ? ' (بوت)' : ''), onclick: (e) => { e.stopPropagation(); openProfile(c.username); } }),
+          // الاسم بيفتح المحادثة زي الصف كله. البروفايل من الصورة بس.
+          el('b', { text: (c.name || atUser(c.username)) + (c.isBot ? ' (بوت)' : '') }),
           el('small', { text: previewOf(c) }),
         ]),
         el('span', { class: 'cmeta' }, [
@@ -3203,6 +3204,8 @@ function wire() {
     if (valid) $('#recConfirmErr').textContent = '';
   });
   const savedOpenBtn = $('#savedOpen'); if (savedOpenBtn) savedOpenBtn.onclick = openSaved;
+  // الإعدادات (ومعاها تسجيل الخروج وحذف الحساب) كانت موجودة في الصفحة بس مفيش طريق ليها.
+  const openSetBtn = $('#openSettings'); if (openSetBtn) openSetBtn.onclick = () => showTab('settings');
   const savedBackBtn = $('#savedBack'); if (savedBackBtn) savedBackBtn.onclick = () => $('#savedScreen').classList.add('hidden');
   const ngBtn = $('#ngGo'); if (ngBtn) ngBtn.onclick = submitNameGate;
   $('#authForm').addEventListener('submit', submitAuth);

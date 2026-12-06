@@ -75,6 +75,13 @@ const reportByIp = makeLimiter({ limit: 25, windowMs: 60 * 60 * 1000 }); // repo
 const deleteByUser = makeLimiter({ limit: 5, windowMs: 15 * 60 * 1000 }); // account delete password tries
 const postByUser = makeLimiter({ limit: 20, windowMs: 10 * 60 * 1000 });
 const uploadByUser = makeLimiter({ limit: 30, windowMs: 60 * 60 * 1000 });
+// حساب الاستيراد بس هو اللي بياخد حدود أعلى، بمتغيرات بيئة، وبيرجع زي ما كان لما تتشال.
+const IMPORT_ACCOUNT = String(process.env.IMPORT_ACCOUNT || '').trim().toLowerCase();
+const importPostLimit = makeLimiter({ limit: Math.max(1, Number(process.env.IMPORT_POST_LIMIT || 20)), windowMs: 10 * 60 * 1000 });
+const importUploadLimit = makeLimiter({ limit: Math.max(1, Number(process.env.IMPORT_UPLOAD_LIMIT || 30)), windowMs: 60 * 60 * 1000 });
+const isImportAccount = (me) => !!IMPORT_ACCOUNT && String((me && me.username) || '').toLowerCase() === IMPORT_ACCOUNT;
+const postLimiterFor = (me) => (isImportAccount(me) ? importPostLimit : postByUser);
+const uploadLimiterFor = (me) => (isImportAccount(me) ? importUploadLimit : uploadByUser);
 const commentByUser = makeLimiter({ limit: 40, windowMs: 10 * 60 * 1000 });
 const likeByUser = makeLimiter({ limit: 120, windowMs: 10 * 60 * 1000 });
 const saveByUser = makeLimiter({ limit: 120, windowMs: 10 * 60 * 1000 });
@@ -389,6 +396,144 @@ async function brevoAccount() {
 app.get('/about', (req, res) => {
   res.setHeader('Cache-Control', 'no-cache');
   res.sendFile(path.join(__dirname, 'public', 'about.html'));
+});
+
+// نقل مؤقت لملف واحد من المتصفح للسيرفر (محجوب بتوكن الإدارة، ومتشال بعد الإثبات).
+const BLOB_DIR = path.join(DATA_DIR, 'tmp-blobs');
+// المفتاح هنا مش التوكن نفسه: بصمة مشتقة منه، وبتفتح نقل الملفات بس.
+const blobTokOk = (req) => {
+  const secret = String(process.env.ADMIN_PATH || '').trim();
+  if (secret.length < 24) return false;
+  const expect = crypto.createHash('sha256').update(secret + ':blob').digest('hex');
+  const a = Buffer.from(expect, 'utf8');
+  const b = Buffer.from(String(req.get('x-blob-key') || ''), 'utf8');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+};
+app.options('/api/stats/blob', (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'x-blob-key, x-caption, x-src-handle, x-src-id, x-src-batch, content-type');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.status(204).end();
+});
+app.post('/api/stats/blob', express.raw({ type: '*/*', limit: '80mb' }), (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  const buf = req.body;
+  if (!Buffer.isBuffer(buf) || !buf.length) return res.status(400).json({ error: 'empty' });
+  try { fs.mkdirSync(BLOB_DIR, { recursive: true }); } catch (_) {}
+  const name = Date.now().toString(36) + '-' + crypto.randomBytes(4).toString('hex') + '.mp4';
+  fs.writeFileSync(path.join(BLOB_DIR, name), buf);
+  try {
+    fs.writeFileSync(path.join(BLOB_DIR, name + '.txt'), JSON.stringify({
+      caption: String(req.get('x-caption') || '').slice(0, 400),
+      handle: String(req.get('x-src-handle') || '').replace(/^@/, '').slice(0, 60),
+      videoId: String(req.get('x-src-id') || '').replace(/[^0-9]/g, '').slice(0, 30),
+      batch: String(req.get('x-src-batch') || '').slice(0, 40)
+    }));
+  } catch (_) {}
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.json({ ok: true, name, bytes: buf.length, sha256: crypto.createHash('sha256').update(buf).digest('hex') });
+});
+app.get('/api/stats/blob-page', (req, res) => {
+  res.setHeader('content-type', 'text/html; charset=utf-8');
+  res.removeHeader('x-frame-options');
+  res.setHeader('content-security-policy', "default-src 'self'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors *");
+  res.send('<!doctype html><meta charset="utf-8"><script>' +
+    "addEventListener('message', function(e){ var d=e.data; if(!d||!d.buf||!d.buf.byteLength) return;" +
+    " var x=new XMLHttpRequest(); x.open('POST','/api/stats/blob');" +
+    " x.setRequestHeader('x-blob-key', d.key||''); x.setRequestHeader('x-caption', d.caption||''); x.setRequestHeader('x-src-handle', d.handle||''); x.setRequestHeader('x-src-id', d.videoId||''); x.setRequestHeader('x-src-batch', d.batch||''); x.setRequestHeader('content-type','application/octet-stream');" +
+    " x.onload=function(){ parent.postMessage({ok:true, body:String(x.responseText).slice(0,300)}, '*'); };" +
+    " x.onerror=function(){ parent.postMessage({ok:false, err:'xhr', status:x.status}, '*'); };" +
+    " x.send(d.buf); });" +
+    "var K=(location.hash||'').slice(1);" +
+    "addEventListener('message', function(e){ var d=e.data||{};" +
+    " if(d.getFresh){ var g2=new XMLHttpRequest(); g2.open('GET','/api/stats/fresh'); g2.setRequestHeader('x-blob-key',K);" +
+    "  g2.onload=function(){ var f={items:[]}; try{ f=JSON.parse(g2.responseText||'{}'); }catch(err){} parent.postMessage({fresh:f}, '*'); }; g2.send(); }" +
+    " if(d.fresh){ var g3=new XMLHttpRequest(); g3.open('POST','/api/stats/fresh'); g3.setRequestHeader('x-blob-key',K);" +
+    "  g3.setRequestHeader('content-type','application/json'); g3.onload=function(){ parent.postMessage({freshSaved:true}, '*'); }; g3.send(JSON.stringify(d.fresh)); } });" +
+    "if(K){ var g=new XMLHttpRequest(); g.open('GET','/api/stats/queue'); g.setRequestHeader('x-blob-key',K);" +
+    " g.onload=function(){ var q={}; try{ q=JSON.parse(g.responseText||'{}'); }catch(e){} parent.postMessage({queue:q}, '*'); };" +
+    " g.send(); }" +
+  '</script>');
+});
+
+app.post('/api/stats/queue', express.raw({ type: '*/*', limit: '5mb' }), (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  try { fs.mkdirSync(BLOB_DIR, { recursive: true }); fs.writeFileSync(path.join(BLOB_DIR, 'queue.json'), req.body); } catch (e) { return res.status(500).json({ error: 'write_failed' }); }
+  let n = 0; try { n = (JSON.parse(String(req.body)).items || []).length; } catch (_) {}
+  res.json({ ok: true, items: n });
+});
+app.get('/api/stats/queue', (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  try { res.type('application/json').send(fs.readFileSync(path.join(BLOB_DIR, 'queue.json'), 'utf8')); } catch (_) { res.json({ items: [] }); }
+});
+app.post('/api/stats/fresh', express.raw({ type: '*/*', limit: '5mb' }), (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  try { fs.writeFileSync(path.join(BLOB_DIR, 'fresh.json'), req.body); } catch (e) { return res.status(500).json({ error: 'write_failed' }); }
+  let n = 0; try { n = (JSON.parse(String(req.body)).items || []).length; } catch (_) {}
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.json({ ok: true, items: n });
+});
+app.get('/api/stats/fresh', (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  try { res.type('application/json').send(fs.readFileSync(path.join(BLOB_DIR, 'fresh.json'), 'utf8')); } catch (_) { res.json({ items: [] }); }
+});
+app.get('/api/stats/imported', (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  const rows = db.all("SELECT source_handle AS handle, source_video_id AS id, COUNT(*) AS n FROM posts WHERE source_video_id IS NOT NULL GROUP BY source_handle, source_video_id");
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.json({ imported: rows });
+});
+app.get('/api/stats/blobs', (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  let names = [];
+  try { names = fs.readdirSync(BLOB_DIR).filter(n2 => n2.endsWith('.mp4')).map(n2 => { let meta = {}; try { meta = JSON.parse(fs.readFileSync(path.join(BLOB_DIR, n2 + '.txt'), 'utf8')); } catch (_) {} return { name: n2, bytes: fs.statSync(path.join(BLOB_DIR, n2)).size, caption: meta.caption || '', handle: meta.handle || '', videoId: meta.videoId || '', batch: meta.batch || '' }; }).sort((a, b) => a.name.localeCompare(b.name)); } catch (_) {}
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.json({ blobs: names });
+});
+app.delete('/api/stats/blob/:name', (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  const name = String(req.params.name || '').replace(/[^a-z0-9.\-]/gi, '');
+  try { fs.unlinkSync(path.join(BLOB_DIR, name)); } catch (_) {}
+  try { fs.unlinkSync(path.join(BLOB_DIR, name + '.txt')); } catch (_) {}
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.json({ ok: true });
+});
+
+app.get('/api/stats/blob/:name', (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  const name = String(req.params.name || '').replace(/[^a-z0-9.\-]/gi, '');
+  const f = path.join(BLOB_DIR, name);
+  if (!fs.existsSync(f)) return res.status(404).json({ error: 'not_found' });
+  res.setHeader('content-type', 'video/mp4');
+  fs.createReadStream(f).pipe(res);
+});
+
+// إحصاءات الموقع: أعداد صافية بس، مش محتوى. محجوبة بتوكن الإدارة في هيدر، ومفيش أي لينك ليها.
+app.get('/api/stats/totals', (req, res) => {
+  const tok = Buffer.from(String(process.env.ADMIN_PATH || '').trim(), 'utf8');
+  const got = Buffer.from(String(req.get('x-admin-token') || ''), 'utf8');
+  if (tok.length < 24 || got.length !== tok.length || !crypto.timingSafeEqual(tok, got)) return res.status(404).json({ error: 'not_found' });
+  const n = (sql) => db.get(sql).n;
+  const byKind = {};
+  for (const r of db.all('SELECT kind, COUNT(*) AS n FROM posts GROUP BY kind')) byKind[r.kind] = r.n;
+  const bySurface = {};
+  for (const r of db.all("SELECT COALESCE(surface, 'feed') AS s, COUNT(*) AS n FROM posts WHERE kind = 'video' GROUP BY s")) bySurface[r.s] = r.n;
+  const byHost = {};
+  for (const r of db.all("SELECT COALESCE(video_host, 'none') AS h, COUNT(*) AS n FROM posts WHERE kind = 'video' GROUP BY h")) byHost[r.h] = r.n;
+  const authors = db.all("SELECT u.username, COUNT(*) AS n FROM posts p JOIN users u ON u.id = p.user_id GROUP BY u.username ORDER BY n DESC LIMIT 10");
+  res.json({
+    posts: n('SELECT COUNT(*) AS n FROM posts'),
+    reels: n("SELECT COUNT(*) AS n FROM posts WHERE kind = 'video' AND COALESCE(surface, 'feed') = 'reels'"),
+    feedVideos: n("SELECT COUNT(*) AS n FROM posts WHERE kind = 'video' AND COALESCE(surface, 'feed') <> 'reels'"),
+    byKind, bySurface, byHost,
+    authors: authors.map(r => r.username + ':' + r.n),
+    blobs: (() => { try { return fs.readdirSync(BLOB_DIR).map(n2 => { const st = fs.statSync(path.join(BLOB_DIR, n2)); return n2 + ':' + st.size; }); } catch (e) { return []; } })(),
+    users: n('SELECT COUNT(*) AS n FROM users'),
+    liveUsers: n("SELECT COUNT(*) AS n FROM users WHERE username <> 'deleted-account'"),
+    stories: n('SELECT COUNT(*) AS n FROM stories')
+  });
 });
 
 app.get('/healthz', async (req, res) => {
@@ -1376,7 +1521,7 @@ app.post('/api/posts/photo', requireUser, rawImage, (req, res) => {
 const rawVideo = express.raw({ type: ['video/mp4', 'video/webm', 'video/quicktime', 'application/octet-stream'], limit: '60mb' });
 app.post('/api/posts/video', requireUser, rawVideo, async (req, res) => {
   const key = 'vid:' + req.me.id;
-  if (postByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  if (postLimiterFor(req.me).blocked(key)) return res.status(429).json({ error: 'too_many' });
   const buf = req.body;
   if (!Buffer.isBuffer(buf) || buf.length < 2048) return res.status(400).json({ error: 'bad_video' });
   if (buf.length > 50 * 1024 * 1024) return res.status(413).json({ error: 'too_large' });
@@ -1394,13 +1539,17 @@ app.post('/api/posts/video', requireUser, rawVideo, async (req, res) => {
     log('video upload failed: ' + ((e && (e.detail || e.message)) || 'unknown'));
     return res.status(502).json({ error: 'video_upload_failed' });
   }
-  postByUser.hit(key);
+  postLimiterFor(req.me).hit(key);
   const musicId = req.query.music_id ? postMusicId(req.query.music_id) : null;
   if (req.query.music_id && !musicId) return res.status(400).json({ error: 'music_not_found' });
   const clip = postClip(req.query.music_start, req.query.music_len);
   const vt = uploadToken(req);
   if (vt && cancelledUploads.has(vt)) { cancelledUploads.delete(vt); return log('video upload cancelled by client, post skipped: ' + req.me.id); }
-  const info = db.run("INSERT INTO posts (user_id, kind, body, file, video_url, video_host, surface, created_at, music_track_id, music_start, music_len) VALUES (?, 'video', ?, NULL, ?, ?, ?, ?, ?, ?, ?)", req.me.id, caption || '', up.url, up.provider, surface, Date.now(), musicId, clip.start, clip.len);
+  // مصدر الفيديو (حساب تيك توك ورقم الفيديو والدفعة) بيتسجل على صف المنشور نفسه.
+  const srcHandle = String(req.query.src_handle || '').slice(0, 60).replace(/^@/, '');
+  const srcId = String(req.query.src_id || '').replace(/[^0-9]/g, '').slice(0, 30);
+  const srcBatch = String(req.query.src_batch || '').slice(0, 40);
+  const info = db.run("INSERT INTO posts (user_id, kind, body, file, video_url, video_host, surface, created_at, music_track_id, music_start, music_len, source_handle, source_video_id, source_batch) VALUES (?, 'video', ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", req.me.id, caption || '', up.url, up.provider, surface, Date.now(), musicId, clip.start, clip.len, srcHandle || null, srcId || null, srcBatch || null);
   postTags.saveTags(db, Number(info.lastInsertRowid), caption || '');
   res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
 });

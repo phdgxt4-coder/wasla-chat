@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const secretLib = require('./secret');
+const tiktokProbe = require('./tiktok-probe');
 
 const NOT_FOUND = (res) => { res.statusCode = 404; res.setHeader('content-type', 'text/plain; charset=utf-8'); res.send('غير موجود'); };
 
@@ -31,7 +32,9 @@ function mount(app, { db, requireUser, removeAccountData }) {
     const json = res.json.bind(res);
     res.json = (body) => (hide ? NOT_FOUND(res) : json(body));
     const status = res.status.bind(res);
-    res.status = (code) => { if (code === 401 || code === 403) hide = true; return res; };
+    // res.status لازم ترجّع res بعد ما تحط الكود فعلاً؛ قبل كده كانت بترجّع res من غير ما تحط الكود،
+    // فكل رد خطأ في اللوحة كان بيرجع 200 مع {error}، والواجهة كانت بتتعامل معاه كأنه نجاح.
+    res.status = (code) => { if (code === 401 || code === 403) hide = true; return status(code); };
     requireUser(req, res, () => {
       if (!isAdmin(req)) return NOT_FOUND(res);
       next();
@@ -51,6 +54,29 @@ function mount(app, { db, requireUser, removeAccountData }) {
   app.get(base + '/panel.js', gate, (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.type('application/javascript').send(PANEL_JS);
+  });
+
+  // قياس سحب تيك توك: قراءة بس. مفيش رفع فيديو، مفيش بوست، مفيش كتابة في قاعدة البيانات.
+  // الغرض: نعرف بالأرقام هل السحب المجاني من السيرفر بينجح ولا تيك توك بيمنعه، ونسبة المنع كام.
+  const probeRuns = new Map();
+  const probeAllowed = (name) => {
+    const now = Date.now();
+    const hits = (probeRuns.get(name) || []).filter(t => now - t < 10 * 60 * 1000);
+    if (hits.length >= 3) { probeRuns.set(name, hits); return false; }
+    hits.push(now);
+    probeRuns.set(name, hits);
+    return true;
+  };
+
+  app.post(base + '/api/import/probe', gate, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const links = String((req.body && req.body.links) || '').split('\n').map(s => s.trim()).filter(Boolean);
+    if (!links.length) return res.status(400).json({ error: 'no_links' });
+    if (links.length > tiktokProbe.MAX_LINKS) return res.status(400).json({ error: 'too_many_links' });
+    if (!probeAllowed(String(req.me.username || '').toLowerCase())) return res.status(429).json({ error: 'too_many' });
+    let out;
+    try { out = await tiktokProbe.runProbe(links); } catch (e) { return res.status(500).json({ error: 'probe_failed' }); }
+    res.json(out);
   });
 
   app.get(base + '/api/stats', gate, (req, res) => {
@@ -187,9 +213,30 @@ function mount(app, { db, requireUser, removeAccountData }) {
 
   // ===== مراجعة المحتوى =====
   app.get(base + '/api/content', gate, (req, res) => {
-    const posts = db.all('SELECT p.id, p.body, p.created_at, u.username FROM posts p JOIN users u ON u.id = p.user_id ORDER BY p.id DESC LIMIT 50');
+    const rows = db.all(`SELECT p.id, p.kind, p.body, p.created_at, COALESCE(p.surface, 'feed') AS surface,
+        p.source_handle, p.source_video_id, p.source_batch, u.username
+      FROM posts p JOIN users u ON u.id = p.user_id ORDER BY p.id DESC LIMIT 400`);
+    const isReel = (r) => r.kind === 'video' && r.surface === 'reels';
+    const posts = rows.filter(r => !isReel(r)).slice(0, 50);
+    const reels = rows.filter(isReel);
+    const bySource = new Map();
+    for (const r of reels) {
+      const key = r.source_handle || '';
+      if (!bySource.has(key)) bySource.set(key, []);
+      bySource.get(key).push(r);
+    }
+    const sources = [...bySource.entries()].map(([handle, list]) => ({ handle, count: list.length, posts: list.slice(0, 200) }))
+      .sort((a, b) => b.count - a.count);
     const stories = db.all('SELECT s.id, s.kind, s.text, s.caption, s.created_at, u.username FROM stories s JOIN users u ON u.id = s.user_id ORDER BY s.id DESC LIMIT 50');
-    res.json({ posts, stories });
+    res.json({ posts, stories, reels: { total: reels.length, sources } });
+  });
+
+  // حذف كل ريلز حساب مصدر واحد مرة واحدة.
+  app.delete(base + '/api/reels/source/:handle', gate, (req, res) => {
+    const handle = String(req.params.handle || '').replace(/^@/, '').slice(0, 60);
+    const rows = db.all("SELECT id FROM posts WHERE kind = 'video' AND COALESCE(surface, 'feed') = 'reels' AND COALESCE(source_handle, '') = ?", handle);
+    for (const r of rows) db.run('DELETE FROM posts WHERE id = ?', r.id);
+    res.json({ ok: true, deleted: rows.length, handle });
   });
 
   app.delete(base + '/api/posts/:id', gate, (req, res) => {
@@ -249,10 +296,12 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--muted);font-size:13px;
 <div class="row"><input id="secretName" placeholder="اسم الجروب السري"><button id="mkSecret">اعمل جروب سري</button></div>
 <div class="row" id="newLink"></div>
 <div id="secret"></div>
+<h2>قياس سحب تيك توك</h2><div id="probe"></div>
 <h2>المستخدمون</h2><div id="users"></div>
 <h2>الجروبات</h2><div id="groups"></div>
-<h2>المنشورات</h2><div id="posts"></div>
 <h2>القصص</h2><div id="stories"></div>
+<h2>المنشورات العادية</h2><div id="posts"></div>
+<h2>الريلز</h2><div id="reels"></div>
 <script src="/a/${t}/panel.js" defer></script>
 </body></html>`;
 }
