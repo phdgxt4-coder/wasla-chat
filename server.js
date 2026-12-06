@@ -511,6 +511,30 @@ app.get('/api/stats/blob/:name', (req, res) => {
   fs.createReadStream(f).pipe(res);
 });
 
+// ---------- تحية أول فتح / تحية من الإدارة ----------
+// البوابة بتتقفل على السيرفر: صف مستني لكل مستخدم، وبيتقفل بس لما التشغيل يوصل لآخره.
+const GREETING_SRC = '/greeting.mp3';
+const GREETING_TITLE = 'دي تحية لعمك مورا';
+
+app.get('/api/greeting', requireUser, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const row = db.get('SELECT id FROM greetings WHERE user_id = ? AND played_at IS NULL ORDER BY id LIMIT 1', req.me.id);
+  res.json({ pending: row ? { id: row.id, src: GREETING_SRC, title: GREETING_TITLE } : null });
+});
+
+app.post('/api/greeting/:id/complete', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  const row = Number.isSafeInteger(id) && id > 0 ? db.get('SELECT id, played_at FROM greetings WHERE id = ? AND user_id = ?', id, req.me.id) : null;
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  if (row.played_at) return res.json({ ok: true, already: true });
+  const pos = Number(req.body && req.body.posMs);
+  const dur = Number(req.body && req.body.durMs);
+  // لازم التشغيل يوصل 95% من المقطع: دوسة تشغيل ووقف فورًا مش بتعدّي.
+  if (!(dur > 1000) || !(pos >= dur * 0.95)) return res.status(400).json({ error: 'not_finished' });
+  db.run('UPDATE greetings SET played_at = ?, played_ms = ? WHERE id = ?', Date.now(), Math.round(pos), id);
+  res.json({ ok: true });
+});
+
 // إحصاءات الموقع: أعداد صافية بس، مش محتوى. محجوبة بتوكن الإدارة في هيدر، ومفيش أي لينك ليها.
 app.get('/api/stats/totals', (req, res) => {
   const tok = Buffer.from(String(process.env.ADMIN_PATH || '').trim(), 'utf8');
@@ -624,7 +648,13 @@ app.post('/api/signup', async (req, res) => {
     db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?)', id, botId, Date.now());
     db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?)', botId, id, Date.now());
   }
-  setSessionCookie(res, createSession(id, req.headers['user-agent']), false);
+  // الجلسة بتفضل مفتوحة بعد قفل المتصفح أو التطبيق: الكوكي بتعيش نفس عمر الجلسة على السيرفر.
+  // تحية أول فتح: صف مستني، بيتعرض مرة واحدة أول ما صاحب الحساب يفتح التطبيق.
+  try {
+    const sid = Number(db.run("INSERT INTO greeting_sends (created_by, kind, mode, recipients, created_at) VALUES (NULL, 'first_open', 'auto', 1, ?)", Date.now()).lastInsertRowid);
+    db.run("INSERT INTO greetings (user_id, send_id, kind, created_by, created_at) VALUES (?, ?, 'first_open', NULL, ?)", id, sid, Date.now());
+  } catch (e) { log('greeting row failed: ' + (e && e.message)); }
+  setSessionCookie(res, createSession(id, req.headers['user-agent']), true);
   res.status(201).json({ user: meView(id) });
 });
 
@@ -639,7 +669,7 @@ app.post('/api/login', async (req, res) => {
   // A correct password always gets in: الحظر بيمنع التخمين، مش بيمنع صاحب الحساب اللي فاكر باسورده.
   if (row && ok) {
     loginByUser.reset(userKey);
-    setSessionCookie(res, createSession(row.id, req.headers['user-agent']), req.body.remember === true);
+    setSessionCookie(res, createSession(row.id, req.headers['user-agent']), true);
     return res.json({ user: meView(row.id) });
   }
   const waitSec = Math.max(loginByUser.retryAfterSec(userKey), loginByIp.retryAfterSec(ipKey));

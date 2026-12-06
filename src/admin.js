@@ -114,6 +114,51 @@ function mount(app, { db, requireUser, removeAccountData }) {
   });
 
   // ===== الجروبات السرية =====
+  // ---------- التحية: قايمة المستخدمين، معاينة العدد، الإرسال، ومتابعة مين سمع ----------
+  const greetUsers = (mode, names) => {
+    if (mode === 'all') return db.all('SELECT id, username FROM users WHERE is_bot = 0 ORDER BY username');
+    const list = (Array.isArray(names) ? names : []).map((n) => String(n || '').replace(/^@/, '').trim()).filter(Boolean);
+    const uniq = [...new Set(list)];
+    return uniq.map((n) => db.get('SELECT id, username FROM users WHERE username = ? AND is_bot = 0', n)).filter(Boolean);
+  };
+
+  app.get(base + '/api/greeting/users', gate, (req, res) => {
+    const users = db.all("SELECT u.id, u.username, u.name, (SELECT COUNT(*) FROM greetings g WHERE g.user_id = u.id AND g.played_at IS NULL) AS pending FROM users u WHERE u.is_bot = 0 ORDER BY u.username");
+    res.json({ users });
+  });
+
+  app.post(base + '/api/greeting/preview', gate, (req, res) => {
+    const b = req.body || {};
+    const mode = b.mode === 'all' ? 'all' : (Array.isArray(b.usernames) && b.usernames.length > 1 ? 'many' : 'one');
+    const users = greetUsers(mode, b.usernames);
+    res.json({ count: users.length, mode, usernames: users.map((u) => u.username) });
+  });
+
+  app.get(base + '/api/greeting/sends', gate, (req, res) => {
+    const sends = db.all('SELECT id, kind, mode, recipients, created_at FROM greeting_sends ORDER BY id DESC LIMIT 30');
+    const out = sends.map((s) => {
+      const listened = db.get('SELECT COUNT(*) AS n FROM greetings WHERE send_id = ? AND played_at IS NOT NULL', s.id).n;
+      const waiting = db.all('SELECT u.username FROM greetings g JOIN users u ON u.id = g.user_id WHERE g.send_id = ? AND g.played_at IS NULL ORDER BY u.username LIMIT 40', s.id).map((r) => r.username);
+      return { id: s.id, kind: s.kind, mode: s.mode, recipients: s.recipients, created_at: s.created_at, listened, waiting };
+    });
+    res.json({ sends: out });
+  });
+
+  app.post(base + '/api/greeting/send', gate, (req, res) => {
+    const b = req.body || {};
+    if (b.confirm !== true) return res.status(400).json({ error: 'not_confirmed' });
+    const mode = b.mode === 'all' ? 'all' : (Array.isArray(b.usernames) && b.usernames.length > 1 ? 'many' : 'one');
+    const users = greetUsers(mode, b.usernames);
+    if (!users.length) return res.status(400).json({ error: 'no_recipients' });
+    const now = Date.now();
+    let sid = 0;
+    db.tx(() => {
+      sid = Number(db.run("INSERT INTO greeting_sends (created_by, kind, mode, recipients, created_at) VALUES (?, 'admin', ?, ?, ?)", req.me.id, mode, users.length, now).lastInsertRowid);
+      for (const u of users) db.run("INSERT INTO greetings (user_id, send_id, kind, created_by, created_at) VALUES (?, ?, 'admin', ?, ?)", u.id, sid, req.me.id, now);
+    });
+    res.json({ ok: true, sent: users.length, sendId: sid });
+  });
+
   app.get(base + '/api/secret', gate, (req, res) => {
     const groups = db.all('SELECT id, name, secret_slug AS slug FROM chat_groups WHERE is_secret = 1 ORDER BY id DESC');
     res.json({
@@ -297,6 +342,19 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--muted);font-size:13px;
 <div class="row" id="newLink"></div>
 <div id="secret"></div>
 <h2>قياس سحب تيك توك</h2><div id="probe"></div>
+<h2>التحية</h2>
+<div class="box">
+  <p class="hint">التحية: «دي تحية لعمك مورا». اللي تتبعتله مش هيقدر يدخل التطبيق غير لما يسمع المقطع كامل، أول فتحة بعد الإرسال.</p>
+  <div class="row">
+    <select id="gMode"><option value="one">مستخدم واحد</option><option value="many">أكتر من مستخدم</option><option value="all">كل الموجودين على المنصة</option></select>
+    <input id="gName" placeholder="اسم المستخدم" style="min-width:180px">
+    <button id="gCheck" class="ghost">هات العدد</button>
+    <button id="gSend">ابعت التحية</button>
+  </div>
+  <div id="gPick" style="max-height:240px;overflow:auto"></div>
+  <p class="err" id="gMsg"></p>
+  <details><summary>الإرسالات السابقة (مين سمع ومين لسه)</summary><div id="gSends"></div></details>
+</div>
 <h2>المستخدمون</h2><div id="users"></div>
 <h2>الجروبات</h2><div id="groups"></div>
 <h2>القصص</h2><div id="stories"></div>

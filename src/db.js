@@ -166,6 +166,25 @@ function openDatabase(file) {
       PRIMARY KEY (user_id, post_id)
     );
     CREATE INDEX IF NOT EXISTS watched_videos_user ON watched_videos(user_id, session);
+    CREATE TABLE IF NOT EXISTS greeting_sends (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      created_by INTEGER,
+      kind TEXT NOT NULL,
+      mode TEXT,
+      recipients INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS greetings (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      send_id INTEGER,
+      kind TEXT NOT NULL,
+      created_by INTEGER,
+      created_at INTEGER NOT NULL,
+      played_at INTEGER,
+      played_ms INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS greetings_user ON greetings(user_id, played_at);
     CREATE TABLE IF NOT EXISTS stories (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

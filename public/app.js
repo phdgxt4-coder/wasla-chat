@@ -420,7 +420,81 @@ async function afterSignIn(user, password) {
   }
   await enterApp();
   shareReelFlow();
+  greetingGate();
 }
+/* ---------- بوابة التحية: أول فتح للحساب، أو تحية من الإدارة ---------- */
+// البوابة بتتقفل على السيرفر (صف مستني لكل مستخدم)، وبتتقفل بس لما المقطع يوصل لآخره.
+function greetClock(sec) {
+  const t = Math.max(0, Math.round(sec || 0));
+  return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
+}
+async function greetingGate() {
+  let r = null;
+  try { r = await api('GET', '/api/greeting'); } catch (e) { return; }
+  if (!r || !r.pending) return;
+  const g = r.pending;
+  if (document.getElementById('greetGate')) return;
+  const NS = 'http://www.w3.org/2000/svg';
+  const back = el('div', { class: 'greet-gate', id: 'greetGate' });
+  const card = el('div', { class: 'greet-card' });
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 132 132');
+  svg.setAttribute('class', 'greet-ring');
+  const c1 = document.createElementNS(NS, 'circle');
+  c1.setAttribute('cx', '66'); c1.setAttribute('cy', '66'); c1.setAttribute('r', '60'); c1.setAttribute('class', 'ring-bg');
+  const c2 = document.createElementNS(NS, 'circle');
+  c2.setAttribute('cx', '66'); c2.setAttribute('cy', '66'); c2.setAttribute('r', '60'); c2.setAttribute('class', 'ring-fg');
+  const CIRC = 2 * Math.PI * 60;
+  c2.style.strokeDasharray = String(CIRC);
+  c2.style.strokeDashoffset = String(CIRC);
+  svg.append(c1, c2);
+  const playBtn = el('button', { class: 'greet-play', type: 'button', 'aria-label': 'شغّل التحية' }, [
+    svgIcon('<path d="M9 6.5v11l10-5.5z"/>'),
+  ]);
+  const time = el('div', { class: 'greet-time', text: '0:00 / 0:00' });
+  card.append(
+    el('span', { class: 'greet-kicker', text: 'وصلة' }),
+    el('h1', { class: 'greet-title', text: g.title || 'دي تحية لعمك مورا' }),
+    el('p', { class: 'greet-sub', text: 'اسمعها للآخر عشان تدخل.' }),
+    el('div', { class: 'greet-player' }, [playBtn]),
+    time
+  );
+  back.append(el('div', { class: 'greet-veil' }), card);
+  document.body.append(back);
+  requestAnimationFrame(() => back.classList.add('in'));
+
+  const audio = new Audio(g.src);
+  audio.preload = 'auto';
+  let finished = false;
+  const paint = () => {
+    const d = audio.duration || 0;
+    const p = d > 0 ? Math.min(1, audio.currentTime / d) : 0;
+    c2.style.strokeDashoffset = String(CIRC * (1 - p));
+    time.textContent = greetClock(audio.currentTime) + ' / ' + greetClock(d);
+  };
+  audio.addEventListener('timeupdate', paint);
+  audio.addEventListener('loadedmetadata', paint);
+  audio.addEventListener('play', () => { playBtn.classList.add('on'); });
+  audio.addEventListener('pause', () => { playBtn.classList.remove('on'); });
+  const finish = async () => {
+    if (finished) return;
+    const d = audio.duration || 0, pos = audio.currentTime || 0;
+    if (!(d > 1) || pos / d < 0.95) return;
+    finished = true;
+    try {
+      await api('POST', '/api/greeting/' + g.id + '/complete', { posMs: Math.round(pos * 1000), durMs: Math.round(d * 1000) });
+    } catch (e) { finished = false; return; }
+    back.classList.remove('in');
+    setTimeout(() => back.remove(), 320);
+  };
+  audio.addEventListener('ended', finish);
+  audio.addEventListener('timeupdate', () => { if (!finished) finish(); });
+  playBtn.addEventListener('click', async () => {
+    if (!audio.paused) { audio.pause(); return; }
+    try { await audio.play(); } catch (e) { /* المستخدم لسه مأذنش للتشغيل */ }
+  });
+}
+
 async function saveLocalKey(priv) {
   try { await idb.put('priv:' + S.me, priv); } catch (e) { /* private browsing: the key stays in memory until reload */ }
 }
