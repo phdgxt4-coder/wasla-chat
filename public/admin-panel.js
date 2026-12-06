@@ -179,6 +179,38 @@
     if (d.copylink) { var ni = $('newLinkInput'); if (ni) copy(ni.value); }
   });
 
+  function probe() {
+    var el = $('probe');
+    if (!el) return;
+    el.innerHTML = '<div class="box"><p class="hint">قياس قراءة بس: مفيش رفع ولا نشر ولا بوست. حط لحد 5 لينكات تيك توك، كل واحد في سطر. النتيجة بتقول هل السيرفر جاب ملف الفيديو ولا تيك توك منعه، وبتحسب نسبة المنع.</p>' +
+      '<textarea id="probeLinks" rows="4" style="width:100%;max-width:100%"></textarea>' +
+      '<div class="row" style="margin-top:8px"><button id="probeRun">اقيس</button><small id="probeMsg"></small></div>' +
+      '<div id="probeOut"></div></div>';
+    $('probeRun').onclick = function () {
+      var links = $('probeLinks').value;
+      if (!links.trim()) { $('probeMsg').textContent = 'حط لينك الأول'; return; }
+      $('probeMsg').textContent = 'بيشتغل…';
+      api('/import/probe', { method: 'POST', body: JSON.stringify({ links: links }) }).then(function (x) {
+        $('probeMsg').textContent = '';
+        if (x.s !== 200) { $('probeOut').innerHTML = '<p class="err">مش راجع (' + x.s + ')</p>'; return; }
+        var d = x.d || {};
+        var s = d.summary || {};
+        var head = '<div class="box"><b>اتجرب ' + (s.links || 0) + ' لينك</b><br>' +
+          '<small>جابوا ملف: ' + (s.media_ready || 0) + ' · تيك توك منع: ' + (s.blocked || 0) +
+          ' · مفيش ليستة: ' + (s.no_list || 0) + ' · لينك مش مفهوم: ' + (s.bad_link || 0) +
+          ' · اتخطى: ' + (s.skipped || 0) + ' · خطأ: ' + (s.error || 0) + '</small><br>' +
+          '<small>نسبة المنع: ' + (s.block_rate_percent == null ? '-' : s.block_rate_percent + '%') + '</small></div>';
+        var rows = (d.items || []).map(function (it) {
+          var at = (it.attempts || []).map(function (a) {
+            return a.strategy + ': ' + (a.error ? a.error : ('HTTP ' + (a.status || '-') + (a.statusCode ? ' / ' + a.statusCode : '') + (a.items != null ? ' / ' + a.items + ' فيديو' : '') + (a.media ? ' / ملف ✔' : '')));
+          }).join('<br>');
+          return '<tr><td>' + esc(String(it.line || '').slice(0, 60)) + '</td><td>' + esc(it.result || '') + '</td><td><small>' + at + '</small></td></tr>';
+        }).join('');
+        $('probeOut').innerHTML = head + '<table><tr><th>اللينك</th><th>النتيجة</th><th>المحاولات</th></tr>' + (rows || '<tr><td colspan="3">مفيش</td></tr>') + '</table>';
+      });
+    };
+  }
+
   document.addEventListener('click', function (e) {
     var s = e.target.closest('[data-copylink]');
     if (!s) return;
@@ -187,6 +219,7 @@
   });
 
   $('reload').onclick = all;
+  probe();
   $('q').oninput = users;
   document.addEventListener('change', function (e) {
     var sel = e.target.closest && e.target.closest('[data-ttl]');
