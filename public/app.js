@@ -2958,6 +2958,97 @@ function readLocalWp(peer) { try { return JSON.parse(localStorage.getItem(WP_KEY
 function writeLocalWp(peer, w) { try { if (w) localStorage.setItem(WP_KEY(peer), JSON.stringify(w)); else localStorage.removeItem(WP_KEY(peer)); } catch (e) { /* التخزين ممكن يكون مقفول */ } }
 function wpBg(src) { return /^linear-gradient/.test(String(src)) ? String(src) : 'url("' + String(src) + '")'; }
 
+// ----- قص الخلفية: الشكل اللي بيتظبط في المعاينة هو نفسه اللي بيترسم في الشات -----
+function wpGeom(W, H, ar, crop) {
+  const z = crop && crop.z ? Math.min(3, Math.max(1, crop.z)) : 1;
+  const dh0 = Math.max(W / ar, H), dw0 = dh0 * ar;
+  const dw = dw0 * z, dh = dh0 * z;
+  const x = crop && crop.x != null ? crop.x : 0.5;
+  const y = crop && crop.y != null ? crop.y : 0.5;
+  let left = W / 2 - x * dw, top = H / 2 - y * dh;
+  left = Math.min(0, Math.max(W - dw, left));
+  top = Math.min(0, Math.max(H - dh, top));
+  return { dw: dw, dh: dh, left: left, top: top };
+}
+// من غير قص: الصورة كاملة (contain). مع قص: الحجم والموضع محسوبين على مقاس الإطار.
+function paintWpCrop(node, src, crop, ar) {
+  if (!node) return;
+  if (!src || !crop || !ar) { node.style.backgroundSize = ''; node.style.backgroundPosition = ''; node.style.backgroundRepeat = ''; return; }
+  const W = node.clientWidth || 1, H = node.clientHeight || 1;
+  const g = wpGeom(W, H, ar, crop);
+  node.style.backgroundImage = wpBg(src);
+  node.style.backgroundSize = g.dw.toFixed(1) + 'px ' + g.dh.toFixed(1) + 'px';
+  node.style.backgroundPosition = g.left.toFixed(1) + 'px ' + g.top.toFixed(1) + 'px';
+  node.style.backgroundRepeat = 'no-repeat';
+}
+function wpCropControls(frame, st, paint) {
+  const zoom = el('input', { type: 'range', min: '100', max: '300', step: '1', value: '100' });
+  const out = el('small', { text: '100%' });
+  const reset = el('button', { class: 'wp-reset', type: 'button', text: 'رجّع الصورة كاملة' });
+  const ensure = () => { if (!st.crop) st.crop = { z: 1, x: 0.5, y: 0.5 }; };
+  const clamp = () => {
+    if (!st.crop || !st.ar) return;
+    const W = frame.clientWidth, H = frame.clientHeight;
+    if (!W || !H) return;
+    const g = wpGeom(W, H, st.ar, st.crop);
+    st.crop.x = (W / 2 - g.left) / g.dw;
+    st.crop.y = (H / 2 - g.top) / g.dh;
+  };
+  const sync = () => {
+    const z = st.crop && st.crop.z ? st.crop.z : 1;
+    zoom.value = String(Math.round(z * 100));
+    out.textContent = Math.round(z * 100) + '%';
+    reset.classList.toggle('on', !!st.crop);
+    zoom.disabled = !st.src || !st.ar;
+  };
+  const pan = (dx, dy) => {
+    if (!st.src || !st.ar) return;
+    ensure();
+    const g = wpGeom(frame.clientWidth || 1, frame.clientHeight || 1, st.ar, st.crop);
+    st.crop.x -= dx / g.dw; st.crop.y -= dy / g.dh;
+    clamp(); paint();
+  };
+  const setZoom = z => {
+    if (!st.src || !st.ar) return;
+    ensure();
+    st.crop.z = Math.min(3, Math.max(1, z));
+    clamp(); paint();
+  };
+  zoom.addEventListener('input', () => setZoom(Number(zoom.value) / 100));
+  reset.addEventListener('click', () => { st.crop = null; paint(); });
+  const pts = new Map(); let lastDist = 0, lastMid = null;
+  frame.addEventListener('pointerdown', e => {
+    if (!st.src || !st.ar) return;
+    try { frame.setPointerCapture(e.pointerId); } catch (err) { /* مش مشكلة */ }
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    lastDist = 0; lastMid = null;
+  });
+  frame.addEventListener('pointermove', e => {
+    const was = pts.get(e.pointerId);
+    if (!was) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 1) { pan(e.clientX - was.x, e.clientY - was.y); return; }
+    const p = [...pts.values()];
+    const dist = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+    const mid = { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 };
+    if (lastDist) setZoom((st.crop && st.crop.z ? st.crop.z : 1) * (dist / lastDist));
+    if (lastMid) pan(mid.x - lastMid.x, mid.y - lastMid.y);
+    lastDist = dist; lastMid = mid;
+  });
+  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) { lastDist = 0; lastMid = null; } };
+  frame.addEventListener('pointerup', up);
+  frame.addEventListener('pointercancel', up);
+  frame.addEventListener('wheel', e => {
+    if (!st.src || !st.ar) return;
+    e.preventDefault();
+    setZoom((st.crop && st.crop.z ? st.crop.z : 1) * (e.deltaY > 0 ? 0.94 : 1.06));
+  }, { passive: false });
+  const row = el('div', { class: 'wp-slide' }, [el('label', { text: 'الحجم' }), zoom, out]);
+  sync();
+  return { row: row, reset: reset, sync: sync };
+}
+window.WaslaCrop = { geom: wpGeom, paint: paintWpCrop, controls: wpCropControls };
+
 function paintWallpaper(w) {
   const box = document.querySelector('.chat-in');
   if (!box) return;
@@ -2972,7 +3063,11 @@ function paintWallpaper(w) {
   img.style.backgroundImage = wpBg(src);
   img.style.filter = w.blur ? 'blur(' + w.blur + 'px)' : 'none';
   dim.style.opacity = String((w.dim == null ? 35 : w.dim) / 100);
+  paintWpCrop(img, w && w.crop && w.ar ? src : null, w && w.crop, w && w.ar);
+  lastWp = w || null;
 }
+let lastWp = null;
+window.addEventListener('resize', () => { if (lastWp) paintWallpaper(lastWp); });
 
 async function wallpaperSrc(m) {
   if (m.wpUrl) return m.wpUrl;
@@ -2997,7 +3092,7 @@ async function applyWallpaperFor(peer) {
   try {
     const src = await wallpaperSrc(last);
     if (mine !== wpSeq) return;
-    paintWallpaper({ src, dim: last.dec.w.d, blur: last.dec.w.b });
+    paintWallpaper({ src, dim: last.dec.w.d, blur: last.dec.w.b, crop: last.dec.w.c || null, ar: last.dec.w.ar || 0 });
   } catch (e) { paintWallpaper(null); }
 }
 function maybeWallpaper() {
@@ -3136,7 +3231,7 @@ function openWallpaperSheet() {
   const info = S.contactInfo.get(peer);
   const isBot = !!(info && info.isBot);
   const cur = readLocalWp(peer);
-  const st = { src: null, file: null, dim: cur && cur.dim != null ? cur.dim : 35, blur: cur && cur.blur ? cur.blur : 0, scope: 'both' };
+  const st = { src: null, grad: null, file: null, ar: (cur && cur.ar) || 0, crop: (cur && cur.crop) || null, dim: cur && cur.dim != null ? cur.dim : 35, blur: cur && cur.blur ? cur.blur : 0, scope: 'both' };
 
   const back = el('div', { class: 'sheet-back' });
   const sheet = el('div', { class: 'sheet' });
@@ -3151,12 +3246,15 @@ function openWallpaperSheet() {
     const cr = ci ? ci.getBoundingClientRect() : null;
     if (cr && cr.width > 100 && cr.height > 200) prev.style.aspectRatio = (cr.width / cr.height).toFixed(4);
   } catch (e) { /* المعاينة بتفضل بنسبتها الافتراضية */ }
+  let cropUI = null;
   function paintPrev() {
     const src = st.src || st.grad;
     prevI.style.backgroundImage = src ? wpBg(src) : 'none';
     prevU.style.backgroundImage = src ? wpBg(src) : 'none';
     prevI.style.filter = st.blur ? 'blur(' + st.blur + 'px)' : 'none';
     prevB.style.opacity = String(st.dim / 100);
+    paintWpCrop(prevI, st.crop && st.ar ? src : null, st.crop, st.ar);
+    if (cropUI) cropUI.sync();
   }
 
   const galIn = document.createElement('input');
@@ -3168,7 +3266,9 @@ function openWallpaperSheet() {
     input.value = '';
     if (!f) return;
     st.file = f; st.grad = null; st.src = URL.createObjectURL(f);
+    st.crop = null; st.ar = 0;
     paintPrev();
+    createImageBitmap(f).then(b => { st.ar = b.width / b.height; try { b.close(); } catch (err) { /* مش مشكلة */ } paintPrev(); }).catch(() => {});
   };
   galIn.addEventListener('change', takeFile(galIn));
   camIn.addEventListener('change', takeFile(camIn));
@@ -3179,19 +3279,21 @@ function openWallpaperSheet() {
   for (const g of WP_PRESETS) {
     const b = el('button', { type: 'button' });
     b.style.backgroundImage = g;
-    b.onclick = () => { st.grad = g; st.src = null; st.file = null; paintPrev(); mark(b); };
+    b.onclick = () => { st.grad = g; st.src = null; st.file = null; st.crop = null; st.ar = 0; paintPrev(); mark(b); };
     gGrid.append(b);
   }
   const sGrid = el('div', { class: 'wp-grid' });
   for (const c of WP_SOLIDS) {
     const b = el('button', { type: 'button' });
     b.style.background = c;
-    b.onclick = () => { st.grad = c; st.src = null; st.file = null; paintPrev(); mark(b); };
+    b.onclick = () => { st.grad = c; st.src = null; st.file = null; st.crop = null; st.ar = 0; paintPrev(); mark(b); };
     sGrid.append(b);
   }
   function mark(on) {
     for (const b of [...gGrid.children, ...sGrid.children]) b.classList.toggle('on', b === on);
   }
+
+  cropUI = window.WaslaCrop ? window.WaslaCrop.controls(prev, st, paintPrev) : null;
 
   const dimIn = document.createElement('input');
   dimIn.type = 'range'; dimIn.min = '0'; dimIn.max = '85'; dimIn.value = String(st.dim);
@@ -3229,7 +3331,7 @@ function openWallpaperSheet() {
     goBtn.disabled = true; goBtn.textContent = 'بنحفظ…';
     try {
       if (st.scope === 'local') {
-        const w = st.src ? { src: st.src, dim: st.dim, blur: st.blur } : { grad: st.grad, dim: st.dim, blur: st.blur };
+        const w = st.src ? { src: st.src, dim: st.dim, blur: st.blur, crop: st.crop, ar: st.ar } : { grad: st.grad, dim: st.dim, blur: st.blur };
         writeLocalWp(peer, w);
         S._wpSig = null;
         paintWallpaper(w);
@@ -3238,7 +3340,7 @@ function openWallpaperSheet() {
       }
       const blob = st.file ? await shrinkWallpaper(st.file) : await gradientBlob(st.grad);
       if (!blob) { toast('الصورة كبيرة قوي، جرب صورة أصغر'); return; }
-      await pushWallpaper(peer, { d: st.dim, b: st.blur, v: 1 }, blob);
+      await pushWallpaper(peer, { d: st.dim, b: st.blur, v: 1, c: st.crop || null, ar: st.crop ? st.ar : 0 }, blob);
       close();
       toast('الخلفية اتغيرت');
     } catch (e) {
@@ -3257,6 +3359,9 @@ function openWallpaperSheet() {
     el('div', { class: 'wp-lab', text: 'تعديل' }),
     el('div', { class: 'wp-slide' }, [el('label', { text: 'التعتيم' }), dimIn, dimOut]),
     el('div', { class: 'wp-slide' }, [el('label', { text: 'الضبابية' }), blurIn, blurOut]),
+    el('div', { class: 'wp-lab', text: 'قص الصورة' }),
+    ...(cropUI ? [cropUI.row, cropUI.reset] : []),
+    el('p', { class: 'wp-hint', text: 'اسحب الصورة أو قرّبها بإصبعين، واللي جوّه الإطار ده هو اللي هيبان في الشات. من غير لمس، الصورة بتتعرض كاملة.' }),
     scopeBox,
     el('div', { class: 'wp-foot' }, [rmBtn, goBtn]),
     hint,

@@ -201,3 +201,10 @@ html body .chat-in.has-wp #msgs,html body .chat-in.has-wp .msgs{background:trans
 .greet-time{font-variant-numeric:tabular-nums;color:#94A3B8;font-size:.86rem;letter-spacing:.02em;direction:ltr;unicode-bidi:isolate}
 @media (max-width:420px){.greet-card{padding:26px 18px 22px;border-radius:24px}}
 @media (prefers-reduced-motion:reduce){.greet-gate,.greet-card,.greet-play{transition:none}}
+
+/* قص الخلفية: الإطار قابل للسحب والتقريب، واللي جوّه الإطار هو اللي بيترسم في الشات */
+.wp-prev{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+.wp-prev:active{cursor:grabbing}
+.wp-reset{width:100%;margin:2px 0 6px;padding:9px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--muted);font:inherit;font-size:.82rem;font-weight:600;cursor:pointer}
+.wp-reset.on{border-color:var(--accent);color:var(--accent)}
+.gc-prev{margin:6px 0 10px}

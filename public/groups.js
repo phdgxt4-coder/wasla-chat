@@ -581,16 +581,76 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   const btn = (label, fn, ghost) => el('button', { class: 'mini' + (ghost ? ' ghost' : ''), type: 'button', onclick: fn }, [el('span', { text: label })]);
   // ----- خلفية الجروب: رموز ثابتة، الأدمن بس اللي بيغيّرها وبتظهر عند الكل -----
   const WP = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'];
+  function gCrop(d) {
+    const c = d && d.wallpaperCrop;
+    if (!c) return null;
+    if (typeof c === 'string') { try { return JSON.parse(c); } catch (e) { return null; } }
+    return c;
+  }
   function paintWallpaper(d) {
     const box = $g('grpMsgs');
     if (!box) return;
     for (const p of WP) box.classList.remove('gw-' + p);
     const w = d && d.wallpaper;
     const isImg = !!(w && /^data:image\//.test(w));
-    // صورة من المعرض: الصورة كاملة (contain) والفراغ بيتغطى بنسخة مموّهة منها.
+    // من غير قص: الصورة كاملة (contain) والفراغ بيتغطى بنسخة مموّهة منها. مع قص: نفس اللي المشرف ظبطه.
     box.classList.toggle('gw-img', isImg);
     if (isImg) box.style.setProperty('--gw', 'url("' + w + '")'); else box.style.removeProperty('--gw');
     if (w && WP.includes(w)) box.classList.add('gw-' + w);
+    const c = isImg ? gCrop(d) : null;
+    if (window.WaslaCrop) window.WaslaCrop.paint(box, c ? w : null, c, c && c.ar);
+    G.wpLast = d || null;
+  }
+  // ----- محرر قص خلفية الجروب: نفس شكل مساحة رسايل الجروب -----
+  function openCropEditor(src, ar, crop, onSave) {
+    const msgs = $g('grpMsgs');
+    const ratio = (msgs && msgs.clientWidth && msgs.clientHeight) ? (msgs.clientWidth / msgs.clientHeight) : 0.55;
+    const st = { src: src, ar: ar || 0, crop: crop ? { z: crop.z, x: crop.x, y: crop.y } : null };
+    const back = el('div', { class: 'sheet-back' });
+    const sheet = el('div', { class: 'sheet' });
+    const close = () => back.remove();
+    back.addEventListener('click', e => { if (e.target === back) close(); });
+    const frame = el('div', { class: 'wp-prev gc-prev' });
+    frame.style.aspectRatio = String(ratio);
+    const u = el('u'), i = el('i'), b = el('b');
+    frame.append(u, i, b);
+    let ui = null;
+    const paint = () => {
+      u.style.backgroundImage = 'url("' + src + '")';
+      i.style.backgroundImage = 'url("' + src + '")';
+      b.style.opacity = '0.3';
+      if (window.WaslaCrop) window.WaslaCrop.paint(i, st.crop && st.ar ? src : null, st.crop, st.ar);
+      if (ui) ui.sync();
+    };
+    if (window.WaslaCrop) ui = window.WaslaCrop.controls(frame, st, paint);
+    const save = el('button', { class: 'go', type: 'button', text: 'حفظ', onclick: async () => {
+      const c = (st.crop && st.ar) ? { z: st.crop.z, x: st.crop.x, y: st.crop.y, ar: st.ar } : null;
+      close();
+      await onSave(c);
+    } });
+    const cancel = el('button', { class: 'rm', type: 'button', text: 'إلغاء', onclick: close });
+    sheet.append(
+      el('div', { class: 'sheet-grab' }),
+      el('h3', { text: 'قص خلفية الجروب' }),
+      frame,
+      ...(ui ? [ui.row, ui.reset] : []),
+      el('p', { class: 'wp-hint', text: 'اللي جوّه الإطار ده هو اللي هيبان عند كل الأعضاء.' }),
+      el('div', { class: 'wp-foot' }, [cancel, save])
+    );
+    back.append(sheet);
+    document.body.append(back);
+    paint();
+  }
+  function editGroupCrop(d) {
+    const src = d && d.wallpaper;
+    if (!src) return;
+    const cur = gCrop(d);
+    const go = ar => openCropEditor(src, ar, cur, async crop => { await setWallpaper(src, crop); });
+    if (cur && cur.ar) return go(cur.ar);
+    const im = new Image();
+    im.onload = () => go(im.naturalWidth && im.naturalHeight ? im.naturalWidth / im.naturalHeight : 1);
+    im.onerror = () => toast('الصورة دي مش راضية تتفتح');
+    im.src = src;
   }
   function pickGroupWallpaper() {
     const inp = el('input', { type: 'file', accept: 'image/*', class: 'hidden' });
@@ -606,13 +666,15 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
         let q = 0.82, url = c.toDataURL('image/jpeg', q);
         while (url.length > 220000 && q > 0.3) { q -= 0.1; url = c.toDataURL('image/jpeg', q); }
         if (url.length > 240000) { toast('الصورة كبيرة، جرب واحدة أصغر'); return; }
-        await setWallpaper(url);
+        const ar = (bmp.width && bmp.height) ? bmp.width / bmp.height : 1;
+        openCropEditor(url, ar, null, async crop => { await setWallpaper(url, crop); });
       } catch (e) { toast('الصورة دي مش راضية تتفتح'); }
     });
     document.body.append(inp); inp.click(); setTimeout(() => inp.remove(), 60000);
   }
-  async function setWallpaper(token) {
-    try { await api('PUT', `/api/groups/${G.open}`, { wallpaper: token || null }); await loadDetail(G.open); paintWallpaper(G.detail.get(G.open)); openMembers(); }
+  async function setWallpaper(token, crop) {
+    const body = { wallpaper: token || null, wallpaperCrop: crop || null };
+    try { await api('PUT', `/api/groups/${G.open}`, body); await loadDetail(G.open); paintWallpaper(G.detail.get(G.open)); openMembers(); }
     catch (e) { toast(gErr(e)); }
   }
   // ----- group info screen: header, actions, tabs (members / settings) -----
@@ -711,7 +773,10 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
         (d.wallpaper && /^data:image\//.test(d.wallpaper)) ? el('div', { class: 'gw-grid' }, [
           el('button', { type: 'button', class: 'gw-dot gw-photo on', style: 'background-image:url("' + d.wallpaper + '")', 'aria-label': 'الصورة الحالية', onclick: admin ? () => setWallpaper(null) : null }),
         ]) : null,
-        admin ? el('div', { class: 'grp-add' }, [btn('صورة من المعرض', pickGroupWallpaper, true)]) : null,
+        admin ? el('div', { class: 'grp-add' }, [
+          btn('صورة من المعرض', pickGroupWallpaper, true),
+          (d.wallpaper && /^data:image\//.test(d.wallpaper)) ? btn('تظبيط القص', () => editGroupCrop(d), true) : null,
+        ].filter(Boolean)) : null,
         el('div', { class: 'gw-grid' }, (admin ? [''].concat(WP) : []).map(p => el('button', {
           type: 'button',
           class: 'gw-dot' + (p ? ' gw-' + p : ' gw-none') + ((d.wallpaper || '') === p ? ' on' : ''),
