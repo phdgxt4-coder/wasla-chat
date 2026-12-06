@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const secretLib = require('./secret');
+const tiktokProbe = require('./tiktok-probe');
 
 const NOT_FOUND = (res) => { res.statusCode = 404; res.setHeader('content-type', 'text/plain; charset=utf-8'); res.send('غير موجود'); };
 
@@ -53,6 +54,28 @@ function mount(app, { db, requireUser, removeAccountData }) {
   app.get(base + '/panel.js', gate, (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.type('application/javascript').send(PANEL_JS);
+  });
+
+  // قياس سحب تيك توك: قراءة بس. مفيش رفع فيديو، مفيش بوست، مفيش كتابة في قاعدة البيانات.
+  // الغرض: نعرف بالأرقام هل السحب المجاني من السيرفر بينجح ولا تيك توك بيمنعه، ونسبة المنع كام.
+  const probeRuns = new Map();
+  const probeAllowed = (name) => {
+    const now = Date.now();
+    const hits = (probeRuns.get(name) || []).filter(t => now - t < 10 * 60 * 1000);
+    if (hits.length >= 3) { probeRuns.set(name, hits); return false; }
+    hits.push(now);
+    probeRuns.set(name, hits);
+    return true;
+  };
+
+  app.post(base + '/api/import/probe', gate, async (req, res) => {
+    const links = String((req.body && req.body.links) || '').split('\n').map(s => s.trim()).filter(Boolean);
+    if (!links.length) return res.status(400).json({ error: 'no_links' });
+    if (links.length > tiktokProbe.MAX_LINKS) return res.status(400).json({ error: 'too_many_links' });
+    if (!probeAllowed(String(req.me.username || '').toLowerCase())) return res.status(429).json({ error: 'too_many' });
+    let out;
+    try { out = await tiktokProbe.runProbe(links); } catch (e) { return res.status(500).json({ error: 'probe_failed' }); }
+    res.json(out);
   });
 
   app.get(base + '/api/stats', gate, (req, res) => {
@@ -251,6 +274,7 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--muted);font-size:13px;
 <div class="row"><input id="secretName" placeholder="اسم الجروب السري"><button id="mkSecret">اعمل جروب سري</button></div>
 <div class="row" id="newLink"></div>
 <div id="secret"></div>
+<h2>قياس سحب تيك توك</h2><div id="probe"></div>
 <h2>المستخدمون</h2><div id="users"></div>
 <h2>الجروبات</h2><div id="groups"></div>
 <h2>المنشورات</h2><div id="posts"></div>
