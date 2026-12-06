@@ -82,7 +82,7 @@ const SCHEMA = `
 `;
 
 function mount(app, deps) {
-  const { db, requireUser, sendTo, isContact, isBlockedEither } = deps;
+  const { db, requireUser, sendTo, isContact, isBlockedEither, removeBlob, fileInUse } = deps;
 
   const GNAME = /^[a-z][a-z0-9_]{4,31}$/;
   const cleanGroupName = v => (typeof v === 'string' ? v.trim().replace(/^@/, '').toLowerCase() : '');
@@ -284,13 +284,14 @@ function mount(app, deps) {
   app.delete('/api/groups/:id/messages/:mid', requireUser, (req, res) => {
     const id = gid(req.params.id), mid = gid(req.params.mid);
     if (!id || !mid || !activeMember(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
-    const m = db.get('SELECT id, from_id FROM group_messages WHERE id = ? AND group_id = ?', mid, id);
+    const m = db.get('SELECT id, from_id, file FROM group_messages WHERE id = ? AND group_id = ?', mid, id);
     if (!m) return res.status(404).json({ error: 'not_found' });
     const me = activeMember(id, req.me.id);
     // Delete for everyone: your own message, or any message if you are an admin.
     if (m.from_id !== req.me.id && me.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
-    db.run("UPDATE group_messages SET deleted_at = ?, text = 'AA==' WHERE id = ?", Date.now(), mid);
+    db.run("UPDATE group_messages SET deleted_at = ?, text = 'AA==', file = NULL WHERE id = ?", Date.now(), mid);
     db.run('DELETE FROM group_reactions WHERE message_id = ?', mid);
+    if (m.file && removeBlob && fileInUse && !fileInUse(m.file)) removeBlob(m.file);
     wsAll(id, { type: 'group_message_deleted', groupId: id, id: mid }, req.me.id);
     res.json({ ok: true });
   });

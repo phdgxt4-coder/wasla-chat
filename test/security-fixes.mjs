@@ -4,10 +4,11 @@
 process.env.NO_PROXY = '127.0.0.1,localhost';
 process.env.no_proxy = '127.0.0.1,localhost';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import WebSocket from 'ws';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = 48000 + Math.floor(Math.random() * 900);
@@ -26,6 +27,20 @@ function startServer() {
     const on = d => { out += d; if (out.includes('شغالة')) resolve(); };
     server.stdout.on('data', on); server.stderr.on('data', d => { out += d; });
     setTimeout(() => reject(new Error('server did not start\n' + out)), 10000);
+  });
+}
+async function upload(path, bytes, cookie) {
+  const r = await fetch(BASE + path, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', Cookie: cookie }, body: bytes });
+  const data = await r.json().catch(() => null);
+  return { status: r.status, data };
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const W = n => Buffer.from('wrapped-' + n).toString('base64');
+function openWs(cookie) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`, { headers: { Cookie: cookie } });
+    ws.on('open', () => resolve(ws));
+    ws.on('error', reject);
   });
 }
 async function call(method, path, body, cookie) {
@@ -80,6 +95,62 @@ async function main() {
     ok(upper.status === 409 && upper.data.error === 'taken', 'reserved name is refused in any letter case');
     const good = await call('POST', '/api/me/username', { username: 'rn_two_new', password: PASS }, b.cookie);
     ok(good.status === 200 && good.data.user && good.data.user.username === 'rn_two_new', 'an ordinary new name is accepted');
+  }
+
+  // Part 3: delete for everyone is the sender's right, and it removes the photo file from disk.
+  {
+    const s1 = await call('POST', '/api/signup', { username: 'dl_sender', name: 'مرسل', password: PASS });
+    const s2 = await call('POST', '/api/signup', { username: 'dl_receiver', name: 'مستقبل', password: PASS });
+    const s3 = await call('POST', '/api/signup', { username: 'dl_outsider', name: 'بره', password: PASS });
+    for (const [c, n] of [[s1.cookie, 'dl_sender'], [s2.cookie, 'dl_receiver']]) {
+      await call('PUT', '/api/keys', { publicKey: JSON.stringify({ kty: 'EC', crv: 'P-256', x: n, y: n }), wrappedKey: JSON.stringify({ v: 1, ct: 'x' }) }, c);
+    }
+    await call('POST', '/api/contacts', { username: 'dl_receiver' }, s1.cookie);
+    await call('POST', '/api/contacts', { username: 'dl_sender' }, s2.cookie);
+    const bytes = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64, 7)]);
+    const up = await upload('/api/photo', bytes, s1.cookie);
+    const file = up.data && up.data.name;
+    const diskPath = join(DATA_DIR, 'uploads', file || 'none');
+    const ws = await openWs(s1.cookie);
+    ws.send(JSON.stringify({ type: 'message', to: 'dl_receiver', text: W('photo'), cid: 'dp1', enc: 1, kind: 'photo', file }));
+    await sleep(400);
+    const hist = await call('GET', '/api/messages?with=dl_sender', undefined, s2.cookie);
+    const pm = (hist.data && hist.data.messages || []).find(m => m.voice === '/api/voice/' + file);
+    ok(!!file && !!pm, 'delete: a photo message exists to test with');
+    ok(existsSync(diskPath), 'delete: the photo file is on disk before deletion');
+    let r = await call('GET', `/api/voice/${file}`, undefined, s2.cookie);
+    ok(r.status === 200, 'delete: the receiver can open the photo before deletion');
+    r = await call('GET', `/api/voice/${file}`, undefined, s3.cookie);
+    ok(r.status === 404, 'delete: an outsider cannot open the photo');
+
+    r = await call('DELETE', `/api/messages/${pm.id}`, undefined, s2.cookie);
+    ok(r.status === 403 && r.data.error === 'sender_only', 'delete: the receiver gets 403 sender_only');
+    ok(existsSync(diskPath), 'delete: a refused delete keeps the file');
+
+    r = await call('DELETE', `/api/messages/${pm.id}`, undefined, s1.cookie);
+    ok(r.status === 200, 'delete: the sender deletes the photo for everyone');
+    ok(!existsSync(diskPath), 'delete: the photo file is removed from disk');
+    r = await call('GET', `/api/voice/${file}`, undefined, s2.cookie);
+    ok(r.status === 404, 'delete: the receiver can no longer open the deleted photo');
+    r = await call('GET', `/api/voice/${file}`, undefined, s1.cookie);
+    ok(r.status === 404, 'delete: the sender can no longer open the deleted photo');
+    ws.close();
+
+    // Group photo: same rule, and the file goes too.
+    const g = await call('POST', '/api/groups', { name: 'dl_group', members: ['dl_receiver'], keys: { dl_sender: W('a'), dl_receiver: W('b') } }, s1.cookie);
+    const gid = g.data && g.data.id;
+    const gup = await upload('/api/photo', bytes, s1.cookie);
+    const gfile = gup.data && gup.data.name;
+    const gdisk = join(DATA_DIR, 'uploads', gfile || 'none');
+    const gm = await call('POST', `/api/groups/${gid}/messages`, { text: W('gphoto'), epoch: 1, cid: 'gp1', kind: 'photo', file: gfile }, s1.cookie);
+    const gmid = gm.data && gm.data.message && gm.data.message.id;
+    ok(!!gmid && existsSync(gdisk), 'group delete: a group photo exists on disk');
+    r = await call('DELETE', `/api/groups/${gid}/messages/${gmid}`, undefined, s2.cookie);
+    ok(r.status === 403, 'group delete: a plain member cannot delete the sender photo for everyone');
+    r = await call('DELETE', `/api/groups/${gid}/messages/${gmid}`, undefined, s1.cookie);
+    ok(r.status === 200 && !existsSync(gdisk), 'group delete: the sender deletes the group photo and its file is removed');
+    r = await call('GET', `/api/voice/${gfile}`, undefined, s2.cookie);
+    ok(r.status === 404, 'group delete: the deleted group photo cannot be opened');
   }
 
   stopServer();

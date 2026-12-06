@@ -119,7 +119,11 @@ async function main() {
   r = await call('POST', `/api/messages/${pid}/hide`, undefined, hcara);
   ok(r.status === 404, 'private: an outsider cannot hide it');
   r = await call('DELETE', `/api/messages/${pid}`, undefined, hben);
-  ok(r.status === 200, 'private: the receiver can delete a message for everyone');
+  ok(r.status === 403 && r.data.error === 'sender_only', 'private: the receiver cannot delete a message for everyone');
+  r = await call('GET', '/api/messages?with=hben', undefined, hann);
+  ok(!r.data.messages.find(m => m.id === pid).deleted, 'private: the message is still there after the receiver tried');
+  r = await call('DELETE', `/api/messages/${pid}`, undefined, hann);
+  ok(r.status === 200, 'private: the sender can delete a message for everyone');
   r = await call('GET', '/api/messages?with=hben', undefined, hann);
   ok(r.data.messages.find(m => m.id === pid).deleted, 'private: it is a tombstone for the sender');
   r = await call('DELETE', `/api/messages/${pid}`, undefined, hcara);

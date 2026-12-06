@@ -2101,7 +2101,7 @@ function msgActions(m, mine) {
   if (m.kind === 'text' && !mine) kids.push(el('button', { type: 'button', class: 'act', text: 'تحويل', onclick: () => openForward(m) }));
   if (m.kind === 'text') kids.push(el('button', { type: 'button', class: 'act', text: S.pinnedByPeer.get(S.chat) === m.id ? 'فك التثبيت' : 'تثبيت', onclick: () => togglePin(m) }));
   kids.push(el('button', { type: 'button', class: 'act danger', text: 'امسح عندي', onclick: () => hideMessage(m) }));
-  kids.push(el('button', { type: 'button', class: 'act danger', text: 'امسح عند الكل', onclick: () => deleteMessage(m) }));
+  if (mine) kids.push(el('button', { type: 'button', class: 'act danger', text: 'امسح عند الكل', onclick: () => deleteMessage(m) }));
   const palette = el('div', { class: 'palette' }, REACTION_SET.map(e => el('button', { type: 'button', class: 'emo', text: e, 'aria-label': 'تفاعل ' + e, onclick: () => reactTo(m, e) })));
   return el('div', { class: 'msg-acts' }, [palette, el('div', { class: 'act-row' }, kids)]);
 }

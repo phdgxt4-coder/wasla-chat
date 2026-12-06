@@ -251,7 +251,12 @@ function advanceReadCursor(userId, peerId) {
 function removeBlob(name) {
   if (!name || !VOICE_RE.test(name)) return;
   db.run('DELETE FROM blobs WHERE name = ?', name);
-  fs.rm(path.join(UPLOAD_ABS, name), { force: true }, () => {});
+  // Removed before the answer goes out, so a deleted file is gone from disk by the time the sender sees the reply.
+  try { fs.rmSync(path.join(UPLOAD_ABS, name), { force: true }); } catch (_) { /* already gone or unreadable */ }
+}
+// True while any chat or group message still points at this file (a file can be attached to more than one message).
+function fileInUse(name) {
+  return !!db.get('SELECT 1 AS x FROM messages WHERE file = ? LIMIT 1', name) || !!db.get('SELECT 1 AS x FROM group_messages WHERE file = ? LIMIT 1', name);
 }
 // Disappearing messages: rows past their expiry are removed (with their file) and both members are told.
 function sweepExpired() {
@@ -1644,6 +1649,8 @@ app.delete('/api/messages/:id', requireUser, (req, res) => {
   const did = validId(req.params.id);
   const m = did ? db.get(`${MSG_SQL} WHERE m.id = ?`, did) : null;
   if (!m || (m.from_id !== req.me.id && m.to_id !== req.me.id)) return res.status(404).json({ error: 'not_found' });
+  // Delete for everyone is the sender's right only. The receiver can still hide the message for themselves.
+  if (m.from_id !== req.me.id) return res.status(403).json({ error: 'sender_only' });
   if (m.deleted_at) return res.json({ ok: true });
   db.tx(() => {
     db.run('UPDATE messages SET text = ?, file = NULL, deleted_at = ?, edited_at = NULL WHERE id = ?', '', Date.now(), m.id);
@@ -1651,7 +1658,7 @@ app.delete('/api/messages/:id', requireUser, (req, res) => {
     db.run('DELETE FROM message_likes WHERE message_id = ?', m.id);
     db.run('DELETE FROM chat_pins WHERE message_id = ?', m.id);
   });
-  removeBlob(m.file);
+  if (m.file && !fileInUse(m.file)) removeBlob(m.file);
   const row = db.get(`${MSG_SQL} WHERE m.id = ?`, m.id);
   const peerName = otherId => (db.get('SELECT username FROM users WHERE id = ?', otherId) || {}).username;
   [row.from_id, row.to_id].forEach(u => {
@@ -1996,7 +2003,7 @@ app.delete('/api/comments/:id', requireUser, (req, res) => {
 
 // Encrypted groups (routes under /api/groups).
 const groupsMod = require('./src/groups');
-groupsMod.mount(app, { db, requireUser, sendTo, isContact, isBlockedEither });
+groupsMod.mount(app, { db, requireUser, sendTo, isContact, isBlockedEither, removeBlob, fileInUse });
 // مفيش مسح تلقائي للجروبات الفاضية وقت التشغيل: بنمسح بس جروبات الحساب اللي اتمسح (تحت).
 
 // Static client. Unknown API paths get JSON, not the page.
