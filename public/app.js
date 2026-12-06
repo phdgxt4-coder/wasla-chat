@@ -455,7 +455,7 @@ async function greetingGate() {
     el('span', { class: 'greet-kicker', text: 'وصلة' }),
     el('h1', { class: 'greet-title', text: g.title || 'دي تحية لعمك مورا' }),
     el('p', { class: 'greet-sub', text: 'اسمعها للآخر عشان تدخل.' }),
-    el('div', { class: 'greet-player' }, [playBtn]),
+    el('div', { class: 'greet-player' }, [svg, playBtn]),
     time
   );
   back.append(el('div', { class: 'greet-veil' }), card);
