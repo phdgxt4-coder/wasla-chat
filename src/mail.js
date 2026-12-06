@@ -57,6 +57,15 @@ function getTransport(kind) {
 const last = { code: null, at: null, ok: null };
 function lastError() { return { code: last.code, at: last.at, ok: last.ok, detail: last.detail || null }; }
 
+// The health page is public, so the provider's words are cleaned first: no address, no key, no token.
+function scrub(text) {
+  return String(text)
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[address]')
+    .replace(/\b[A-Za-z0-9_-]{32,}\b/g, '[redacted]')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 // Error codes never carry the provider's raw text: the server logs a short code, the browser gets a plain Arabic message.
 function mailError(code) {
   const e = new Error(code);
@@ -89,7 +98,7 @@ async function sendBrevo({ to, subject, text, html }) {
   if (!res.ok) {
     // Brevo's own words, short and without any header: it says whether it is the key, the sender or the account.
     let detail = '';
-    try { detail = String(await res.text()).replace(/\s+/g, ' ').slice(0, 240); } catch (_) {}
+    try { detail = scrub(String(await res.text())).slice(0, 240); } catch (_) {}
     last.detail = detail;
     throw mailError('brevo_http_' + res.status);
   }
