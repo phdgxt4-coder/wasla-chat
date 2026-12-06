@@ -920,6 +920,7 @@ async function addContact(username) {
 // ---------- chat ----------
 function openChat(peer) {
   saveRoute({ tab: 'chat', peer: String(peer) });
+  S._wpSig = null;
   clearCtx();
   stopTyping(true);
   S.chat = peer;
@@ -1050,6 +1051,11 @@ function renderChatHead() {
   st.classList.toggle('typing', typing);
   st.classList.toggle('online', !typing && online);
   st.classList.toggle('offline', !typing && !online && !(info && info.isBot));
+  const note = $('#chatNote');
+  if (note) {
+    note.classList.remove('hidden');
+    note.textContent = (info && info.isBot) ? 'بوت وصلة' : 'الرسايل الخاصة متشفرة من طرف لطرف';
+  }
 }
 
 function ticksFor(m) {
@@ -1062,6 +1068,7 @@ function msgSig(m) {
   return [m.dec ? 'd' : 'p', m.failed ? 'f' : '', m.deleted ? 'x' : '', m.edited ? 'e' : '', m.photoUrl ? 'i' : '', m.replyTo ? 'r' + m.replyTo : '', m.fwdFrom ? 'F' + m.fwdFrom : '', (m.reactions || []).map(r => r.emoji + r.count + (r.mine ? 'y' : '')).join(',')].join('|');
 }
 function buildMsg(m) {
+  if (m.kind === 'wallpaper') return wallpaperRow(m);
   const mine = m.from === S.me;
   const bubble = el('div', { class: 'bubble' });
   if (m.deleted) {
@@ -1085,6 +1092,10 @@ function buildMsg(m) {
   ]));
   if (m.id && !m.deleted) bubble.append(msgActions(m, mine));
   const row = el('div', { class: 'row ' + (mine ? 'mine' : 'theirs') }, [bubble]);
+  if (S.daySep && S.daySep.has(m.key || ('m' + m.id))) {
+    row.classList.add('has-day');
+    row.prepend(el('div', { class: 'day-sep' }, [el('span', { text: fmtDay(m.ts) })]));
+  }
   if (m.id && !m.deleted) bubble.addEventListener('click', e => { if (!e.target.closest('button')) row.classList.toggle('show-acts'); });
   if (m.id) row.dataset.mid = String(m.id);
   return row;
@@ -1111,6 +1122,13 @@ function renderMessages(scrollEnd) {
   const box = $('#msgs');
   if (!S.chat) return;
   const list = S.msgs.get(S.chat) || [];
+  S.daySep = new Set();
+  let prevDay = null;
+  for (const m of list) {
+    const d = new Date(m.ts).toDateString();
+    if (d !== prevDay) S.daySep.add(m.key || ('m' + m.id));
+    prevDay = d;
+  }
   const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
   syncList(box, list, m => m.key || ('m' + m.id), msgSig, buildMsg);
   for (const m of list) {
@@ -1118,6 +1136,7 @@ function renderMessages(scrollEnd) {
     if (node) patchMsg(node, m);
   }
   if (scrollEnd || nearBottom) box.scrollTop = box.scrollHeight;
+  maybeWallpaper();
 }
 
 function sendTextNow() {
@@ -2830,6 +2849,326 @@ function showTab(name) {
   if (name === 'me' && !S.profileUser) openProfile(S.me);
 }
 
+// ---------- خلفية الشات (خلفية للشاشة، محلية أو للطرفين) ----------
+const WP_KEY = p => 'wasla:wp:' + p;
+const WP_PRESETS = ['linear-gradient(135deg,#0B1220,#12304a)', 'linear-gradient(135deg,#0b2a2a,#0B1220)', 'linear-gradient(135deg,#2a1230,#0B1220)', 'linear-gradient(135deg,#3a2410,#0B1220)', 'linear-gradient(135deg,#12203a,#0a1a14)', 'linear-gradient(135deg,#1a1a2e,#16213e)'];
+const WP_SOLIDS = ['#0B1220', '#10202e', '#132a26', '#20182c', '#2a1f14', '#1b1b1b'];
+function readLocalWp(peer) { try { return JSON.parse(localStorage.getItem(WP_KEY(peer)) || 'null'); } catch (e) { return null; } }
+function writeLocalWp(peer, w) { try { if (w) localStorage.setItem(WP_KEY(peer), JSON.stringify(w)); else localStorage.removeItem(WP_KEY(peer)); } catch (e) { /* التخزين ممكن يكون مقفول */ } }
+function wpBg(src) { return /^linear-gradient/.test(String(src)) ? String(src) : 'url("' + String(src) + '")'; }
+
+function paintWallpaper(w) {
+  const box = document.querySelector('.chat-in');
+  if (!box) return;
+  let layer = box.querySelector('.wp-layer');
+  const src = w && (w.src || w.grad);
+  if (!src) { if (layer) layer.remove(); box.classList.remove('has-wp'); return; }
+  box.classList.add('has-wp');
+  if (!layer) { layer = el('div', { class: 'wp-layer' }, [el('i'), el('b')]); box.prepend(layer); }
+  const img = layer.querySelector('i'), dim = layer.querySelector('b');
+  img.style.backgroundImage = wpBg(src);
+  img.style.filter = w.blur ? 'blur(' + w.blur + 'px)' : 'none';
+  dim.style.opacity = String((w.dim == null ? 35 : w.dim) / 100);
+}
+
+async function wallpaperSrc(m) {
+  if (m.wpUrl) return m.wpUrl;
+  const r = await fetch(m.voice, { credentials: 'same-origin' });
+  if (!r.ok) throw new Error('http');
+  const raw = new Uint8Array(await r.arrayBuffer());
+  const key = await crypto.subtle.importKey('raw', unb64(m.dec.w.k), { name: 'AES-GCM' }, false, ['decrypt']);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12) }, key, raw.slice(12));
+  m.wpUrl = URL.createObjectURL(new Blob([pt], { type: m.dec.w.m || 'image/jpeg' }));
+  return m.wpUrl;
+}
+
+let wpSeq = 0;
+async function applyWallpaperFor(peer) {
+  const mine = ++wpSeq;
+  const local = readLocalWp(peer);
+  if (local && (local.src || local.grad)) { paintWallpaper(local); return; }
+  const list = S.msgs.get(peer) || [];
+  let last = null;
+  for (const m of list) if (m.kind === 'wallpaper' && m.dec && m.dec.w) last = m;
+  if (!last || last.dec.w.clear) { paintWallpaper(null); return; }
+  try {
+    const src = await wallpaperSrc(last);
+    if (mine !== wpSeq) return;
+    paintWallpaper({ src, dim: last.dec.w.d, blur: last.dec.w.b });
+  } catch (e) { paintWallpaper(null); }
+}
+function maybeWallpaper() {
+  if (!S.chat) return;
+  const list = S.msgs.get(S.chat) || [];
+  const n = list.filter(m => m.kind === 'wallpaper').length;
+  const sig = S.chat + ':' + n + ':' + (readLocalWp(S.chat) ? 'L' : 'M');
+  if (S._wpSig === sig) return;
+  S._wpSig = sig;
+  applyWallpaperFor(S.chat);
+}
+
+function wallpaperRow(m) {
+  const who = m.from === S.me ? 'أنت' : '@' + m.from;
+  const cleared = !!(m.dec && m.dec.w && m.dec.w.clear);
+  const line = el('div', { class: 'sys-line' }, [
+    el('b', { text: cleared ? who + ' شال خلفية الشات' : who + ' غيّر خلفية الشات' }),
+    el('span', { text: fmtTime(m.ts) + ' · مشفّرة من طرف لطرف' }),
+  ]);
+  const list = S.msgs.get(S.chat) || [];
+  const at = list.findIndex(x => x === m || (x.id && x.id === m.id));
+  let prev = null;
+  for (let k = at - 1; k >= 0; k--) { const x = list[k]; if (x.kind === 'wallpaper' && x.dec && x.dec.w && !x.dec.w.clear) { prev = x; break; } }
+  if (!cleared && prev) line.append(el('button', { type: 'button', text: 'رجّع القديمة', onclick: () => revertWallpaper(m, prev) }));
+  return el('div', { class: 'row sys' }, [line]);
+}
+
+async function pushWallpaper(peer, w, blob) {
+  const cid = uid();
+  let file = null;
+  if (blob) {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes));
+    const raw = new Uint8Array(await crypto.subtle.exportKey('raw', key));
+    const up = await api('POST', '/api/voice', new Blob([concat(iv, ct)]));
+    file = up.name;
+    w.k = b64(raw); w.m = 'image/jpeg';
+  }
+  const local = { key: 'c' + cid, cid, from: S.me, to: peer, text: '', ts: Date.now(), kind: 'wallpaper', enc: true, likes: 0, liked: false, mine: true, dec: { t: '', w } };
+  if (file) local.voice = '/api/voice/' + file;
+  addMsg(peer, local);
+  local.text = await seal(peer, { t: '', w });
+  wsSend({ type: 'message', to: peer, text: local.text, enc: 1, kind: 'wallpaper', file: file || undefined, cid });
+  S._wpSig = null;
+  renderMessages(true);
+}
+
+async function revertWallpaper(m, prev) {
+  if (!S.chat) return;
+  try {
+    let blob = null;
+    if (prev.voice) {
+      const src = await wallpaperSrc(prev);
+      const r = await fetch(src);
+      blob = await r.blob();
+    }
+    await pushWallpaper(S.chat, { d: prev.dec.w.d, b: prev.dec.w.b, v: 1 }, blob);
+    toast('رجّعت الخلفية القديمة');
+  } catch (e) { toast('تعذر رجوع الخلفية، جرب تاني'); }
+}
+
+function loadImgFile(file) {
+  return new Promise((res, rej) => {
+    const u = URL.createObjectURL(file);
+    const i = new Image();
+    i.onload = () => { URL.revokeObjectURL(u); res(i); };
+    i.onerror = () => { URL.revokeObjectURL(u); rej(new Error('img')); };
+    i.src = u;
+  });
+}
+async function shrinkWallpaper(file) {
+  const img = await loadImgFile(file);
+  let side = Math.min(1280, Math.max(img.width, img.height));
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const scale = side / Math.max(img.width, img.height);
+    const w = Math.max(1, Math.round(img.width * scale)), h = Math.max(1, Math.round(img.height * scale));
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    cv.getContext('2d').drawImage(img, 0, 0, w, h);
+    const q = [0.82, 0.72, 0.62, 0.52, 0.44, 0.4][attempt];
+    const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', q));
+    if (blob && blob.size <= 340000) return blob;
+    side = Math.round(side * 0.78);
+  }
+  return null;
+}
+async function gradientBlob(css) {
+  const cv = document.createElement('canvas'); cv.width = 720; cv.height = 1280;
+  const ctx = cv.getContext('2d');
+  const m = String(css).match(/(#[0-9a-fA-F]{3,8})/g) || [];
+  if (/^linear-gradient/.test(css)) {
+    const g = ctx.createLinearGradient(0, 0, 720, 1280);
+    g.addColorStop(0, m[0] || '#0B1220'); g.addColorStop(1, m[1] || '#12304a');
+    ctx.fillStyle = g;
+  } else ctx.fillStyle = m[0] || '#0B1220';
+  ctx.fillRect(0, 0, 720, 1280);
+  return await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.8));
+}
+
+function svgIcon(path) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = path;
+  return s;
+}
+const ICO = {
+  cam: '<rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="3.5"/><path d="M8.5 6l1.5-2h4l1.5 2"/>',
+  gal: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M21 16l-5-5-9 9"/>',
+  wp: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 15l4-4 4 4 3-3 7 7"/>',
+  loc: '<path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+};
+
+function openAttachSheet() {
+  if (!S.chat) return;
+  const back = el('div', { class: 'sheet-back' });
+  const sheet = el('div', { class: 'sheet' });
+  const close = () => back.remove();
+  back.addEventListener('click', e => { if (e.target === back) close(); });
+  sheet.append(el('div', { class: 'sheet-grab' }), el('h3', { text: 'المرفقات' }));
+  const row = (label, icon, fn) => el('button', { class: 'sheet-row', type: 'button', onclick: () => { close(); fn(); } }, [svgIcon(icon), el('span', { text: label })]);
+  sheet.append(
+    row('الكاميرا', ICO.cam, () => { const i = $('#chatPhoto'); i.setAttribute('capture', 'environment'); i.click(); }),
+    row('المعرض', ICO.gal, () => { const i = $('#chatPhoto'); i.removeAttribute('capture'); i.click(); }),
+    row('خلفية الشات', ICO.wp, () => openWallpaperSheet()),
+    row('الموقع', ICO.loc, () => sendLocation())
+  );
+  back.append(sheet);
+  document.body.append(back);
+}
+
+function sendLocation() {
+  const peer = S.chat;
+  if (!peer) return;
+  if (!navigator.geolocation) return toast('الموقع مش متاح على الجهاز ده');
+  navigator.geolocation.getCurrentPosition(p => {
+    const lat = p.coords.latitude.toFixed(5), lng = p.coords.longitude.toFixed(5);
+    queueMessage(peer, '📍 الموقع: https://maps.google.com/?q=' + lat + ',' + lng, null);
+  }, () => toast('مش قادرين نجيب موقعك دلوقتي'), { timeout: 8000, maximumAge: 60000 });
+}
+
+function openWallpaperSheet() {
+  if (!S.chat) return;
+  const peer = S.chat;
+  const info = S.contactInfo.get(peer);
+  const isBot = !!(info && info.isBot);
+  const cur = readLocalWp(peer);
+  const st = { src: null, file: null, dim: cur && cur.dim != null ? cur.dim : 35, blur: cur && cur.blur ? cur.blur : 0, scope: 'both' };
+
+  const back = el('div', { class: 'sheet-back' });
+  const sheet = el('div', { class: 'sheet' });
+  const close = () => back.remove();
+  back.addEventListener('click', e => { if (e.target === back) close(); });
+
+  const prevI = el('i'), prevB = el('b');
+  const prev = el('div', { class: 'wp-prev' }, [prevI, prevB, el('div', { class: 'wp-demo' }, [el('span', { text: 'إيه رأيك في الخلفية دي؟' }), el('span', { class: 'm', text: 'تحفة! الألوان رايقة جداً' })])]);
+  function paintPrev() {
+    const src = st.src || st.grad;
+    prevI.style.backgroundImage = src ? wpBg(src) : 'none';
+    prevI.style.filter = st.blur ? 'blur(' + st.blur + 'px)' : 'none';
+    prevB.style.opacity = String(st.dim / 100);
+  }
+
+  const galIn = document.createElement('input');
+  galIn.type = 'file'; galIn.accept = 'image/*'; galIn.className = 'hidden';
+  const camIn = document.createElement('input');
+  camIn.type = 'file'; camIn.accept = 'image/*'; camIn.setAttribute('capture', 'environment'); camIn.className = 'hidden';
+  const takeFile = input => e => {
+    const f = input.files && input.files[0];
+    input.value = '';
+    if (!f) return;
+    st.file = f; st.grad = null; st.src = URL.createObjectURL(f);
+    paintPrev();
+  };
+  galIn.addEventListener('change', takeFile(galIn));
+  camIn.addEventListener('change', takeFile(camIn));
+
+  const row = (label, icon, fn) => el('button', { class: 'sheet-row', type: 'button', onclick: fn }, [svgIcon(icon), el('span', { text: label })]);
+
+  const gGrid = el('div', { class: 'wp-grid' });
+  for (const g of WP_PRESETS) {
+    const b = el('button', { type: 'button' });
+    b.style.backgroundImage = g;
+    b.onclick = () => { st.grad = g; st.src = null; st.file = null; paintPrev(); mark(b); };
+    gGrid.append(b);
+  }
+  const sGrid = el('div', { class: 'wp-grid' });
+  for (const c of WP_SOLIDS) {
+    const b = el('button', { type: 'button' });
+    b.style.background = c;
+    b.onclick = () => { st.grad = c; st.src = null; st.file = null; paintPrev(); mark(b); };
+    sGrid.append(b);
+  }
+  function mark(on) {
+    for (const b of [...gGrid.children, ...sGrid.children]) b.classList.toggle('on', b === on);
+  }
+
+  const dimIn = document.createElement('input');
+  dimIn.type = 'range'; dimIn.min = '0'; dimIn.max = '85'; dimIn.value = String(st.dim);
+  const dimOut = el('small', { text: st.dim + '%' });
+  dimIn.addEventListener('input', () => { st.dim = Number(dimIn.value); dimOut.textContent = st.dim + '%'; paintPrev(); });
+  const blurIn = document.createElement('input');
+  blurIn.type = 'range'; blurIn.min = '0'; blurIn.max = '18'; blurIn.value = String(st.blur);
+  const blurOut = el('small', { text: st.blur + 'px' });
+  blurIn.addEventListener('input', () => { st.blur = Number(blurIn.value); blurOut.textContent = st.blur + 'px'; paintPrev(); });
+
+  const scopeBox = el('div', { class: 'wp-scope' });
+  if (!isBot) {
+    const bLocal = el('button', { type: 'button', text: 'عندي بس', onclick: () => setScope('local') });
+    const bBoth = el('button', { type: 'button', class: 'on', text: 'الطرفين', onclick: () => setScope('both') });
+    function setScope(v) {
+      st.scope = v;
+      bLocal.classList.toggle('on', v === 'local');
+      bBoth.classList.toggle('on', v === 'both');
+    }
+    scopeBox.append(bLocal, bBoth);
+  } else st.scope = 'local';
+
+  const hint = el('p', { class: 'wp-hint', text: isBot ? '' : 'لو اخترت الطرفين: الصورة بتتصغّر وبتتشفر على جهازك قبل الرفع، والتاني بيشوفها فورًا. تقدر ترجع للقديمة في أي وقت.' });
+
+  const rmBtn = el('button', { class: 'rm', type: 'button', text: 'إزالة الخلفية', onclick: async () => {
+    writeLocalWp(peer, null);
+    S._wpSig = null;
+    paintWallpaper(null);
+    close();
+    if (!isBot) { try { await pushWallpaper(peer, { clear: 1, v: 1 }, null); } catch (e) { /* محلي كفاية */ } }
+    toast('الخلفية اتشالت');
+  } });
+  const goBtn = el('button', { class: 'go', type: 'button', text: 'تطبيق', onclick: async () => {
+    if (!st.src && !st.grad) return toast('اختار خلفية الأول');
+    goBtn.disabled = true; goBtn.textContent = 'بنحفظ…';
+    try {
+      if (st.scope === 'local') {
+        const w = st.src ? { src: st.src, dim: st.dim, blur: st.blur } : { grad: st.grad, dim: st.dim, blur: st.blur };
+        writeLocalWp(peer, w);
+        S._wpSig = null;
+        paintWallpaper(w);
+        close();
+        return;
+      }
+      const blob = st.file ? await shrinkWallpaper(st.file) : await gradientBlob(st.grad);
+      if (!blob) { toast('الصورة كبيرة قوي، جرب صورة أصغر'); return; }
+      await pushWallpaper(peer, { d: st.dim, b: st.blur, v: 1 }, blob);
+      close();
+      toast('الخلفية اتغيرت');
+    } catch (e) {
+      toast(e && e.nokey ? 'الشخص ده لسه مش جاهز للشات المشفر' : errText(e));
+    } finally { goBtn.disabled = false; goBtn.textContent = 'تطبيق'; }
+  } });
+
+  sheet.append(
+    el('div', { class: 'sheet-grab' }),
+    el('h3', { text: 'خلفية الشات' }),
+    prev,
+    row('اختار من المعرض', ICO.gal, () => galIn.click()),
+    row('صوّر دلوقتي', ICO.cam, () => camIn.click()),
+    el('div', { class: 'wp-lab', text: 'خلفيات جاهزة' }), gGrid,
+    el('div', { class: 'wp-lab', text: 'ألوان سادة' }), sGrid,
+    el('div', { class: 'wp-lab', text: 'تعديل' }),
+    el('div', { class: 'wp-slide' }, [el('label', { text: 'التعتيم' }), dimIn, dimOut]),
+    el('div', { class: 'wp-slide' }, [el('label', { text: 'الضبابية' }), blurIn, blurOut]),
+    scopeBox,
+    el('div', { class: 'wp-foot' }, [rmBtn, goBtn]),
+    hint,
+    galIn, camIn
+  );
+  back.append(sheet);
+  document.body.append(back);
+  paintPrev();
+  if (cur && cur.grad) { st.grad = cur.grad; paintPrev(); }
+}
+
 // ---------- wire up ----------
 function wire() {
   $('#switchBtn').onclick = () => setMode(S.mode === 'login' ? 'signup' : 'login');
@@ -3030,7 +3369,10 @@ function wire() {
   for (const it of $$('#timerMenu [data-sec]')) it.addEventListener('click', () => changeTimer(it.dataset.sec));
   document.addEventListener('click', e => { if (!e.target.closest('.timer-wrap')) toggleTimerMenu(false); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleTimerMenu(false); });
-  $('#photoBtn').addEventListener('click', () => $('#chatPhoto').click());
+  const attachBtn = el('button', { id: 'attachBtn', class: 'attach', type: 'button', 'aria-label': 'مرفقات', title: 'مرفقات', onclick: () => openAttachSheet() }, [svgIcon(ICO.plus)]);
+  const photoBtn = $('#photoBtn');
+  if (photoBtn && photoBtn.parentElement) photoBtn.parentElement.insertBefore(attachBtn, photoBtn);
+  $('#photoBtn').addEventListener('click', () => openAttachSheet());
   $('#chatPhoto').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) sendPhoto(f); });
   $('#ctxX').addEventListener('click', clearCtx);
   $('#privBtn').addEventListener('click', togglePrivacy);

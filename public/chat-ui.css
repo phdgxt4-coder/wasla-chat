@@ -1,0 +1,88 @@
+/* طبقة إعادة تصميم الشات — مبنية من شاشات كلود (شاشات شات وصلة).
+   بتتحمّل بعد modern.css و redesign.css فبتكسب على شاشات الشات بس.
+   كل الألوان من توكنات index.html، مفيش لون جديد غير درجتين البابل اللي في الشاشات. */
+
+/* ---------- الهيدر ---------- */
+.chat-head{min-height:64px;padding:8px 12px;gap:10px}
+.chat-head .avatar.sm{width:40px;height:40px;font-size:1rem;flex:none}
+.chat-head .h-text{display:flex;flex-direction:column;min-width:0;gap:2px}
+.chat-head .h-text b{font-size:16px;font-weight:700;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-head .h-text small{font-size:12.5px;color:var(--muted);line-height:1.2}
+.chat-head .h-text small.online,.chat-head .h-text small.typing{color:var(--accent)}
+
+/* سطر التشفير تحت الهيدر */
+.chat-note{display:flex;align-items:center;justify-content:center;gap:6px;padding:6px 14px;font-size:.76rem;color:var(--muted);background:rgba(45,212,191,.05);border-bottom:1px solid var(--line);text-align:center}
+.chat-note.hidden{display:none}
+
+/* ---------- فاصل اليوم ---------- */
+.row.has-day{flex-wrap:wrap}
+.row.has-day .day-sep{flex:0 0 100%;display:flex;justify-content:center;order:-1;margin:4px 0 8px}
+.row .day-sep span{font-size:.72rem;font-weight:600;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px 12px}
+
+/* ---------- سطر نظام (تغيير خلفية) ---------- */
+.row.sys{justify-content:center;margin:4px 0}
+.row.sys .sys-line{display:flex;flex-direction:column;align-items:center;gap:6px;max-width:88%;padding:10px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line);color:var(--muted);font-size:.78rem;text-align:center}
+.row.sys .sys-line b{color:var(--ink);font-size:.82rem;font-weight:700}
+.row.sys .sys-line button{margin-top:2px;padding:6px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);color:var(--accent);font:inherit;font-weight:700;font-size:.78rem}
+
+/* ---------- الفقاعات ---------- */
+.row .bubble{border-radius:18px;padding:9px 13px 6px;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+.row.theirs .bubble{border-radius:18px 18px 18px 6px;border:1px solid #22304a}
+.row.mine .bubble{border-radius:18px 18px 6px 18px}
+.row .bubble .txt{font-size:.95rem;line-height:1.65}
+.row .bubble .meta{margin-top:3px;gap:6px;font-size:.68rem;justify-content:flex-end;color:#9fb0c4}
+.row.mine .bubble .meta{color:rgba(6,37,31,.62)}
+
+/* ---------- الكمبوزر ---------- */
+.composer{padding:8px 10px calc(8px + env(safe-area-inset-bottom));gap:6px;background:var(--bg2)}
+.composer .input{min-height:46px;border-radius:999px;background:var(--card);border:1px solid var(--line)}
+.composer .mic,.composer .attach{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;display:grid;place-items:center;flex:none}
+.composer .attach{background:var(--card);border:1px solid var(--line);color:var(--muted)}
+.composer .attach svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
+.composer .send{width:46px;height:46px;min-height:46px;border-radius:50%;flex:none}
+
+/* ---------- الشيتات ---------- */
+.sheet-back{position:fixed;inset:0;z-index:300;background:rgba(4,8,16,.55);display:flex;align-items:flex-end}
+.sheet{width:100%;background:var(--bg2);border-top:1px solid var(--line);border-radius:22px 22px 0 0;padding:10px 14px calc(14px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
+.sheet-grab{width:40px;height:4px;border-radius:99px;background:var(--line);margin:2px auto 10px}
+.sheet h3{margin:0 0 8px;font-size:1rem;font-weight:700;text-align:center}
+.sheet-row{display:flex;align-items:center;gap:12px;width:100%;padding:13px 6px;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);font:inherit;font-size:.94rem;text-align:start;cursor:pointer}
+.sheet-row:last-child{border-bottom:0}
+.sheet-row svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.9;flex:none;opacity:.9}
+.sheet-row.danger{color:var(--danger)}
+
+/* ---------- الخلفية ---------- */
+.chat-in{position:relative}
+.wp-layer{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.wp-layer i{position:absolute;inset:-16px;display:block;background-size:cover;background-position:center;background-repeat:no-repeat}
+.wp-layer b{position:absolute;inset:0;display:block;background:#0B1220;opacity:.35}
+.chat-in>.chat-head,.chat-in>.chat-note,.chat-in>#pinBar,.chat-in>#msgs,.chat-in>#ctxBar,.chat-in>.composer{position:relative;z-index:1}
+.chat-in.has-wp #msgs{background:transparent}
+.chat-in.has-wp .msgs{background:transparent}
+
+/* منتقي الخلفية */
+.wp-prev{position:relative;height:158px;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:var(--card);margin-bottom:10px}
+.wp-prev i{position:absolute;inset:-12px;background-size:cover;background-position:center}
+.wp-prev b{position:absolute;inset:0;background:#0B1220}
+.wp-prev .wp-demo{position:relative;z-index:1;display:flex;flex-direction:column;gap:6px;justify-content:center;height:100%;padding:0 14px}
+.wp-demo span{align-self:flex-start;background:#162338;color:var(--ink);border-radius:14px 14px 14px 5px;padding:7px 11px;font-size:.8rem;max-width:80%}
+.wp-demo span.m{align-self:flex-end;background:#43ccb9;color:#06251f;border-radius:14px 14px 5px 14px}
+.wp-lab{font-size:.78rem;color:var(--muted);margin:12px 0 6px;font-weight:600}
+.wp-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.wp-grid button{aspect-ratio:1;border-radius:12px;border:1px solid var(--line);padding:0;background-size:cover;background-position:center;cursor:pointer}
+.wp-grid button.on{outline:2px solid var(--accent);outline-offset:1px}
+.wp-slide{display:flex;align-items:center;gap:10px;margin:8px 0}
+.wp-slide label{font-size:.8rem;color:var(--muted);width:58px}
+.wp-slide input[type=range]{flex:1;min-width:0}
+.wp-slide small{width:42px;text-align:end;font-variant-numeric:tabular-nums;color:var(--muted);font-size:.76rem}
+.wp-scope{display:flex;gap:8px;margin:8px 0 10px}
+.wp-scope button{flex:1;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--muted);font:inherit;font-weight:600;font-size:.85rem;cursor:pointer}
+.wp-scope button.on{border-color:var(--accent);color:var(--accent)}
+.wp-foot{display:flex;gap:8px;margin-top:4px}
+.wp-foot button{flex:1;padding:12px;border-radius:14px;border:0;font:inherit;font-weight:700;cursor:pointer}
+.wp-foot .go{background:var(--accent);color:var(--accent-ink)}
+.wp-foot .rm{background:var(--card);color:var(--danger);border:1px solid var(--line)}
+.wp-hint{font-size:.74rem;color:var(--faint);text-align:center;margin:8px 0 0;line-height:1.6}
+
+/* سطر عدد الأعضاء في هيدر الجروب: أوضح على الموبايل، نفس المقاس ونفس اللون */
+.grp-bar small,.grp-bar .grp-sub,#grpSub{font-weight:600}

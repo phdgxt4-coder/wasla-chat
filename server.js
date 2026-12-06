@@ -2497,7 +2497,9 @@ wss.on('connection', (ws, req, me) => {
       const voice = data.kind === 'voice';
       const photo = data.kind === 'photo';
       const reel = data.kind === 'reel';
-      const blobKind = voice || photo;
+      // خلفية الشات: زي الصوت والصورة، بايتات مشفرة على السيرفر ومفتاحها جوه الرسالة المشفرة.
+      const wallpaper = data.kind === 'wallpaper';
+      const blobKind = voice || photo || wallpaper;
       if (blobKind && (isBot || !enc)) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
       const text = enc ? cleanCipher(data.text) : cleanText(data.text);
       if (!text) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
@@ -2523,7 +2525,7 @@ wss.on('connection', (ws, req, me) => {
         if (src && !src.deleted_at && src.kind === 'text' && (src.from_id === me.id || src.to_id === me.id)) fwdFrom = src.from_id;
       }
       const reelPostId = reel ? validId(data.postId) : null;
-      const { row, dup } = storeMessage(me.id, target.id, text, cid, reel ? 'reel' : photo ? 'photo' : voice ? 'voice' : 'text', file, enc, { replyTo, expiresAt, fwdFrom, reelPostId });
+      const { row, dup } = storeMessage(me.id, target.id, text, cid, reel ? 'reel' : photo ? 'photo' : voice ? 'voice' : wallpaper ? 'wallpaper' : 'text', file, enc, { replyTo, expiresAt, fwdFrom, reelPostId });
       if (reelPostId && !dup && postExists(reelPostId)) db.run('UPDATE posts SET shares = COALESCE(shares, 0) + 1 WHERE id = ?', reelPostId);
       if (blobKind && !dup) db.run('UPDATE blobs SET attached = 1 WHERE name = ?', file);
       sendTo(me.id, { type: 'ack', cid, msg: viewFor(row, me.id) });
