@@ -1885,9 +1885,27 @@ function paintProfile(p, items) {
     }) : [el('p', { class: 'muted', text: 'مفيش منشورات لسه' })]));
 }
 const profCache = {};
+function confirmPostDelete(card) {
+  if (card.querySelector('.post-delete-confirm')) return Promise.resolve(false);
+  return new Promise(resolve => {
+    const previous = document.activeElement;
+    const box = el('div', { class: 'warn-box post-delete-confirm', role: 'alertdialog', 'aria-label': 'مسح المنشور' });
+    const finish = value => { box.remove(); if (previous && previous.isConnected) previous.focus(); resolve(value); };
+    const yes = el('button', { type: 'button', class: 'warn-yes', text: 'امسح المنشور', onclick: () => finish(true) });
+    const no = el('button', { type: 'button', class: 'warn-no', text: 'إلغاء', onclick: () => finish(false) });
+    box.append(el('p', { text: 'تمسح المنشور ده؟ مش هتقدر ترجّعه.' }), el('div', { class: 'warn-row' }, [yes, no]));
+    box.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+      if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === yes ? no : yes).focus(); }
+    });
+    card.append(box);
+    box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    no.focus({ preventScroll: true });
+  });
+}
 async function deletePost(card) {
   const p = card._p;
-  if (!confirm('تمسح البوست ده؟')) return;
+  if (!await confirmPostDelete(card)) return;
   try {
     await api('DELETE', `/api/posts/${p.id}`);
     S.feed = S.feed.filter(x => x.id !== p.id);
