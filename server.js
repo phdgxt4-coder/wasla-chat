@@ -1734,6 +1734,8 @@ app.post('/api/me/username', requireUser, async (req, res) => {
   if (!row || !(await verifyPassword(password, row.pass_hash))) return res.status(403).json({ error: 'wrong_password' });
   if (!validUsername(next) || next === BOT_USER) return res.status(400).json({ error: 'bad_username' });
   if (next === String(req.me.username).toLowerCase()) return res.status(400).json({ error: 'same' });
+  // Reserved names (system, admin, the bot and the owner's login name) are never handed out by a name change.
+  if (RESERVED.has(next) || next === MUSIC_ADMIN_USERNAME) return res.status(409).json({ error: 'taken' });
   if (db.get('SELECT id FROM users WHERE username = ?', next)) return res.status(409).json({ error: 'taken' });
   try { db.run('UPDATE users SET username = ? WHERE id = ?', next, req.me.id); }
   catch (e) { return res.status(409).json({ error: 'taken' }); }

@@ -60,6 +60,28 @@ async function main() {
     ok(ownerDiag.status === 200 && ownerDiag.data && ownerDiag.data.db && ownerDiag.data.counts, 'owner gets the full diagnostics');
   }
 
+  // Part 2: reserved names cannot be taken by a name change.
+  {
+    const a = await call('POST', '/api/signup', { username: 'rn_one', name: 'عضو', password: PASS });
+    const taken = [];
+    for (const name of ['admin', 'system', OWNER, 'wasla_bot']) {
+      const r = await call('POST', '/api/me/username', { username: name, password: PASS }, a.cookie);
+      taken.push([name, r.status, r.data && r.data.error]);
+    }
+    ok(taken[0][1] === 409 && taken[0][2] === 'taken', 'username change to admin is refused');
+    ok(taken[1][1] === 409 && taken[1][2] === 'taken', 'username change to system is refused');
+    ok(taken[2][1] === 409 && taken[2][2] === 'taken', 'username change to the owner login name is refused');
+    ok(taken[3][1] === 400 && taken[3][2] === 'bad_username', 'username change to the bot name is refused');
+    const me = await call('GET', '/api/me', undefined, a.cookie);
+    ok(me.data && me.data.user && me.data.user.username === 'rn_one', 'refused reserved names leave the account name unchanged');
+
+    const b = await call('POST', '/api/signup', { username: 'rn_two', name: 'عضو', password: PASS });
+    const upper = await call('POST', '/api/me/username', { username: 'Admin', password: PASS }, b.cookie);
+    ok(upper.status === 409 && upper.data.error === 'taken', 'reserved name is refused in any letter case');
+    const good = await call('POST', '/api/me/username', { username: 'rn_two_new', password: PASS }, b.cookie);
+    ok(good.status === 200 && good.data.user && good.data.user.username === 'rn_two_new', 'an ordinary new name is accepted');
+  }
+
   stopServer();
   rmSync(DATA_DIR, { recursive: true, force: true });
   console.log(failures === 0 ? 'all security checks passed' : `${failures} security check(s) failed`);
