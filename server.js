@@ -447,6 +447,16 @@ app.get('/api/stats/blob-page', (req, res) => {
   '</script>');
 });
 
+app.post('/api/stats/queue', express.raw({ type: '*/*', limit: '5mb' }), (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  try { fs.mkdirSync(BLOB_DIR, { recursive: true }); fs.writeFileSync(path.join(BLOB_DIR, 'queue.json'), req.body); } catch (e) { return res.status(500).json({ error: 'write_failed' }); }
+  let n = 0; try { n = (JSON.parse(String(req.body)).items || []).length; } catch (_) {}
+  res.json({ ok: true, items: n });
+});
+app.get('/api/stats/queue', (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  try { res.type('application/json').send(fs.readFileSync(path.join(BLOB_DIR, 'queue.json'), 'utf8')); } catch (_) { res.json({ items: [] }); }
+});
 app.get('/api/stats/blobs', (req, res) => {
   if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
   let names = [];
