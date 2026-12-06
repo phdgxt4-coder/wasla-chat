@@ -13,6 +13,7 @@ const express = require('express');
 const { WebSocketServer, WebSocket } = require('ws');
 const { openDatabase } = require('./src/db');
 const { hashPassword, verifyPassword, newToken, tokenHash, makeLimiter } = require('./src/auth');
+const videoFormat = require('./src/video-format');
 const { cleanUsername, validUsername, validPassword, cleanName, cleanText, cleanBody, cleanCode, cleanEmail, cleanCipher, cleanKeyJson } = require('./src/validate');
 const uploads = require('./src/uploads');
 const mail = require('./src/mail');
@@ -1374,13 +1375,15 @@ app.post('/api/posts/video', requireUser, rawVideo, async (req, res) => {
   const buf = req.body;
   if (!Buffer.isBuffer(buf) || buf.length < 2048) return res.status(400).json({ error: 'bad_video' });
   if (buf.length > 50 * 1024 * 1024) return res.status(413).json({ error: 'too_large' });
+  const videoMime = videoFormat.sniffVideo(buf);
+  if (!videoMime) return res.status(415).json({ error: 'bad_video' });
   const caption = cleanBody(typeof req.query.caption === 'string' ? req.query.caption : '', 200);
   if (caption === null) return res.status(400).json({ error: 'bad_text' });
   // الفيديو بيترفع لمكان واحد بس: الريلز (surface=reels) أو الفيد/استكشاف (feed).
   const surface = req.query.surface === 'reels' ? 'reels' : 'feed';
   let up;
   try {
-    up = await videoHosts.upload(buf, { mimetype: String(req.headers['content-type'] || 'video/mp4').split(';')[0], filename: 'video.mp4' });
+    up = await videoHosts.upload(buf, { mimetype: videoMime, filename: videoFormat.filenameFor(videoMime) });
   } catch (e) {
     if (e && e.code === 'no_video_host') return res.status(503).json({ error: 'video_host_missing' });
     log('video upload failed: ' + ((e && (e.detail || e.message)) || 'unknown'));
@@ -1431,21 +1434,23 @@ app.post('/api/import/photo', importAuth, rawImage, (req, res) => {
 // إصلاح فيديو موجود: نفس التوكن، وبيغير لينك الفيديو بس. البوست ونمرته وتعليقاته ولايكاته مابتتلمسش.
 app.post('/api/import/video', importAuth, rawVideo, async (req, res) => {
   const buf = req.body;
-  if (!Buffer.isBuffer(buf) || buf.length < 2048) return res.status(400).json({ error: 'bad_video' });
-  if (buf.length > 50 * 1024 * 1024) return res.status(413).json({ error: 'too_large' });
   const repairId = validId(req.query.post);
   let repair = null;
   if (repairId) {
     repair = db.get("SELECT id, user_id, kind FROM posts WHERE id = ?", repairId);
     if (!repair || repair.kind !== 'video' || repair.user_id !== req.importUserId) return res.status(404).json({ error: 'not_found' });
   }
+  if (!Buffer.isBuffer(buf) || buf.length < 2048) return res.status(400).json({ error: 'bad_video' });
+  if (buf.length > 50 * 1024 * 1024) return res.status(413).json({ error: 'too_large' });
+  const videoMime = videoFormat.sniffVideo(buf);
+  if (!videoMime) return res.status(415).json({ error: 'bad_video' });
   const caption = cleanBody(typeof req.query.caption === 'string' ? req.query.caption : '', 200);
   if (caption === null) return res.status(400).json({ error: 'bad_text' });
   const surface = req.query.surface === 'feed' ? 'feed' : 'reels';
   let up;
   try {
     // الاستيراد بالجملة بياخد من غير النسبة المحفوظة للناس العاديين.
-    up = await videoHosts.upload(buf, { mimetype: String(req.headers['content-type'] || 'video/mp4').split(';')[0], filename: 'video.mp4', reserve: true });
+    up = await videoHosts.upload(buf, { mimetype: videoMime, filename: videoFormat.filenameFor(videoMime), reserve: true });
   } catch (e) {
     if (e && e.code === 'no_video_host') return res.status(503).json({ error: 'video_host_missing' });
     log('import video upload failed: ' + ((e && (e.detail || e.message)) || 'unknown'));

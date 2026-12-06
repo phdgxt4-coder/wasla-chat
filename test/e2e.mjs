@@ -233,6 +233,8 @@ async function main() {
   ok(imgAnon.status === 401, 'an uploaded photo is not public without signing in');
   const vid = await raw('/api/posts/photo', MP4, 'video/mp4', AC);
   ok(vid.status === 415 && vid.data.error === 'not_image', 'an MP4 video is rejected with 415');
+  const fakeVideo = await raw('/api/posts/video', Buffer.alloc(2048, 0x61), 'application/octet-stream', AC);
+  ok(fakeVideo.status === 415 && fakeVideo.data.error === 'bad_video', 'arbitrary bytes cannot be uploaded as a video');
   const fake = await raw('/api/posts/photo', Buffer.from('this is not a picture at all'), 'image/png', AC);
   ok(fake.status === 415, 'a file that only claims to be an image is rejected by its bytes');
   const huge = await raw('/api/posts/photo', Buffer.concat([PNG, Buffer.alloc(5 * 1024 * 1024)]), 'image/png', AC);

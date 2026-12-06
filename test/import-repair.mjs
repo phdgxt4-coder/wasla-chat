@@ -51,6 +51,7 @@ ok(a1.json.bad[0].video_url.endsWith('.mp3'), 'the audit shows the url that need
 ok((await audit('wrong-token-wrong-token-wrong-token')).status === 401, 'the audit refuses a wrong token');
 
 const bytes = Buffer.alloc(4096, 1);
+bytes.writeUInt32BE(16, 0); bytes.write('ftyp', 4, 'latin1'); bytes.write('isom', 8, 'latin1');
 ok((await repair('wrong-token-wrong-token-wrong-token', bad, bytes)).status === 401, 'repair refuses a wrong token');
 ok((await repair(TOKEN, 999999, bytes)).status === 404, 'repair refuses an id that does not exist');
 ok((await repair(TOKEN, photo, bytes)).status === 404, 'repair refuses a post that is not a video');
