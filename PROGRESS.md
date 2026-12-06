@@ -410,3 +410,19 @@
 - The settings screen (الحساب، المظهر، الملف الشخصي، الخصوصية، المحظورين، الأمان، الأجهزة، عن وصلة، تسجيل الخروج، حذف الحساب نهائيًا) was fully built but nothing could open it: the boot route did not accept `?tab=settings` and there was no button in the UI.
 - The boot route now accepts `settings`, and the profile screen has an الإعدادات button next to the name.
 - Live proof at 390 as @amr: `?tab=settings` opens `paneSettings` with both تسجيل الخروج and حذف الحساب present; from the أنا tab the الإعدادات button opens the same pane. At 768 the whole list renders correctly (`/downloads/cloud-browser-20261206-210219.png`).
+
+## Fix: chat wallpaper covered only a thin band (87fe80c)
+- The wallpaper layer itself was the full height of the chat, but the messages container paints its own opaque background from `redesign.css` (`html[data-theme="dark"] #chatCol .msgs`), and that rule outranks the `has-wp` override because it carries an extra element selector, so it wins the specificity tie. The only place the wallpaper showed was the ~31px gap between the header and the top of the message list, which is the thin band Amr saw.
+- `chat-ui.css` now uses `html body .chat-in.has-wp #msgs, html body .chat-in.has-wp .msgs{background:transparent;background-image:none}` so the override outranks the theme rule. Header, nav and composer are untouched.
+- Live proof at 390 as @amr with a real image wallpaper: layer height 638 = full chat height, messages background rgba(0,0,0,0), wallpaper visible behind the bubbles (`/downloads/cloud-browser-20261206-223922.png`, before: `-223610.png`). Same at 768 (`-223935.png`).
+
+## Fix: group info panel bled over the chat (5a5bf6c)
+- The panel was a centered rounded card on a translucent backdrop, so the conversation showed above it and the composer showed below it.
+- It is now one opaque full-height sheet: backdrop opaque, box full width/height with no rounding, a fixed header row, and only the body scrolls (`#grpMembersBody` overflow-y auto, overscroll contained).
+- Live proof at 390: panel 390x844 opaque rgb(11,18,32), body content 784 > viewport 739 and scrolls (`/downloads/cloud-browser-20261206-224213.png`, before: `-224014.png`).
+
+## Group roles: admin owner / مشرف / عضو, enforced on the server (03cca75)
+- Three levels in `src/groups.js`. Only admin changes group settings (name, photo, wallpaper, username, description, public, invite/history/ttl, link) and only admin assigns or removes a role. Admin is a single owner: the grant route now sets `mod` and refuses to touch the admin row, and the demote route only takes `mod` back to `member`. Moderators can pin, delete other people's messages and add members. Removing a member, settings and roles stay admin-only. The admin can never be removed or demoted.
+- UI: solid "أدمن" badge on the owner with no actions on that row, "مشرف" badge with شيل الإشراف / شيله on moderators, خليه مشرف / شيله on plain members. Moderators get the add-member box, pin and امسح عند الكل; the settings tab stays admin-only.
+- Live proof at 390 as a plain member (@amr in group 22 where @phdgxt is admin): settings PUT 403, grant role 403, remove member 403, pin 403; member list returns `phdgxt:admin, amr:member`.
+- Not exercised live: the moderator level, because granting it needs the admin account (@phdgxt, the owner's). Also "mute" currently only exists as muting the group for yourself; there is no per-member mute for a moderator yet.
