@@ -358,3 +358,13 @@
 ## Reels: watched reels come back (cause and fix)
 - Cause: watched state was already stored per account on the server (watched_videos), but /api/videos only excluded videos watched in a DIFFERENT login session. A phone keeps the same session cookie across refresh and reopening the app, so everything he watched in this session stayed in the pool; the order is seeded by account id + session, so it was the same order every refresh, which put the same reels first again.
 - Fix: no exclusion. Unseen reels first (same stable shuffle), then seen reels oldest-watched first; the feed never empties. A reel counts as watched after 1.5 s on screen (was 2 s). test/reels-watched.mjs rewritten for this.
+
+## Groups phase 2a (9de2fce): reply, copy, pin, long-press, mentions
+- Long-press (450 ms, or a tap) on a bubble opens the action panel: رد / نسخ / تثبيت (admins only) / امسح عندي / امسح عند الكل.
+- Reply: the quote rides inside the encrypted payload as `q:{f,t}` next to `t`, so the server still stores ciphertext only. A reply bar above the composer shows who you are answering and can be cancelled; the bubble renders `.gi-quote` with the sender name and the quoted line.
+- Pin: new column `chat_groups.pinned_id` (integer, the message number only, never text) and `PUT /api/groups/:id/pin`, admin-only. `pinnedId` comes back on `GET /api/groups/:id`; the bar under the header shows 📌 plus the decrypted line on each device and taps to scroll to the message. Unpin is the same button, `messageId: 0`.
+- Mentions: typing `@` above the composer shows up to five member chips from the room's own member list; tapping one completes the username.
+- Server tests in `test/group-settings.mjs` (member cannot pin, admin pins, members see the number, a foreign message id is refused, unpin clears it); full `npm test` exit 0.
+- Live proof as @amr in group 12 (solo room), at 390: the action panel showed the five buttons; تثبيت raised the pin bar with "📌test pin one"; رد raised the reply bar and the sent message rendered `.gi-quote` with "amr / test pin one". At 768 the room renders with the header, start card, bubbles and composer intact (`/downloads/cloud-browser-20261206-195637.png`).
+- Test messages "test pin one" and "reply two" were unpinned and deleted for all afterwards; the pin bar is hidden again.
+- Not built yet: polls, event card, media/files tabs, group wallpaper, forward, save, system lines, report, clear chat.
