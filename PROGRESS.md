@@ -386,3 +386,9 @@
 - The message area takes the gradient on every device the moment the group details are re-read (the settings save already broadcasts a members event).
 - Live proof at 390 and at 768 as @amr: the section appears with nine swatches, tapping one applied `gw-p3` and the area turned the brown gradient, the header/start card/bubbles/composer stayed readable (`/downloads/cloud-browser-20261206-202519.png` at 390 and `/downloads/cloud-browser-20261206-202615.png` at 768). Reset to "افتراضي" afterwards and the class is gone.
 - The first set of gradients was too dark to read as a wallpaper on the dark theme, so the presets were brightened (26df71a) and re-proven.
+
+## Groups: media tab (55d8cc3)
+- The group info screen now has three tabs: الأعضاء / الوسائط / الإعدادات. الوسائط shows the room's photos as a three-column grid (last 36, newest first, each decrypted on the device through the same `openMedia` path the bubbles use) and its voice notes as players, with a count line "N صورة · M رسالة صوتية" and a quiet line when the room has none.
+- It only reads messages already loaded for the open room (the last 100), so an old room's full archive is not paged yet.
+- Live at 390 as @amr: sent a real encrypted photo to group 12, the tab listed "1 صورة · 0 رسالة صوتية" and the thumbnail decoded at 400x400 (`/downloads/cloud-browser-20261206-203126.png`). The test photo was deleted for all and hidden afterwards; the room is back to its empty state.
+- الملفات is still not built: group file uploads do not exist yet, so the tab would always be empty.
