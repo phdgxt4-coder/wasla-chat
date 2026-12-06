@@ -70,3 +70,18 @@
   min-height: var(--touch);
   align-items: center;
 }
+
+/* المرحلة 5: RTL وإمكانية الوصول.
+   1) أسماء تبويبات الشريط اللي تحت على الموبايل كانت 10px، بقت 11px (حتى 640px بس، والتابلت ما يتغيّرش).
+   2) حلقة تقدّم الرفع في صفحة النشر: لو الجهاز طالب تقليل الحركة، الحلقة تتحرك من غير انتقال.
+   ملحوظة: الـ focus على الحقول والأزرار موجود في القواعد القديمة، فما اتغيّرش. */
+@media (max-width: 640px) {
+  .tabbar button span {
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #pubRing #pubRingArc {
+    transition: none;
+  }
+}
