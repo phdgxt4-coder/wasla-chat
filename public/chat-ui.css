@@ -188,7 +188,7 @@ html body .chat-in.has-wp #msgs,html body .chat-in.has-wp .msgs{background:trans
 .greet-title{font-size:clamp(1.6rem,7.8vw,2.1rem);line-height:1.28;font-weight:800;margin:0 0 10px;color:#F6F9FF;letter-spacing:-.01em;text-shadow:0 1px 24px rgba(67,204,185,.18)}
 .greet-sub{margin:0 0 22px;color:#94A3B8;font-size:.92rem}
 .greet-player{position:relative;width:132px;height:132px;margin:0 auto 12px;display:grid;place-items:center}
-.greet-ring{position:absolute;inset:0;transform:rotate(-90deg)}
+.greet-ring{position:absolute;inset:0;transform:rotate(-90deg);pointer-events:none}
 .greet-ring circle{fill:none;stroke-width:3.5}
 .greet-ring .ring-bg{stroke:rgba(120,160,200,.30)}
 .greet-ring .ring-fg{stroke:#43ccb9;stroke-linecap:round;transition:stroke-dashoffset .25s linear}
