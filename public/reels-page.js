@@ -139,6 +139,7 @@ window.addEventListener("message",function(e){
   if(d.wasla==="stop"){WA.stop()}
   else if(d.wasla==="resume"){if(active>=0)startReel(active)}
   else if(d.wasla==="reel"){var i=state.findIndex(function(x){return Number(x.id)===Number(d.id)});if(i>=0){feed.scrollTo(0,i*feed.clientHeight);setActive(i)}}
+  else if(d.wasla==="at"){var k=Number(d.i);if(k>=0&&k<state.length){setTimeout(function(){var r=reel(k);if(r)feed.scrollTo(0,r.offsetTop);setActive(k)},60)}}
 });
 async function load(which){
   var q=which==="fol"?'/api/videos?limit=20&scope=following':'/api/videos?limit=30';
@@ -235,7 +236,7 @@ var WA=(function(){
   function gesture(){if(blocked){blocked=false;unAt=Date.now();pill(false);if(cur&&want&&!uP)play()}}
   ["pointerdown","touchend","keydown"].forEach(function(t){document.addEventListener(t,gesture,{passive:true,capture:true})});
   document.addEventListener("play",function(ev){var t=ev.target;if(!t||t.tagName!=="VIDEO")return;if(!cur||cur.els.indexOf(t)<0)t.pause()},true);
-  document.addEventListener("visibilitychange",function(){if(!document.hidden&&cur&&want&&!uP)play()});
+  document.addEventListener("visibilitychange",function(){if(document.hidden){if(cur)stop()}else if(cur&&want&&!uP)play()});
   return {active:function(){return !!cur},claim:claim,play:play,stop:stop,toggle:toggle,setMuted:setMuted,isMuted:function(){return muted},justUnlocked:function(){return Date.now()-unAt<700}};
 })();
 window.addEventListener("pagehide",function(){WA.stop()});
@@ -313,6 +314,8 @@ api('/api/me').then(function(d){
 feed.addEventListener("loadedmetadata",function(e){var v=e.target;if(v&&v.tagName==="VIDEO"&&v.videoWidth)v.style.objectFit="cover"},true);
 
 /* حالة صوت الريل الحالي (للفحص): الأغنية شغالة ولا لأ ومن أنهي بوست. */
+// مكان الريل الحالي (للتطبيق): بيرجّعه لنفس الفيديو اللي كان مفتوح قبل ما يخرج.
+window.WaslaReelPos=function(){var p=state[active];return {i:active,id:p?+p.id:0}};
 window.WaslaReelAudio=function(){
   var k=Object.keys(musicEls);
   for(var i=0;i<k.length;i++){var a=musicEls[k[i]];if(a&&!a.paused)return{playing:true,post:+k[i],t:Number(a.currentTime.toFixed(1)),start:+a.getAttribute("data-start"),len:+a.getAttribute("data-len")}}

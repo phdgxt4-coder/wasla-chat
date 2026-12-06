@@ -213,6 +213,8 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   async function openGroup(id) {
     stopGroupTyping(true);
     G.open = id;
+    // الشاشة بتتفتكر: لو قفل التطبيق ورجع، بيرجع لنفس الغرفة.
+    try { if (window.WaslaApp && window.WaslaApp.route) window.WaslaApp.route({ tab: 'chat', group: id }); } catch (e) { /* ignore */ }
     $g('grpView').classList.remove('hidden');
     $g('grpMsgs').dataset.scrolled = '';
     $g('grpMsgs').replaceChildren(el('p', { class: 'muted', text: '...' }));
@@ -232,6 +234,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   function closeGroup() {
     stopGroupTyping(true);
     G.open = null;
+    try { if (window.WaslaApp && window.WaslaApp.route) window.WaslaApp.route({ tab: 'chat' }); } catch (e) { /* ignore */ }
     $g('grpView').classList.add('hidden');
     $g('grpMembers').classList.add('hidden');
     renderList();
@@ -247,6 +250,11 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     const id = G.open;
     const box = $g('grpMsgs');
     const list = G.msgs.get(id) || [];
+    if (!list.length) {
+      // الغرفة الفاضية: سطر واحد هادي في نص المساحة، بنفس الخط واللون. مفيش حركة ولا نقاط.
+      box.replaceChildren(el('p', { class: 'empty-list', style: 'margin:auto;padding:0 24px;font-size:.92rem;line-height:1.75;text-align:center', text: 'لسه مفيش رسايل هنا. اكتب أول رسالة.' }));
+      return;
+    }
     const near = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
     box.replaceChildren(...list.map(m => {
       const mine = m.from === S.me;
@@ -681,5 +689,5 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     if (h) { history.replaceState(null, '', location.pathname + location.search); joinWith(h[1]); }
   }
 
-  window.WaslaGroups = { init, onEvent, sendReel: sendReelTo, list: () => G.list.slice() };
+  window.WaslaGroups = { init, onEvent, sendReel: sendReelTo, list: () => G.list.slice(), openGroup, closeGroup };
 })();

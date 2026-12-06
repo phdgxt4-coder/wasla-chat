@@ -32,8 +32,23 @@
     frame.style.bottom = h + 'px';
     frame.style.height = Math.max(0, vh - h) + 'px';
   }
+  // نفس الأصل: بنوقف المشغّل نفسه كمان، مش بس برسالة. الرسالة لوحدها ممكن تخسر
+  // السباق مع إخفاء الطبقة، والفيديو المخفي بيكمّل صوته.
+  function silence() {
+    try {
+      var d = frame.contentDocument;
+      if (d) d.querySelectorAll('video,audio').forEach(function (m) { try { m.pause(); } catch (e) {} });
+    } catch (e) {}
+  }
   function stop() {
-    if (frame.dataset.on === '1') tell({ wasla: 'stop' });
+    tell({ wasla: 'stop' });
+    silence();
+  }
+  // الريل اللي كان مفتوح: بنسأله قبل ما نخفي الطبقة، لأن الإخفاء بيرجّع السكرول لصفر.
+  var lastAt = null;
+  function here() {
+    try { var w = frame.contentWindow; if (w && w.WaslaReelPos) return w.WaslaReelPos(); } catch (e) {}
+    return null;
   }
   function openAt(id) {
     var wasHidden = root.classList.contains('hidden');
@@ -48,10 +63,13 @@
       frame.dataset.on = '1';
       frame.src = '/reels?embed=1' + (want ? '&post=' + want : '');
     } else if (want) tell({ wasla: 'reel', id: want });
+    else if (wasHidden && lastAt) tell({ wasla: 'at', i: lastAt.i });
     else if (wasHidden) tell({ wasla: 'resume' });
     return true;
   }
   function close() {
+    var at = here();
+    if (at && at.i >= 0) lastAt = at;
     stop();
     root.classList.add('hidden');
     moveTabbarBack();

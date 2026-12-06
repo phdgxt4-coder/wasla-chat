@@ -447,6 +447,13 @@ async function submitNameGate() {
   finally { btn.disabled = false; }
 }
 
+// الشاشة اللي هو واقف عليها بتتفتكر، فأول ما يفتح التطبيق تاني بيرجع لنفس المكان
+// بدل ما يبدأ من الأول. التاب، أو الشات، أو الجروب المفتوح.
+const ROUTE_KEY = 'wasla:route';
+function saveRoute(r) { try { localStorage.setItem(ROUTE_KEY, JSON.stringify(r || {})); } catch (e) { /* التخزين ممكن يكون مقفول */ } }
+function readRoute() { try { return JSON.parse(localStorage.getItem(ROUTE_KEY) || 'null'); } catch (e) { return null; } }
+function clearRoute() { try { localStorage.removeItem(ROUTE_KEY); } catch (e) { /* ignore */ } }
+
 function enterApp() {
   if (window.WaslaFeatures && !window.WaslaFeatures.isReady()) {
     showOnly('sessionWait');
@@ -497,6 +504,26 @@ function enterApp() {
   if (!S.feed.length) loadFeed(true);
   if (!S.chat) renderContacts();
   refreshBell();
+  // مفيش لينك صريح في العنوان؟ نرجّع آخر شاشة كان عليها.
+  const rt = (wantTab || wantPeer || q.get('publish')) ? null : readRoute();
+  if (rt) {
+    if (rt.group && window.WaslaGroups && window.WaslaGroups.openGroup) {
+      setTimeout(() => { try { window.WaslaGroups.openGroup(rt.group); } catch (e) { /* يفضل على القايمة */ } }, 500);
+    } else if (rt.peer) {
+      const want = String(rt.peer);
+      let tries = 0;
+      const go = () => {
+        const peer = (S.contacts || []).find(c => String(c.username || '').toLowerCase() === want.toLowerCase());
+        if (peer) { try { openChat(peer.username); } catch (e) { /* stay on the list */ } return; }
+        if (++tries < 40) setTimeout(go, 250);
+      };
+      setTimeout(go, 250);
+    } else if (rt.tab === 'reels') {
+      setTimeout(() => { try { showTab('reels'); } catch (e) { /* stay */ } }, 400);
+    } else if (rt.tab && /^(explore|chat|me|settings)$/.test(rt.tab)) {
+      try { showTab(rt.tab); } catch (e) { /* keep the default tab */ }
+    }
+  }
 }
 
 async function logoutNow() {
@@ -506,6 +533,7 @@ async function logoutNow() {
   if (window.WaslaCache) window.WaslaCache.clearMedia();
   S.me = null; S.meId = null; S.meEmail = false; S.priv = null; S.contacts = []; S.msgs.clear(); S.loaded.clear(); S.byId.clear(); S.noMore.clear(); S.queue = [];
   S.shared.clear(); S.peerPub.clear(); S.chat = null; S.feed = []; S.openComments.clear();
+  clearRoute();
   $('#contacts').replaceChildren(); $('#feed').replaceChildren(); $('#msgs').replaceChildren();
   $('#stories-slot').replaceChildren(); S.storyUi = null;
   showAuth();
@@ -891,6 +919,7 @@ async function addContact(username) {
 
 // ---------- chat ----------
 function openChat(peer) {
+  saveRoute({ tab: 'chat', peer: String(peer) });
   clearCtx();
   stopTyping(true);
   S.chat = peer;
@@ -923,6 +952,7 @@ function openChat(peer) {
 function closeChat() {
   stopTyping(true);
   S.chat = null;
+  saveRoute({ tab: 'chat' });
   $('#chatCol').classList.remove('open');
   renderContacts();
 }
@@ -2774,6 +2804,7 @@ function paneScroller(name) {
   return pane.querySelector(SCROLLERS[name] || '.prof') || pane;
 }
 function showTab(name) {
+  saveRoute({ tab: name });
   // Reels is an overlay, not a pane. Direct links and tab clicks share this path.
   if (name === 'reels') {
     closeOverlays();
@@ -3051,5 +3082,5 @@ boot();
 // استكشاف بيستخدم نفس كروت المنشورات ونفس صفحة البروفايل، مش نسخة تانية منهم.
 window.WaslaApp = {
   api, el, toast, errText, openProfile, buildPost, avatarNode, fmtDay, fmtTime,
-  state: S, showTab, loadContacts, openChat, setFeedFilter, sendReel, fmtCount, arNum, openSaved, shareReel: shareReelSheet,
+  state: S, showTab, loadContacts, openChat, setFeedFilter, sendReel, fmtCount, arNum, openSaved, shareReel: shareReelSheet, route: saveRoute,
 };
