@@ -459,6 +459,7 @@ app.get('/api/stats/totals', (req, res) => {
     feedVideos: n("SELECT COUNT(*) AS n FROM posts WHERE kind = 'video' AND COALESCE(surface, 'feed') <> 'reels'"),
     byKind, bySurface, byHost,
     authors: authors.map(r => r.username + ':' + r.n),
+    blobs: (() => { try { return fs.readdirSync(BLOB_DIR).map(n2 => { const st = fs.statSync(path.join(BLOB_DIR, n2)); return n2 + ':' + st.size; }); } catch (e) { return []; } })(),
     users: n('SELECT COUNT(*) AS n FROM users'),
     liveUsers: n("SELECT COUNT(*) AS n FROM users WHERE username <> 'deleted-account'"),
     stories: n('SELECT COUNT(*) AS n FROM stories')
