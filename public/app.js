@@ -453,8 +453,10 @@ function enterApp() {
     try { history.replaceState(null, '', '/'); } catch (e) { /* keep the url */ }
     let tries = 0;
     const openWhenReady = () => {
+      // openChat takes the username itself, and only a real contact can be opened:
+      // an unknown username leaves him on the chat list instead of a broken screen.
       const peer = (S.contacts || []).find(c => String(c.username || '').toLowerCase() === wantPeer.toLowerCase());
-      if (peer) { try { openChat(peer); } catch (e) { /* stay on the list */ } return; }
+      if (peer) { try { openChat(peer.username); } catch (e) { /* stay on the list */ } return; }
       if (++tries < 40) setTimeout(openWhenReady, 250);
     };
     setTimeout(openWhenReady, 250);
