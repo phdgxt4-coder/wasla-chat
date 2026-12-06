@@ -149,3 +149,14 @@
 - Then published test reel 242 with music 44. The song played unmuted (readyState 4, time 3.3 -> 27.1s), but video request in this browser route failed with media error 4. The exact uploaded file played in separate local Chrome (readyState 4, 5.97s elapsed). Treat this as browser-environment-specific evidence, not a confirmed renderer defect or a verified mix. This round does not re-close A7.
 - Cleanup order verified: deleted post 242 via new UI, profile returned posts=0, then deleted qa0909wasla via existing in-app password confirmation. Removed temporary credential. Live counts returned to users=6, posts=197, stories=0, groups=2. Existing orphan account intentionally untouched.
 - Background-tab attempt invalid: cloud page visibility remained visible despite selecting another tab. No ten-minute-background or Android cold-restart claim is supported by that attempt.
+
+### 2026-12-06 09:25 Cairo: A6 startup metadata backfill
+- `55d6eb7` deployed, verified exact live SHA. Startup scans photo posts missing either dimension, validates local upload filenames, rejects symlinks, reads at most256KiB per file, updates layout metadata only. Images and posts are never rewritten or deleted. Missing/corrupt files are skipped, existing good metadata preserved.
+- Eight regression checks pass: legacy dimensions, partial metadata, existing metadata, non-photo exclusion, invalid/missing/corrupt/symlink handling, original bytes, repeat-run idempotency, row count. Full npm test exit0 before push.
+- Live `/healthz?diag=1`: `photoDimensions.boot={scanned:0,updated:0,skipped:0}`, `missing=0`. Production has no old-photo candidates to exercise. This proves startup integration and no pending dimensions, NOT a successful production repair of a preexisting photo. Local old-file fixture verifies that repair path.
+- Live app screenshots inspected at390/768 after deploy, no new layout issue attributed to this server-only change. Counts remain users6/posts197/stories0/groups2.
+
+### 2026-12-06 09:25 Cairo: final isolated cold-load measurements
+- Signed-out Chrome,390x844,DPR3,Slow3G400kbps/400ms,CPU6, three separate browser contexts to prevent service-worker/cache reuse. Initial attempts reusing contexts served cached assets and were discarded.
+- FCP:5624,5604,5620ms (median5620ms). LCP:10656,10656,8120ms (median10656ms). Transferred:437455,437465,437459 bytes,35 resource requests. TBT:678,575,888ms. No captured JS errors. Hero uses1800w compressed copy.
+- This is a signed-out landing-page measurement, NOT time to authenticated usable chat. Compared with earlier ~5.6s FCP, no supported FCP improvement. Fewer image bytes remains the demonstrated win. Earlier authenticated app/unlock timings are separate and cannot be compared directly with this signed-out run.

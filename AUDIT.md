@@ -50,3 +50,7 @@
 - A11 active upload cancellation at 75% verified at 768 on throwaway account, posts unchanged at 197. Existing preparation-cancel evidence is separate.
 - A7 this round: song on test reel 242 played, but video delivery failed in the cloud test browser while the identical uploaded video played in normal Chrome. Browser-environment artifact is the working explanation, not a proven renderer defect. Simultaneous music/video playback was NOT re-verified this round. Test reel and account both deleted, in that order; users 6 / posts 197 restored.
 - A14 ten-minute tab-background attempt did not make document.visibilityState hidden, so it is invalid. Do not count it as a pass, and do not equate a desktop-browser resume test with a killed Android process.
+
+## 2026-12-06 09:25 A6 and performance
+- A6 backfill deployed `55d6eb7`: bounded local-header scan, safe filenames/no symlinks, metadata-only writes, missing/corrupt files skipped. Eight tests pass, full suite exit0. Live boot scanned0/updated0/skipped0, missing0. No production legacy photo candidate exists in this dataset; repair path verified with local old-file fixtures. Live390/768 inspected after deploy.
+- Final isolated signed-out landing measurements at390,DPR3,Slow3G400kbps/400ms+CPU6: FCP5.624/5.604/5.620s, LCP10.656/10.656/8.120s, transfer~437.5KB,35 requests, no captured JS errors. FCP did NOT improve versus earlier~5.6s. This is not authenticated app-ready time. Cache-contaminated trial runs discarded.
