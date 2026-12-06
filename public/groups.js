@@ -71,9 +71,41 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     const d = await api('GET', '/api/groups/' + id);
     G.detail.set(id, d);
     await storeKeys(id, d.keys || []);
+    if (!d.pending) ensureKeys(d).catch(() => { /* try again on the next open */ });
     if (d.needsRotation && !d.pending) rotate(id);
     return d;
   }
+  // Secret groups are created on the server, so no device ever wrapped a key: the first member to open the
+  // group makes the current epoch's key for everyone. A member who joined by code has no key, so whoever has
+  // it hands a wrapped copy over. Both paths keep the server key-blind.
+  async function ensureKeys(d) {
+    const id = d.id;
+    const has = G.aes.get(id) && G.aes.get(id).get(d.epoch);
+    if (!has) {
+      if ((d.keys || []).length) return; // someone else already made it; their copy will arrive
+      const K = newKey();
+      const keys = {};
+      for (const m of (d.members || []).filter(m => !m.pending && m.publicKey)) keys[m.username] = await wrapFor(m.username, K);
+      if (!keys[S.me]) keys[S.me] = await wrapFor(S.me, K);
+      try {
+        await api('POST', '/api/groups/' + id + '/keys', { epoch: d.epoch, keys });
+        if (!G.raw.has(id)) { G.raw.set(id, new Map()); G.aes.set(id, new Map()); }
+        G.raw.get(id).set(d.epoch, K);
+        G.aes.get(id).set(d.epoch, await aesFrom(K));
+        if (G.open === id) await loadMessages(id);
+      } catch (e) { /* another member got there first */ }
+      return;
+    }
+    for (const u of (d.missing || [])) {
+      if (u === S.me) continue;
+      try {
+        const keys = {};
+        for (const [epoch, raw] of G.raw.get(id) || []) keys[String(epoch)] = await wrapFor(u, raw);
+        await api('POST', '/api/groups/' + id + '/keys/' + encodeURIComponent(u), { keys });
+      } catch (e) { /* next open tries again */ }
+    }
+  }
+
   async function previewOf(g) {
     if (!g.last) return;
     const t = await openText(g.id, g.last);
@@ -533,7 +565,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       if (d.event === 'removed') { if (G.open === d.groupId) closeGroup(); G.detail.delete(d.groupId); }
       await loadList();
       if (G.open === d.groupId && d.event !== 'removed') {
-        try { await loadDetail(d.groupId); if (d.event === 'added' || d.event === 'rotated') await loadMessages(d.groupId); } catch (e) { /* ignore */ }
+        try { await loadDetail(d.groupId); if (d.event === 'added' || d.event === 'rotated' || d.event === 'keys') await loadMessages(d.groupId); } catch (e) { /* ignore */ }
         if (!$g('grpMembers').classList.contains('hidden')) openMembers();
       }
     }

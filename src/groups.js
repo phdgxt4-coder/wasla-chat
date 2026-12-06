@@ -217,8 +217,14 @@ function mount(app, deps) {
        WHERE gm.group_id = ? ORDER BY gm.role, u.username`, id)
       .filter(m => !m.pending || me.role === 'admin');
     const keys = me.pending ? [] : db.all('SELECT epoch, wrapped FROM group_keys WHERE group_id = ? AND user_id = ? ORDER BY epoch', id, req.me.id);
+    // Members with no wrapped copy of the current epoch key: a member who has the key hands it to them.
+    const missing = me.pending ? [] : db.all(
+      `SELECT u.username AS username FROM group_members m JOIN users u ON u.id = m.user_id
+       WHERE m.group_id = ? AND m.pending = 0 AND u.pub_key IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM group_keys k WHERE k.group_id = m.group_id AND k.epoch = ? AND k.user_id = m.user_id)`,
+      id, g.key_epoch).map(r => r.username);
     res.json({
-      id: g.id, name: g.name, username: g.username || null, description: g.description || '', public: !!g.is_public, epoch: g.key_epoch, needsRotation: !!g.needs_rotation, role: me.role, pending: !!me.pending, keys,
+      id: g.id, name: g.name, username: g.username || null, description: g.description || '', public: !!g.is_public, epoch: g.key_epoch, needsRotation: !!g.needs_rotation, role: me.role, pending: !!me.pending, keys, missing,
       members: me.pending ? [] : members.map(m => ({ username: m.username, name: m.name, role: m.role, pending: !!m.pending, publicKey: m.pub_key ? JSON.parse(m.pub_key) : null })),
     });
   });
@@ -409,6 +415,46 @@ function mount(app, deps) {
     });
     wsAll(id, { type: 'group_event', groupId: id, event: 'rotated' }, req.me.id);
     res.json({ ok: true, epoch: next });
+  });
+
+  // Secret groups are created on the server, so no member's device ever wrapped an epoch key and nobody can
+  // send or read anything. Any active member may establish the CURRENT epoch once, for every active member,
+  // and never again: the check below refuses if a single key already exists for that epoch.
+  app.post('/api/groups/:id/keys', requireUser, (req, res) => {
+    const id = gid(req.params.id);
+    if (!id || !activeMember(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
+    const g = db.get('SELECT key_epoch FROM chat_groups WHERE id = ?', id);
+    const epoch = Number(req.body && req.body.epoch);
+    if (epoch !== g.key_epoch) return res.status(409).json({ error: 'stale_epoch', epoch: g.key_epoch });
+    if (db.get('SELECT COUNT(*) AS n FROM group_keys WHERE group_id = ? AND epoch = ?', id, epoch).n) return res.status(409).json({ error: 'keys_exist', epoch: g.key_epoch });
+    // Only members who have published a public key can be given a wrapped copy; the rest are picked up by
+    // the per-member route below once their key exists.
+    const canWrap = db.all(`SELECT u.id AS id FROM group_members m JOIN users u ON u.id = m.user_id
+      WHERE m.group_id = ? AND m.pending = 0 AND u.pub_key IS NOT NULL`, id).map(r => r.id);
+    const wraps = checkWraps(req.body && req.body.keys, new Set(canWrap));
+    if (!wraps || !wraps.has(req.me.id)) return res.status(400).json({ error: 'bad_keys' });
+    db.tx(() => { for (const [uid, w] of wraps) db.run('INSERT OR IGNORE INTO group_keys (group_id, epoch, user_id, wrapped) VALUES (?, ?, ?, ?)', id, epoch, uid, w); });
+    wsAll(id, { type: 'group_event', groupId: id, event: 'keys' }, req.me.id);
+    res.json({ ok: true, epoch });
+  });
+
+  // A member who joins with a secret code arrives with no key. Any member who has the current key wraps it
+  // for them. The server still never sees a key or a message.
+  app.post('/api/groups/:id/keys/:username', requireUser, (req, res) => {
+    const id = gid(req.params.id);
+    const me = id ? activeMember(id, req.me.id) : null;
+    if (!me) return res.status(404).json({ error: 'not_found' });
+    const g = db.get('SELECT key_epoch FROM chat_groups WHERE id = ?', id);
+    const mine = db.get('SELECT COUNT(*) AS n FROM group_keys WHERE group_id = ? AND epoch = ? AND user_id = ?', id, g.key_epoch, req.me.id).n;
+    if (!mine) return res.status(403).json({ error: 'no_keys' });
+    const u = userByName(req.params.username);
+    const target = u ? activeMember(id, u.id) : null;
+    if (!target) return res.status(404).json({ error: 'not_found' });
+    if (db.get('SELECT COUNT(*) AS n FROM group_keys WHERE group_id = ? AND epoch = ? AND user_id = ?', id, g.key_epoch, u.id).n) return res.json({ ok: true, already: true });
+    const err = giveKeys(id, u.id, req.body && req.body.keys);
+    if (err) return res.status(400).json({ error: err });
+    sendTo(u.id, { type: 'group_event', groupId: id, event: 'keys' });
+    res.json({ ok: true });
   });
 
   app.put('/api/groups/:id', requireUser, (req, res) => {
