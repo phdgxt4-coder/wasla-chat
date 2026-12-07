@@ -1494,7 +1494,9 @@ async function startRec() {
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
   catch (e) { return $('#audioFile').click(); }
   const mime = pickMime();
-  rec = new MediaRecorder(stream, mime ? { mimeType: mime } : {});
+  // 32kbps: الرسالة الصوتية الكلامية بتبقى واضحة وحجمها صغير، فالـ60 ثانية تدخل تحت حد الحجم (كان 40 ثانية بيترفض).
+  const recOpts = Object.assign({ audioBitsPerSecond: 32000 }, mime ? { mimeType: mime } : {});
+  rec = new MediaRecorder(stream, recOpts);
   recChunks = [];
   recCancelled = false;
   rec.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };

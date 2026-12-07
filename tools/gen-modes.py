@@ -175,6 +175,22 @@ def gen():
           + P+'#paneMe .prof-actions label,'+P+'#profHost .prof-actions label{background:%s!important;color:%s!important;border:1px solid %s!important}\n'%(M['card'],M['ink'],M['line'])
           # زر «أضف قصة» كان نصه أبيض على خلفية بيضاء في الاستكشاف
           + P+'#paneFeed .story.add b,'+P+'#paneFeed .story.add small,'+P+'#paneFeed .story b{color:%s!important}\n'%M['ink'])
+    # أسماء المرسلين في الجروبات: كانت لوحة ألوان ثابتة (بنفسجي/برتقالي) مش من عيلة الوضع.
+    # بنولّد 6 درجات من نفس درجة الأكسنت (تدوير hue بسيط) بنفس تشبّع/سطوع الأكسنت، فتبقى من عيلة الوضع ومقروءة.
+    def name_ramp(hexv):
+        h = hexv.lstrip('#')
+        r,g,b = (int(h[i:i+2],16)/255 for i in (0,2,4))
+        hh,ll,ss = colorsys.rgb_to_hls(r,g,b)
+        out=[]
+        for off in (0, 22, -22, 44, -44, 66):
+            nh=(hh + off/360.0) % 1.0
+            rr,gg,bb = colorsys.hls_to_rgb(nh, ll, ss)
+            out.append('#%02X%02X%02X' % (round(rr*255), round(gg*255), round(bb*255)))
+        return out
+    for mode in ('gold','ocean','emerald','rose'):
+        M=MODES[mode]
+        ramp=name_ramp(M['accent'])
+        parts.append('html[data-theme="%s"]{%s}\n' % (mode, ';'.join('--grp-name-%d:%s'%(i,c) for i,c in enumerate(ramp))))
     open(os.path.join(SRC_DIR,'modes.css'),'w',encoding='utf-8').write(''.join(parts))
     print('modes.css bytes', os.path.getsize(os.path.join(SRC_DIR,'modes.css')))
 

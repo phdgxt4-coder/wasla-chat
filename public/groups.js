@@ -131,11 +131,14 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   // السطر الأبيض تحت اللابل هو اسم الغرفة اللي اتكتب وقت إنشائها. لو الغرفة نفسها اسمها هو اللابل،
   // بنعرضه مرة واحدة بس (الذهبي) عشان الهيدر ميكررش نفس الكلمتين.
   const NAME_COLORS = ['#E4C07A', '#9AD0C2', '#C7B9E8', '#E8A87C', '#8FB8E8', '#D9A7C7'];
-  function nameColor(u) {
+  function nameIdx(u) {
     const t = String(u || ''); let h = 0;
     for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0;
-    return NAME_COLORS[h % NAME_COLORS.length];
+    return h;
   }
+  // لون الاسم بييجي من متغيرات الوضع (--grp-name-0..5) اللي المولّد بيعملها من أكسنت الوضع،
+  // واللون الثابت هنا fallback للفاتح/الداكن بس.
+  function nameColor(u) { return NAME_COLORS[nameIdx(u) % NAME_COLORS.length]; }
   function paintSecret(d) {
     const on = !!(d && d.secret);
     const bar = document.querySelector('.grp-bar');
@@ -296,7 +299,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
         const mm = d0 && d0.members && d0.members.find(x => x.username === m.from);
         const role = mm && mm.role;
         const badge = role === 'admin' ? 'أدمن' : role === 'mod' ? 'مشرف' : '';
-        const nameEl = el('b', { class: 'who-name', text: m.fromName || atUser(m.from), style: 'color:' + nameColor(m.from) });
+        const nameEl = el('b', { class: 'who-name', text: m.fromName || atUser(m.from), style: 'color:var(--grp-name-' + (nameIdx(m.from) % 6) + ',' + nameColor(m.from) + ')' });
         nameEl.addEventListener('click', () => openProfile(m.from));
         col.append(el('div', { class: 'who' }, [nameEl, badge ? el('span', { class: 'role', text: badge }) : null]));
       }
