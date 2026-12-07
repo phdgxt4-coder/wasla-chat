@@ -36,50 +36,81 @@
 .greet-card.bare .greet-play.on{background:transparent;border-color:transparent;box-shadow:none;pointer-events:none}
 .greet-card.bare .greet-play.on svg{opacity:0}
 
-/* ===== الكارت النيون اللي طلبه: إطار مضيء، عنوان دهبي، دواير وموجة بتتحرك مع الصوت ===== */
-.greet-card.neon{position:relative;box-sizing:border-box;width:min(100%,398px);max-width:398px;padding:22px 18px 18px;border-radius:26px;text-align:center;
-  background:linear-gradient(168deg,rgba(14,26,38,.74),rgba(6,12,20,.88) 62%,rgba(5,9,15,.92));
-  -webkit-backdrop-filter:blur(10px) saturate(1.15);backdrop-filter:blur(10px) saturate(1.15);
-  box-shadow:0 28px 70px rgba(0,0,0,.62),0 0 46px rgba(67,204,185,.16),0 0 90px rgba(217,178,95,.10),inset 0 1px 0 rgba(255,255,255,.07);
+/* ===== الكارت النيون زي صورته: إطار مزدوج مضيء، زوايا دهبية منقوشة، دواير كتير، موجة ناعمة، وشرارات ===== */
+@font-face{font-family:'Lalezar';font-style:normal;font-weight:400;font-display:swap;src:url('/fonts/lalezar-arabic-400.woff2') format('woff2')}
+
+.greet-embers{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+
+.greet-card.neon{position:relative;z-index:2;box-sizing:border-box;width:min(100%,344px);max-width:344px;padding:26px 20px 20px;border-radius:30px;text-align:center;
+  background:linear-gradient(168deg,rgba(16,28,40,.72),rgba(7,13,21,.90) 58%,rgba(4,8,14,.95));
+  -webkit-backdrop-filter:blur(9px) saturate(1.12);backdrop-filter:blur(9px) saturate(1.12);
+  box-shadow:0 30px 74px rgba(0,0,0,.66),0 0 42px rgba(67,204,185,.20),0 0 92px rgba(217,178,95,.14),inset 0 1px 0 rgba(255,255,255,.07);
   transform:translateY(14px) scale(.985);transition:transform .55s cubic-bezier(.22,.9,.28,1),box-shadow .5s ease}
 .greet-gate.in .greet-card.neon{transform:none}
-.greet-card.neon::before{content:'';position:absolute;inset:0;border-radius:inherit;padding:1.7px;pointer-events:none;
-  background:linear-gradient(148deg,#a9f6ea 0%,#43ccb9 26%,#7fd8ff 46%,#e9d49a 68%,#d9b25f 100%);
+
+/* الخط الخارجي: نيون من السماوي للدهبي، لامع وقوي */
+.greet-card.neon::before{content:'';position:absolute;inset:0;border-radius:inherit;padding:3px;pointer-events:none;
+  background:linear-gradient(138deg,#b9fff4 0%,#5fe6d2 18%,#2fa8a0 36%,#8fbfa0 52%,#d9b25f 74%,#f6e6b8 100%);
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
   mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;
-  filter:drop-shadow(0 0 6px rgba(67,204,185,.55)) drop-shadow(0 0 14px rgba(217,178,95,.28))}
-.greet-card.neon::after{content:'';position:absolute;inset:-1px;border-radius:27px;pointer-events:none;
-  background:radial-gradient(120% 60% at 50% 0%,rgba(143,243,226,.14),transparent 58%);opacity:.9}
-.neon-notch{position:absolute;top:-1px;left:50%;transform:translateX(-50%);width:86px;height:9px;border-radius:0 0 9px 9px;
-  background:linear-gradient(90deg,#8ff3e2,#43ccb9 55%,#e9d49a);box-shadow:0 0 14px rgba(67,204,185,.65);z-index:2}
-.neon-corner{position:absolute;width:20px;height:20px;pointer-events:none;opacity:.85}
-.neon-corner i{position:absolute;background:linear-gradient(90deg,#e9d49a,#d9b25f)}
-.neon-corner i:first-child{width:100%;height:1.4px;top:0;left:0}
-.neon-corner i:last-child{width:1.4px;height:100%;top:0;left:0}
-.neon-corner.tl{top:9px;left:9px}
-.neon-corner.tr{top:9px;right:9px;transform:scaleX(-1)}
-.neon-corner.bl{bottom:9px;left:9px;transform:scaleY(-1)}
-.neon-corner.br{bottom:9px;right:9px;transform:scale(-1)}
-.greet-kicker{display:block;font-family:'Lalezar',Cairo,sans-serif;font-size:.82rem;letter-spacing:.34em;color:rgba(233,212,154,.92);
-  margin:2px 0 6px;text-shadow:0 0 12px rgba(217,178,95,.45)}
-.greet-card.neon .greet-title{font-family:'Lalezar',Cairo,sans-serif;font-size:clamp(1.5rem,6.6vw,2rem);line-height:1.28;margin:0 0 4px;font-weight:400;
-  background:linear-gradient(180deg,#fff3d0 0%,#e9d49a 42%,#c9a557 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
-  filter:drop-shadow(0 2px 6px rgba(0,0,0,.65)) drop-shadow(0 0 16px rgba(217,178,95,.35))}
-.greet-stage{position:relative;width:100%;max-width:302px;aspect-ratio:1/1;margin:2px auto 0;display:grid;place-items:center}
-.greet-orb{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+  filter:drop-shadow(0 0 7px rgba(95,230,210,.85)) drop-shadow(0 0 18px rgba(67,204,185,.45)) drop-shadow(0 0 30px rgba(217,178,95,.30))}
+/* الخط الداخلي الدهبي الرفيع */
+.neon-inner{position:absolute;inset:9px;border-radius:22px;border:1px solid rgba(233,212,154,.42);pointer-events:none;
+  box-shadow:inset 0 0 20px rgba(217,178,95,.10),inset 0 0 0 1px rgba(255,255,255,.02)}
+
+.neon-notch{position:absolute;top:-1.5px;left:50%;transform:translateX(-50%);width:104px;height:9px;border-radius:0 0 10px 10px;
+  background:linear-gradient(90deg,rgba(143,243,226,.35),#8ff3e2 30%,#5fe6d2 62%,rgba(143,243,226,.35));
+  box-shadow:0 0 16px rgba(95,230,210,.85),0 0 30px rgba(67,204,185,.45);z-index:3}
+
+/* آذان/مقابض على الجنبين زي الصورة */
+.neon-ear{position:absolute;top:50%;width:15px;height:58px;transform:translateY(-50%);pointer-events:none;border:1.6px solid rgba(143,243,226,.8);
+  box-shadow:0 0 12px rgba(67,204,185,.55),inset 0 0 10px rgba(67,204,185,.25)}
+.neon-ear.left{left:-8px;border-right:0;border-radius:11px 0 0 11px}
+.neon-ear.right{right:-8px;border-left:0;border-radius:0 11px 11px 0}
+
+.neon-fil{position:absolute;width:30px;height:30px;opacity:.9;pointer-events:none;filter:drop-shadow(0 0 5px rgba(217,178,95,.45))}
+.neon-fil.tl{top:13px;left:13px}
+.neon-fil.tr{top:13px;right:13px;transform:scaleX(-1)}
+.neon-fil.bl{bottom:13px;left:13px;transform:scaleY(-1)}
+.neon-fil.br{bottom:13px;right:13px;transform:scale(-1)}
+
+.greet-kicker{display:block;font-family:'Lalezar',Cairo,sans-serif;font-size:.84rem;letter-spacing:.36em;color:rgba(240,217,154,.92);
+  margin:4px 0 2px;text-shadow:0 0 14px rgba(217,178,95,.55)}
+
+/* العنوان الدهبي البارز: تدرّج معدني + ظل + وهج */
+.greet-card.neon .greet-title{font-family:'Lalezar',Cairo,sans-serif;font-size:clamp(1.85rem,8.8vw,2.45rem);line-height:1.2;margin:0 0 2px;font-weight:400;letter-spacing:.005em;
+  background:linear-gradient(180deg,#fffaea 0%,#f7e6b6 34%,#e2c17d 62%,#b78e3f 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 1px 0 rgba(255,247,222,.45)) drop-shadow(0 2px 1px rgba(96,64,18,.9)) drop-shadow(0 5px 6px rgba(0,0,0,.75)) drop-shadow(0 0 20px rgba(217,178,95,.45))}
+
+.greet-stage{position:relative;width:100%;height:228px;margin:2px auto 0;display:grid;place-items:center}
+.greet-orb{position:absolute;left:50%;top:50%;width:228px;height:228px;transform:translate(-50%,-50%);overflow:visible}
 .greet-orb .orb-pulse{transform-origin:150px 150px;transition:transform .12s ease-out}
-.greet-orb .orb-halo{opacity:.5;transition:opacity .12s ease-out}
-.greet-wave{position:absolute;left:-6%;width:112%;height:64px;top:50%;transform:translateY(-50%);pointer-events:none}
-.greet-card.neon .greet-play{position:relative;z-index:3;width:92px;height:92px;border-radius:50%;border:1px solid rgba(233,212,154,.35);
-  background:radial-gradient(120% 120% at 32% 22%,#5ff0da,#2b9c8e 62%,#146b62);color:#04211d;display:grid;place-items:center;cursor:pointer;
-  box-shadow:0 0 0 1px rgba(143,243,226,.18),0 14px 34px rgba(20,107,98,.45),0 0 30px rgba(67,204,185,.45);transition:transform .18s ease,box-shadow .3s ease}
-.greet-card.neon .greet-play svg{width:44px;height:44px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;margin:0}
+.greet-orb .orb-halo{opacity:.55;transition:opacity .12s ease-out}
+.greet-orb .orb-sparkle{transition:opacity .18s ease-out}
+.greet-wave{position:absolute;left:-7%;width:114%;height:104px;top:50%;transform:translateY(-50%);pointer-events:none;z-index:2}
+
+/* الدايرة الغامقة اللي جواها السماعة الدهبية */
+.greet-card.neon .greet-play{position:relative;z-index:3;width:84px;height:84px;border-radius:50%;border:1px solid rgba(233,212,154,.5);
+  background:radial-gradient(120% 120% at 34% 24%,#1d2836,#0a121b 58%,#04070c);color:#f0d99a;display:grid;place-items:center;cursor:pointer;
+  box-shadow:0 0 0 1px rgba(143,243,226,.14),0 12px 30px rgba(0,0,0,.66),0 0 30px rgba(217,178,95,.34),inset 0 1px 0 rgba(255,255,255,.10);
+  transition:transform .18s ease,box-shadow .3s ease}
+.greet-card.neon .greet-play svg{width:42px;height:42px;margin:0;filter:drop-shadow(0 1px 2px rgba(0,0,0,.85)) drop-shadow(0 0 8px rgba(240,217,154,.45))}
 .greet-card.neon .greet-play:active{transform:scale(.96)}
+.greet-card.neon .greet-play.on{box-shadow:0 0 0 1px rgba(143,243,226,.22),0 12px 30px rgba(0,0,0,.66),0 0 42px rgba(240,217,154,.45),inset 0 1px 0 rgba(255,255,255,.12)}
 .greet-card.neon .greet-play.locked{cursor:default;pointer-events:none}
-.greet-card.neon .greet-time{margin-top:2px;font-variant-numeric:tabular-nums;color:#dbe6f2;font-size:.9rem;letter-spacing:.04em;direction:ltr;unicode-bidi:isolate;text-shadow:0 1px 8px rgba(0,0,0,.8)}
-.greet-bar{position:relative;height:5px;border-radius:99px;margin:10px 2px 0;background:rgba(120,160,200,.22);overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.04)}
-.greet-bar-fill{position:absolute;inset:0 auto 0 0;width:0%;border-radius:99px;background:linear-gradient(90deg,#43ccb9,#8ff3e2 60%,#e9d49a);box-shadow:0 0 12px rgba(67,204,185,.6)}
-.greet-bar-dot{position:absolute;top:50%;left:0;width:11px;height:11px;border-radius:50%;transform:translate(-50%,-50%);background:#f4ffe9;box-shadow:0 0 10px rgba(143,243,226,.9)}
-.greet-card.neon .greet-err{margin-top:8px;color:#FFB347;font-size:.8rem}
-@media (max-height:700px){.greet-stage{max-width:250px}.greet-card.neon{padding:16px 16px 14px}.greet-card.neon .greet-title{font-size:clamp(1.3rem,5.6vw,1.7rem)}}
-@media (prefers-reduced-motion:reduce){.greet-card.neon,.greet-orb .orb-pulse,.greet-orb .orb-halo{transition:none}}
+
+.greet-card.neon .greet-time{margin-top:6px;font-variant-numeric:tabular-nums;color:#efd9a4;font-size:.9rem;letter-spacing:.10em;direction:ltr;unicode-bidi:isolate;
+  text-shadow:0 1px 10px rgba(0,0,0,.9),0 0 16px rgba(217,178,95,.4)}
+
+.greet-bar{position:relative;height:5px;border-radius:99px;margin:12px 8px 2px;background:linear-gradient(90deg,rgba(233,212,154,.14),rgba(143,243,226,.16));
+  box-shadow:inset 0 0 0 1px rgba(233,212,154,.26);overflow:visible}
+.greet-bar-fill{position:absolute;inset:0 auto 0 0;width:0%;border-radius:99px;background:linear-gradient(90deg,#8ff3e2,#5fe6d2 40%,#e9d49a 100%);
+  box-shadow:0 0 12px rgba(143,243,226,.7),0 0 20px rgba(217,178,95,.35)}
+.greet-bar-dot{position:absolute;top:50%;left:0;width:13px;height:13px;border-radius:50%;transform:translate(-50%,-50%);
+  background:radial-gradient(circle at 34% 30%,#fffdf2,#f0d99a 58%,#c19a4f);box-shadow:0 0 12px rgba(240,217,154,.95),0 0 22px rgba(217,178,95,.6)}
+.greet-card.neon .greet-err{margin-top:10px;color:#FFB347;font-size:.8rem}
+
+@media (max-height:720px){.greet-stage{height:200px}.greet-orb{width:200px;height:200px}.greet-wave{height:92px}.greet-card.neon{padding:20px 16px 16px}.greet-card.neon .greet-title{font-size:clamp(1.6rem,7.6vw,2.05rem)}}
+@media (max-height:640px){.greet-stage{height:168px}.greet-orb{width:168px;height:168px}.greet-card.neon .greet-play{width:72px;height:72px}.greet-card.neon .greet-play svg{width:36px;height:36px}}
+@media (prefers-reduced-motion:reduce){.greet-card.neon,.greet-orb .orb-pulse,.greet-orb .orb-halo,.greet-orb .orb-sparkle{transition:none}}

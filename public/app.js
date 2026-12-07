@@ -38,7 +38,8 @@ const ERR = {
   bad_target: 'مينفعش تعمل كده على حسابك',
   user_not_found: 'الحساب ده مش موجود',
 };
-const errText = e => (e && e.network) ? 'مفيش اتصال بالإنترنت' : (ERR[e && e.data && e.data.error] || ERR.server_error);
+const errText = e => (e && e.data && e.data.error === 'greeting_required') ? ''
+  : (e && e.network) ? 'مفيش اتصال بالإنترنت' : (ERR[e && e.data && e.data.error] || ERR.server_error);
 
 // ---------- helpers ----------
 /* @username بيتعرض كوحدة LTR جوه أي سطر عربي، فال@ مكانه ما يتلخبطش */
@@ -91,6 +92,7 @@ const VOICE_MAX_SEC = 60;
 
 let toastTimer = null;
 function toast(msg) {
+  if (!msg) return;
   const t = $('#toast');
   t.textContent = msg;
   t.classList.add('show');
@@ -600,11 +602,23 @@ function enterApp() {
   // بوابة التحية: أول فتح للحساب أو تحية من الإدارة. البوابة فوق كل الشاشات وبتتقفل على السيرفر.
   // السوكت بيستنى لما البوابة تقفل: السيرفر بيرفض الاتصال طول ما فيه تحية مستنية، فاللي كان بيحصل إنه بيحاول
   // ويفشل ويطلع "بنعيد الاتصال…" من غير ما يكون اتصل ولا مرة.
-  let gateUp = false;
+  let gateUp = false, appDataStarted = false;
+  // كل نداءات السيرفر بتستنى البوابة: السيرفر بيرفض أي API طول ما فيه تحية مستنية،
+  // فاللي كان بيحصل إن الشاشة بتفضى وتطلع "حصلت مشكلة في السيرفر" ورا البوابة.
+  const startAppData = () => {
+    if (appDataStarted) return;
+    appDataStarted = true;
+    loadContacts();
+    if (window.WaslaGroups) window.WaslaGroups.init();
+    loadStories();
+    if (!S.feed.length) loadFeed(true);
+    if (!S.chat) renderContacts();
+    refreshBell();
+  };
   if (window.WaslaGate) {
     gateUp = true;
-    window.WaslaGate.show({ onDone: () => { gateUp = false; connect(); } });
-    setTimeout(() => { if (gateUp) { gateUp = false; connect(); } }, 32000);
+    window.WaslaGate.show({ onDone: () => { gateUp = false; connect(); startAppData(); } });
+    setTimeout(() => { if (gateUp) { gateUp = false; connect(); startAppData(); } }, 32000);
   }
   const getApp = $('#getAppBtn');
   if (getApp) getApp.classList.toggle('hidden', !/android/i.test(navigator.userAgent || ''));
@@ -638,13 +652,7 @@ function enterApp() {
   $('#logoutHint').textContent = S.meEmail
     ? 'تسجيل الخروج ينهي الجلسة ويحفظ الحساب وبياناته.'
     : 'تسجيل الخروج ينهي الجلسة فقط، والحساب وبياناته تفضل. من غير إيميل مربوط لازم تفتكر كلمة السر عشان ترجع.';
-  if (!gateUp) connect();
-  loadContacts();
-  if (window.WaslaGroups) window.WaslaGroups.init();
-  loadStories();
-  if (!S.feed.length) loadFeed(true);
-  if (!S.chat) renderContacts();
-  refreshBell();
+  if (!gateUp) { connect(); startAppData(); }
   // مفيش لينك صريح في العنوان؟ نرجّع آخر شاشة كان عليها.
   const rt = (wantTab || wantPeer || q.get('publish')) ? null : readRoute();
   if (rt) {

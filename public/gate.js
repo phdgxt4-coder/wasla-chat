@@ -1,14 +1,21 @@
-/* بوابة التحية — كارت زجاجي على مقطع النار (النسخة اللي اتعملت 01:38).
+/* بوابة التحية — الكارت النيون اللي في صورته، فوق مقطع النار.
    prime() بيتنده من نفس لمسة الدخول عشان الصوت يبدأ، show() بيرسم البوابة وبيوصّلها بالسيرفر.
-   القفل كله على السيرفر: بداية التشغيل بتتسجّل عند أول صوت، والبوابة بتتقفل بعد 21 ثانية حقيقية. */
+   القفل كله على السيرفر: بداية التشغيل بتتسجّل عند أول صوت، والبوابة بتتقفل بعد 21 ثانية حقيقية.
+   مفيش زرار وقف ولا تخطي: الصوت لازم يوصل آخره عشان الحساب يفتح. */
 (function () {
   'use strict';
   var au = null, root = null, gate = null, done = false, onDone = null, standalone = false;
   var started = false;
   var CIRC = 2 * Math.PI * 104;
   var els = {};
+  var NS = 'http://www.w3.org/2000/svg';
 
   function mk(tag, cls, txt) { var n = document.createElement(tag); if (cls) n.className = cls; if (txt != null) n.textContent = txt; return n; }
+  function svg(tag, attrs) {
+    var n = document.createElementNS(NS, tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) { if (attrs[k] != null) n.setAttribute(k, String(attrs[k])); });
+    return n;
+  }
   function audio() {
     if (!au) {
       au = document.createElement('audio');
@@ -61,7 +68,7 @@
       srcNode = actx.createMediaElementSource(a);
       analyser = actx.createAnalyser();
       analyser.fftSize = 1024;
-      analyser.smoothingTimeConstant = 0.75;
+      analyser.smoothingTimeConstant = 0.78;
       srcNode.connect(analyser);
       analyser.connect(actx.destination);
       freq = new Uint8Array(analyser.frequencyBinCount);
@@ -81,51 +88,133 @@
     if (!root) return;
     var a = audio(), d = a.duration || 0, pos = a.currentTime || 0;
     var p = d > 0 ? Math.min(1, pos / d) : 0;
-    lvl = lvl * 0.7 + level() * 0.3;
-    if (els.pulse) els.pulse.style.transform = 'scale(' + (1 + lvl * 0.09).toFixed(3) + ')';
-    if (els.halo) els.halo.style.opacity = String(0.30 + lvl * 0.55);
+    lvl = lvl * 0.72 + level() * 0.28;
+    if (els.pulse) els.pulse.style.transform = 'scale(' + (1 + lvl * 0.10).toFixed(3) + ')';
+    if (els.sparkle) els.sparkle.style.opacity = String(0.30 + lvl * 0.60);
     if (els.ring) els.ring.style.strokeDashoffset = String(CIRC * (1 - p));
     if (els.bar) els.bar.style.width = (p * 100).toFixed(2) + '%';
     if (els.dot) els.dot.style.left = (p * 100).toFixed(2) + '%';
     if (els.wave) drawWave();
+    if (els.embers) drawEmbers();
     if (els.time) els.time.textContent = fmt(pos) + ' / ' + fmt(d || (gate && gate.durMs ? gate.durMs / 1000 : 0));
     rafId = requestAnimationFrame(loop);
   }
   function startLoop() { if (!rafId && root) rafId = requestAnimationFrame(loop); }
-  function sizeWave() {
-    var cv = els.wave;
-    if (!cv) return;
+  function fitCanvas(cv, h) {
+    if (!cv) return 1;
     var r = cv.getBoundingClientRect();
     var dpr = Math.min(2, window.devicePixelRatio || 1);
-    cv.width = Math.max(1, Math.round(r.width * dpr));
-    cv.height = Math.max(1, Math.round(r.height * dpr));
+    cv.width = Math.max(1, Math.round((r.width || 1) * dpr));
+    cv.height = Math.max(1, Math.round((h || r.height || 1) * dpr));
+    return dpr;
+  }
+  function sizeWave() {
+    if (!els.wave) return;
+    els.waveDpr = fitCanvas(els.wave);
     drawWave();
   }
+  // موجة ناعمة (خط واحد متموّج) زي الصورة، مش شرطات.
   function drawWave() {
-    var cv = els.wave, ctx = cv.getContext('2d');
+    var cv = els.wave;
+    if (!cv) return;
+    var ctx = cv.getContext('2d');
     if (!ctx) return;
-    var w = cv.width, h = cv.height, mid = h / 2, bars = 56, step = w / bars;
+    var w = cv.width, h = cv.height, mid = h / 2, n = 76;
     ctx.clearRect(0, 0, w, h);
     var grad = ctx.createLinearGradient(0, 0, w, 0);
-    grad.addColorStop(0, 'rgba(217,178,95,.15)');
-    grad.addColorStop(.22, 'rgba(233,212,154,.85)');
-    grad.addColorStop(.5, 'rgba(143,243,226,.95)');
-    grad.addColorStop(.78, 'rgba(233,212,154,.85)');
-    grad.addColorStop(1, 'rgba(217,178,95,.15)');
-    ctx.strokeStyle = grad; ctx.lineWidth = 2; ctx.lineCap = 'round';
-    var data = freq, live = !!analyser;
-    for (var i = 0; i < bars; i++) {
-      var x = i * step + step / 2;
+    grad.addColorStop(0, 'rgba(217,178,95,.10)');
+    grad.addColorStop(.16, 'rgba(240,217,154,.92)');
+    grad.addColorStop(.42, 'rgba(160,246,232,.98)');
+    grad.addColorStop(.62, 'rgba(160,246,232,.95)');
+    grad.addColorStop(.86, 'rgba(240,217,154,.92)');
+    grad.addColorStop(1, 'rgba(217,178,95,.10)');
+    var live = !!analyser, data = freq, pts = [];
+    for (var i = 0; i < n; i++) {
       var v;
       if (live) {
-        var idx = 2 + Math.floor(Math.pow(i / bars, 1.25) * 90);
+        var idx = 2 + Math.floor(Math.pow(i / (n - 1), 1.15) * 96);
         v = (data[idx] || 0) / 255;
       } else {
-        v = 0.08 + 0.05 * Math.sin(i * 0.7);
+        v = 0.10 + 0.055 * Math.sin(i * 0.33);
       }
-      var amp = Math.max(1.5, Math.pow(v, 1.35) * (h * 0.46));
-      ctx.beginPath(); ctx.moveTo(x, mid - amp); ctx.lineTo(x, mid + amp); ctx.stroke();
+      var edge = Math.sin((i / (n - 1)) * Math.PI);
+      pts.push(mid - v * edge * (h * 0.44));
     }
+    function trace(scale) {
+      ctx.beginPath();
+      ctx.moveTo(0, mid + (pts[0] - mid) * scale);
+      for (var i = 1; i < n - 1; i++) {
+        var xc = (i / (n - 1)) * w, xn = ((i + 1) / (n - 1)) * w;
+        var yc = mid + (pts[i] - mid) * scale, yn = mid + (pts[i + 1] - mid) * scale;
+        ctx.quadraticCurveTo(xc, yc, (xc + xn) / 2, (yc + yn) / 2);
+      }
+      ctx.lineTo(w, mid + (pts[n - 1] - mid) * scale);
+    }
+    var dpr = els.waveDpr || 1;
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = grad;
+    ctx.shadowColor = 'rgba(143,243,226,.7)'; ctx.shadowBlur = 9 * dpr;
+    ctx.lineWidth = 2.1 * dpr; ctx.globalAlpha = 1; trace(1); ctx.stroke();
+    ctx.shadowBlur = 0; ctx.lineWidth = 1.3 * dpr; ctx.globalAlpha = .34; trace(-0.6); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  // شرارات ونار طايرة فوق صورة الخلفية.
+  var embers = [];
+  function seedEmbers(w, h) {
+    embers = [];
+    var count = Math.round(Math.min(90, Math.max(40, w / 6)));
+    for (var i = 0; i < count; i++) {
+      embers.push({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        r: 0.6 + Math.random() * 2.1,
+        vy: 0.18 + Math.random() * 0.75,
+        vx: (Math.random() - 0.5) * 0.22,
+        a: 0.25 + Math.random() * 0.6,
+        warm: Math.random() > 0.22,
+        ph: Math.random() * Math.PI * 2
+      });
+    }
+  }
+  function drawEmbers() {
+    var cv = els.embers;
+    if (!cv) return;
+    var ctx = cv.getContext('2d');
+    if (!ctx) return;
+    var w = cv.width, h = cv.height, dpr = els.embersDpr || 1;
+    if (!embers.length) seedEmbers(w, h);
+    ctx.clearRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'lighter';
+    var t = performance.now() / 1000;
+    for (var i = 0; i < embers.length; i++) {
+      var e = embers[i];
+      e.y -= e.vy * dpr;
+      e.x += (e.vx + Math.sin(t * 1.4 + e.ph) * 0.18) * dpr;
+      if (e.y < -6 * dpr) { e.y = h + 4 * dpr; e.x = Math.random() * w; }
+      if (e.x < -6 * dpr) e.x = w + 4 * dpr;
+      if (e.x > w + 6 * dpr) e.x = -4 * dpr;
+      var flick = 0.65 + 0.35 * Math.sin(t * 3.1 + e.ph);
+      var a = e.a * flick;
+      var r = e.r * dpr;
+      var g = ctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, r * 3.4);
+      if (e.warm) {
+        g.addColorStop(0, 'rgba(255,226,160,' + a + ')');
+        g.addColorStop(.45, 'rgba(240,160,60,' + (a * 0.55) + ')');
+        g.addColorStop(1, 'rgba(220,110,30,0)');
+      } else {
+        g.addColorStop(0, 'rgba(190,250,255,' + (a * 0.9) + ')');
+        g.addColorStop(.5, 'rgba(90,220,235,' + (a * 0.45) + ')');
+        g.addColorStop(1, 'rgba(60,180,200,0)');
+      }
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(e.x, e.y, r * 3.4, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  function sizeEmbers() {
+    if (!els.embers) return;
+    els.embersDpr = fitCanvas(els.embers);
+    embers = [];
   }
 
   function paint() {
@@ -137,12 +226,15 @@
     if (els.time) els.time.textContent = fmt(pos) + ' / ' + fmt(d || (gate && gate.durMs ? gate.durMs / 1000 : 0));
   }
 
-  // أيقونة السماعة للزينة بس: مالهاش أي دوسة ولا بتكتم الصوت.
-  function icon(kind) {
+  // السماعة دهبية جوه دايرة غامقة، زي الصورة. زينة بس: مالهاش دوسة ولا بتكتم الصوت.
+  function icon() {
     if (!els.icon) return;
-    els.icon.innerHTML = '<path d="M4.5 10.2h3.2L12.6 6.4v11.2L7.7 13.8H4.5z" fill="currentColor" stroke="none"></path>' +
-      '<path d="M15.6 9.6a3.6 3.6 0 0 1 0 4.8"></path>' +
-      '<path d="M18.2 7.2a7.2 7.2 0 0 1 0 9.6"></path>';
+    els.icon.innerHTML = '<defs><linearGradient id="spkGold" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0" stop-color="#fff8e0"/><stop offset=".45" stop-color="#f0d99a"/><stop offset="1" stop-color="#c19a4f"/></linearGradient></defs>' +
+      '<path d="M3.9 9.6h3.3l5.1-4.2c.6-.5 1.4-.1 1.4.7v11.8c0 .8-.8 1.2-1.4.7l-5.1-4.2H3.9c-.5 0-.9-.4-.9-.9v-3c0-.5.4-.9.9-.9z" ' +
+      'fill="url(#spkGold)" stroke="rgba(110,72,18,.55)" stroke-width=".5" stroke-linejoin="round"/>' +
+      '<path d="M16.6 8.9a4.4 4.4 0 0 1 0 6.2" fill="none" stroke="url(#spkGold)" stroke-width="1.7" stroke-linecap="round"/>' +
+      '<path d="M19.4 6.4a8 8 0 0 1 0 11.2" fill="none" stroke="url(#spkGold)" stroke-width="1.7" stroke-linecap="round"/>';
   }
 
   function close() {
@@ -170,12 +262,28 @@
       .catch(function () { retry(1500); });
   }
 
+  // نقشة الزوايا الدهبية اللي في الصورة.
+  var filId = 0;
+  function filigree(cls) {
+    filId += 1;
+    var id = 'fil' + filId;
+    var s = svg('svg', { viewBox: '0 0 44 44', class: 'neon-fil ' + cls, 'aria-hidden': 'true' });
+    s.innerHTML = '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="1" y2="1">' +
+      '<stop offset="0" stop-color="#fff3cf"/><stop offset=".55" stop-color="#e9d49a"/><stop offset="1" stop-color="#b98d3c"/></linearGradient></defs>' +
+      '<path d="M3 20C3 10.6 10.6 3 20 3" fill="none" stroke="url(#' + id + ')" stroke-width="1.6" stroke-linecap="round" opacity=".95"/>' +
+      '<path d="M3 20c0-6 3.4-10.6 8.2-12.2 3.6-1.2 7 .6 7.6 3.6.6 3-1.6 5.4-4.3 5.4-2.2 0-3.8-1.5-3.8-3.4" fill="none" stroke="url(#' + id + ')" stroke-width="1.25" stroke-linecap="round" opacity=".9"/>' +
+      '<path d="M8 27c1.4 4.6 4.6 7.8 9.2 9.2" fill="none" stroke="url(#' + id + ')" stroke-width="1" stroke-linecap="round" opacity=".55"/>' +
+      '<circle cx="26.5" cy="7.5" r="1.5" fill="#f4e3b4" opacity=".9"/>' +
+      '<circle cx="31.5" cy="11.5" r="1" fill="#f4e3b4" opacity=".6"/>';
+    return s;
+  }
+
   function mount(g, opts) {
     gate = g;
     onDone = (opts && opts.onDone) || null;
     root = mk('div', 'greet-gate');
 
-    // الخلفية: مقطع النار من غير علامة مائية، صامت وملفوف، والقفل على الأغنية مش على الفيديو.
+    // الخلفية: مقطع النار، صامت وملفوف، والقفل على الأغنية مش على الفيديو.
     var bg = mk('div', 'greet-bg');
     var vid = document.createElement('video');
     vid.className = 'greet-video';
@@ -186,61 +294,85 @@
     vid.preload = 'auto';
     bg.appendChild(vid);
 
-    var NS = 'http://www.w3.org/2000/svg';
     var card = mk('div', 'greet-card neon');
-    // نقشة فوق في النص وزوايا دهبية: الإطار النيون اللي في الصورة اللي بعتها.
+    // الإطار المزدوج: خط نيون خارجي (سماوي لدهبي) وخط دهبي رفيع جوّه.
+    card.appendChild(mk('span', 'neon-inner'));
     card.appendChild(mk('span', 'neon-notch'));
-    ['tl', 'tr', 'bl', 'br'].forEach(function (c) {
-      var cor = mk('span', 'neon-corner ' + c);
-      cor.appendChild(mk('i')); cor.appendChild(mk('i'));
-      card.appendChild(cor);
-    });
+    var earL = mk('span', 'neon-ear left'), earR = mk('span', 'neon-ear right');
+    card.appendChild(earL); card.appendChild(earR);
+    ['tl', 'tr', 'bl', 'br'].forEach(function (c) { card.appendChild(filigree(c)); });
     card.appendChild(mk('span', 'greet-kicker', 'وصلة'));
     // العنوان: النص اللي بيتحدد من لوحة التحكم وقت إرسال التحية، والافتراضي لو مفيش.
     card.appendChild(mk('h1', 'greet-title', (g.title && String(g.title).trim()) || 'دي تحية لعمك مورا'));
 
     var stage = mk('div', 'greet-stage');
-    var orb = document.createElementNS(NS, 'svg');
-    orb.setAttribute('viewBox', '0 0 300 300'); orb.setAttribute('class', 'greet-orb'); orb.setAttribute('aria-hidden', 'true');
-    var defs = document.createElementNS(NS, 'defs');
-    defs.innerHTML = '<linearGradient id="gTeal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a9f6ea"/><stop offset=".55" stop-color="#43ccb9"/><stop offset="1" stop-color="#1f8d84"/></linearGradient>' +
-      '<linearGradient id="gGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6e6b8"/><stop offset="1" stop-color="#c9a557"/></linearGradient>';
+    var orb = svg('svg', { viewBox: '0 0 300 300', class: 'greet-orb', 'aria-hidden': 'true' });
+    var defs = svg('defs');
+    defs.innerHTML = '<linearGradient id="gTeal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c9fff6"/><stop offset=".55" stop-color="#43ccb9"/><stop offset="1" stop-color="#1f8d84"/></linearGradient>' +
+      '<linearGradient id="gGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3cf"/><stop offset="1" stop-color="#c19a4f"/></linearGradient>' +
+      '<radialGradient id="gDisc" cx="50%" cy="38%" r="70%"><stop offset="0" stop-color="rgba(70,110,140,.55)"/><stop offset=".55" stop-color="rgba(14,24,36,.92)"/><stop offset="1" stop-color="rgba(4,8,14,.98)"/></radialGradient>';
     orb.appendChild(defs);
-    var pulse = document.createElementNS(NS, 'g');
-    pulse.setAttribute('class', 'orb-pulse');
+
+    var pulse = svg('g', { class: 'orb-pulse' });
     function ring(r, stroke, w, dash, op, cls) {
-      var c = document.createElementNS(NS, 'circle');
-      c.setAttribute('cx', '150'); c.setAttribute('cy', '150'); c.setAttribute('r', String(r));
-      c.setAttribute('fill', 'none'); c.setAttribute('stroke', stroke); c.setAttribute('stroke-width', String(w));
-      if (dash) c.setAttribute('stroke-dasharray', dash);
-      if (op != null) c.setAttribute('opacity', String(op));
-      if (cls) c.setAttribute('class', cls);
-      return c;
+      return svg('circle', { cx: 150, cy: 150, r: r, fill: 'none', stroke: stroke, 'stroke-width': w, 'stroke-dasharray': dash || null, opacity: op == null ? null : op, class: cls || null });
     }
-    pulse.appendChild(ring(140, 'rgba(143,243,226,.14)', 1));
-    pulse.appendChild(ring(126, 'rgba(67,204,185,.35)', 1.2, '2 8'));
-    pulse.appendChild(ring(112, 'url(#gTeal)', 1.8, null, .45, 'orb-halo'));
-    pulse.appendChild(ring(92, 'url(#gGold)', 1.1, '1 9', .8));
-    pulse.appendChild(ring(74, 'rgba(143,243,226,.28)', 1));
+    // دواير كتير متراكبة: النواة الغامقة اللي ورا السماعة، وبعدها حلقات نيون وذهبية.
+    pulse.appendChild(svg('circle', { cx: 150, cy: 150, r: 76, fill: 'url(#gDisc)', stroke: 'rgba(233,212,154,.30)', 'stroke-width': 1 }));
+    pulse.appendChild(ring(146, 'rgba(143,243,226,.10)', 8));
+    pulse.appendChild(ring(139, 'url(#gTeal)', 1.1, '1 6', .55));
+    pulse.appendChild(ring(131, 'rgba(233,212,154,.55)', 1, null, .7));
+    pulse.appendChild(ring(122, 'url(#gTeal)', 2.4, null, .55, 'orb-halo'));
+    pulse.appendChild(ring(110, 'rgba(143,243,226,.32)', 1.2, '3 7', .8));
+    pulse.appendChild(ring(99, 'url(#gGold)', 1.5, null, .75));
+    pulse.appendChild(ring(88, 'rgba(143,243,226,.42)', 1.1, '2 9', .85));
+    pulse.appendChild(ring(78, 'rgba(233,212,154,.30)', 1));
     // شرطات دهبية حوالين الدواير
-    for (var t = 0; t < 48; t++) {
-      var ang = (t / 48) * Math.PI * 2, r1 = 132, r2 = (t % 4 === 0) ? 137 : 134.5;
-      var ln = document.createElementNS(NS, 'line');
-      ln.setAttribute('x1', String(150 + Math.cos(ang) * r1)); ln.setAttribute('y1', String(150 + Math.sin(ang) * r1));
-      ln.setAttribute('x2', String(150 + Math.cos(ang) * r2)); ln.setAttribute('y2', String(150 + Math.sin(ang) * r2));
-      ln.setAttribute('stroke', 'url(#gGold)'); ln.setAttribute('stroke-width', (t % 4 === 0) ? '1.6' : '1'); ln.setAttribute('opacity', (t % 4 === 0) ? '.85' : '.45');
-      pulse.appendChild(ln);
+    for (var t = 0; t < 64; t++) {
+      var ang = (t / 64) * Math.PI * 2, r1 = 133, r2 = (t % 8 === 0) ? 141 : (t % 2 === 0 ? 136 : 134);
+      pulse.appendChild(svg('line', {
+        x1: 150 + Math.cos(ang) * r1, y1: 150 + Math.sin(ang) * r1,
+        x2: 150 + Math.cos(ang) * r2, y2: 150 + Math.sin(ang) * r2,
+        stroke: 'url(#gGold)', 'stroke-width': (t % 8 === 0) ? 1.8 : 1, 'stroke-linecap': 'round',
+        opacity: (t % 8 === 0) ? .95 : (t % 2 === 0 ? .6 : .35)
+      }));
     }
     orb.appendChild(pulse);
-    var prog = document.createElementNS(NS, 'circle');
-    prog.setAttribute('cx', '150'); prog.setAttribute('cy', '150'); prog.setAttribute('r', '104');
-    prog.setAttribute('fill', 'none'); prog.setAttribute('stroke', 'url(#gTeal)'); prog.setAttribute('stroke-width', '2.6');
-    prog.setAttribute('stroke-linecap', 'round'); prog.setAttribute('transform', 'rotate(-90 150 150)');
-    prog.setAttribute('class', 'ring-fg');
+
+    // شرارات ونجوم حوالين الدواير، بتلمع مع الصوت.
+    var sparkle = svg('g', { class: 'orb-sparkle' });
+    var rnd = 1234567;
+    function rndNext() { rnd = (rnd * 1103515245 + 12345) & 0x7fffffff; return rnd / 0x7fffffff; }
+    for (var sp = 0; sp < 26; sp++) {
+      var a2 = rndNext() * Math.PI * 2, rr = 82 + rndNext() * 58;
+      var cx2 = 150 + Math.cos(a2) * rr, cy2 = 150 + Math.sin(a2) * rr;
+      var big = rndNext() > 0.72;
+      var size = big ? 3.4 : 1.9;
+      sparkle.appendChild(svg('path', {
+        d: 'M' + cx2 + ' ' + (cy2 - size) + 'L' + (cx2 + size * .34) + ' ' + cy2 + 'L' + cx2 + ' ' + (cy2 + size) + 'L' + (cx2 - size * .34) + ' ' + cy2 + 'Z',
+        fill: big ? 'url(#gGold)' : '#c9fff6', opacity: big ? .95 : .6
+      }));
+    }
+    // شعاعات ضوء من المركز
+    for (var ry = 0; ry < 10; ry++) {
+      var ang2 = (ry / 10) * Math.PI * 2 + .22;
+      sparkle.appendChild(svg('line', {
+        x1: 150 + Math.cos(ang2) * 96, y1: 150 + Math.sin(ang2) * 96,
+        x2: 150 + Math.cos(ang2) * (126 + (ry % 3) * 6), y2: 150 + Math.sin(ang2) * (126 + (ry % 3) * 6),
+        stroke: 'rgba(201,255,246,.45)', 'stroke-width': .9, 'stroke-linecap': 'round'
+      }));
+    }
+    orb.appendChild(sparkle);
+    els.sparkle = sparkle;
+
+    var prog = svg('circle', {
+      cx: 150, cy: 150, r: 104, fill: 'none', stroke: 'url(#gTeal)', 'stroke-width': 2.4,
+      'stroke-linecap': 'round', transform: 'rotate(-90 150 150)', class: 'ring-fg'
+    });
     prog.style.strokeDasharray = String(CIRC);
     prog.style.strokeDashoffset = String(CIRC);
     orb.appendChild(prog);
-    els.ring = prog; els.pulse = pulse; els.halo = pulse.querySelector('.orb-halo');
+    els.ring = prog; els.pulse = pulse;
 
     var wave = document.createElement('canvas');
     wave.className = 'greet-wave';
@@ -249,11 +381,10 @@
     var playBtn = mk('button', 'greet-play');
     playBtn.type = 'button';
     playBtn.setAttribute('aria-label', 'شغّل التحية');
-    var ico = document.createElementNS(NS, 'svg');
-    ico.setAttribute('viewBox', '0 0 24 24'); ico.setAttribute('aria-hidden', 'true');
+    var ico = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' });
     playBtn.appendChild(ico);
     els.play = playBtn; els.icon = ico;
-    icon('speaker');
+    icon();
 
     stage.appendChild(orb); stage.appendChild(wave); stage.appendChild(playBtn);
     card.appendChild(stage);
@@ -272,8 +403,13 @@
     els.err.style.display = 'none';
     card.appendChild(els.err);
 
+    var emberCv = document.createElement('canvas');
+    emberCv.className = 'greet-embers';
+    els.embers = emberCv;
+
     root.appendChild(bg);
     root.appendChild(mk('div', 'greet-veil'));
+    root.appendChild(emberCv);
     root.appendChild(card);
     document.body.appendChild(root);
     requestAnimationFrame(function () { if (root) root.classList.add('in'); });
@@ -283,7 +419,7 @@
     a.addEventListener('playing', function () {
       started = true;
       if (els.play) { els.play.classList.add('on'); els.play.classList.add('locked'); }
-      icon('none');
+      icon();
       if (els.err) els.err.style.display = 'none';
       markStarted();
       paint();
@@ -306,7 +442,7 @@
       if (!done) setTimeout(function () { if (!done && !okNow()) tryPlay(); }, 1200);
     });
 
-    // الدوسة الأولى بس هي اللي بتشغّل. بعد كده الحلقة عرض تقدّم مش زرار.
+    // الدوسة الأولى بس هي اللي بتشغّل. بعد كده الدايرة عرض تقدّم مش زرار.
     playBtn.addEventListener('click', function (e) {
       e.preventDefault();
       e.stopPropagation();
@@ -321,14 +457,14 @@
     });
 
     sizeWave();
-    window.addEventListener('resize', sizeWave);
+    sizeEmbers();
+    window.addEventListener('resize', function () { sizeWave(); sizeEmbers(); });
     startLoop();
     paint();
     // لو الصوت بدأ من نفس لمسة التسجيل، البوابة بتترسم والصوت شغال أصلاً، فبنختم من غير ما نستنى حدث playing تاني.
     if (okNow() || a.currentTime > 0) {
       started = true;
       if (els.play) { els.play.classList.add('on'); els.play.classList.add('locked'); }
-      icon('none');
       markStarted();
     }
   }
