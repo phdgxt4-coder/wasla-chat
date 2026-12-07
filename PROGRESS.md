@@ -508,6 +508,17 @@
 - Not yet done: a full publish of a real >6MB video through the composer UI. The wiring is in place and the chunk path is proven on both sides, but I have not driven that exact flow end to end.
 - Test post from the API check (id 262, gateprobe5) was deleted; the account shows 0 posts again.
 
+## Chat wallpaper round-trip
+- Pick from the gallery in the wallpaper sheet paints the preview, the zoom slider changes the fitted size (792 -> 951px on a 390-wide screen), «رجّع الصورة كاملة» clears it back to empty, and «تطبيق» sends it as a message.
+- Both sides get it: the sender's own bubble turns into a system row «@user غيّر خلفية الشات», and the other account opening the same chat sees the photo as the chat background (`/downloads/cloud-browser-20261207-014809.png` sender after reload, `-014854.png` receiver).
+- It survives a reload because the wallpaper rides in the encrypted message, not in localStorage (there is no `wasla:wp:` key on either account).
+- Group wallpaper not checked yet: it needs an admin to promote the second account inside the group.
+
+## Test accounts removed
+- Deleted six accounts I created: gateprobe4, gateprobe5, amr9probe, amr11probe, amr13probe, amr14probe. Posts were deleted first (all were at 0) and each login now answers 401.
+- amr9probe was held by the greeting gate (`403 greeting_required` on delete) until the greeting was actually played through the server: start, wait past the 21s clip, complete.
+- Left alone: greetprobe1, gateprobe2, gateprobe3, amr6probe, amr7probe - no password on file, the owner needs to decide.
+
 ## Next
 - The app shows "بنعيد الاتصال…" right after the gate closes on a brand-new account (seen on one run, not on the last).
 - Session persistence, then the four errors (reels playback, read receipts, dead first tap on signup, crop/gallery round-trip), watermark frames, reels admin panel at 390, resumable chunked upload, docs audit.
