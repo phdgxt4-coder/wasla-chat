@@ -1,3 +1,4 @@
+import { passGreetings } from './_greeting.mjs';
 // Checks for the newer features: replies, edit, delete, photos, reactions, disappearing messages,
 // private accounts with follow requests, and password change with the private key re-wrapped.
 // Runs a real server on a temp data folder with a short sweep interval. Run: npm test
@@ -150,6 +151,7 @@ async function main() {
   const ann = await call('POST', '/api/signup', { username: 'ann_f', name: 'اسم تجريبي', password: PASS });
   const ben = await call('POST', '/api/signup', { username: 'ben_f', name: 'اسم تجريبي', password: PASS });
   const cara = await call('POST', '/api/signup', { username: 'cara_f', name: 'اسم تجريبي', password: PASS });
+  await passGreetings(BASE, [ann.cookie, ben.cookie, cara.cookie]);
   ok(ann.status === 201 && ben.status === 201 && cara.status === 201, 'three members sign up');
   await call('POST', '/api/contacts', { username: 'ben_f' }, ann.cookie);
   await call('POST', '/api/contacts', { username: 'ann_f' }, ben.cookie);
@@ -311,6 +313,7 @@ async function main() {
 
   // ----- password change with the private key re-wrapped -----
   const eve = await call('POST', '/api/signup', { username: 'eve_f', name: 'اسم تجريبي', password: PASS });
+  await passGreetings(BASE, [eve.cookie]);
   ok(eve.status === 201, 'a member signs up for the password change check');
   const { pkcs8, wrapped } = await makeWrapped(PASS);
   const keys = await call('PUT', '/api/keys', { publicKey: '{"kty":"EC","crv":"P-256"}', wrappedKey: JSON.stringify(wrapped) }, eve.cookie);

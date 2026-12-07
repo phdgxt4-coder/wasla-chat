@@ -1,3 +1,4 @@
+import { passGreetings } from './_greeting.mjs';
 // Checks for the security review fixes: diagnostics page, reserved usernames, delete-for-everyone rules, secret group names.
 // Each part runs a real server on 127.0.0.1 with a temp data folder. No outside requests.
 // Run: npm test (or node test/security-fixes.mjs).
@@ -102,6 +103,7 @@ async function main() {
     const s1 = await call('POST', '/api/signup', { username: 'dl_sender', name: 'مرسل', password: PASS });
     const s2 = await call('POST', '/api/signup', { username: 'dl_receiver', name: 'مستقبل', password: PASS });
     const s3 = await call('POST', '/api/signup', { username: 'dl_outsider', name: 'بره', password: PASS });
+    await passGreetings(BASE, [s1.cookie, s2.cookie, s3.cookie]);
     for (const [c, n] of [[s1.cookie, 'dl_sender'], [s2.cookie, 'dl_receiver']]) {
       await call('PUT', '/api/keys', { publicKey: JSON.stringify({ kty: 'EC', crv: 'P-256', x: n, y: n }), wrappedKey: JSON.stringify({ v: 1, ct: 'x' }) }, c);
     }

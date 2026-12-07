@@ -1,3 +1,4 @@
+import { passGreetings } from './_greeting.mjs';
 // Checks for the account rules: inactivity timing, warning email, deletion (posts included, password needed for
 // the owner), private posts hidden from strangers, and the follow rules (public and private accounts). Part 1 runs
 // the account code on a temp database with a fake clock. Part 2 runs a real server on a temp data folder.
@@ -232,6 +233,7 @@ try {
   const bob = await call('POST', '/api/signup', { username: 'bob_p', name: 'اسم تجريبي', password: PASS });
   const ann = await call('POST', '/api/signup', { username: 'ann_p', name: 'اسم تجريبي', password: PASS });
   const dan = await call('POST', '/api/signup', { username: 'dan_p', name: 'اسم تجريبي', password: PASS });
+  await passGreetings(BASE, [bob.cookie, ann.cookie, dan.cookie]);
   await call('PUT', '/api/me/privacy', { private: true }, bob.cookie);
   const post = await call('POST', '/api/posts', { body: 'سر بوب' }, bob.cookie);
   const postId = post.data && post.data.post && post.data.post.id;
@@ -255,6 +257,7 @@ try {
   const privL = await call('POST', '/api/signup', { username: 'priv_l', name: 'اسم تجريبي', password: PASS });
   const pubM = await call('POST', '/api/signup', { username: 'pub_m', name: 'اسم تجريبي', password: PASS });
   const privN = await call('POST', '/api/signup', { username: 'priv_n', name: 'اسم تجريبي', password: PASS });
+  await passGreetings(BASE, [pubK.cookie, privL.cookie, pubM.cookie, privN.cookie]);
   await call('PUT', '/api/me/privacy', { private: true }, privL.cookie);
   await call('PUT', '/api/me/privacy', { private: true }, privN.cookie);
   await call('POST', '/api/posts', { body: 'خاص بليل' }, privL.cookie);
@@ -297,6 +300,7 @@ try {
 
   // Account with a linked email: the owner deletes it after the password check (live rule).
   const mailEve = await call('POST', '/api/signup', { username: 'eve_p', name: 'اسم تجريبي', password: PASS });
+  await passGreetings(BASE, [mailEve.cookie]);
   const evePost = await call('POST', '/api/posts', { body: 'بوست ايف' }, mailEve.cookie);
   ok(evePost.status === 201, 'a member with a linked email can publish before deleting');
   const feedBefore = await call('GET', '/api/feed', undefined, ann.cookie);
