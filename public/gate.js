@@ -37,9 +37,12 @@
   }
   function leave() { location.replace('/'); }
 
-  // السيرفر بيختم لحظة التشغيل الحقيقية. لو المستخدم وقف وبدأ تاني، الختم بيتجدد من أول وجديد.
+  // السيرفر بيختم لحظة التشغيل الحقيقية، مرة واحدة لكل بوابة.
+  // لو الصوت بدأ من نفس لمسة التسجيل، البوابة بتترسم والصوت شغال أصلاً، فبنختم من غير ما نستنى حدث playing تاني.
+  var startSent = false;
   function markStarted() {
-    if (!gate) return;
+    if (!gate || startSent) return;
+    startSent = true;
     post('/api/greeting/' + gate.id + '/start');
   }
 
@@ -70,7 +73,12 @@
     done = true;
     var retry = function (ms) { setTimeout(function () { done = false; finish(); }, ms); };
     post('/api/greeting/' + gate.id + '/complete', { posMs: Math.round(pos * 1000), durMs: Math.round(d * 1000) })
-      .then(function (j) { if (j && (j.ok || j.already)) close(); else retry(1200); })
+      .then(function (j) {
+        if (j && (j.ok || j.already)) { close(); return; }
+        // لو الختم ماوصلش للسيرفر لأي سبب، بنختمه دلوقتي والسيرفر هيفتح البوابة بعد ما وقته يكمل.
+        if (j && j.error === 'not_started') { startSent = false; markStarted(); }
+        retry(1500);
+      })
       .catch(function () { retry(1500); });
   }
 
@@ -170,7 +178,11 @@
 
     paint();
     // لو الصوت متمنع (تشغيل تلقائي)، الزرار نفسه هو اللي بيبدأ — من غير أي تلميح زيادة.
-    if (okNow()) { if (els.play) els.play.classList.add('on'); icon('pause'); }
+    if (okNow() || a.currentTime > 0) {
+      if (els.play) els.play.classList.add('on');
+      icon('pause');
+      markStarted();
+    }
   }
 
   function show(opts, tries) {
