@@ -536,6 +536,23 @@
 - Cause: the app booted and called contacts/groups/stories/feed/bell while the greeting was still pending, and the server refuses every API in that state (`403 greeting_required`). The client had no message for that code, so it fell back to the generic server error.
 - Fix: those loads now wait for the gate (`startAppData` runs on the gate's onDone, or on the 32s fallback), `greeting_required` maps to no message, and `toast('')` does nothing. Seen on two fresh accounts afterwards: no red toast behind the gate, and the app is populated as soon as it opens.
 
+## كود دخول الجروب السري بقى ظاهر للأدمن (طلب المالك)
+- عمود `join_code` على `chat_groups` (migration في `src/db.js`). اللوحة بتعرض لكل جروب سري سطر «كود دخول الجروب» مع الكود وزرار «انسخ الكود» و«غيّر الكود» و«اقفل الكود»، ولما يكون مقفول بتعرض «مقفول» وزرار «ولّد كود للجروب».
+- الـAPI: `POST /a/<token>/api/secret/:id/joincode` بيولّد كود جديد ويخزنه، و`DELETE` بيقفله، و`GET /a/<token>/api/secret` بيرجّع `joinCode`. مفيش أي رد بيوصل للعضو فيه الكود: `/api/secret/info` لسه بيرجّع الاسم بس.
+- الدخول بقى يقبل كود الجروب زي الكود الشخصي بالظبط: `/api/secret/join` بيقارن الكود بالكود الشخصي الأول (زي ما هو)، ولو مفيش تطابق بيقارنه بكود الجروب ويضيف العضو. الكود الشخصي (مرة واحدة) لسه شغال.
+- إثبات على نسخة محلية من نفس الكوميت المرفوع، في Chrome على 390 و768 (`/downloads/panel-390.png`، `/downloads/panel-768.png`): الكود ظاهر، والزرارات اتدوست فعلاً — «ولّد كود» على جروب مقفول طلّع كود، «غيّر الكود» غيّره، «اقفل الكود» رجّعه «مقفول» والرسالة «الكود اتقفل». واختبار API: الدخول بكود الجروب ضاف العضو (200 والجروب ظهر في `/api/groups`)، وبعد القفل نفس الكود رد `400 bad_code`.
+- اللي مش متأكد منه: شاشة اللوحة على الإنتاج. `ADMIN_PATH` في متغيرات Railway ومش معايا، ومش بدخل على حساب المالك، فالشكل النهائي على الإنتاج لازم يتشاف من جلسة الأدمن بتاعته.
+
+## التحية بتوصل على السوكت في نفس اللحظة
+- السيرفر بيبعت `{type:'greeting'}` لكل مستقبل بعد ما يحفظ التحية على طول (`src/admin.js`). الكلاينت عنده `case 'greeting'` في `onEvent` بينده `showGreetingNow()`: بيقفل السوكت، بيطلّع البوابة، وبعد ما تخلص بيرجع يوصّل ويعيد تحميل الكونتاكتس والقصص والفيد والبيل. لو مش فاتح التطبيق، التحية بتفضل مستنية وبتطلع أول فتحة (السيرفر بيرفض كل API بـ`403 greeting_required`).
+- إثبات محلي end-to-end بسيرفر حقيقي وعميل ws حقيقي: الأدمن بعت تحية والمستقبل فاتح → السوكت استلم `hello,greeting` في أقل من ثانية، والتحية فضلت مستنية لأول فتحة (200 فيها الـid والعنوان)، وكل API تاني رد 403 لحد ما تتسمع.
+- إثبات لايف: حساب جديد `probe3912` على 390 طلعتله البوابة أول فتحة (`/downloads/cloud-browser-20261207-100005.png`)، مفيش توست أحمر، وبعد ما سمعها التطبيق فتح عادي (`-100035.png`)، و768 (`-100042.png`). الحساب اتحذف والباسورد بقى 401.
+- النص التاني (تحية تطلع على شاشة واحد فاتح التطبيق) محتاج إرسال من لوحة الأدمن، يعني جلسة المالك.
+
+## حاجتين اتصلحوا في السكة
+- توكن اللوحة لو فيه شرطة أو `_` كان بيكسر اللوحة كلها: الصفحة كانت بتبني لينك `panel.js` من التوكن بعد شيل كل حاجة مش حرف/رقم، و`panel.js` كان بيشيلها تاني، فكل طلبات اللوحة كانت بتروح 404 والصفحة تطلع فاضية. بقى التوكن متعمول له `encodeURIComponent` في الـsrc ومحتفظ بيه زي ما هو في `panel.js`.
+- زرار النسخ في اللوحة بقى فيه fallback بـtextarea مخفي و`execCommand` لما الـclipboard API يترفض، عشان «انسخ الكود» يشتغل على الموبايل.
+
 ## Next
 - The app shows "بنعيد الاتصال…" right after the gate closes on a brand-new account (seen on one run, not on the last).
 - Session persistence, then the four errors (reels playback, read receipts, dead first tap on signup, crop/gallery round-trip), watermark frames, reels admin panel at 390, resumable chunked upload, docs audit.
