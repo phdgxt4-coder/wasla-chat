@@ -296,13 +296,24 @@
       $('gPick').innerHTML = rows || '<p class="hint">مفيش مستخدمين.</p>';
     });
   }
+  // بيرجّع {body} أو {problem} — عشان «مستخدم واحد» من غير اسم يبقى رسالة واضحة، مش «0 حساب».
   function greetPayload() {
     var mode = $('gMode').value;
     var text = ($('gText') && $('gText').value || '').trim() || 'دي تحية لعمك مورا';
-    if (mode === 'all') return { mode: 'all', title: text };
-    if (mode === 'one') { var n = ($('gName').value || '').trim(); return { mode: 'one', title: text, usernames: n ? [n] : [] }; }
+    if (mode === 'all') return { body: { mode: 'all', title: text } };
+    if (mode === 'one') {
+      var n = ($('gName').value || '').trim().replace(/^@/, '');
+      if (!n) return { problem: 'اكتب اسم المستخدم في الخانة الأول' };
+      return { body: { mode: 'one', title: text, usernames: [n] } };
+    }
     var picked = [].slice.call($('gPick').querySelectorAll('input:checked')).map(function (i) { return i.value; });
-    return { mode: 'many', title: text, usernames: picked };
+    if (!picked.length) return { problem: 'اختار مستخدم واحد على الأقل من القايمة' };
+    return { body: { mode: 'many', title: text, usernames: picked } };
+  }
+  function greetBody() {
+    var p = greetPayload();
+    if (p.problem) { $('gMsg').textContent = p.problem; return null; }
+    return p.body;
   }
   $('gMode').onchange = function () {
     $('gName').style.display = $('gMode').value === 'one' ? '' : 'none';
@@ -310,7 +321,8 @@
     $('gMsg').textContent = '';
   };
   $('gCheck').onclick = function () {
-    var body = greetPayload();
+    var body = greetBody();
+    if (!body) return;
     $('gMsg').textContent = 'بنجهّز العدد…';
     api('/greeting/preview', { method: 'POST', body: JSON.stringify(body) }).then(function (x) {
       if (x.s !== 200) { $('gMsg').textContent = 'مش راجع (' + x.s + ')'; return; }
@@ -321,7 +333,8 @@
     });
   };
   $('gSend').onclick = function () {
-    var body = greetPayload();
+    var body = greetBody();
+    if (!body) return;
     api('/greeting/preview', { method: 'POST', body: JSON.stringify(body) }).then(function (x) {
       if (x.s !== 200) { $('gMsg').textContent = 'مش راجع (' + x.s + ')'; return; }
       var d = x.d || {};

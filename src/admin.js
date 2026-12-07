@@ -375,8 +375,8 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--muted);font-size:13px;
 <div class="box">
   <p class="hint">التحية: «دي تحية لعمك مورا». اللي تتبعتله مش هيقدر يدخل التطبيق غير لما يسمع المقطع كامل، أول فتحة بعد الإرسال.</p>
   <div class="row">
-    <select id="gMode"><option value="one">مستخدم واحد</option><option value="many">أكتر من مستخدم</option><option value="all">كل الموجودين على المنصة</option></select>
-    <input id="gName" placeholder="اسم المستخدم" style="min-width:180px">
+    <select id="gMode"><option value="all">كل الموجودين على المنصة</option><option value="one">مستخدم واحد</option><option value="many">أكتر من مستخدم</option></select>
+    <input id="gName" placeholder="اسم المستخدم" style="min-width:180px;display:none">
     <input id="gText" placeholder="نص التحية" value="دي تحية لعمك مورا" style="min-width:240px">
     <button id="gCheck" class="ghost">هات العدد</button>
     <button id="gSend">ابعت التحية</button>
