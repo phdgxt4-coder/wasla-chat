@@ -258,9 +258,15 @@ function unreadCount(userId, peerId) {
 }
 function advanceReadCursor(userId, peerId) {
   const row = db.get('SELECT MAX(id) AS id FROM messages WHERE from_id = ? AND to_id = ?', peerId, userId);
-  if (!row || !row.id) return;
+  if (!row || !row.id) return 0;
   db.run(`INSERT INTO chat_reads (user_id, peer_id, last_message_id) VALUES (?, ?, ?)
     ON CONFLICT(user_id, peer_id) DO UPDATE SET last_message_id = MAX(chat_reads.last_message_id, excluded.last_message_id)`, userId, peerId, row.id);
+  return row.id;
+}
+// آخر رسالة مني الطرف التاني قَراها. البادج بيعتمد على نفس الجدول، وده بيقراه السيرفر للعلامة التانية.
+function readCursorOf(userId, peerId) {
+  const row = db.get('SELECT last_message_id AS id FROM chat_reads WHERE user_id = ? AND peer_id = ?', userId, peerId);
+  return row && row.id ? row.id : 0;
 }
 function removeBlob(name) {
   if (!name || !VOICE_RE.test(name)) return;
@@ -890,16 +896,18 @@ app.get('/api/messages', requireUser, (req, res) => {
   const pinMsg = pinRow ? db.get(`${MSG_SQL} WHERE m.id = ?`, pinRow.id) : null;
   res.json({
     messages: rows.reverse().map(r => ({ ...viewFor(r, req.me.id), liked: liked.has(r.id) })),
+    readUpTo: readCursorOf(other.id, req.me.id),
     timer: timerFor(req.me.id, other.id),
     pinned: pinMsg && !pinMsg.deleted_at ? { id: pinMsg.id, text: pinMsg.text, kind: pinMsg.kind || 'text', enc: !!pinMsg.enc } : null,
   });
 });
 
-// Advances only the recipient's unread badge cursor; no read receipt is emitted or exposed.
+// Advances the reader's unread cursor and tells the sender how far it got, so the sender's own messages show a second tick.
 app.post('/api/chats/:username/read', requireUser, (req, res) => {
   const other = db.get('SELECT id FROM users WHERE username = ?', cleanUsername(req.params.username));
   if (!other || other.id === req.me.id || !isContact(req.me.id, other.id) || isBlockedEither(req.me.id, other.id)) return res.status(404).json({ error: 'not_found' });
-  advanceReadCursor(req.me.id, other.id);
+  const upTo = advanceReadCursor(req.me.id, other.id);
+  if (upTo) sendTo(other.id, { type: 'read', by: req.me.username, upTo });
   res.json({ ok: true, unread: unreadCount(req.me.id, other.id) });
 });
 

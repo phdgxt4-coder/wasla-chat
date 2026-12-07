@@ -208,3 +208,10 @@ html body .chat-in.has-wp #msgs,html body .chat-in.has-wp .msgs{background:trans
 .wp-reset{width:100%;margin:2px 0 6px;padding:9px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--muted);font:inherit;font-size:.82rem;font-weight:600;cursor:pointer}
 .wp-reset.on{border-color:var(--accent);color:var(--accent)}
 .gc-prev{margin:6px 0 10px}
+
+/* علامة الرسالة: واحدة اتبعتت، اتنين اتقريت. */
+.tick{font-size:.78rem;line-height:1;letter-spacing:-.06em;direction:ltr;unicode-bidi:isolate;opacity:.85}
+.tick.sent{color:#94A3B8}
+.tick.read{color:#43ccb9;opacity:1}
+.tick.fail{color:#ff6b6b;opacity:1}
+.tick.pending{color:#94A3B8;opacity:.6}

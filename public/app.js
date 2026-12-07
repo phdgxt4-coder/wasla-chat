@@ -244,7 +244,7 @@ const idb = {
 
 const S = {
   me: null, meKeys: null, timers: new Map(), ctx: null, priv: null, contacts: [], contactInfo: new Map(),
-  chat: null, msgs: new Map(), loaded: new Set(), byId: new Map(), peerPub: new Map(), shared: new Map(),
+  chat: null, readUpTo: 0, msgs: new Map(), loaded: new Set(), byId: new Map(), peerPub: new Map(), shared: new Map(),
   pinnedByPeer: new Map(), pinnedMsgByPeer: new Map(),
   typingUntil: 0, typingFrom: null, typingActive: false, typingStopTimer: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], online: new Set(), connection: 'offline', historyBusy: new Set(), noMore: new Set(), chatOpenedAt: 0,
   feed: [], feedMore: true, feedBusy: false, feedScope: 'all', feedSeq: 0, chatFilter: 'all', openComments: new Set(), profileUser: null,
@@ -883,6 +883,9 @@ function onEvent(d) {
     case 'edit': onEditEvent(d.msg); break;
     case 'deleted': onDeletedEvent(d.msg); break;
     case 'reaction': onReactionEvent(d); break;
+    case 'read':
+      if (d.by && d.by === S.chat && d.upTo) { S.readUpTo = Math.max(S.readUpTo || 0, d.upTo); paintTicks(); }
+      break;
     case 'timer': onTimerEvent(d); break;
     case 'gone': onGone(d); break;
     case 'pin': onPinEvent(d); break;
@@ -1065,6 +1068,7 @@ function openChat(peer) {
 function closeChat() {
   stopTyping(true);
   S.chat = null;
+  S.readUpTo = 0;
   saveRoute({ tab: 'chat' });
   $('#chatCol').classList.remove('open');
   renderContacts();
@@ -1085,6 +1089,7 @@ async function loadHistory(peer) {
     S.msgs.set(peer, list.concat(local));
     S.loaded.add(peer);
     if (r.timer !== undefined) S.timers.set(peer, r.timer);
+    if (r.readUpTo !== undefined) S.readUpTo = Number(r.readUpTo) || 0;
     S.pinnedByPeer.set(peer, r.pinned && r.pinned.id ? r.pinned.id : null);
     S.pinnedMsgByPeer.set(peer, r.pinned || null);
     if (S.chat === peer) setTimerUi();
@@ -1170,14 +1175,37 @@ function renderChatHead() {
   }
 }
 
+// علامة الرسالة: واحدة اتبعتت، اتنين اتقريت. السيرفر بيبعت القراية على السوكت، واللي متقري قبل كده بييجي مع الهيستوري.
+function isRead(m) { return !!(m && m.id && m.from === S.me && S.readUpTo && m.id <= S.readUpTo); }
 function ticksFor(m) {
   if (m.failed) return { t: '!', c: 'fail' };
   if (!m.id) return { t: '◷', c: 'pending' };
-  return { t: '', c: '' };
+  if (m.from !== S.me) return { t: '', c: '' };
+  return isRead(m) ? { t: '✓✓', c: 'read' } : { t: '✓', c: 'sent' };
 }
 
 function msgSig(m) {
-  return [m.dec ? 'd' : 'p', m.failed ? 'f' : '', m.deleted ? 'x' : '', m.edited ? 'e' : '', m.photoUrl ? 'i' : '', m.replyTo ? 'r' + m.replyTo : '', m.fwdFrom ? 'F' + m.fwdFrom : '', (m.reactions || []).map(r => r.emoji + r.count + (r.mine ? 'y' : '')).join(',')].join('|');
+  return [m.dec ? 'd' : 'p', m.failed ? 'f' : '', m.deleted ? 'x' : '', m.edited ? 'e' : '', m.photoUrl ? 'i' : '', m.replyTo ? 'r' + m.replyTo : '', m.fwdFrom ? 'F' + m.fwdFrom : '', isRead(m) ? 'R' : 's', (m.reactions || []).map(r => r.emoji + r.count + (r.mine ? 'y' : '')).join(',')].join('|');
+}
+// تحديث علامة القراية على الرسايل اللي في الشات من غير ما نعيد رسمه كله.
+function paintTicks() {
+  document.querySelectorAll('#msgs .row.mine[data-mid]').forEach(row => {
+    const m = S.byId.get(Number(row.dataset.mid));
+    if (!m) return;
+    const tk = ticksFor(m);
+    const meta = row.querySelector('.meta');
+    if (!meta) return;
+    let sp = row.querySelector('.tick');
+    if (!tk.t) { if (sp) sp.remove(); return; }
+    if (!sp) {
+      sp = el('span', { class: 'tick ' + tk.c });
+      const like = meta.querySelector('.like');
+      meta.insertBefore(sp, like || null);
+    }
+    sp.className = 'tick ' + tk.c;
+    sp.textContent = tk.t;
+    sp.setAttribute('aria-label', tk.c === 'read' ? 'اتقريت' : tk.c === 'sent' ? 'اتبعتت' : tk.c === 'fail' ? 'فشل الإرسال' : 'بتتبعت');
+  });
 }
 function buildMsg(m) {
   if (m.kind === 'wallpaper') return wallpaperRow(m);
