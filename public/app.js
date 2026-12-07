@@ -562,7 +562,14 @@ function enterApp() {
   }
   showOnly('app');
   // بوابة التحية: أول فتح للحساب أو تحية من الإدارة. البوابة فوق كل الشاشات وبتتقفل على السيرفر.
-  if (window.WaslaGate) window.WaslaGate.show();
+  // السوكت بيستنى لما البوابة تقفل: السيرفر بيرفض الاتصال طول ما فيه تحية مستنية، فاللي كان بيحصل إنه بيحاول
+  // ويفشل ويطلع "بنعيد الاتصال…" من غير ما يكون اتصل ولا مرة.
+  let gateUp = false;
+  if (window.WaslaGate) {
+    gateUp = true;
+    window.WaslaGate.show({ onDone: () => { gateUp = false; connect(); } });
+    setTimeout(() => { if (gateUp) { gateUp = false; connect(); } }, 32000);
+  }
   const getApp = $('#getAppBtn');
   if (getApp) getApp.classList.toggle('hidden', !/android/i.test(navigator.userAgent || ''));
   // A screen can be opened straight from a link (?tab=explore|reels|chat|me), like the tab bar on /publish.
@@ -595,7 +602,7 @@ function enterApp() {
   $('#logoutHint').textContent = S.meEmail
     ? 'تسجيل الخروج ينهي الجلسة ويحفظ الحساب وبياناته.'
     : 'تسجيل الخروج ينهي الجلسة فقط، والحساب وبياناته تفضل. من غير إيميل مربوط لازم تفتكر كلمة السر عشان ترجع.';
-  connect();
+  if (!gateUp) connect();
   loadContacts();
   if (window.WaslaGroups) window.WaslaGroups.init();
   loadStories();
@@ -807,6 +814,7 @@ function connect() {
   S.ws = ws;
   ws.onopen = () => {
     S.wsRetry = 0;
+    S.wasOnline = true;
     setConn('online');
     while (S.queue.length && ws.readyState === 1) ws.send(S.queue.shift());
     clearInterval(S.wsTimer);
@@ -820,7 +828,7 @@ function connect() {
   ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch (err) { return; } onEvent(d); };
   ws.onclose = () => {
     clearInterval(S.wsTimer);
-    setConn(S.me ? 'reconnecting' : 'offline');
+    setConn(S.me ? (S.wasOnline ? 'reconnecting' : 'connecting') : 'offline');
     stopTyping(true);
     S.online.clear();
     S.ws = null;
@@ -848,6 +856,7 @@ function setConn(state) {
   S.connection = state;
   const s = $('#conn');
   s.textContent = state === 'online' ? '' : state === 'reconnecting' ? 'بنعيد الاتصال…' : 'بنتصل…';
+  if (state === 'connecting') s.textContent = 'بنتصل…';
   s.classList.toggle('show', state !== 'online');
   if (S.chat) renderChatHead();
 }
