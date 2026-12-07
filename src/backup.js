@@ -114,6 +114,14 @@ async function run({ db, dataDir, uploadDir, log = () => {} }) {
     out.files.push({ file: path.basename(dbFile), size: fs.statSync(dbFile).size });
     const up = await tarUploads(uploadDir, path.join(dir, 'wasla-' + stamp() + '-uploads.tar.gz'));
     if (up) out.files.push({ file: path.basename(up), size: fs.statSync(up).size });
+    // حجم الـuploads الخام (من غير ضغط) عشان مساحة الفوليوم تتحسب صح.
+    try {
+      let raw = 0;
+      for (const n of fs.readdirSync(uploadDir)) {
+        try { const st = fs.statSync(path.join(uploadDir, n)); if (st.isFile()) raw += st.size; } catch (e) { /* ملف اتشال في النص */ }
+      }
+      out.uploadsRawBytes = raw;
+    } catch (e) { out.uploadsRawBytes = null; }
     prune(dir);
     const sa = serviceAccount();
     if (!sa) { out.skipped = 'no_firebase_key'; return out; }

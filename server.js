@@ -631,7 +631,12 @@ app.get('/healthz', async (req, res) => {
     let bkState = null;
     try {
       const b = require('./src/backup').status();
-      if (b) bkState = { at: b.at, files: b.files.map(f => f.file), uploaded: b.uploaded.map(u => u.name), skipped: b.skipped || null, error: b.error || null };
+      if (b) {
+        // أحجام بأرقام بس (بايت) — مفيش أي مسار داخلي على صفحة عامة.
+        const dbBytes = (b.files.find(f => /\.db$/.test(f.file)) || {}).size || 0;
+        const upBytes = (b.files.find(f => /uploads/.test(f.file)) || {}).size || 0;
+        bkState = { at: b.at, files: b.files.map(f => f.file), uploaded: b.uploaded.map(u => u.name), skipped: b.skipped || null, error: b.error || null, dbBytes, uploadsTarBytes: upBytes, uploadsRawBytes: b.uploadsRawBytes ?? null };
+      }
     } catch (_) {}
     return res.json({ ok: true, build: BUILD, mail: mailState, backup: bkState });
   }
