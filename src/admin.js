@@ -5,6 +5,7 @@ const { TITLES, titleOf, cleanTitle } = require('./titles');
 // - المسار فيه توكن سري من متغير بيئة (ADMIN_PATH) مش موجود في الكود ولا في GitHub.
 // - كل طلب: التوكن صح + جلسة دخول + المستخدم في ADMIN_USERS. أي فشل = نفس 404 بتاع الموقع.
 const crypto = require('crypto');
+const backup = require('./backup');
 const fs = require('fs');
 const path = require('path');
 const secretLib = require('./secret');
@@ -53,6 +54,15 @@ function mount(app, { db, requireUser, removeAccountData, sendTo }) {
   });
 
   // الـCSP بيسمح بس بملفات السكربت من نفس الموقع، فالسكريبت ملف مش inline.
+  // نسخة احتياطية فورية من اللوحة، وحالة آخر نسخة.
+  app.post(base + '/backup', gate, async (req, res) => {
+    try {
+      const out = await backup.run({ db, dataDir: path.dirname(process.env.DATA_DIR || path.join(__dirname, '..', 'data')), uploadDir: process.env.UPLOAD_DIR || path.join(__dirname, '..', 'uploads'), log: () => {} });
+      res.json({ ok: !out.error, result: out });
+    } catch (e) { res.status(500).json({ error: 'backup_failed', detail: String(e.message || e).slice(0, 120) }); }
+  });
+  app.get(base + '/backup/status', gate, (req, res) => res.json({ last: backup.status() }));
+
   app.get(base + '/panel.js', gate, (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.type('application/javascript').send(PANEL_JS);

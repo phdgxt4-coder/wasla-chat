@@ -627,7 +627,13 @@ app.get('/healthz', async (req, res) => {
       // بيفرق بين «الحساب مش مفعّل» و«المرسل مش متوثّق» و«المفتاح غلط» من غير ما حد يفتح لوحة الأدمن.
       mailState = { mode: mail.mode(), lastCode: e.code || null, lastAt: e.at || null, lastDetail: e.detail ? String(e.detail).slice(0, 160) : null };
     } catch (_) {}
-    return res.json({ ok: true, build: BUILD, mail: mailState });
+    // حالة النسخ الاحتياطي: أسماء ملفات وأحجام بس — مفيش أي مسار داخلي ولا سر.
+    let bkState = null;
+    try {
+      const b = require('./src/backup').status();
+      if (b) bkState = { at: b.at, files: b.files.map(f => f.file), uploaded: b.uploaded.map(u => u.name), skipped: b.skipped || null, error: b.error || null };
+    } catch (_) {}
+    return res.json({ ok: true, build: BUILD, mail: mailState, backup: bkState });
   }
   const me = currentUser(req);
   if (!me) return res.status(401).json({ error: 'not_signed_in' });
@@ -2820,6 +2826,11 @@ app.use(express.static(path.join(__dirname, 'public'), {
 }));
 // لوحة الإدارة المخفية: بتتركب قبل 404، وأي طلب مش مطابق بيرجع نفس رد 404 بالظبط.
 try { require('./src/admin').mount(app, { db, requireUser, removeAccountData, sendTo }); } catch (e) { log('admin panel: ' + e.message); }
+
+// نسخة احتياطية تلقائية كل 24 ساعة على Firebase (لو المفاتيح موجودة)، ولقطة محلية دايمًا.
+try {
+  require('./src/backup').start({ db, dataDir: DATA_DIR, uploadDir: UPLOAD_DIR, log });
+} catch (e) { log('backup start: ' + e.message); }
 app.use((req, res) => res.status(404).type('text/plain; charset=utf-8').send('غير موجود'));
 app.use((err, req, res, next) => {
   if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'bad_json' });

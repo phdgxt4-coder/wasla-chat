@@ -656,3 +656,10 @@
 - راوت `/api/groups/:id/messages` (HTTP) ماكانش عليه أي حد، بعكس الشات الفردي (السوكيت محدود 40 إطار/10 ثواني) والبوستات (20/10 دقايق) والتعليقات والفويس.
 - اتضاف `makeLimiter` جوه `mount` في `src/groups.js`: **60 رسالة في الدقيقة للحساب**، والرد `429 too_many`.
 - `npm test`: 0 FAIL.
+
+### 2026-12-08 — نسخة احتياطية تلقائية (`src/backup.js`)
+- لقطة متسقة من `wasla.db` بـ`VACUUM INTO` (ومعاها أرشيف `tar.gz` للـuploads)، محفوظة في `DATA_DIR/backups` بآخر 7 نسخ.
+- رفع على Firebase Storage لما `FIREBASE_SA_JSON` موجود (JWT موقّع RS256 → OAuth → `upload/storage/v1`)، وبيدوّر على الباكِت `*.firebasestorage.app` وبعده `*.appspot.com`.
+- بيتشغل تلقائي كل 24 ساعة بعد أول دقيقة، وكمان زرار من لوحة الأدمن: `POST /a/<token>/backup` و`GET /a/<token>/backup/status`.
+- `/healthz` بقى يوري أسماء ملفات آخر نسخة وأحجامها بس (مفيش مسارات داخلية).
+- الاختبار المحلي: لقطة 409,600 بايت اتعملت بنجاح، والرفع اتخطى (`no_firebase_key`) لحد ما المفتاح يوصل.
