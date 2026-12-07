@@ -621,7 +621,12 @@ app.get('/healthz', async (req, res) => {
     // حالة البريد العامة: اسم المزوّد وكود آخر خطأ ووقته — من غير أي مفتاح ولا نص الرسالة ولا عنوان.
     // محتاجة تبان من غير تسجيل دخول أدمن عشان أي حد يقدر يقول ليه الكود مش بيوصل.
     let mailState = null;
-    try { const e = mail.lastError() || {}; mailState = { mode: mail.mode(), lastCode: e.code || null, lastAt: e.at || null }; } catch (_) {}
+    try {
+      const e = mail.lastError() || {};
+      // lastDetail = كلام المزوّد نفسه بعد التنقية (من غير عنوان ولا مفتاح)، مقطوع عند 160 حرف.
+      // بيفرق بين «الحساب مش مفعّل» و«المرسل مش متوثّق» و«المفتاح غلط» من غير ما حد يفتح لوحة الأدمن.
+      mailState = { mode: mail.mode(), lastCode: e.code || null, lastAt: e.at || null, lastDetail: e.detail ? String(e.detail).slice(0, 160) : null };
+    } catch (_) {}
     return res.json({ ok: true, build: BUILD, mail: mailState });
   }
   const me = currentUser(req);
