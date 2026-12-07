@@ -26,6 +26,7 @@ for pal in (LIGHT,DARK):
         SRC.append((k,parse_hex(v)))
 
 ROLES={
+ 'box-shadow': {'accent','accent2','gold','accent_ink','line','bg','danger'},
  'color': {'ink','muted','faint','accent','gold','accent_ink','danger','accent2'},
  'background': {'bg','bg2','card','field','av','line','accent','accent2','gold','accent_ink','danger','ink'},
  'background-color': {'bg','bg2','card','field','av','line','accent','accent2','gold','accent_ink','danger','ink'},
@@ -94,7 +95,9 @@ def rules_with_colors(path):
             prop,val=d.split(':',1)
             prop=prop.strip(); val=val.strip()
             if not COLOR_RE.search(val): continue
-            if prop.startswith('box-shadow') or prop.startswith('text-shadow') or prop.startswith('filter'):
+            if prop.startswith('filter'):
+                continue
+            if prop.startswith('text-shadow'):
                 continue
             decls.append((prop,val))
         if decls: out.append((sel,decls))
