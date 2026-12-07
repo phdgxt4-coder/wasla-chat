@@ -96,9 +96,23 @@ function ttSrc(id){
     '?loop=1&music_info=1&description=1&play_button=1&progress_bar=1&fullscreen_button=0&timestamp=0&volume_control=0&rel=0&closed_caption=1&lang=ar';
 }
 function ttHtml(x,idx){
-  return '<section class="reel tt" data-i="'+idx+'" data-vid="'+esc(x.id)+'" data-h="'+esc(x.h||'')+'">'+
+  var h=esc(x.h||"");
+  var ini=esc((x.h||"?").replace(/^@/,"").charAt(0).toUpperCase()||"?");
+  return '<section class="reel tt" data-i="'+idx+'" data-vid="'+esc(x.id)+'" data-h="'+esc(x.h||"")+'">'+
     '<div class="ttph"></div>'+
     '<iframe title="تيك توك" data-src="'+esc(ttSrc(x.id))+'" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" scrolling="no" frameborder="0" allowfullscreen></iframe>'+
+    '<div class="ttmask top"></div><div class="ttmask rail"></div>'+
+    '<div class="shade"></div>'+
+    '<div class="rail">'+
+      '<div class="av"><div class="pic">'+ini+'</div></div>'+
+      '<button class="act ext" data-a="tt" aria-label="إعجاب"><span class="ic">'+I.heart+'</span></button>'+
+      '<button class="act ext" data-a="tt" aria-label="التعليقات"><span class="ic">'+I.cm+'</span></button>'+
+      '<button class="act ext" data-a="tt" aria-label="حفظ"><span class="ic">'+I.bk+'</span><span>حفظ</span></button>'+
+      '<button class="act" data-a="ttopen" aria-label="فتح على تيك توك"><span class="ic">'+I.sh+'</span></button>'+
+    '</div>'+
+    '<div class="info"><div class="who"><span class="un">@'+h+'</span><span class="ttbadge">تيك توك</span></div>'+
+      '<div class="cap">'+tagsOf(x.d||"")+'</div>'+
+      '<div class="music">'+I.nt+'<span>تيك توك</span></div></div>'+
     '</section>';
 }
 // بنحمّل بس اللي بيتفرج عليه واللي جنبه، وبنسيب الباقي فاضي عشان الصفحة ماتنزلش ٣٠ مشغّل مرة واحدة.
@@ -279,6 +293,8 @@ feed.addEventListener("click",function(e){
     if(k==="cm"){openCm(s,r);return}
     if(k==="save"){save(r,s).catch(function(){toast("الحفظ مش متاح دلوقتي")});return}
     if(k==="share"){openShare(s,r);return}
+    if(k==="tt"){toast("التفاعل على تيك توك نفسها");return}
+    if(k==="ttopen"){window.open("https://www.tiktok.com/@"+encodeURIComponent(s.h||"i")+"/video/"+encodeURIComponent(String(s.id)),"_blank","noopener");return}
     if(k==="more"){
       var cap=r.querySelector(".cap"),btn=r.querySelector(".capmore");
       var open=cap.classList.toggle("open");btn.textContent=open?"أقل":"عرض المزيد";return;

@@ -24,3 +24,14 @@
 @media (max-height:680px){.greet-card{padding:22px 18px 18px}.greet-player{width:112px;height:112px;margin-bottom:8px}.greet-play{width:82px;height:82px}.greet-play svg{width:34px;height:34px}.greet-sub{margin-bottom:16px}}
 @media (prefers-reduced-motion:reduce){.greet-gate,.greet-card,.greet-play,.greet-ring .ring-fg{transition:none}}
 .greet-play.locked{pointer-events:none;cursor:default}
+
+/* الشكل اللي طلبه: مفيش كارت. الفيديو هو الخلفية، سطر واحد فوق، وحلقة بتوريك لحد فين وصلت. */
+.greet-gate .greet-veil{background:linear-gradient(180deg,rgba(4,7,13,.62),rgba(4,7,13,.06) 26%,rgba(4,7,13,.04) 62%,rgba(4,7,13,.55))}
+.greet-card.bare{position:absolute;inset:0;width:100%;max-width:none;height:100%;padding:calc(env(safe-area-inset-top,0px) + 30px) 20px calc(env(safe-area-inset-bottom,0px) + 46px);display:flex;flex-direction:column;align-items:center;background:none;border:0;box-shadow:none;border-radius:0;transform:none;text-align:center}
+.greet-card.bare .greet-title{font-size:clamp(1.3rem,5.6vw,1.85rem);line-height:1.35;margin:0;max-width:16ch;text-shadow:0 2px 20px rgba(0,0,0,.8),0 1px 3px rgba(0,0,0,.6)}
+.greet-mid{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:12px;padding-bottom:8px}
+.greet-card.bare .greet-player{margin:0}
+.greet-card.bare .greet-time{color:#E8EEF7;text-shadow:0 1px 10px rgba(0,0,0,.8)}
+/* بعد ما يبدأ: الحلقة هي العرض بس، والدوايرة والعلامة اللي جواها بيختفوا */
+.greet-play.on{background:transparent;border-color:transparent;box-shadow:none;pointer-events:none}
+.greet-play.on svg{opacity:0}

@@ -58,7 +58,7 @@
   function icon(kind) {
     if (!els.icon) return;
     var d = 'M9 6.5v11l10-5.5z';
-    if (kind === 'sound') d = 'M5 9v6h3l4 3.2V5.8L8 9H5z';
+    if (kind === 'none') d = '';
     els.icon.setAttribute('d', d);
   }
 
@@ -132,12 +132,14 @@
     els.err = mk('div', 'greet-err');
     els.err.style.display = 'none';
 
-    card.appendChild(mk('span', 'greet-kicker', 'وصلة'));
+    // الكارت اتشال: الفيديو هو الخلفية واللي فوقه سطر واحد بس، والحلقة بتوريك لحد فين وصلت.
+    card.classList.add('bare');
     card.appendChild(mk('h1', 'greet-title', g.title || 'دي تحية لعمك مورا'));
-    card.appendChild(mk('p', 'greet-sub', 'اسمعها للآخر عشان تدخل.'));
-    card.appendChild(player);
-    card.appendChild(els.time);
-    card.appendChild(els.err);
+    var mid = mk('div', 'greet-mid');
+    mid.appendChild(player);
+    mid.appendChild(els.time);
+    mid.appendChild(els.err);
+    card.appendChild(mid);
 
     root.appendChild(bg);
     root.appendChild(mk('div', 'greet-veil'));
@@ -150,7 +152,7 @@
     a.addEventListener('playing', function () {
       started = true;
       if (els.play) { els.play.classList.add('on'); els.play.classList.add('locked'); }
-      icon('sound');
+      icon('none');
       if (els.err) els.err.style.display = 'none';
       markStarted();
       paint();
@@ -158,7 +160,7 @@
     // مفيش إيد للمستخدم على الصوت. لو المتصفح هو اللي وقفه (مكالمة، الشاشة اتقفلت)، الساعة بتقف معاه.
     a.addEventListener('pause', function () {
       if (els.play) els.play.classList.remove('on');
-      if (!done && !a.ended) { markPaused(); icon('sound'); }
+      if (!done && !a.ended) { markPaused(); }
     });
     a.addEventListener('timeupdate', function () { paint(); finish(); });
     a.addEventListener('loadedmetadata', paint);
@@ -191,7 +193,7 @@
     if (okNow() || a.currentTime > 0) {
       started = true;
       if (els.play) { els.play.classList.add('on'); els.play.classList.add('locked'); }
-      icon('sound');
+      icon('none');
       markStarted();
     }
   }
