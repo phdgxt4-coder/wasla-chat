@@ -254,10 +254,7 @@
   window.WaslaGate = { show: show, prime: prime };
   // الصفحة المستقلة بتشغّل نفسها من هنا، عشان مفيش أي احتمال إن السكربت يسبق تحميل الموديول
   if (document.documentElement.getAttribute('data-gate')) {
-    var boot = function () {
-      document.title = 'gate-boot';
-      show({}).then(function () { document.title = 'gate-shown'; }).catch(function (e) { document.title = 'gate-err'; });
-    };
+    var boot = function () { show({}); };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
   }
 })();
