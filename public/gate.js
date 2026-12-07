@@ -5,7 +5,7 @@
   'use strict';
   var au = null, root = null, gate = null, done = false, onDone = null, standalone = false;
   var started = false;
-  var CIRC = 2 * Math.PI * 60;
+  var CIRC = 2 * Math.PI * 104;
   var els = {};
 
   function mk(tag, cls, txt) { var n = document.createElement(tag); if (cls) n.className = cls; if (txt != null) n.textContent = txt; return n; }
@@ -23,6 +23,7 @@
   }
   // نفس اللمسة اللي أنشأت الحساب بتشغّل الصوت، عشان iOS مايعتبرهاش تشغيل تلقائي.
   function prime() {
+    ensureAnalyser();
     var a = audio();
     try { var p = a.play(); if (p && p.catch) p.catch(function () {}); } catch (e) { /* المتصفح ممكن يمنع */ }
   }
@@ -48,21 +49,104 @@
     post('/api/greeting/' + gate.id + '/pause');
   }
 
+  // محلل الصوت: بيدّي الدواير والموجة حركة حقيقية من المقطع نفسه. بيتفتح جوّه أول لمسة عشان iOS يسمح.
+  var actx = null, analyser = null, freq = null, srcNode = null, rafId = 0, lvl = 0;
+  function ensureAnalyser() {
+    if (actx) { if (actx.state === 'suspended') { try { actx.resume(); } catch (e) { /* ignore */ } } return; }
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try {
+      actx = new AC();
+      var a = audio();
+      srcNode = actx.createMediaElementSource(a);
+      analyser = actx.createAnalyser();
+      analyser.fftSize = 1024;
+      analyser.smoothingTimeConstant = 0.75;
+      srcNode.connect(analyser);
+      analyser.connect(actx.destination);
+      freq = new Uint8Array(analyser.frequencyBinCount);
+      if (actx.state === 'suspended') actx.resume();
+    } catch (e) { actx = null; analyser = null; }
+  }
+  function level() {
+    if (!analyser) return 0;
+    analyser.getByteFrequencyData(freq);
+    var sum = 0, n = 0;
+    for (var i = 2; i < 64; i++) { sum += freq[i]; n++; }
+    return n ? Math.min(1, (sum / n) / 150) : 0;
+  }
+  function stopLoop() { if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } }
+  function loop() {
+    rafId = 0;
+    if (!root) return;
+    var a = audio(), d = a.duration || 0, pos = a.currentTime || 0;
+    var p = d > 0 ? Math.min(1, pos / d) : 0;
+    lvl = lvl * 0.7 + level() * 0.3;
+    if (els.pulse) els.pulse.style.transform = 'scale(' + (1 + lvl * 0.09).toFixed(3) + ')';
+    if (els.halo) els.halo.style.opacity = String(0.30 + lvl * 0.55);
+    if (els.ring) els.ring.style.strokeDashoffset = String(CIRC * (1 - p));
+    if (els.bar) els.bar.style.width = (p * 100).toFixed(2) + '%';
+    if (els.dot) els.dot.style.left = (p * 100).toFixed(2) + '%';
+    if (els.wave) drawWave();
+    if (els.time) els.time.textContent = fmt(pos) + ' / ' + fmt(d || (gate && gate.durMs ? gate.durMs / 1000 : 0));
+    rafId = requestAnimationFrame(loop);
+  }
+  function startLoop() { if (!rafId && root) rafId = requestAnimationFrame(loop); }
+  function sizeWave() {
+    var cv = els.wave;
+    if (!cv) return;
+    var r = cv.getBoundingClientRect();
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.max(1, Math.round(r.width * dpr));
+    cv.height = Math.max(1, Math.round(r.height * dpr));
+    drawWave();
+  }
+  function drawWave() {
+    var cv = els.wave, ctx = cv.getContext('2d');
+    if (!ctx) return;
+    var w = cv.width, h = cv.height, mid = h / 2, bars = 56, step = w / bars;
+    ctx.clearRect(0, 0, w, h);
+    var grad = ctx.createLinearGradient(0, 0, w, 0);
+    grad.addColorStop(0, 'rgba(217,178,95,.15)');
+    grad.addColorStop(.22, 'rgba(233,212,154,.85)');
+    grad.addColorStop(.5, 'rgba(143,243,226,.95)');
+    grad.addColorStop(.78, 'rgba(233,212,154,.85)');
+    grad.addColorStop(1, 'rgba(217,178,95,.15)');
+    ctx.strokeStyle = grad; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    var data = freq, live = !!analyser;
+    for (var i = 0; i < bars; i++) {
+      var x = i * step + step / 2;
+      var v;
+      if (live) {
+        var idx = 2 + Math.floor(Math.pow(i / bars, 1.25) * 90);
+        v = (data[idx] || 0) / 255;
+      } else {
+        v = 0.08 + 0.05 * Math.sin(i * 0.7);
+      }
+      var amp = Math.max(1.5, Math.pow(v, 1.35) * (h * 0.46));
+      ctx.beginPath(); ctx.moveTo(x, mid - amp); ctx.lineTo(x, mid + amp); ctx.stroke();
+    }
+  }
+
   function paint() {
     var a = audio(), d = a.duration || 0, pos = a.currentTime || 0;
     var p = d > 0 ? Math.min(1, pos / d) : 0;
     if (els.ring) els.ring.style.strokeDashoffset = String(CIRC * (1 - p));
+    if (els.bar) els.bar.style.width = (p * 100).toFixed(2) + '%';
+    if (els.dot) els.dot.style.left = (p * 100).toFixed(2) + '%';
     if (els.time) els.time.textContent = fmt(pos) + ' / ' + fmt(d || (gate && gate.durMs ? gate.durMs / 1000 : 0));
   }
 
+  // أيقونة السماعة للزينة بس: مالهاش أي دوسة ولا بتكتم الصوت.
   function icon(kind) {
     if (!els.icon) return;
-    var d = 'M9 6.5v11l10-5.5z';
-    if (kind === 'none') d = '';
-    els.icon.setAttribute('d', d);
+    els.icon.innerHTML = '<path d="M4.5 10.2h3.2L12.6 6.4v11.2L7.7 13.8H4.5z" fill="currentColor" stroke="none"></path>' +
+      '<path d="M15.6 9.6a3.6 3.6 0 0 1 0 4.8"></path>' +
+      '<path d="M18.2 7.2a7.2 7.2 0 0 1 0 9.6"></path>';
   }
 
   function close() {
+    stopLoop();
     var r = root;
     root = null;
     if (r) { r.classList.remove('in'); setTimeout(function () { r.remove(); }, 340); }
@@ -103,43 +187,90 @@
     bg.appendChild(vid);
 
     var NS = 'http://www.w3.org/2000/svg';
-    var card = mk('div', 'greet-card');
-    var svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 132 132'); svg.setAttribute('class', 'greet-ring'); svg.setAttribute('aria-hidden', 'true');
-    var c1 = document.createElementNS(NS, 'circle');
-    c1.setAttribute('cx', '66'); c1.setAttribute('cy', '66'); c1.setAttribute('r', '60'); c1.setAttribute('class', 'ring-bg');
-    var c2 = document.createElementNS(NS, 'circle');
-    c2.setAttribute('cx', '66'); c2.setAttribute('cy', '66'); c2.setAttribute('r', '60'); c2.setAttribute('class', 'ring-fg');
-    c2.style.strokeDasharray = String(CIRC);
-    c2.style.strokeDashoffset = String(CIRC);
-    svg.appendChild(c1); svg.appendChild(c2); els.ring = c2;
+    var card = mk('div', 'greet-card neon');
+    // نقشة فوق في النص وزوايا دهبية: الإطار النيون اللي في الصورة اللي بعتها.
+    card.appendChild(mk('span', 'neon-notch'));
+    ['tl', 'tr', 'bl', 'br'].forEach(function (c) {
+      var cor = mk('span', 'neon-corner ' + c);
+      cor.appendChild(mk('i')); cor.appendChild(mk('i'));
+      card.appendChild(cor);
+    });
+    card.appendChild(mk('span', 'greet-kicker', 'وصلة'));
+    // العنوان: النص اللي بيتحدد من لوحة التحكم وقت إرسال التحية، والافتراضي لو مفيش.
+    card.appendChild(mk('h1', 'greet-title', (g.title && String(g.title).trim()) || 'دي تحية لعمك مورا'));
+
+    var stage = mk('div', 'greet-stage');
+    var orb = document.createElementNS(NS, 'svg');
+    orb.setAttribute('viewBox', '0 0 300 300'); orb.setAttribute('class', 'greet-orb'); orb.setAttribute('aria-hidden', 'true');
+    var defs = document.createElementNS(NS, 'defs');
+    defs.innerHTML = '<linearGradient id="gTeal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a9f6ea"/><stop offset=".55" stop-color="#43ccb9"/><stop offset="1" stop-color="#1f8d84"/></linearGradient>' +
+      '<linearGradient id="gGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6e6b8"/><stop offset="1" stop-color="#c9a557"/></linearGradient>';
+    orb.appendChild(defs);
+    var pulse = document.createElementNS(NS, 'g');
+    pulse.setAttribute('class', 'orb-pulse');
+    function ring(r, stroke, w, dash, op, cls) {
+      var c = document.createElementNS(NS, 'circle');
+      c.setAttribute('cx', '150'); c.setAttribute('cy', '150'); c.setAttribute('r', String(r));
+      c.setAttribute('fill', 'none'); c.setAttribute('stroke', stroke); c.setAttribute('stroke-width', String(w));
+      if (dash) c.setAttribute('stroke-dasharray', dash);
+      if (op != null) c.setAttribute('opacity', String(op));
+      if (cls) c.setAttribute('class', cls);
+      return c;
+    }
+    pulse.appendChild(ring(140, 'rgba(143,243,226,.14)', 1));
+    pulse.appendChild(ring(126, 'rgba(67,204,185,.35)', 1.2, '2 8'));
+    pulse.appendChild(ring(112, 'url(#gTeal)', 1.8, null, .45, 'orb-halo'));
+    pulse.appendChild(ring(92, 'url(#gGold)', 1.1, '1 9', .8));
+    pulse.appendChild(ring(74, 'rgba(143,243,226,.28)', 1));
+    // شرطات دهبية حوالين الدواير
+    for (var t = 0; t < 48; t++) {
+      var ang = (t / 48) * Math.PI * 2, r1 = 132, r2 = (t % 4 === 0) ? 137 : 134.5;
+      var ln = document.createElementNS(NS, 'line');
+      ln.setAttribute('x1', String(150 + Math.cos(ang) * r1)); ln.setAttribute('y1', String(150 + Math.sin(ang) * r1));
+      ln.setAttribute('x2', String(150 + Math.cos(ang) * r2)); ln.setAttribute('y2', String(150 + Math.sin(ang) * r2));
+      ln.setAttribute('stroke', 'url(#gGold)'); ln.setAttribute('stroke-width', (t % 4 === 0) ? '1.6' : '1'); ln.setAttribute('opacity', (t % 4 === 0) ? '.85' : '.45');
+      pulse.appendChild(ln);
+    }
+    orb.appendChild(pulse);
+    var prog = document.createElementNS(NS, 'circle');
+    prog.setAttribute('cx', '150'); prog.setAttribute('cy', '150'); prog.setAttribute('r', '104');
+    prog.setAttribute('fill', 'none'); prog.setAttribute('stroke', 'url(#gTeal)'); prog.setAttribute('stroke-width', '2.6');
+    prog.setAttribute('stroke-linecap', 'round'); prog.setAttribute('transform', 'rotate(-90 150 150)');
+    prog.setAttribute('class', 'ring-fg');
+    prog.style.strokeDasharray = String(CIRC);
+    prog.style.strokeDashoffset = String(CIRC);
+    orb.appendChild(prog);
+    els.ring = prog; els.pulse = pulse; els.halo = pulse.querySelector('.orb-halo');
+
+    var wave = document.createElement('canvas');
+    wave.className = 'greet-wave';
+    els.wave = wave;
 
     var playBtn = mk('button', 'greet-play');
     playBtn.type = 'button';
     playBtn.setAttribute('aria-label', 'شغّل التحية');
     var ico = document.createElementNS(NS, 'svg');
     ico.setAttribute('viewBox', '0 0 24 24'); ico.setAttribute('aria-hidden', 'true');
-    var path = document.createElementNS(NS, 'path');
-    path.setAttribute('d', 'M9 6.5v11l10-5.5z');
-    ico.appendChild(path);
     playBtn.appendChild(ico);
-    els.play = playBtn; els.icon = path;
+    els.play = playBtn; els.icon = ico;
+    icon('speaker');
 
-    var player = mk('div', 'greet-player');
-    player.appendChild(svg); player.appendChild(playBtn);
+    stage.appendChild(orb); stage.appendChild(wave); stage.appendChild(playBtn);
+    card.appendChild(stage);
+
     els.time = mk('div', 'greet-time', '0:00 / ' + fmt((g.durMs || 21000) / 1000));
     els.time.setAttribute('dir', 'ltr');
+    card.appendChild(els.time);
+
+    var bar = mk('div', 'greet-bar');
+    els.bar = mk('div', 'greet-bar-fill');
+    els.dot = mk('div', 'greet-bar-dot');
+    bar.appendChild(els.bar); bar.appendChild(els.dot);
+    card.appendChild(bar);
+
     els.err = mk('div', 'greet-err');
     els.err.style.display = 'none';
-
-    // الكارت اتشال: الفيديو هو الخلفية واللي فوقه سطر واحد بس، والحلقة بتوريك لحد فين وصلت.
-    card.classList.add('bare');
-    card.appendChild(mk('h1', 'greet-title', g.title || 'دي تحية لعمك مورا'));
-    var mid = mk('div', 'greet-mid');
-    mid.appendChild(player);
-    mid.appendChild(els.time);
-    mid.appendChild(els.err);
-    card.appendChild(mid);
+    card.appendChild(els.err);
 
     root.appendChild(bg);
     root.appendChild(mk('div', 'greet-veil'));
@@ -180,6 +311,7 @@
       e.preventDefault();
       e.stopPropagation();
       if (done || started) return;
+      ensureAnalyser();
       tryPlay();
     });
     window.addEventListener('pagehide', function () { if (started && !done) markPaused(); });
@@ -188,6 +320,9 @@
       if (started && !done && a.paused && !a.ended) tryPlay();
     });
 
+    sizeWave();
+    window.addEventListener('resize', sizeWave);
+    startLoop();
     paint();
     // لو الصوت بدأ من نفس لمسة التسجيل، البوابة بتترسم والصوت شغال أصلاً، فبنختم من غير ما نستنى حدث playing تاني.
     if (okNow() || a.currentTime > 0) {
