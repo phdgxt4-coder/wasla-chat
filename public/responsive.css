@@ -49,31 +49,33 @@
   }
 }
 
-#openSettings,
-#app #openSettings {
-  min-height: var(--touch, 44px) !important;
-}
+@media (max-width: 1279px) {
+  #openSettings,
+  #app #openSettings {
+    min-height: var(--touch, 44px) !important;
+  }
 
-#auth #forgotBtn,
-#auth #switchBtn,
-#auth #togglePass,
-#togglePass {
-  min-height: var(--touch, 44px) !important;
-  display: inline-flex !important;
-  align-items: center;
-}
-#auth #togglePass,
-#togglePass {
-  min-width: var(--touch, 44px) !important;
-  justify-content: center;
+  #auth #forgotBtn,
+  #auth #switchBtn,
+  #auth #togglePass,
+  #togglePass {
+    min-height: var(--touch, 44px) !important;
+    display: inline-flex !important;
+    align-items: center;
+  }
+  #auth #togglePass,
+  #togglePass {
+    min-width: var(--touch, 44px) !important;
+    justify-content: center;
+  }
+  #auth #rememberRow,
+  #rememberRow {
+    min-height: var(--touch, 44px);
+    align-items: center;
+  }
 }
 #auth #forgotBtn.hidden {
   display: none !important;
-}
-#auth #rememberRow,
-#rememberRow {
-  min-height: var(--touch, 44px);
-  align-items: center;
 }
 
 /* المرحلة 5: RTL وإمكانية الوصول.
