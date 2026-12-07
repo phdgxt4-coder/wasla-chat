@@ -564,6 +564,14 @@
 - لسه مفتوح: الزرار العايم «+» — اللي في الشات فعلًا هو `#attachBtn` (مدخل المرفقات) مش زرار نشر، فالسؤال راح للمالك قبل ما يتخفي.
 - التنظيف: حسابات الإنتاج (look31979, grpa911, grpb911) اتحذفت، وكل واحد ريلوجينه 401.
 
+## علامات القراية في الجروبات (aee5e33)
+- نفس منطق الفردي بالظبط على نفس الجدول المخزّن: `group_reads(user_id, group_id, last_message_id)`. اتضاف `readUpToFor(groupId,userId)` = أقل مؤشر قراية بين باقي الأعضاء، وبيتبعت مع `GET /api/groups/:id/messages` زي `readUpTo` في الفردي.
+- `POST /api/groups/:id/read` بقى يبعت `{type:'group_read', groupId, by, upTo}` لباقي الأعضاء على السوكت، فعلامة اللي بعت بتتغيّر في نفس اللحظة.
+- الكلاينت (`groups.js`): ساعة ◷ وهي بتتبعت، ✓ اتبعتت، ✓✓ لما كل الأعضاء يقرروا (نفس `.tick` المستخدم في الفردي ونفس الألوان، و`✓✓` بلون غامق يبان على الفقاعة الذهبية). مفيش أي لمس للستايل المعتمد.
+- إثبات محلي بـ3 حسابات: بعد الإرسال ✓، وبعد ما B فتح بس فضلت ✓ (لأن C لسه)، وبعد ما C فتح كمان بقت ✓✓.
+- إثبات لايف على الإنتاج بحسابين (rra921/rrb921): 390 قبل القراية ✓ (`cloud-browser-20261207-111152.png`)، وبعد ما الطرف التاني فتح الجروب ✓✓ على 390 (`-111228.png`) و768 (`-111236.png`).
+- التنظيف: الحسابين اتحذفوا وريلوجينهم 401.
+
 ## Next
 - The app shows "بنعيد الاتصال…" right after the gate closes on a brand-new account (seen on one run, not on the last).
 - Session persistence, then the four errors (reels playback, read receipts, dead first tap on signup, crop/gallery round-trip), watermark frames, reels admin panel at 390, resumable chunked upload, docs audit.
