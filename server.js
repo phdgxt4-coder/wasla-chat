@@ -617,7 +617,13 @@ app.get('/healthz', async (req, res) => {
   // The build id is public on purpose: the repo is public anyway, and it lets anyone confirm which
   // commit is actually serving. Railway sets RAILWAY_GIT_COMMIT_SHA on every deploy.
   const BUILD = String(process.env.RAILWAY_GIT_COMMIT_SHA || '').slice(0, 12) || null;
-  if (req.query.diag !== '1') return res.json({ ok: true, build: BUILD });
+  if (req.query.diag !== '1') {
+    // حالة البريد العامة: اسم المزوّد وكود آخر خطأ ووقته — من غير أي مفتاح ولا نص الرسالة ولا عنوان.
+    // محتاجة تبان من غير تسجيل دخول أدمن عشان أي حد يقدر يقول ليه الكود مش بيوصل.
+    let mailState = null;
+    try { const e = mail.lastError() || {}; mailState = { mode: mail.mode(), lastCode: e.code || null, lastAt: e.at || null }; } catch (_) {}
+    return res.json({ ok: true, build: BUILD, mail: mailState });
+  }
   const me = currentUser(req);
   if (!me) return res.status(401).json({ error: 'not_signed_in' });
   // The panel authorises ADMIN_USERS; diagnostics must accept the same people, or the owner
