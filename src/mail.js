@@ -1,7 +1,8 @@
 'use strict';
 // Sends the 6-digit codes. Four ways, first one that is configured wins:
 //   1. HTTPS APIs (work on hosts that block SMTP such as Railway), first configured wins:
-//      Brevo: BREVO_API_KEY + MAIL_FROM | SendGrid: SENDGRID_API_KEY + MAIL_FROM | SMTP2GO: SMTP2GO_API_KEY + MAIL_FROM
+//      Brevo: BREVO_API_KEY + MAIL_FROM | SendGrid: SENDGRID_API_KEY + MAIL_FROM
+//      SMTP2GO: SMTP2GO_API_KEY + MAIL_FROM | Mailjet: MAILJET_API_KEY + MAILJET_SECRET_KEY + MAIL_FROM
 //   2. Any SMTP server: SMTP_HOST + SMTP_USER + SMTP_PASS (SMTP_PORT default 587, MAIL_FROM optional)
 //   3. Gmail SMTP with an app password: GMAIL_USER + GMAIL_APP_PASSWORD (older setting, kept working)
 //   4. Console: the code is written to the server log (local testing only)
@@ -14,6 +15,7 @@ const BREVO_TIMEOUT_MS = 12000;
 // مزوّدان بديلان بالـAPI على HTTPS: بيقبلوا مرسل واحد موثّق من غير دومين، ومحتاجين مفتاح واحد بس.
 const SENDGRID_URL = 'https://api.sendgrid.com/v3/mail/send';
 const SMTP2GO_URL = 'https://api.smtp2go.com/v3/email/send';
+const MAILJET_URL = 'https://api.mailjet.com/v3.1/send';
 const API_TIMEOUT_MS = 12000;
 
 const transports = {};
@@ -29,6 +31,9 @@ function sendgridConfigured() {
 function smtp2goConfigured() {
   return !!(process.env.SMTP2GO_API_KEY && process.env.MAIL_FROM);
 }
+function mailjetConfigured() {
+  return !!(process.env.MAILJET_API_KEY && process.env.MAILJET_SECRET_KEY && process.env.MAIL_FROM);
+}
 function smtpConfigured() {
   return !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
 }
@@ -36,7 +41,7 @@ function gmailConfigured() {
   return !!(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD);
 }
 function configured() {
-  return brevoConfigured() || sendgridConfigured() || smtp2goConfigured() || smtpConfigured() || gmailConfigured();
+  return brevoConfigured() || sendgridConfigured() || smtp2goConfigured() || mailjetConfigured() || smtpConfigured() || gmailConfigured();
 }
 // Which sender a code would use right now: 'brevo', 'smtp', 'gmail' or 'console'.
 function mode() {
@@ -46,11 +51,13 @@ function mode() {
   if (forced === 'brevo' && brevoConfigured()) return 'brevo';
   if (forced === 'sendgrid' && sendgridConfigured()) return 'sendgrid';
   if (forced === 'smtp2go' && smtp2goConfigured()) return 'smtp2go';
+  if (forced === 'mailjet' && mailjetConfigured()) return 'mailjet';
   if (forced === 'smtp' && smtpConfigured()) return 'smtp';
   if (forced === 'gmail' && gmailConfigured()) return 'gmail';
   if (brevoConfigured()) return 'brevo';
   if (sendgridConfigured()) return 'sendgrid';
   if (smtp2goConfigured()) return 'smtp2go';
+  if (mailjetConfigured()) return 'mailjet';
   if (smtpConfigured()) return 'smtp';
   if (gmailConfigured()) return 'gmail';
   return 'console';
@@ -141,6 +148,18 @@ async function sendSendgrid({ to, subject, text, html }) {
     content: [{ type: 'text/plain', value: text }].concat(html ? [{ type: 'text/html', value: html }] : []),
   }, 'sendgrid');
 }
+async function sendMailjet({ to, subject, text, html }) {
+  const auth = Buffer.from(process.env.MAILJET_API_KEY + ':' + process.env.MAILJET_SECRET_KEY).toString('base64');
+  return postJson(MAILJET_URL, { authorization: 'Basic ' + auth }, {
+    Messages: [{
+      From: { Email: process.env.MAIL_FROM, Name: 'وصلة' },
+      To: [{ Email: to }],
+      Subject: subject,
+      TextPart: text,
+      HTMLPart: html || undefined,
+    }],
+  }, 'mailjet');
+}
 async function sendSmtp2go({ to, subject, text, html }) {
   return postJson(SMTP2GO_URL, {}, {
     api_key: process.env.SMTP2GO_API_KEY,
@@ -198,6 +217,10 @@ async function deliverInner({ to, subject, text, html, onConsole }) {
   if (m === 'smtp2go') {
     await sendSmtp2go({ to, subject, text, html });
     return 'smtp2go';
+  }
+  if (m === 'mailjet') {
+    await sendMailjet({ to, subject, text, html });
+    return 'mailjet';
   }
   if (m === 'smtp' || m === 'gmail') {
     const from = m === 'smtp'
