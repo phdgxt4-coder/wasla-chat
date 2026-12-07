@@ -856,7 +856,6 @@ function setConn(state) {
   S.connection = state;
   const s = $('#conn');
   s.textContent = state === 'online' ? '' : state === 'reconnecting' ? 'بنعيد الاتصال…' : 'بنتصل…';
-  if (state === 'connecting') s.textContent = 'بنتصل…';
   s.classList.toggle('show', state !== 'online');
   if (S.chat) renderChatHead();
 }
