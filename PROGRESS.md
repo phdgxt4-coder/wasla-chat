@@ -459,3 +459,16 @@
 - The frame is the chat area's own aspect ratio, and the render uses the same geometry function (`WaslaCrop.geom`) as the preview, so what is framed is what lands.
 - Chat stores the crop in the encrypted wallpaper payload (`w.c` + `w.ar`); groups store it in a new `chat_groups.wallpaper_crop` column, validated server-side (z 1-3, x/y 0-1, ar 0.05-20), cleared whenever the wallpaper is a preset or removed.
 - Verified at 390: the sheet renders the crop section and the geometry paints a real frame at 160% zoom and an offset centre (`/downloads/cloud-browser-20261206-234813.png`). Not yet exercised: picking a photo through the gallery input, saving, and seeing the crop on the peer's side; and the group crop save round-trip.
+
+## Gate back to the card design (c8363ff, bd56f73, c3cdab2, f770b70)
+- Owner changed his mind on his own gate file: the card design from 01:38 is the only gate now. Dark glass card over the de-watermarked fire clip (`public/gate/fire.mp4`, 480w, 3.85 MB, encoded from `gate-fire.mp4`), muted and looping behind the veil. His scene cycler, the audio-reactive layers, the particles, the waveform panel and the scene randomness are out; his HTML file and the clip stay in the repo, unwired.
+- Live at 390 (`/downloads/cloud-browser-20261207-002050.png`) and 360 (`-001653.png`). Server lock, the signup-tap audio start, the standalone page and the timer-from-playback are unchanged.
+- Bug fixed: when the audio began on the signup tap, the gate never got a start stamp, so every completion returned `not_started` and the gate stayed up after the song ended. The mount now stamps when the audio is already playing.
+- Bug fixed: the sign-up form could submit natively before `app.js` was wired, which put the password in the URL. `onsubmit="return false"` on `#authForm` closes that.
+- No pause control: after the first tap the ring is progress only (`pointer-events:none`, static speaker glyph). The server counts listened time (`greetings.heard_ms` plus `started_at`), with a new `/pause` that banks the heard time and a `/start` that resumes it, so an interruption outside the user's control stops the clock too. Verified live: start, 3s, pause, complete -> `not_finished`; resume, 19s, complete -> `ok`.
+- Full playthrough re-verified on production after the change: 21s, gate closes by itself, app opens.
+
+## Next
+- The app shows "بنعيد الاتصال…" right after the gate closes on a brand-new account (seen on one run, not on the last).
+- Session persistence, then the four errors (reels playback, read receipts, dead first tap on signup, crop/gallery round-trip), watermark frames, reels admin panel at 390, resumable chunked upload, docs audit.
+- Cleanup: greetprobe1, gateprobe2 (211), gateprobe3, amr6probe (213), amr7probe (214), amr9probe, amr11probe, amr13probe, amr14probe. amr10probe never got created.
