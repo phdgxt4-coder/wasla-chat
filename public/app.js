@@ -304,9 +304,10 @@ const idb = {
   del: key => idb.run('readwrite', s => s.delete(key)),
 };
 
+const readCursors = window.WaslaReadCursors.create();
 const S = {
   me: null, meKeys: null, timers: new Map(), ctx: null, priv: null, contacts: [], contactInfo: new Map(),
-  chat: null, readUpTo: 0, msgs: new Map(), loaded: new Set(), byId: new Map(), peerPub: new Map(), shared: new Map(),
+  chat: null, readUpTo: 0, readCursors, msgs: new Map(), loaded: new Set(), byId: new Map(), peerPub: new Map(), shared: new Map(),
   pinnedByPeer: new Map(), pinnedMsgByPeer: new Map(),
   typingUntil: 0, typingFrom: null, typingActive: false, typingStopTimer: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], online: new Set(), connection: 'offline', historyBusy: new Set(), noMore: new Set(), chatOpenedAt: 0,
   feed: [], feedMore: true, feedBusy: false, feedScope: 'all', feedSeq: 0, chatFilter: 'all', openComments: new Set(), profileUser: null,
@@ -960,7 +961,10 @@ function onEvent(d) {
     case 'deleted': onDeletedEvent(d.msg); break;
     case 'reaction': onReactionEvent(d); break;
     case 'read':
-      if (d.by && d.by === S.chat && d.upTo) { S.readUpTo = Math.max(S.readUpTo || 0, d.upTo); paintTicks(); }
+      if (d.by && d.upTo) {
+        const upTo = S.readCursors.advance(d.by, d.upTo);
+        if (d.by === S.chat) { S.readUpTo = upTo; paintTicks(); }
+      }
       break;
     case 'timer': onTimerEvent(d); break;
     case 'gone': onGone(d); break;
@@ -1149,6 +1153,7 @@ function openChat(peer) {
   clearCtx();
   stopTyping(true);
   S.chat = peer;
+  S.readUpTo = S.readCursors.get(peer);
   S.chatOpenedAt = Date.now();
   S.typingUntil = 0;
   const info = S.contactInfo.get(peer);
@@ -1199,7 +1204,10 @@ async function loadHistory(peer) {
     S.msgs.set(peer, list.concat(local));
     S.loaded.add(peer);
     if (r.timer !== undefined) S.timers.set(peer, r.timer);
-    if (r.readUpTo !== undefined) S.readUpTo = Number(r.readUpTo) || 0;
+    if (r.readUpTo !== undefined) {
+      const upTo = S.readCursors.advance(peer, r.readUpTo);
+      if (S.chat === peer) S.readUpTo = upTo;
+    }
     S.pinnedByPeer.set(peer, r.pinned && r.pinned.id ? r.pinned.id : null);
     S.pinnedMsgByPeer.set(peer, r.pinned || null);
     if (S.chat === peer) setTimerUi();

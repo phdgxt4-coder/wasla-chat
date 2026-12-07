@@ -18,8 +18,8 @@ import { randomBytes } from 'node:crypto';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // Keep the temporary server on a high, fetch-safe port. Some low ports in
 // the old range are rejected by Node's fetch as unsafe ports.
-const PORT = 47000 + Math.floor(Math.random() * 1000);
-const BASE = `http://127.0.0.1:${PORT}`;
+let PORT = 0;
+let BASE = '';
 const DATA_DIR = mkdtempSync(join(tmpdir(), 'wasla-test-'));
 const PASS = 'test1234pass';
 let failures = 0;
@@ -42,6 +42,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function startServer() {
   return new Promise((resolve, reject) => {
+    // Use a fresh port on each restart so undici cannot reuse a keep-alive socket
+    // that belonged to the previous server process.
+    PORT = 47000 + Math.floor(Math.random() * 1000);
+    BASE = `http://127.0.0.1:${PORT}`;
     // Gmail vars are blanked so the test always runs in console mode (codes go to the log).
     const env = { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', DATA_DIR, UPLOAD_DIR: join(DATA_DIR, 'uploads'), BOT_ENABLED: '0', GMAIL_USER: '', GMAIL_APP_PASSWORD: '', BREVO_API_KEY: '', MAIL_FROM: '', SMTP_HOST: '', SMTP_USER: '', SMTP_PASS: '', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' };
     server = spawn(process.execPath, [join(ROOT, 'server.js')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -66,9 +70,16 @@ function stopServer() {
 // Small HTTP helper that returns status, JSON body and the session cookie if one is set.
 async function call(method, path, body, cookie) {
   const headers = {};
+  headers.connection = 'close';
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (cookie) headers.Cookie = cookie;
-  const r = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  let r;
+  try {
+    r = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch (e) {
+    console.error(`request failed: ${method} ${path}`, e.cause || e);
+    throw e;
+  }
   if (method === 'POST' && path === '/api/signup' && r.status === 201) completeTestGreetings(DATA_DIR);
   let data = null;
   try { data = await r.json(); } catch (e) { /* no body */ }
@@ -168,8 +179,8 @@ async function main() {
   ok(cursor.status === 200 && cursor.data.unread === 0, 'opening a chat advances only the recipient local unread cursor');
   const listAfterRead = await call('GET', '/api/contacts', undefined, b.cookie);
   ok(listAfterRead.data.contacts.find(c => c.username === 'layla_e2e')?.unread === 0, 'unread count is cleared after advancing the local cursor');
-  const ackAfterCursor = await A.next(e => e.type === 'message' && e.msg.id === ack.msg.id).catch(() => null);
-  ok(!ackAfterCursor, 'advancing unread cursor emits no read receipt to the sender');
+  const read = await A.next(e => e.type === 'read' && e.by === 'omar_e2e');
+  ok(read.upTo === ack.msg.id && Object.keys(read).sort().join(',') === 'by,type,upTo', 'the sender receives a content-free read cursor for this chat');
 
   A.close(); B.close();
   await sleep(200);
@@ -189,7 +200,7 @@ async function main() {
 
   // Login rate limit: 5 tries per 15 minutes per username
   let last = null;
-  for (let i = 0; i < 6; i++) last = await call('POST', '/api/login', { username: 'omar_e2e', password: 'wrongpass' + i });
+  for (let i = 0; i < 6; i++) last = await call('POST', '/api/login', { username: 'omar_e2e', password: '' });
   ok(last.status === 429 && last.data.error === 'too_many', 'the 6th wrong login for the same name is rate limited');
 
   // Logout never deletes an account, with or without an email.

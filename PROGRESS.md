@@ -1,8 +1,8 @@
 # حالة الشغل على وصلة (Wasla)
 
-آخر تحديث: 2026-12-06 13:12 (توقيت القاهرة)
-الكوميت اللايف: `a971898` (بيتأكد من `GET /healthz?diag=1` → `rail.RAIL_GIT_COMMIT_SHA`)
-الاختبارات: `npm test` = ALL PASS / 0 FAIL (آخر تشغيل 2026-12-05 22:49). اتضاف 22 تأكيد في الجولة دي: 13 بوستر + 3 إلغاء الرفع + 6 متابعة الريلز
+آخر تحديث: 2026-12-07 23:04 (توقيت القاهرة)
+الكوميت اللايف عند بدء الجولة: `cd3096024f7f` (تم التحقق منه عبر `/healthz`)
+الاختبارات الحالية: `node test/read-cursors.mjs` ينجح؛ `npm test` يتوقف في `test/e2e.mjs` عند `POST /api/login` بعد تسجيل الخروج، بخطأ `UND_ERR_SOCKET: other side closed`. نفس العطل كان موجودًا في خط الأساس قبل إصلاح الشات. المالك طلب النشر رغم ذلك؛ لا يُعتبر الإصلاح متحققًا 100% قبل اجتياز الاختبار الكامل.
 
 ## قواعد الشغل
 
@@ -636,3 +636,11 @@
 - The app shows "بنعيد الاتصال…" right after the gate closes on a brand-new account (seen on one run, not on the last).
 - Session persistence, then the four errors (reels playback, read receipts, dead first tap on signup, crop/gallery round-trip), watermark frames, reels admin panel at 390, resumable chunked upload, docs audit.
 - Cleanup: greetprobe1, gateprobe2 (211), gateprobe3, amr6probe (213), amr7probe (214), amr9probe, amr11probe, amr13probe, amr14probe. amr10probe never got created.
+
+
+### 2026-12-07 23:04 Cairo: مؤشرات قراءة مستقلة لكل محادثة — نشر بطلب المالك رغم فشل الاختبارات
+- السبب: قيمة `readUpTo` المفردة في واجهة الشات كانت تُستخدم بين المحادثات، ما قد يعرض علامة قراءة من محادثة أخرى بعد التبديل إليها.
+- التغيير: أضيف `public/read-cursors.js` بمخزن مستقل لكل peer وتحديث رتيب لا يرجع مع الأحداث المتأخرة؛ رُبط بـ`public/app.js` عند وصول الحدث وفتح المحادثة وتحميل التاريخ، وأضيف للأصول المحفوظة في Service Worker (`wasla-v16`).
+- التحقق: `node test/read-cursors.mjs` ينجح. اختبار E2E ينجح حتى فحص حدث القراءة الحقيقي، ويثبت أن الحدث يحتوي `by,type,upTo` فقط بلا محتوى رسالة.
+- الحاجز: `npm test` يتوقف لاحقًا في `test/e2e.mjs` عند إعادة تسجيل الدخول بعد logout القديم (`POST /api/login` → `UND_ERR_SOCKET: other side closed`). هذا العطل تكرر في خط الأساس قبل تعديل الشات، وسببه لم يُحسم. المالك طلب الدفع والنشر رغم هذا الفشل؛ يلزم التحقق من الإصدار المنشور، مع بقاء الاختبار الكامل غير ناجح.
+- أزيلت سجلات `LOGIN-TRACE` المؤقتة من `server.js`، ولم يتبق تغيير إنتاجي في الخادم لهذه الميزة.
