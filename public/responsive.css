@@ -12,13 +12,13 @@
   #photoBtn,
   .mic,
   .send {
-    min-width: var(--touch) !important;
-    min-height: var(--touch) !important;
+    min-width: var(--touch, 44px) !important;
+    min-height: var(--touch, 44px) !important;
   }
   .icon-btn,
   #app .icon-btn {
-    width: var(--touch) !important;
-    height: var(--touch) !important;
+    width: var(--touch, 44px) !important;
+    height: var(--touch, 44px) !important;
   }
 
   #app .seg button,
@@ -35,7 +35,7 @@
   #app button[data-etab],
   #app button[data-efilter],
   #app #savedOpen {
-    min-height: var(--touch) !important;
+    min-height: var(--touch, 44px) !important;
   }
 }
 
@@ -51,20 +51,20 @@
 
 #openSettings,
 #app #openSettings {
-  min-height: var(--touch) !important;
+  min-height: var(--touch, 44px) !important;
 }
 
 #auth #forgotBtn,
 #auth #switchBtn,
 #auth #togglePass,
 #togglePass {
-  min-height: var(--touch) !important;
+  min-height: var(--touch, 44px) !important;
   display: inline-flex !important;
   align-items: center;
 }
 #auth #togglePass,
 #togglePass {
-  min-width: var(--touch) !important;
+  min-width: var(--touch, 44px) !important;
   justify-content: center;
 }
 #auth #forgotBtn.hidden {
@@ -72,7 +72,7 @@
 }
 #auth #rememberRow,
 #rememberRow {
-  min-height: var(--touch);
+  min-height: var(--touch, 44px);
   align-items: center;
 }
 
