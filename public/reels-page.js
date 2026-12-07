@@ -58,6 +58,8 @@ function reelHtml(p,idx){
   var av=a.avatar?'<img src="'+esc(a.avatar)+'" alt="">':esc(nm.charAt(0));
   return '<section class="reel" data-i="'+idx+'" data-f="'+(fol?1:0)+'" data-pid="'+p.id+'">'+
     '<video data-src="'+esc(p.video)+'" loop playsinline preload="none"></video>'+
+    '<div class="player-state" role="status" aria-live="polite" aria-atomic="true"><span class="player-spinner"></span><span class="player-message">جارٍ تحميل الفيديو…</span><button type="button" data-a="retry" aria-label="إعادة محاولة تشغيل الفيديو">إعادة المحاولة</button></div>'+
+    '<div class="player-time" aria-hidden="true"></div>'+
     '<div class="shade"></div><div class="flash"></div>'+
     '<div class="rail">'+
       '<div class="av'+(fol?" fol":"")+'"><div class="pic">'+av+'</div>'+
@@ -74,7 +76,7 @@ function reelHtml(p,idx){
       '<div class="cap" data-a="more">'+tagsOf(p.body||"")+'</div>'+
       '<button class="capmore" data-a="more">عرض المزيد</button>'+
       '<div class="music">'+I.nt+'<span>'+esc(music)+'</span></div></div>'+
-    '<div class="bar"><i></i></div></section>';
+    '<div class="bar" role="progressbar" aria-label="تقدم الفيديو" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div></section>';
 }
 function paint(list,tts){
   list=list||[];tts=tts||[];
@@ -107,6 +109,28 @@ function ttLoad(i,auto){
   var src=f.dataset.src+(auto?'&autoplay=1':'&autoplay=0');
   if(f.getAttribute('src')!==src)f.setAttribute('src',src);
 }
+function playerState(v,type){
+  var r=v&&v.closest('.reel'),box=r&&r.querySelector('.player-state');if(!box)return;
+  box.classList.toggle('loading',type==='loading');box.classList.toggle('error',type==='error');
+  var msg=box.querySelector('.player-message');if(msg)msg.textContent=type==='error'?'مش قادرين نشغّل الفيديو.':'جارٍ تحميل الفيديو…';
+}
+function timeText(value){
+  var n=Number(value);if(!Number.isFinite(n)||n<0)return'0:00';
+  var sec=Math.floor(n);return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+}
+function updateProgress(v){
+  var r=v&&v.closest('.reel');if(!r||Number(r.dataset.i)!==active)return;
+  var duration=Number(v.duration),current=Number(v.currentTime)||0;
+  var ratio=Number.isFinite(duration)&&duration>0?Math.max(0,Math.min(1,current/duration)):0;
+  var bar=r.querySelector('.bar'),fill=bar&&bar.querySelector('i');
+  if(fill)fill.style.transform='scaleX('+ratio+')';
+  if(bar){bar.setAttribute('aria-valuenow',String(Math.round(ratio*100)));bar.setAttribute('aria-valuetext',timeText(current)+' / '+timeText(duration))}
+  var label=r.querySelector('.player-time');if(label){label.textContent=timeText(current)+' / '+timeText(duration);label.classList.toggle('show',Number.isFinite(duration)&&duration>0)}
+}
+['loadstart','waiting','stalled'].forEach(function(name){feed.addEventListener(name,function(e){if(e.target&&e.target.tagName==='VIDEO')playerState(e.target,'loading')},true)});
+['loadeddata','canplay','playing'].forEach(function(name){feed.addEventListener(name,function(e){if(e.target&&e.target.tagName==='VIDEO')playerState(e.target,'ready')},true)});
+feed.addEventListener('error',function(e){if(e.target&&e.target.tagName==='VIDEO')playerState(e.target,'error')},true);
+feed.addEventListener('timeupdate',function(e){if(e.target&&e.target.tagName==='VIDEO')updateProgress(e.target)},true);
 function prime(i){
   // بنطلب الفيديو اللي بيتفرج عليه واللي جنبه بس. قبل كده الـ30 كلهم كانوا بيطلبوا مع بعض،
   // وعلى نت ضعيف (3G) الطلبات كانت بتزحم بعضها والفيديو الظاهر نفسه ماكانش بيوصل.
@@ -115,8 +139,8 @@ function prime(i){
     var j=+rs[k].dataset.i,v=rs[k].querySelector("video"),fr=rs[k].querySelector("iframe");
     if(fr){if(Math.abs(j-i)<=1)ttLoad(j,j===i);else fr.removeAttribute("src");continue}
     if(!v)continue;
-    if(Math.abs(j-i)<=1){if(!v.getAttribute("src")&&v.dataset.src){v.preload="auto";v.setAttribute("src",v.dataset.src)}}
-    else if(v.getAttribute("src")){try{v.pause()}catch(e){}}
+    if(Math.abs(j-i)<=1){if(!v.getAttribute("src")&&v.dataset.src){playerState(v,'loading');v.preload="auto";v.setAttribute("src",v.dataset.src)}}
+    else if(v.getAttribute("src")){try{v.pause()}catch(e){}v.dataset.resumeTime=String(v.currentTime||0);v.removeAttribute('src');v.preload='none';try{v.load()}catch(e){}}
   }
 }
 function setActive(i){
@@ -124,6 +148,7 @@ function setActive(i){
   var pv=vid(active);if(pv){pv.pause()}
   active=i;paused=false;prime(i);
   feed.querySelectorAll(".bar i").forEach(function(b){b.style.transform="scaleX(0)"});
+  var nv=vid(i);if(nv)updateProgress(nv);
   startReel(i);
 }
 /* أغنية الريل: بتشتغل مع صوت الفيديو نفسه، من music_start ولحد music_len، وبتلف على المقطع. */
@@ -286,6 +311,12 @@ feed.addEventListener("click",function(e){
   var a=e.target.closest("[data-a]");
   if(a){
     var k=a.dataset.a;
+    if(k==="retry"){
+      var ri=+r.dataset.i,rv=vid(ri);playerState(rv,'loading');
+      if(rv){try{rv.pause();rv.currentTime=0}catch(x){}try{rv.load()}catch(x){}}
+      if(ri===active){paused=false;startReel(ri)}else setActive(ri);
+      return;
+    }
     if(k==="like"){like(r,s).catch(function(){toast("التفاعل مش متاح دلوقتي")});return}
     if(k==="fol"){follow(r,s);return}
     if(k==="cm"){openCm(s,r);return}
@@ -349,7 +380,12 @@ api('/api/me').then(function(d){
 
 /* فيديو طولي (9:16) يملا الشاشة، والمربع/العرضي يتعرض كامل بخلفية متدرجة */
 // كل ريل بيملا الشل بالكامل مهما كانت نسبة الفيديو: مفيش أي شريط فاضي فوق أو تحت.
-feed.addEventListener("loadedmetadata",function(e){var v=e.target;if(v&&v.tagName==="VIDEO"&&v.videoWidth)v.style.objectFit="cover"},true);
+feed.addEventListener("loadedmetadata",function(e){var v=e.target;if(v&&v.tagName==="VIDEO"){
+  if(v.videoWidth)v.style.objectFit="cover";
+  var saved=Number(v.dataset.resumeTime),duration=Number(v.duration);
+  if(Number.isFinite(saved)&&saved>0&&Number.isFinite(duration)&&duration>0){try{v.currentTime=Math.min(saved,Math.max(0,duration-.1))}catch(x){}delete v.dataset.resumeTime}
+  updateProgress(v);
+}},true);
 
 /* حالة صوت الريل الحالي (للفحص): الأغنية شغالة ولا لأ ومن أنهي بوست. */
 // مكان الريل الحالي (للتطبيق): بيرجّعه لنفس الفيديو اللي كان مفتوح قبل ما يخرج.
