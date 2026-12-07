@@ -501,6 +501,13 @@
 - Added the greeting gate and the reels feed to the feature list, with where the reel ids live and the note that the reels look is a front-end job.
 - The first tap on signup is not dead: on a brand-new account created through the UI, the gate comes up with the song already at 0:05, i.e. the same tap that created the account started the audio. Seen twice tonight (gateprobe4 and gateprobe5 flows).
 
+## Resumable chunked upload for large videos
+- Server: `POST /api/uploads/init` (size, mime) gives an id and a 2MB part size; `PUT /api/uploads/:id/:n` writes one part under `DATA_DIR/chunks/<id>/`; `GET /api/uploads/:id` reports which parts landed; `POST /api/posts/video?...&upload=<id>` assembles the parts in order and runs the same publishing path as before. Asking to publish with a part missing is refused (`incomplete`), and a second `init` with the same size returns the same id with the parts it already has, which is what makes it resume. Parts are dropped after the post is created, and anything untouched is swept after 6 hours.
+- Client: `uploadSmart` sends files over 6MB through `uploadChunked` (2MB slices, each retried up to 4 times with backoff, real progress), everything smaller stays one request. Wired in both the in-app composer and the standalone publish page.
+- Verified: with a real 5.3MB mp4 over the API - init, two parts, re-init returned the same id with `have:[0,1]`, publishing without the last part gave 400 `incomplete`, after the third part the post was created with a Cloudinary link (201). In the live page, the client uploader pushed a 7MB blob as four parts with progress 0 -> 29 -> 57 -> 86 -> 99 and only the final publish was refused (415, the blob was not a real video).
+- Not yet done: a full publish of a real >6MB video through the composer UI. The wiring is in place and the chunk path is proven on both sides, but I have not driven that exact flow end to end.
+- Test post from the API check (id 262, gateprobe5) was deleted; the account shows 0 posts again.
+
 ## Next
 - The app shows "بنعيد الاتصال…" right after the gate closes on a brand-new account (seen on one run, not on the last).
 - Session persistence, then the four errors (reels playback, read receipts, dead first tap on signup, crop/gallery round-trip), watermark frames, reels admin panel at 390, resumable chunked upload, docs audit.
