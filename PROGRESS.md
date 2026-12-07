@@ -473,6 +473,15 @@
 - The player brings TikTok's own header, follow button, like/comment/share rail and bottom nav; that chrome is TikTok's, not ours. The overlay I had added stays removed - the reels look is the owner's.
 - Still owed on reels: `/api/reels/tiktok` reads `src/tiktok-reels.json`, which moved to `public/`; the endpoint now returns total 0. Nothing on the client uses it, so it is dead weight to delete, not a bug in the feed.
 
+## Gate is the neon frame card (3bf61b2, 428b292)
+- Built from the owner's own reference (`/downloads/image-1be22d62.jpg`): gradient neon frame with the top notch and gold corner brackets, `وصلة` wordmark, gold title, concentric teal/gold rings with gold ticks, a waveform band across the middle, the speaker disc, the time and a progress bar. The fire clip still plays muted behind the card; a still background would stay still.
+- The sub line "اسمعها للآخر عشان تدخل" is gone for good, not hidden.
+- The speaker is decoration: the first tap starts the song, after that the disc takes no taps at all (`pointer-events:none`), so nothing the owner taps can mute or stop the audio. There is no seek and no pause control - the lock is still heard time on the server.
+- Rings and waveform are driven by the real audio: `AudioContext` + `AnalyserNode` on `/greeting.mp3`, opened inside the signup tap (`prime()`) or the first tap on the disc. Ring pulse, halo and the 56 bars all move with the level. If a browser refuses the audio graph, the gate falls back to the idle line and still works.
+- The title is `greetings.title`, i.e. whatever the owner types in the admin greeting box when he sends a greeting (server already stored it, `src/admin.js` `/greeting/send`); the fallback is `دي تحية لعمك مورا`. Nothing to set on the client.
+- Verified live: 390 idle (`/downloads/cloud-browser-20261207-010610.png`), 390 playing with the waveform and ring moving (`-010621.png`), 768 playing (`-010628.png`), and the full 21s playthrough still closes the gate and opens the app on its own.
+- Test account created for this check: `gateprobe4` (221) - no posts, delete at cleanup.
+
 ## Next
 - The app shows "بنعيد الاتصال…" right after the gate closes on a brand-new account (seen on one run, not on the last).
 - Session persistence, then the four errors (reels playback, read receipts, dead first tap on signup, crop/gallery round-trip), watermark frames, reels admin panel at 390, resumable chunked upload, docs audit.
