@@ -1624,11 +1624,101 @@ app.post('/api/posts/photo', requireUser, rawImage, (req, res) => {
 });
 
 // فيديو: السيرفر بياخده من المتصفح ويرفعه لمستضيف خارجي (Cloudinary...)، والبوست بيحفظ اللينك بس.
+// ---------- رفع بالقطع: الملفات الكبيرة بتتبعت أجزاء، ولو النت قطع بيكمّل من آخر جزء وصل ----------
+// الأجزاء بتتكتب على الديسك تحت DATA_DIR/chunks، وبتتجمع في الآخر في بافر واحد وبعدها نفس مسار النشر القديم.
+const CHUNK_SIZE = 2 * 1024 * 1024;
+const CHUNK_MAX_PARTS = 200;
+const CHUNK_TTL = 6 * 60 * 60 * 1000;
+const CHUNK_DIR = path.join(DATA_DIR, 'chunks');
+const chunked = new Map(); // id -> { userId, size, mime, parts: Map<index, bytes>, created }
+function chunkId() { return crypto.randomBytes(16).toString('hex'); }
+function chunkPath(id, n) { return path.join(CHUNK_DIR, id, String(n) + '.part'); }
+function chunkOwned(req) {
+  const id = String(req.params.id || '');
+  const up = chunked.get(id);
+  if (!up || up.userId !== req.me.id) return null;
+  return { id, up };
+}
+function chunkDrop(id) {
+  chunked.delete(id);
+  try { fs.rmSync(path.join(CHUNK_DIR, id), { recursive: true, force: true }); } catch (e) { /* already gone */ }
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, up] of chunked) if (now - up.created > CHUNK_TTL) chunkDrop(id);
+}, 30 * 60 * 1000).unref();
+
+app.post('/api/uploads/init', requireUser, (req, res) => {
+  const size = Number(req.body && req.body.size);
+  if (!Number.isSafeInteger(size) || size <= 0) return res.status(400).json({ error: 'bad_size' });
+  if (size > 50 * 1024 * 1024) return res.status(413).json({ error: 'too_large' });
+  const key = 'chunk:' + req.me.id;
+  if (uploadByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  // نفس المقاس لنفس المستخدم؟ نكمّل عليه بدل ما نبدأ من الأول.
+  for (const [id, up] of chunked) {
+    if (up.userId === req.me.id && up.size === size && Date.now() - up.created < CHUNK_TTL) {
+      return res.json({ id, chunk: CHUNK_SIZE, size, have: [...up.parts.keys()] });
+    }
+  }
+  const id = chunkId();
+  fs.mkdirSync(path.join(CHUNK_DIR, id), { recursive: true });
+  chunked.set(id, { userId: req.me.id, size, mime: String((req.body && req.body.mime) || '').slice(0, 60), parts: new Map(), created: Date.now() });
+  uploadByUser.hit(key);
+  res.json({ id, chunk: CHUNK_SIZE, size, have: [] });
+});
+
+app.get('/api/uploads/:id', requireUser, (req, res) => {
+  const got = chunkOwned(req);
+  if (!got) return res.status(404).json({ error: 'not_found' });
+  res.json({ id: got.id, size: got.up.size, chunk: CHUNK_SIZE, have: [...got.up.parts.keys()] });
+});
+
+const rawChunk = express.raw({ type: () => true, limit: CHUNK_SIZE + 1024 * 1024 });
+app.put('/api/uploads/:id/:n', requireUser, rawChunk, (req, res) => {
+  const got = chunkOwned(req);
+  if (!got) return res.status(404).json({ error: 'not_found' });
+  const n = Number(req.params.n);
+  if (!Number.isSafeInteger(n) || n < 0 || n >= CHUNK_MAX_PARTS) return res.status(400).json({ error: 'bad_part' });
+  const buf = req.body;
+  if (!Buffer.isBuffer(buf) || !buf.length) return res.status(400).json({ error: 'empty_part' });
+  if (got.up.parts.size * CHUNK_SIZE + buf.length > 50 * 1024 * 1024 + CHUNK_SIZE) return res.status(413).json({ error: 'too_large' });
+  try {
+    fs.mkdirSync(path.join(CHUNK_DIR, got.id), { recursive: true });
+    fs.writeFileSync(chunkPath(got.id, n), buf, { mode: 0o640 });
+  } catch (e) { return res.status(500).json({ error: 'chunk_write_failed' }); }
+  got.up.parts.set(n, buf.length);
+  res.json({ ok: true, got: [...got.up.parts.keys()].sort((a, b) => a - b) });
+});
+
+// بيجمع الأجزاء في بافر واحد بالترتيب، ويتأكد إن كل الأجزاء موجودة والمقاس مضبوط.
+function assembleChunks(id) {
+  const up = chunked.get(id);
+  if (!up) throw Object.assign(new Error('gone'), { code: 'upload_gone' });
+  const need = Math.ceil(up.size / CHUNK_SIZE);
+  const out = Buffer.allocUnsafe(up.size);
+  let at = 0;
+  for (let n = 0; n < need; n++) {
+    if (!up.parts.has(n)) throw Object.assign(new Error('missing part ' + n), { code: 'incomplete' });
+    const part = fs.readFileSync(chunkPath(id, n));
+    part.copy(out, at);
+    at += part.length;
+  }
+  if (at !== up.size) throw Object.assign(new Error('size mismatch'), { code: 'incomplete' });
+  return out;
+}
+
 const rawVideo = express.raw({ type: ['video/mp4', 'video/webm', 'video/quicktime', 'application/octet-stream'], limit: '60mb' });
 app.post('/api/posts/video', requireUser, rawVideo, async (req, res) => {
   const key = 'vid:' + req.me.id;
   if (postLimiterFor(req.me).blocked(key)) return res.status(429).json({ error: 'too_many' });
-  const buf = req.body;
+  // مسارين لنفس النشر: جسم واحد زي الأول، أو أجزاء اترفعت قبل كده (رفع قابل للاستكمال).
+  let buf = req.body;
+  const chunkIdParam = String(req.query.upload || '');
+  if (chunkIdParam) {
+    const up = chunked.get(chunkIdParam);
+    if (!up || up.userId !== req.me.id) return res.status(404).json({ error: 'upload_not_found' });
+    try { buf = assembleChunks(chunkIdParam); } catch (e) { return res.status(400).json({ error: e.code || 'incomplete' }); }
+  }
   if (!Buffer.isBuffer(buf) || buf.length < 2048) return res.status(400).json({ error: 'bad_video' });
   if (buf.length > 50 * 1024 * 1024) return res.status(413).json({ error: 'too_large' });
   const videoMime = videoFormat.sniffVideo(buf);
@@ -1657,6 +1747,7 @@ app.post('/api/posts/video', requireUser, rawVideo, async (req, res) => {
   const srcBatch = String(req.query.src_batch || '').slice(0, 40);
   const info = db.run("INSERT INTO posts (user_id, kind, body, file, video_url, video_host, surface, created_at, music_track_id, music_start, music_len, source_handle, source_video_id, source_batch) VALUES (?, 'video', ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", req.me.id, caption || '', up.url, up.provider, surface, Date.now(), musicId, clip.start, clip.len, srcHandle || null, srcId || null, srcBatch || null);
   postTags.saveTags(db, Number(info.lastInsertRowid), caption || '');
+  if (chunkIdParam) chunkDrop(chunkIdParam);
   res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
 });
 

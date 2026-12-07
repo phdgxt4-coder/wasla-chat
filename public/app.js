@@ -169,10 +169,10 @@ async function api(method, url, body) {
   return data;
 }
 
-function uploadRaw(url, blob, onProgress, signal) {
+function uploadRaw(url, blob, onProgress, signal, method) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', url, true);
+    xhr.open(method || 'POST', url, true);
     xhr.withCredentials = true;
     xhr.setRequestHeader('Content-Type', blob.type || 'application/octet-stream');
     const abort = () => xhr.abort();
@@ -190,6 +190,42 @@ function uploadRaw(url, blob, onProgress, signal) {
     };
     xhr.send(blob);
   });
+}
+
+// الملفات الكبيرة: بتتقسم أجزاء 2 ميجا، كل جزء بيتعاد لوحده لو النت قطع، وبعدين بننشر بنفس المسار.
+// السيرفر بيعرف الأجزاء اللي وصلت، فلو الصفحة اتقفلت في النص الرفع بيكمّل من آخر جزء بدل ما يبدأ من الأول.
+async function uploadChunked(url, blob, onProgress, signal) {
+  const init = await api('POST', '/api/uploads/init', { size: blob.size, mime: blob.type || 'video/mp4' });
+  const id = init.id;
+  const chunk = init.chunk || 2 * 1024 * 1024;
+  const have = new Set(init.have || []);
+  let sent = 0;
+  have.forEach(n => { sent += Math.min(chunk, blob.size - n * chunk); });
+  if (onProgress) onProgress(Math.min(99, Math.round((sent / blob.size) * 100)));
+  const total = Math.ceil(blob.size / chunk);
+  for (let n = 0; n < total; n++) {
+    if (have.has(n)) continue;
+    if (signal && signal.aborted) throw Object.assign(new Error('aborted'), { aborted: true });
+    const part = blob.slice(n * chunk, Math.min(blob.size, (n + 1) * chunk));
+    let tries = 0;
+    for (;;) {
+      try { await uploadRaw('/api/uploads/' + id + '/' + n, part, null, signal, 'PUT'); break; }
+      catch (e) {
+        if ((e && e.aborted) || (signal && signal.aborted)) throw Object.assign(new Error('aborted'), { aborted: true });
+        if (++tries >= 4) throw e;
+        await new Promise(r => setTimeout(r, 500 * tries));
+      }
+    }
+    sent += part.size;
+    if (onProgress) onProgress(Math.min(99, Math.round((sent / blob.size) * 100)));
+  }
+  const r = await api('POST', url + (url.indexOf('?') >= 0 ? '&' : '?') + 'upload=' + encodeURIComponent(id));
+  if (onProgress) onProgress(100);
+  return r;
+}
+// اللي أكبر من 6 ميجا بيمشي بالقطع، والصغير بيمشي زي الأول في جسم واحد.
+function uploadSmart(url, blob, onProgress, signal) {
+  return blob.size > 6 * 1024 * 1024 ? uploadChunked(url, blob, onProgress, signal) : uploadRaw(url, blob, onProgress, signal);
 }
 
 // ---------- end-to-end encryption (Web Crypto) ----------
@@ -1948,7 +1984,7 @@ async function publishPost() {
       const prepared = window.WaslaMedia ? await window.WaslaMedia.prepareVideo(vfile, { onProgress: p => cpSetStatus('ضغط الفيديو ' + p + '%') }) : vfile;
       cpSetStatus(prepared !== vfile ? 'الفيديو اتضغط، بنرفعه…' : 'رفع الفيديو…');
       // الفيديو مكانه الريلز بس: مش بينزل في الاستكشاف.
-      const r = await uploadRaw('/api/posts/video?caption=' + encodeURIComponent(body) + '&surface=reels', prepared, p => { btn.textContent = p + '%'; cpSetStatus('رفع الفيديو ' + p + '%'); }, publishAbort.signal);
+      const r = await uploadSmart('/api/posts/video?caption=' + encodeURIComponent(body) + '&surface=reels', prepared, p => { btn.textContent = p + '%'; cpSetStatus('رفع الفيديو ' + p + '%'); }, publishAbort.signal);
       if (window.WaslaReels && window.WaslaReels.openAt) setTimeout(() => window.WaslaReels.openAt(r.post.id), 400);
     } else if (file) {
       const prepared = window.WaslaMedia ? await window.WaslaMedia.prepareImage(file) : file;
