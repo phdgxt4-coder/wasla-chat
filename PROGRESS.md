@@ -597,6 +597,11 @@
 - **لوحة التحية:** الرد بقى فيه `mode` اللي السيرفر فهمه، واللوحة بتكتبه على الشاشة («كل الموجودين»/«مستخدم واحد»)، والوضع بيتبعت في الكويري كمان (`?mode=all`) فلو جسم الطلب ماوصلش منقعش على «مستخدم واحد» بصفر. وفوتر اللوحة بقى يعرض نسخة الكوميت.
 - **البريد:** `MAIL_PROVIDER=brevo|smtp|gmail` بيختار المزوّد صراحةً من غير حذف مفاتيح قديمة (Brevo بيرجع 403 permission_denied: حساب SMTP مش مفعّل).
 
+## لافتة ربط الإيميل + سطر الـSpam
+- لافتة في شاشة المحادثات بتظهر لأي حساب مش رابط إيميل: «اربط إيميلك عشان تقدر ترجع حسابك لو نسيت كلمة السر» + زر «اربط دلوقتي» (بيفتح الإعدادات → الحساب ويفوكس خانة الإيميل) + «بعدين» (بتخفيها على الجهاز ده، محفوظة في `localStorage` لكل حساب).
+- سطر «لو ملقيتش الرسالة، بص في مجلد الـSpam وعلّم عليها Not spam» اتضاف في شاشة كود الربط وفي قسم الحساب في الإعدادات.
+- تحقق محلي 390: اللافتة ظاهرة (rect 364×62 فوق القايمة)، «بعدين» بتخفيها، وبعد ريفريش فضلت مخفية.
+
 ## Next
 - The app shows "بنعيد الاتصال…" right after the gate closes on a brand-new account (seen on one run, not on the last).
 - Session persistence, then the four errors (reels playback, read receipts, dead first tap on signup, crop/gallery round-trip), watermark frames, reels admin panel at 390, resumable chunked upload, docs audit.

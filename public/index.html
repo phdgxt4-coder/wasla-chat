@@ -151,6 +151,9 @@ img{max-width:100%}
 .reels .tabbar{position:absolute;left:0;right:0;bottom:0;z-index:6;background:rgba(8,12,20,.72);border-top:1px solid rgba(255,255,255,.16);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .reels .tabbar button{color:rgba(255,255,255,.88)}
 .reels .tabbar button.on{color:var(--accent)}
+.mail-nudge{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 12px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:.84rem}
+.mail-nudge span{flex:1 1 140px;min-width:0}
+.mail-nudge .mini{min-height:34px;padding-inline:12px;font-size:.8rem}
 .tabbar{position:relative;z-index:130;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;align-items:center;padding:8px 10px calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg2)}
 .tabbar .plus-btn{justify-self:center;align-self:center;width:56px;height:56px;min-height:56px;padding:0;border-radius:50%;background:var(--accent);color:var(--accent-ink);box-shadow:0 8px 22px var(--glow);transform:translateY(-14px)}
 .tabbar .plus-btn svg{width:26px;height:26px;stroke-width:2.4}
@@ -666,6 +669,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
       <div id="mailStep" class="step-box hidden">
         <h2 class="auth-title">اتأكد من الإيميل</h2>
         <p class="hint-txt" style="text-align:center">بعتنالك كود على <span id="mailTo" class="ltr"></span></p>
+        <p class="hint-txt" style="text-align:center">لو ملقيتش الرسالة، بص في مجلد الـSpam وعلّم عليها «Not spam».</p>
         <div class="field">
           <label for="mailCode">الكود (6 أرقام)</label>
           <div class="input"><input id="mailCode" class="ltr" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
@@ -756,6 +760,11 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
       <div id="grpFound" class="grp-add" style="flex-direction:column;align-items:stretch;padding:0 12px"></div>
       <div id="groupList" class="contacts"></div>
       <p id="groupEmpty" class="empty-list">لسه مفيش جروبات. اعمل جروب جديد أو انضم برابط.</p>
+      <div id="mailNudge" class="mail-nudge hidden" role="status">
+        <span>اربط إيميلك عشان تقدر ترجع حسابك لو نسيت كلمة السر.</span>
+        <button id="mailNudgeGo" class="mini" type="button">اربط دلوقتي</button>
+        <button id="mailNudgeOff" class="mini ghost" type="button">بعدين</button>
+      </div>
       <div id="contacts" class="contacts"></div>
       <p id="contactsEmpty" class="empty-list hidden">لسه مفيش جهات اتصال. ابحث عن اسم مستخدم وضيفه.</p>
     </aside>
@@ -918,6 +927,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
               <label class="sr" for="linkMail">الإيميل</label>
               <input id="linkMail" class="input ltr" style="padding:10px 14px" type="email" placeholder="name@gmail.com" autocomplete="email">
               <button id="linkGo1" class="mini" type="button">ابعت كود</button>
+              <p class="muted" style="margin:0;font-size:.8rem">لو ملقيتش الرسالة، بص في مجلد الـSpam وعلّم عليها «Not spam».</p>
               <div id="linkStep2" class="hidden" style="display:grid;gap:8px">
                 <label class="sr" for="linkCode">الكود</label>
                 <input id="linkCode" class="input ltr" style="padding:10px 14px" inputmode="numeric" maxlength="6" placeholder="6 أرقام">

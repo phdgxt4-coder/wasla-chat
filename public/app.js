@@ -437,6 +437,7 @@ async function mailConfirm() {
     await api('POST', '/api/account/email/confirm', { code });
     S.meEmail = true;
     S.mailEmail = null;
+    paintMailNudge();
     enterApp();
   } catch (e) { $('#mailErr').textContent = errText(e); }
 }
@@ -622,6 +623,7 @@ function enterApp() {
     if (!S.feed.length) loadFeed(true);
     if (!S.chat) renderContacts();
     refreshBell();
+    paintMailNudge();
   };
   if (window.WaslaGate) {
     gateUp = true;
@@ -978,6 +980,16 @@ function showGreetingNow() {
   window.WaslaGate.show({ onDone: after });
   setTimeout(() => { if (greetingUp) after(); }, 32000);
 }
+
+// لافتة «اربط إيميلك»: بتظهر لحد ما يربط الإيميل أو يدوس «بعدين» (وبعدها بتفضل مخفية على الجهاز ده).
+function mailNudgeState() { try { return localStorage.getItem('wasla.mailNudge.' + (S.me || '')) === 'off'; } catch (e) { return false; } }
+function paintMailNudge() {
+  const box = $('#mailNudge');
+  if (!box) return;
+  const show = !!S.me && S.meEmail === false && !mailNudgeState();
+  box.classList.toggle('hidden', !show);
+}
+function mailNudgeHide() { try { localStorage.setItem('wasla.mailNudge.' + (S.me || ''), 'off'); } catch (e) { /* ignore */ } paintMailNudge(); }
 
 function lastOf(peer) {
   const list = S.msgs.get(peer) || [];
@@ -2991,6 +3003,7 @@ async function openSettings() {
   try {
     const a = await api('GET', '/api/account');
     S.meEmail = a.emailLinked;
+    paintMailNudge();
     $('#logoutHint').textContent = a.emailLinked
       ? 'تسجيل الخروج ينهي الجلسة ويحفظ الحساب وبياناته.'
       : 'تسجيل الخروج ينهي الجلسة فقط، والحساب وبياناته تفضل. من غير إيميل مربوط لازم تفتكر كلمة السر عشان ترجع.';
@@ -3568,6 +3581,8 @@ function wire() {
   let cpT = 0; $('#cpPickQ').addEventListener('input', () => { clearTimeout(cpT); cpT = setTimeout(() => cpLoadTracks($('#cpPickQ').value.trim()), 250); });
   $('#cpRm').onclick = () => { $('#postPhoto').value = ''; cpSync(); };
   $('#postText').addEventListener('input', cpSync);
+  const nudgeGo = $('#mailNudgeGo'); if (nudgeGo) nudgeGo.onclick = () => { openSettings(); const d = document.querySelector('#paneSettings details.set-row'); if (d) d.open = true; const inp = $('#linkMail'); if (inp) { inp.scrollIntoView({ block: 'center' }); inp.focus(); } };
+  const nudgeOff = $('#mailNudgeOff'); if (nudgeOff) nudgeOff.onclick = mailNudgeHide;
   $('#acctBtn').onclick = openSettings;
   $('#settingsBack').onclick = () => showTab(S.tab || 'chat');
   for (const button of $$('[data-theme-choice]')) {
