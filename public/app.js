@@ -1165,7 +1165,8 @@ function renderChatHead() {
 function ticksFor(m) {
   if (m.failed) return { t: '!', c: 'fail' };
   if (!m.id) return { t: '◷', c: 'pending' };
-  return { t: '', c: '' };
+  // Saved on the server: one check. The server sends no read receipt, so there is no second state.
+  return { t: '✓', c: 'sent' };
 }
 
 function msgSig(m) {
@@ -1191,7 +1192,7 @@ function buildMsg(m) {
     m.edited && !m.deleted ? el('span', { class: 'edited', text: 'اتعدّلت' }) : null,
     m.expiresAt ? el('span', { class: 'timer-dot', text: '⏱', 'aria-label': 'الرسالة دي هتتمسح', title: 'الرسالة دي هتتمسح' }) : null,
     el('span', { class: 'time', text: fmtTime(m.ts) }),
-    mine && tk.t ? el('span', { class: 'tick ' + tk.c, text: tk.t, 'aria-label': tk.c === 'fail' ? 'فشل الإرسال' : 'جارٍ الإرسال' }) : null,
+    mine && tk.t ? el('span', { class: 'tick ' + tk.c, text: tk.t, 'aria-label': tk.c === 'fail' ? 'فشل الإرسال' : tk.c === 'sent' ? 'اتبعت' : 'جارٍ الإرسال' }) : null,
     m.deleted ? null : el('button', { class: 'like', type: 'button', onclick: () => toggleMsgLike(m) }, [el('span', { text: '♥' }), el('span', { class: 'n', text: fmtCount(m.likes || 0) })]),
   ]));
   if (m.id && !m.deleted) bubble.append(msgActions(m, mine));
