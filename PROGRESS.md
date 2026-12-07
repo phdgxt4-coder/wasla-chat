@@ -623,6 +623,15 @@
 - **الخلاصة: جيميل SMTP مش ممكن على Railway.** المسار الشغال الوحيد هو HTTPS (بريفو) بعد توثيق الدومين/المرسل، أو خدمة بريد بالـAPI.
 - اتصلح كمان: الطلب كان بيقعد معلق **دقيقتين** من غير رد (مفيش مهل على ترانسپورت جيميل). بقى: مهل 5s، محاولة 587 لو 465 مسدود، وقفل 5 دقايق بعد فشل شبكة (`gmail_unreachable`) عشان المحاولات اللي بعدها تفشل فورًا.
 
+## مزوّدات بريد بالـAPI على HTTPS: SMTP2GO و Mailjet جاهزين — `ded825b` + `3a72a43`
+- بريفو وقّف الإرسال نهائيًا (مراجعة امتثال: «Your sending is paused because a compliance review found that our Terms of use are not met»)، وجيميل مستحيل على Railway (ETIMEDOUT). فالمسار الشغال لازم يكون HTTPS.
+- اتضاف في `src/mail.js` (كلهم بمهلة 12s وكود خطأ قصير + `lastDetail` من كلام المزوّد بعد التنقية):
+  - **SMTP2GO**: `MAIL_PROVIDER=smtp2go` + `SMTP2GO_API_KEY` + `MAIL_FROM` → `POST https://api.smtp2go.com/v3/email/send`. الخطة المجانية دايمة: 1,000/شهر و200/يوم، من غير كارت، وبتقبل توثيق مرسل واحد من غير دومين (سقف 25/ساعة لو مفيش دومين).
+  - **Mailjet**: `MAIL_PROVIDER=mailjet` + `MAILJET_API_KEY` + `MAILJET_SECRET_KEY` + `MAIL_FROM` → `POST https://api.mailjet.com/v3.1/send` (Basic auth). مجاني 6,000/شهر وبيقبل Validate a Sender Address.
+  - **SendGrid**: مسار موجود بس الخطة المجانية اتلغت لحسابات جديدة (تجربة 60 يوم من 25 مارس 2025) — مش خيار دايم.
+- تحقق محلي بمفاتيح وهمية: `smtp2go_http_403` في 326ms (رسالتهم عن صيغة المفتاح `api-[A-Za-z0-9]{32}`)، `mailjet_http_401` في 460ms، `sendgrid_http_401` في 126ms — الطلبات بتخرج وترجع على HTTPS تمام.
+- wake كل 5 دقايق على `/healthz`: أول ما `mode` يبقى مزوّد شغال، اختبار إرسال حقيقي بحساب فحص + تنظيفه.
+
 ## Next
 - The app shows "بنعيد الاتصال…" right after the gate closes on a brand-new account (seen on one run, not on the last).
 - Session persistence, then the four errors (reels playback, read receipts, dead first tap on signup, crop/gallery round-trip), watermark frames, reels admin panel at 390, resumable chunked upload, docs audit.
