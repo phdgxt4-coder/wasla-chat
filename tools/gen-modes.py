@@ -182,9 +182,11 @@ def gen():
         r,g,b = (int(h[i:i+2],16)/255 for i in (0,2,4))
         hh,ll,ss = colorsys.rgb_to_hls(r,g,b)
         out=[]
-        for off in (0, 22, -22, 44, -44, 66):
+        # دوران الهيو مقصوص على ±32 درجة عشان الأسماء تفضل من عيلة لون الوضع (مفيش أخضر/أحمر في الذهبي)،
+        # والسطوع مرفوع لحد أدنى عشان التباين على الخلفية الداكنة يعدّي 4.5.
+        for off in (0, 16, -16, 32, -32, 8):
             nh=(hh + off/360.0) % 1.0
-            rr,gg,bb = colorsys.hls_to_rgb(nh, ll, ss)
+            rr,gg,bb = colorsys.hls_to_rgb(nh, max(ll, 0.66), ss * 0.92)
             out.append('#%02X%02X%02X' % (round(rr*255), round(gg*255), round(bb*255)))
         return out
     for mode in ('gold','ocean','emerald','rose'):
