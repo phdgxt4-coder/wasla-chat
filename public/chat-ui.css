@@ -54,15 +54,16 @@
 /* ---------- الخلفية ---------- */
 .chat-in{position:relative}
 .wp-layer{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none}
-.wp-layer i{position:absolute;inset:-16px;display:block;background-size:cover;background-position:center;background-repeat:no-repeat}
+.wp-layer u{position:absolute;inset:-24px;display:block;background-size:cover;background-position:center;background-repeat:no-repeat;filter:blur(22px) saturate(1.1);transform:scale(1.08)}
+.wp-layer i{position:absolute;inset:0;display:block;background-size:contain;background-position:center;background-repeat:no-repeat}
 .wp-layer b{position:absolute;inset:0;display:block;background:#0B1220;opacity:.35}
 .chat-in>.chat-head,.chat-in>.chat-note,.chat-in>#pinBar,.chat-in>#msgs,.chat-in>#ctxBar,.chat-in>.composer{position:relative;z-index:1}
-.chat-in.has-wp #msgs{background:transparent}
-.chat-in.has-wp .msgs{background:transparent}
+html body .chat-in.has-wp #msgs,html body .chat-in.has-wp .msgs{background:transparent;background-image:none}
 
 /* منتقي الخلفية */
-.wp-prev{position:relative;height:158px;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:var(--card);margin-bottom:10px}
-.wp-prev i{position:absolute;inset:-12px;background-size:cover;background-position:center}
+.wp-prev{position:relative;height:auto;aspect-ratio:61/100;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:var(--card);margin-bottom:10px}
+.wp-prev u{position:absolute;inset:-18px;background-size:cover;background-position:center;background-repeat:no-repeat;filter:blur(18px) saturate(1.1);transform:scale(1.08)}
+.wp-prev i{position:absolute;inset:0;background-size:contain;background-position:center;background-repeat:no-repeat}
 .wp-prev b{position:absolute;inset:0;background:#0B1220}
 .wp-prev .wp-demo{position:relative;z-index:1;display:flex;flex-direction:column;gap:6px;justify-content:center;height:100%;padding:0 14px}
 .wp-demo span{align-self:flex-start;background:#162338;color:var(--ink);border-radius:14px 14px 14px 5px;padding:7px 11px;font-size:.8rem;max-width:80%}
@@ -163,3 +164,47 @@
 .gm-cell{aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--card)}
 .gm-cell img{width:100%;height:100%;object-fit:cover;display:block}
 .gm-voice{padding:6px 0}
+
+/* لوحة أعضاء/إعدادات الجروب: بانل كامل بارتفاع الشاشة، خلفية معتمة، والسكرول جواها */
+#grpMembers{display:flex;align-items:stretch;justify-content:center;background:var(--bg);padding:0}
+#grpMembers .grp-box{width:100%;max-width:100%;height:100%;max-height:none;border:0;border-radius:0;padding:0;background:var(--bg);display:flex;flex-direction:column;gap:0;overflow:hidden}
+#grpMembers .grp-box>h3{flex:none;margin:0;padding:16px 18px;border-bottom:1px solid var(--line);background:var(--bg)}
+#grpMembers #grpMembersBody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:14px 18px calc(20px + env(safe-area-inset-bottom))}
+
+.gi-badge.admin{color:#F1F5F9;background:var(--accent,#2C7A7B);border-color:transparent;font-weight:700}
+/* خلفية جروب بصورة: الصورة كاملة، والفراغ بنسخة مموّهة منها */
+#grpMsgs{position:relative;isolation:isolate}
+#grpMsgs.gw-img{background-image:var(--gw);background-size:contain;background-position:center;background-repeat:no-repeat}
+#grpMsgs.gw-img::before{content:'';position:absolute;inset:-24px;background-image:var(--gw);background-size:cover;background-position:center;background-repeat:no-repeat;filter:blur(22px) saturate(1.1);transform:scale(1.08);z-index:-1;pointer-events:none}
+.gw-dot.gw-photo{background-size:cover;background-position:center}
+
+/* ---------- بوابة التحية: أول شاشة بيشوفها المستخدم الجديد ---------- */
+.greet-gate{position:fixed;inset:0;z-index:6000;display:grid;place-items:center;padding:24px;opacity:0;transition:opacity .42s ease}
+.greet-gate.in{opacity:1}
+.greet-bg{position:absolute;inset:0;overflow:hidden;background:#06090f}
+.greet-video{width:100%;height:100%;object-fit:cover;display:block}
+.greet-veil{position:absolute;inset:0;background:radial-gradient(120% 70% at 50% 0%,rgba(67,204,185,.10),transparent 60%),linear-gradient(180deg,rgba(6,10,18,.42),rgba(6,10,18,.80) 58%,rgba(6,10,18,.95))}
+.greet-card{position:relative;width:min(100%,420px);padding:34px 24px 30px;border-radius:30px;text-align:center;background:linear-gradient(180deg,rgba(30,44,66,.96),rgba(13,20,34,.98));border:1px solid rgba(120,160,200,.16);box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.06);transform:translateY(14px) scale(.985);transition:transform .5s cubic-bezier(.22,.9,.28,1)}
+.greet-gate.in .greet-card{transform:none}
+.greet-kicker{display:inline-block;font-size:.72rem;letter-spacing:.28em;color:rgba(67,204,185,.9);margin-bottom:14px}
+.greet-title{font-size:clamp(1.6rem,7.8vw,2.1rem);line-height:1.28;font-weight:800;margin:0 0 10px;color:#F6F9FF;letter-spacing:-.01em;text-shadow:0 1px 24px rgba(67,204,185,.18)}
+.greet-sub{margin:0 0 22px;color:#94A3B8;font-size:.92rem}
+.greet-player{position:relative;width:132px;height:132px;margin:0 auto 12px;display:grid;place-items:center}
+.greet-ring{position:absolute;inset:0;transform:rotate(-90deg);pointer-events:none}
+.greet-ring circle{fill:none;stroke-width:3.5}
+.greet-ring .ring-bg{stroke:rgba(120,160,200,.30)}
+.greet-ring .ring-fg{stroke:#43ccb9;stroke-linecap:round;transition:stroke-dashoffset .25s linear}
+.greet-play{width:96px;height:96px;border-radius:50%;border:1px solid rgba(255,255,255,.10);background:radial-gradient(120% 120% at 30% 20%,#4fe0cb,#2b9c8e);color:#062a25;display:grid;place-items:center;cursor:pointer;box-shadow:0 14px 30px rgba(43,156,142,.35);transition:transform .18s ease,box-shadow .25s ease}
+.greet-play svg{width:40px;height:40px;fill:currentColor;stroke:none;margin-inline-start:4px}
+.greet-play:active{transform:scale(.96)}
+.greet-play.on{transform:scale(1.02);box-shadow:0 16px 40px rgba(67,204,185,.45)}
+.greet-time{font-variant-numeric:tabular-nums;color:#94A3B8;font-size:.86rem;letter-spacing:.02em;direction:ltr;unicode-bidi:isolate}
+@media (max-width:420px){.greet-card{padding:26px 18px 22px;border-radius:24px}}
+@media (prefers-reduced-motion:reduce){.greet-gate,.greet-card,.greet-play{transition:none}}
+
+/* قص الخلفية: الإطار قابل للسحب والتقريب، واللي جوّه الإطار هو اللي بيترسم في الشات */
+.wp-prev{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+.wp-prev:active{cursor:grabbing}
+.wp-reset{width:100%;margin:2px 0 6px;padding:9px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--muted);font:inherit;font-size:.82rem;font-weight:600;cursor:pointer}
+.wp-reset.on{border-color:var(--accent);color:var(--accent)}
+.gc-prev{margin:6px 0 10px}

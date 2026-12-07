@@ -165,6 +165,7 @@ function clearSessionCookie(res) {
 function currentUser(req) { return userFromToken(parseCookies(req.headers.cookie)[COOKIE]); }
 
 const LAST_SEEN = new Map();
+const GATE_FREE = [/^\/api\/greeting/, /^\/api\/account\/email/, /^\/api\/me\b/, /^\/api\/logout/, /^\/api\/push/, /^\/api\/version/];
 function requireUser(req, res, next) {
   const me = currentUser(req);
   if (!me) return res.status(401).json({ error: 'not_signed_in' });
@@ -178,6 +179,11 @@ function requireUser(req, res, next) {
     }
   }
   req.me = me;
+  // بوابة التحية: الحساب مش بيتستخدم قبل ما يسمع التحية. السيرفر هو اللي بيقرر، مش المتصفح.
+  if (/^\/api\//.test(req.path) && !GATE_FREE.some((re) => re.test(req.path))) {
+    const pend = db.get('SELECT id FROM greetings WHERE user_id = ? AND played_at IS NULL LIMIT 1', me.id);
+    if (pend) return res.status(403).json({ error: 'greeting_required' });
+  }
   next();
 }
 
@@ -469,8 +475,9 @@ app.get('/api/stats/queue', (req, res) => {
 });
 app.post('/api/stats/fresh', express.raw({ type: '*/*', limit: '5mb' }), (req, res) => {
   if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
-  try { fs.writeFileSync(path.join(BLOB_DIR, 'fresh.json'), req.body); } catch (e) { return res.status(500).json({ error: 'write_failed' }); }
-  let n = 0; try { n = (JSON.parse(String(req.body)).items || []).length; } catch (_) {}
+  const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : JSON.stringify(req.body || {});
+  try { fs.mkdirSync(BLOB_DIR, { recursive: true }); fs.writeFileSync(path.join(BLOB_DIR, 'fresh.json'), raw); } catch (e) { return res.status(500).json({ error: 'write_failed', detail: String(e.message).slice(0, 60) }); }
+  let n = 0; try { n = (JSON.parse(raw).items || []).length; } catch (_) {}
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.json({ ok: true, items: n });
 });
@@ -508,6 +515,54 @@ app.get('/api/stats/blob/:name', (req, res) => {
   if (!fs.existsSync(f)) return res.status(404).json({ error: 'not_found' });
   res.setHeader('content-type', 'video/mp4');
   fs.createReadStream(f).pipe(res);
+});
+
+// ---------- تحية أول فتح / تحية من الإدارة ----------
+// البوابة بتتقفل على السيرفر: صف مستني لكل مستخدم، وبيتقفل بس لما التشغيل يوصل لآخره.
+const GREETING_SRC = '/greeting.mp3';
+const GREETING_TITLE = 'دي تحية لعمك مورا';
+
+const GREETING_MS = 21000;
+const GREETING_SCENES = 8;
+app.get('/api/greeting', requireUser, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const row = db.get('SELECT id, title, scene, started_at FROM greetings WHERE user_id = ? AND played_at IS NULL ORDER BY id LIMIT 1', req.me.id);
+  if (!row) return res.json({ pending: null });
+  // المشهد عشوائي لكل مستخدم، وبيتثبت أول مرة عشان الريفريش ما يغيّروش.
+  let scene = row.scene;
+  if (!Number.isInteger(scene) || scene < 0 || scene >= GREETING_SCENES) {
+    scene = crypto.randomInt(GREETING_SCENES);
+    db.run('UPDATE greetings SET scene = ? WHERE id = ?', scene, row.id);
+  }
+  // حساب جديد: النص ثابت. إرسال من الإدارة: النص اللي الأدمن كتبه وقت الإرسال.
+  res.json({ pending: { id: row.id, src: GREETING_SRC, scene: scene, durMs: GREETING_MS, title: (row.title && String(row.title).trim()) || GREETING_TITLE } });
+});
+
+// بداية التشغيل الحقيقية: السيرفر بيبدأ العدّاد هنا، مش وقت فتح الصفحة، عشان النت الضعيف ما يظلمش حد.
+app.post('/api/greeting/:id/start', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  const row = Number.isSafeInteger(id) && id > 0 ? db.get('SELECT id, played_at FROM greetings WHERE id = ? AND user_id = ?', id, req.me.id) : null;
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  if (row.played_at) return res.json({ ok: true, already: true });
+  db.run('UPDATE greetings SET started_at = ? WHERE id = ?', Date.now(), id);
+  res.json({ ok: true, durMs: GREETING_MS });
+});
+
+app.post('/api/greeting/:id/complete', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  const row = Number.isSafeInteger(id) && id > 0 ? db.get('SELECT id, played_at FROM greetings WHERE id = ? AND user_id = ?', id, req.me.id) : null;
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  if (row.played_at) return res.json({ ok: true, already: true });
+  const pos = Number(req.body && req.body.posMs);
+  const dur = Number(req.body && req.body.durMs);
+  // لازم التشغيل يوصل 95% من المقطع: دوسة تشغيل ووقف فورًا مش بتعدّي.
+  if (!(dur > 1000) || !(pos >= dur * 0.95)) return res.status(400).json({ error: 'not_finished' });
+  // والسيرفر بيحسب بنفسه: لازم يكون عدّى وقت المقطع من لحظة ما التشغيل بدأ فعلًا.
+  const st = db.get('SELECT started_at FROM greetings WHERE id = ?', id).started_at;
+  if (!st) return res.status(400).json({ error: 'not_started' });
+  if (Date.now() - st < GREETING_MS * 0.97) return res.status(400).json({ error: 'not_finished' });
+  db.run('UPDATE greetings SET played_at = ?, played_ms = ? WHERE id = ?', Date.now(), Math.round(pos), id);
+  res.json({ ok: true });
 });
 
 // إحصاءات الموقع: أعداد صافية بس، مش محتوى. محجوبة بتوكن الإدارة في هيدر، ومفيش أي لينك ليها.
@@ -623,7 +678,13 @@ app.post('/api/signup', async (req, res) => {
     db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?)', id, botId, Date.now());
     db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?)', botId, id, Date.now());
   }
-  setSessionCookie(res, createSession(id, req.headers['user-agent']), false);
+  // الجلسة بتفضل مفتوحة بعد قفل المتصفح أو التطبيق: الكوكي بتعيش نفس عمر الجلسة على السيرفر.
+  // تحية أول فتح: صف مستني، بيتعرض مرة واحدة أول ما صاحب الحساب يفتح التطبيق.
+  try {
+    const sid = Number(db.run("INSERT INTO greeting_sends (created_by, kind, mode, recipients, created_at) VALUES (NULL, 'first_open', 'auto', 1, ?)", Date.now()).lastInsertRowid);
+    db.run("INSERT INTO greetings (user_id, send_id, kind, created_by, created_at) VALUES (?, ?, 'first_open', NULL, ?)", id, sid, Date.now());
+  } catch (e) { log('greeting row failed: ' + (e && e.message)); }
+  setSessionCookie(res, createSession(id, req.headers['user-agent']), true);
   res.status(201).json({ user: meView(id) });
 });
 
@@ -638,7 +699,7 @@ app.post('/api/login', async (req, res) => {
   // A correct password always gets in: الحظر بيمنع التخمين، مش بيمنع صاحب الحساب اللي فاكر باسورده.
   if (row && ok) {
     loginByUser.reset(userKey);
-    setSessionCookie(res, createSession(row.id, req.headers['user-agent']), req.body.remember === true);
+    setSessionCookie(res, createSession(row.id, req.headers['user-agent']), true);
     return res.json({ user: meView(row.id) });
   }
   const waitSec = Math.max(loginByUser.retryAfterSec(userKey), loginByIp.retryAfterSec(ipKey));
@@ -2498,7 +2559,26 @@ app.get('/app/version.json', (req, res) => {
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const entryHtml = require('./src/page-shell').pageShell(PUBLIC_DIR);
 const entryBr = zlib.brotliCompressSync(Buffer.from(entryHtml, 'utf8'), { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } });
+const gateHtml = fs.readFileSync(path.join(__dirname, 'public', 'gate.html'));
+const gateBr = zlib.brotliCompressSync(gateHtml, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } });
+// البوابة: أي حساب لسه مسموعش التحية بيتقدّم له تصميم البوابة بدل التطبيق — من أي لينك، وبعد أي ريفريش.
+function sendGate(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  res.type('html');
+  if (/\bbr\b/.test(String(req.headers['accept-encoding'] || ''))) {
+    res.setHeader('Vary', 'Accept-Encoding');
+    res.setHeader('Content-Encoding', 'br');
+    return res.send(gateBr);
+  }
+  res.send(gateHtml);
+}
+function pendingGreeting(req) {
+  const me = currentUser(req);
+  if (!me) return false;
+  try { return !!db.get('SELECT id FROM greetings WHERE user_id = ? AND played_at IS NULL LIMIT 1', me.id); } catch (e) { return false; }
+}
 app.get(['/', '/index.html'], (req, res) => {
+  if (pendingGreeting(req)) return sendGate(req, res);
   res.setHeader('Cache-Control', 'no-cache, must-revalidate');
   res.type('html');
   if (/\bbr\b/.test(String(req.headers['accept-encoding'] || ''))) {
@@ -2508,8 +2588,8 @@ app.get(['/', '/index.html'], (req, res) => {
   }
   res.send(entryHtml);
 });
-app.get('/app', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'app.html')));
-app.get('/download', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'app.html')));
+app.get('/app', (req, res) => { if (pendingGreeting(req)) return sendGate(req, res); res.sendFile(path.join(PUBLIC_DIR, 'app.html')); });
+app.get('/download', (req, res) => { if (pendingGreeting(req)) return sendGate(req, res); res.sendFile(path.join(PUBLIC_DIR, 'app.html')); });
 app.get('/reels', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'reels.html')));
 // صفحة النشر الوحيدة: منشور أو ريل أو قصة، وكل مسارات النشر بتروح عليها.
 // النشر مابقاش صفحة مستقلة: أي لينك دايركت على /publish بيفتح التطبيق وأوفرلاي النشر جواه.
@@ -2615,6 +2695,8 @@ server.on('upgrade', (req, socket, head) => {
   if (!originAllowed(req)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); return socket.destroy(); }
   const me = userFromToken(parseCookies(req.headers.cookie)[COOKIE]);
   if (!me) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); return socket.destroy(); }
+  // نفس بوابة التحية: مفيش سوكيت قبل ما يسمع التحية
+  try { if (db.get('SELECT id FROM greetings WHERE user_id = ? AND played_at IS NULL LIMIT 1', me.id)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); return socket.destroy(); } } catch (e) { /* الجدول لسه بيتعمل */ }
   wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req, me));
 });
 

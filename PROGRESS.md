@@ -410,3 +410,52 @@
 - The settings screen (الحساب، المظهر، الملف الشخصي، الخصوصية، المحظورين، الأمان، الأجهزة، عن وصلة، تسجيل الخروج، حذف الحساب نهائيًا) was fully built but nothing could open it: the boot route did not accept `?tab=settings` and there was no button in the UI.
 - The boot route now accepts `settings`, and the profile screen has an الإعدادات button next to the name.
 - Live proof at 390 as @amr: `?tab=settings` opens `paneSettings` with both تسجيل الخروج and حذف الحساب present; from the أنا tab the الإعدادات button opens the same pane. At 768 the whole list renders correctly (`/downloads/cloud-browser-20261206-210219.png`).
+
+## Fix: chat wallpaper covered only a thin band (87fe80c)
+- The wallpaper layer itself was the full height of the chat, but the messages container paints its own opaque background from `redesign.css` (`html[data-theme="dark"] #chatCol .msgs`), and that rule outranks the `has-wp` override because it carries an extra element selector, so it wins the specificity tie. The only place the wallpaper showed was the ~31px gap between the header and the top of the message list, which is the thin band Amr saw.
+- `chat-ui.css` now uses `html body .chat-in.has-wp #msgs, html body .chat-in.has-wp .msgs{background:transparent;background-image:none}` so the override outranks the theme rule. Header, nav and composer are untouched.
+- Live proof at 390 as @amr with a real image wallpaper: layer height 638 = full chat height, messages background rgba(0,0,0,0), wallpaper visible behind the bubbles (`/downloads/cloud-browser-20261206-223922.png`, before: `-223610.png`). Same at 768 (`-223935.png`).
+
+## Fix: group info panel bled over the chat (5a5bf6c)
+- The panel was a centered rounded card on a translucent backdrop, so the conversation showed above it and the composer showed below it.
+- It is now one opaque full-height sheet: backdrop opaque, box full width/height with no rounding, a fixed header row, and only the body scrolls (`#grpMembersBody` overflow-y auto, overscroll contained).
+- Live proof at 390: panel 390x844 opaque rgb(11,18,32), body content 784 > viewport 739 and scrolls (`/downloads/cloud-browser-20261206-224213.png`, before: `-224014.png`).
+
+## Group roles: admin owner / مشرف / عضو, enforced on the server (03cca75)
+- Three levels in `src/groups.js`. Only admin changes group settings (name, photo, wallpaper, username, description, public, invite/history/ttl, link) and only admin assigns or removes a role. Admin is a single owner: the grant route now sets `mod` and refuses to touch the admin row, and the demote route only takes `mod` back to `member`. Moderators can pin, delete other people's messages and add members. Removing a member, settings and roles stay admin-only. The admin can never be removed or demoted.
+- UI: solid "أدمن" badge on the owner with no actions on that row, "مشرف" badge with شيل الإشراف / شيله on moderators, خليه مشرف / شيله on plain members. Moderators get the add-member box, pin and امسح عند الكل; the settings tab stays admin-only.
+- Live proof at 390 as a plain member (@amr in group 22 where @phdgxt is admin): settings PUT 403, grant role 403, remove member 403, pin 403; member list returns `phdgxt:admin, amr:member`.
+- Not exercised live: the moderator level, because granting it needs the admin account (@phdgxt, the owner's). Also "mute" currently only exists as muting the group for yourself; there is no per-member mute for a moderator yet.
+
+## Wallpaper: whole image, no crop, and the preview is the real frame (a6b5917, 0b99dbe)
+- The chat wallpaper was `background-size:cover`, so a landscape or portrait photo was cut to fill the area. It is now `contain`: the whole picture is visible, and the space around it is filled by a blurred, slightly scaled copy of the same picture (`.wp-layer u`), with the sharp layer on top (`.wp-layer i`). The dim slider still works on top of both.
+- The picker preview used a fixed 158px box with `cover`, which is why the preview and the chat never matched. The preview now takes the chat area's own aspect ratio at open time (`aspect-ratio` set from `.chat-in`), shows the same `contain` fit, and carries the same blurred fill. Measured at 390: preview 362x677 ratio 0.535 and chat 390x729 ratio 0.535.
+- Live proof at 390 with a landscape 1200x600 image (four colour quadrants plus a white border, so any crop is obvious): the picker preview shows all four quadrants and the border (`/downloads/cloud-browser-20261206-225736.png`), and the chat shows the same whole image with the blurred fill above and below (`-225740.png`).
+- The Android app is a WebView shell around the same site (`apk/wasla.apk`), so it inherits this. A rebuild of the APK is not something I can do here; the CSS/JS it loads is the same files.
+
+## Wallpaper system line: no revert button, one line per change (ef9e693)
+- The "رجّع القديمة" button and its whole revert implementation are gone; the line only says who changed the wallpaper and when.
+- A save action can no longer emit twice (`_wpBusy` guard), and an identical change repeated within 10 seconds is dropped.
+- Live at 390 in the chat with @phdgxt: two different wallpaper changes produced exactly two lines, the identical repeat produced none, and no revert button appears anywhere in the line (`/downloads/cloud-browser-20261206-225758.png`).
+
+## Group wallpaper from the gallery (d286a8d)
+- `PUT /api/groups/:id` now accepts either a preset code `p1`..`p8` or a `data:image/jpeg;base64,` image up to 240000 characters, the same shape the group avatar already uses, and it stays admin-only.
+- The settings tab gets a "صورة من المعرض" button that shrinks the picked photo to at most 1080px and ~220KB of JPEG and sets it for the whole group, plus a swatch showing the current image.
+- Rendering: `#grpMsgs.gw-img` shows the whole image (`contain`) over a blurred copy (`::before`, `z-index:-1`, `isolation:isolate`), so a portrait or landscape photo is never cut.
+- Verified at 390: the group chat renders a real portrait image complete with the blurred fill (`/downloads/cloud-browser-20261206-225834.png`), and a non-admin PUT of a wallpaper returns 403. The upload path itself was not exercised live because it needs the group's admin account (@phdgxt, the owner's); @amr is a plain member in the only group he has.
+
+## Gate background: the clip is trimmed to its clean window (3e2929a)
+- The first crop (bottom 288px removed) was not enough: the TikTok mark fades in at the top-left of the frame from 0.0s to 5.0s, and the clip ends on a TikTok end card from 61.5s.
+- `gate-fire.mp4` is now the 6.0s-61.5s window of the source, cropped to 576x736, no audio, 55.5s, 7.7MB. A per-frame scan of all 1,665 frames finds no mark (best match 0.47, pure noise; the mark scores 0.8+ when present).
+- The gate unlocks on the 21-second song, not on the video, so a shorter loop is fine.
+
+## Greeting gate verified live at 390 (f0e24a6, 2be212e)
+- Full-screen gate on the real viewport with the fire background, hero line "دي تحية لعمك مورا", play button with a filling ring and a live time.
+- Tapped play: ring fills and the time runs (`/downloads/cloud-browser-20261206-233902.png`). At 21s the gate clears straight into the chat list with no extra step (`/downloads/cloud-browser-20261206-233920.png`), and `GET /api/greeting` returns `{pending:null}` afterwards, so the completion is server-side, not local storage.
+- Reloaded the page afterwards: the gate does not come back.
+
+## Wallpaper crop editor (da6802a)
+- Chat wallpaper sheet and group wallpaper both get: drag to move, pinch or the "الحجم" slider to zoom (100-300%), and "رجّع الصورة كاملة" to reset to whole-image contain, which stays the default when nobody touches it.
+- The frame is the chat area's own aspect ratio, and the render uses the same geometry function (`WaslaCrop.geom`) as the preview, so what is framed is what lands.
+- Chat stores the crop in the encrypted wallpaper payload (`w.c` + `w.ar`); groups store it in a new `chat_groups.wallpaper_crop` column, validated server-side (z 1-3, x/y 0-1, ar 0.05-20), cleared whenever the wallpaper is a preset or removed.
+- Verified at 390: the sheet renders the crop section and the geometry paints a real frame at 160% zoom and an offset centre (`/downloads/cloud-browser-20261206-234813.png`). Not yet exercised: picking a photo through the gallery input, saving, and seeing the crop on the peer's side; and the group crop save round-trip.

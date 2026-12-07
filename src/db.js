@@ -166,6 +166,26 @@ function openDatabase(file) {
       PRIMARY KEY (user_id, post_id)
     );
     CREATE INDEX IF NOT EXISTS watched_videos_user ON watched_videos(user_id, session);
+    CREATE TABLE IF NOT EXISTS greeting_sends (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      created_by INTEGER,
+      kind TEXT NOT NULL,
+      mode TEXT,
+      recipients INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS greetings (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      send_id INTEGER,
+      kind TEXT NOT NULL,
+      created_by INTEGER,
+      created_at INTEGER NOT NULL,
+      played_at INTEGER,
+      played_ms INTEGER,
+      title TEXT
+    );
+    CREATE INDEX IF NOT EXISTS greetings_user ON greetings(user_id, played_at);
     CREATE TABLE IF NOT EXISTS stories (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -317,6 +337,12 @@ function openDatabase(file) {
     if (!sesHave.has(col)) db.exec(`ALTER TABLE sessions ADD COLUMN ${col} ${type}`);
   }
 
+  // Greeting rows get their own text (admin sends can carry a custom line).
+  const grHave = new Set(all0(db, 'PRAGMA table_info(greetings)').map(r => r.name));
+  if (!grHave.has('title')) db.exec('ALTER TABLE greetings ADD COLUMN title TEXT');
+  if (!grHave.has('scene')) db.exec('ALTER TABLE greetings ADD COLUMN scene INTEGER');
+  if (!grHave.has('started_at')) db.exec('ALTER TABLE greetings ADD COLUMN started_at INTEGER');
+
   // Moderation: reports get a handled flag for the owner dashboard.
   const repHave = new Set(all0(db, 'PRAGMA table_info(reports)').map(r => r.name));
   if (!repHave.has('handled')) db.exec('ALTER TABLE reports ADD COLUMN handled INTEGER NOT NULL DEFAULT 0');
@@ -386,6 +412,7 @@ function openDatabase(file) {
   if (!gcols.includes('ttl')) db.exec('ALTER TABLE chat_groups ADD COLUMN ttl INTEGER NOT NULL DEFAULT 0');
   if (!gcols.includes('pinned_id')) db.exec('ALTER TABLE chat_groups ADD COLUMN pinned_id INTEGER');
   if (!gcols.includes('wallpaper')) db.exec('ALTER TABLE chat_groups ADD COLUMN wallpaper TEXT');
+  if (!gcols.includes('wallpaper_crop')) db.exec('ALTER TABLE chat_groups ADD COLUMN wallpaper_crop TEXT');
   const gmcols = db.prepare('PRAGMA table_info(group_members)').all().map(c => c.name);
   if (!gmcols.includes('muted')) db.exec('ALTER TABLE group_members ADD COLUMN muted INTEGER NOT NULL DEFAULT 0');
   // الجروب السري: جروب عادي + كود دخول لمرة واحدة + منع رجوع. ومش بيتشمسح ابدا.

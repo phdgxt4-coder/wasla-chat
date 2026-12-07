@@ -241,6 +241,69 @@
     if (ni) copy(ni.value);
   });
 
+  // ---------- التحية ----------
+  function greetList() {
+    api('/greeting/users').then(function (x) {
+      if (x.s !== 200) { $('gPick').innerHTML = '<p class="err">مش راجع (' + x.s + ')</p>'; return; }
+      var rows = (x.d.users || []).map(function (u) {
+        return '<label class="chip" style="margin:3px 4px 0 0"><input type="checkbox" value="' + esc(u.username) + '"> @' + esc(u.username) +
+          (u.pending ? ' <small>(' + u.pending + ' مستنية)</small>' : '') + '</label>';
+      }).join('');
+      $('gPick').innerHTML = rows || '<p class="hint">مفيش مستخدمين.</p>';
+    });
+  }
+  function greetPayload() {
+    var mode = $('gMode').value;
+    var text = ($('gText') && $('gText').value || '').trim() || 'دي تحية لعمك مورا';
+    if (mode === 'all') return { mode: 'all', title: text };
+    if (mode === 'one') { var n = ($('gName').value || '').trim(); return { mode: 'one', title: text, usernames: n ? [n] : [] }; }
+    var picked = [].slice.call($('gPick').querySelectorAll('input:checked')).map(function (i) { return i.value; });
+    return { mode: 'many', title: text, usernames: picked };
+  }
+  $('gMode').onchange = function () {
+    $('gName').style.display = $('gMode').value === 'one' ? '' : 'none';
+    $('gPick').style.display = $('gMode').value === 'many' ? '' : 'none';
+    $('gMsg').textContent = '';
+  };
+  $('gCheck').onclick = function () {
+    var body = greetPayload();
+    $('gMsg').textContent = 'بنجهّز العدد…';
+    api('/greeting/preview', { method: 'POST', body: JSON.stringify(body) }).then(function (x) {
+      if (x.s !== 200) { $('gMsg').textContent = 'مش راجع (' + x.s + ')'; return; }
+      var d = x.d || {};
+      $('gMsg').textContent = 'هتتبعت لـ ' + (d.count || 0) + ' حساب' + (d.count ? ': ' + (d.usernames || []).slice(0, 8).join(', ') + (d.count > 8 ? '…' : '') : '');
+    });
+  };
+  $('gSend').onclick = function () {
+    var body = greetPayload();
+    api('/greeting/preview', { method: 'POST', body: JSON.stringify(body) }).then(function (x) {
+      if (x.s !== 200) { $('gMsg').textContent = 'مش راجع (' + x.s + ')'; return; }
+      var d = x.d || {};
+      if (!d.count) { $('gMsg').textContent = 'مفيش مستلمين'; return; }
+      var who = d.mode === 'all' ? 'كل الموجودين على المنصة (' + d.count + ' حساب)' : (d.count === 1 ? '@' + d.usernames[0] : d.count + ' حسابات');
+      if (!confirm('ابعت التحية لـ ' + who + '؟' + String.fromCharCode(10, 10) + 'كل واحد فيهم مش هيقدر يدخل التطبيق غير لما يسمع المقطع كامل.')) return;
+      $('gMsg').textContent = 'بنبعت…';
+      api('/greeting/send', { method: 'POST', body: JSON.stringify(Object.assign({ confirm: true }, body)) }).then(function (y) {
+        if (y.s !== 200) { $('gMsg').textContent = 'مش اتبعت (' + y.s + ')'; return; }
+        $('gMsg').textContent = 'اتبعتت لـ ' + y.d.sent + ' حساب. الإرسال رقم ' + y.d.sendId;
+        greetSends(); greetList();
+      });
+    });
+  };
+  function greetSends() {
+    api('/greeting/sends').then(function (x) {
+      if (x.s !== 200) { $('gSends').innerHTML = '<p class="err">مش راجع (' + x.s + ')</p>'; return; }
+      var rows = (x.d.sends || []).map(function (s) {
+        var who = s.mode === 'all' ? 'الكل' : (s.mode === 'one' ? 'حساب واحد' : s.mode === 'many' ? 'مختارين' : 'أول فتح');
+        return '<tr><td>' + s.id + '</td><td>' + esc(who) + '</td><td>' + esc(s.title || '') + '</td><td>' + s.recipients + '</td><td>' + s.listened + '</td><td>' + dt(s.created_at) + '</td><td><small>' +
+          (s.waiting.length ? 'لسه: ' + s.waiting.map(function (w) { return '@' + esc(w); }).join(', ') : 'الكل سمع') + '</small></td></tr>';
+      }).join('');
+      $('gSends').innerHTML = '<table><tr><th>#</th><th>النوع</th><th>الرسالة</th><th>المستلمين</th><th>سمعوا</th><th>الوقت</th><th>اللي لسه</th></tr>' + (rows || '<tr><td colspan="7">مفيش إرسالات</td></tr>') + '</table>';
+    });
+  }
+  greetList(); greetSends();
+  $('gMode').onchange();
+
   $('reload').onclick = all;
   probe();
   $('q').oninput = users;
