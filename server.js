@@ -714,7 +714,8 @@ app.post('/api/login', async (req, res) => {
   // A correct password always gets in: الحظر بيمنع التخمين، مش بيمنع صاحب الحساب اللي فاكر باسورده.
   if (row && ok) {
     loginByUser.reset(userKey);
-    setSessionCookie(res, createSession(row.id, req.headers['user-agent']), true);
+    // تفضيل الجهاز: لو المستخدم شال علامة "تذكرني" بنعمل كوكي للجلسة بس، وغير كده (ومنها تطبيق الموبايل اللي مش بيبعت الحقل) بيفضل داخل 30 يوم.
+    setSessionCookie(res, createSession(row.id, req.headers['user-agent']), req.body.remember !== false);
     return res.json({ user: meView(row.id) });
   }
   const waitSec = Math.max(loginByUser.retryAfterSec(userKey), loginByIp.retryAfterSec(ipKey));
