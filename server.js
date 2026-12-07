@@ -1511,6 +1511,26 @@ app.get('/api/videos', requireUser, (req, res) => {
   res.json({ videos: rows.map(r => viewPost(r, req.me.id)) });
 });
 
+// ريلز تيك توك: بتتعرض من مشغّل تيك توك الرسمي برابط كل فيديو، مش من ملف عندنا.
+// مفيش تحميل ولا تخزين ولا إعادة استضافة: القايمة أرقام فيديوهات بس (data/tiktok-reels.json).
+let tiktokReels = null;
+function loadTiktokReels() {
+  if (tiktokReels) return tiktokReels;
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'tiktok-reels.json'), 'utf8'));
+    tiktokReels = Array.isArray(raw) ? raw.filter((x) => x && /^\d{6,25}$/.test(String(x.id))) : [];
+  } catch (e) { tiktokReels = []; }
+  return tiktokReels;
+}
+app.get('/api/reels/tiktok', requireUser, (req, res) => {
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  const items = loadTiktokReels();
+  const limit = Math.min(60, Math.max(1, Number(req.query.limit) || 30));
+  // ترتيب مختلف لكل حساب، وثابت في نفس الجلسة — نفس فكرة ترتيب الريلز عندنا.
+  const order = reelsShuffle(items.map((_, i) => i), reelsSeed(req.me)).slice(0, limit);
+  res.json({ total: items.length, items: order.map((i) => items[i]) });
+});
+
 // الوسوم: الترند من آخر ٧ أيام، وصفحة الوسم بمنشوراته.
 const TAG_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
