@@ -222,15 +222,33 @@
     requestAnimationFrame(loop);
   }
 
-  function show(opts) {
+  function show(opts, tries) {
     opts = opts || {};
+    tries = tries || 0;
     return fetch('/api/greeting', { credentials: 'same-origin', cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (j) {
         if (!j || !j.pending) { if (opts.onDone) opts.onDone(); else leave(); return; }
-        mount(j.pending);
+        try { mount(j.pending); }
+        catch (e) { if (tries < 2) { setTimeout(function () { show(opts, tries + 1); }, 400); } else fail('مش قادرين نجهّز التحية. اضغط عشان نحاول تاني.'); }
       })
-      .catch(function () { if (opts.onDone) opts.onDone(); });
+      .catch(function () {
+        // شبكة بتقطّع: بنحاول تاني بدل ما نسيب الشاشة سودة
+        if (tries < 3) { setTimeout(function () { show(opts, tries + 1); }, 900); return; }
+        fail('مش قادرين نوصل للسيرفر. اضغط عشان نحاول تاني.');
+      });
+  }
+  function fail(msg) {
+    var b = document.querySelector('.gate-root') || document.body;
+    var box = document.getElementById('gateFail');
+    if (!box) {
+      box = mk('div', 'g-fail');
+      box.id = 'gateFail';
+      box.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;background:#000;color:#FFB347;font:600 16px Cairo,sans-serif;z-index:9500';
+      box.addEventListener('click', function () { box.remove(); show({}, 0); });
+      b.appendChild(box);
+    }
+    box.textContent = msg;
   }
 
   window.WaslaGate = { show: show, prime: prime };

@@ -12,6 +12,14 @@
 </head>
 <body>
 <script src="/gate.js"></script>
-<script>window.WaslaGate.show();</script>
+<script>
+(function(){
+  function go(){
+    if (window.WaslaGate) return window.WaslaGate.show({});
+    setTimeout(function(){ if (window.WaslaGate) window.WaslaGate.show({}); else location.reload(); }, 600);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+})();
+</script>
 </body>
 </html>
