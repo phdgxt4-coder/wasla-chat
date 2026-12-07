@@ -468,6 +468,11 @@
 - No pause control: after the first tap the ring is progress only (`pointer-events:none`, static speaker glyph). The server counts listened time (`greetings.heard_ms` plus `started_at`), with a new `/pause` that banks the heard time and a `/start` that resumes it, so an interruption outside the user's control stops the clock too. Verified live: start, 3s, pause, complete -> `not_finished`; resume, 19s, complete -> `ok`.
 - Full playthrough re-verified on production after the change: 21s, gate closes by itself, app opens.
 
+## Reels play from their links (7596f2e)
+- The TikTok player was never going to render: our own CSP had no `frame-src`, so it fell back to `default-src 'self'` and Chrome refused to frame `www.tiktok.com` (grey error box). Added `frame-src 'self' https://www.tiktok.com`. Verified live at 390 and 768: the first tiktok reel loads its `player/v1` iframe and the video plays inside `/reels` (`/downloads/cloud-browser-20261207-005511.png`, `-005525.png`).
+- The player brings TikTok's own header, follow button, like/comment/share rail and bottom nav; that chrome is TikTok's, not ours. The overlay I had added stays removed - the reels look is the owner's.
+- Still owed on reels: `/api/reels/tiktok` reads `src/tiktok-reels.json`, which moved to `public/`; the endpoint now returns total 0. Nothing on the client uses it, so it is dead weight to delete, not a bug in the feed.
+
 ## Next
 - The app shows "بنعيد الاتصال…" right after the gate closes on a brand-new account (seen on one run, not on the last).
 - Session persistence, then the four errors (reels playback, read receipts, dead first tap on signup, crop/gallery round-trip), watermark frames, reels admin panel at 390, resumable chunked upload, docs audit.
