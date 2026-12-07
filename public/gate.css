@@ -3,7 +3,7 @@
 .greet-gate.in{opacity:1}
 .greet-bg{position:absolute;inset:0;overflow:hidden;background:#06090f}
 .greet-video{width:100%;height:100%;object-fit:cover;display:block}
-.greet-veil{position:absolute;inset:0;background:radial-gradient(120% 70% at 50% 0%,rgba(67,204,185,.10),transparent 60%),linear-gradient(180deg,rgba(6,10,18,.42),rgba(6,10,18,.80) 58%,rgba(6,10,18,.95))}
+.greet-veil{position:absolute;inset:0;background:radial-gradient(120% 70% at 50% 0%,rgba(67,204,185,.12),transparent 62%),linear-gradient(180deg,rgba(5,9,16,.52),rgba(5,9,16,.10) 30%,rgba(5,9,16,.12) 68%,rgba(5,9,16,.60))}
 .greet-card{position:relative;width:min(100%,420px);padding:34px 24px 30px;border-radius:30px;text-align:center;background:linear-gradient(180deg,rgba(30,44,66,.96),rgba(13,20,34,.98));border:1px solid rgba(120,160,200,.16);box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.06);transform:translateY(14px) scale(.985);transition:transform .5s cubic-bezier(.22,.9,.28,1)}
 .greet-gate.in .greet-card{transform:none}
 .greet-kicker{display:inline-block;font-size:.72rem;letter-spacing:.28em;color:rgba(67,204,185,.9);margin-bottom:14px}
@@ -42,7 +42,7 @@
 .greet-embers{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
 
 .greet-card.neon{position:relative;z-index:2;box-sizing:border-box;width:min(100%,344px);max-width:344px;padding:26px 20px 20px;border-radius:30px;text-align:center;
-  background:linear-gradient(168deg,rgba(16,28,40,.72),rgba(7,13,21,.90) 58%,rgba(4,8,14,.95));
+  background:linear-gradient(168deg,rgba(20,36,50,.58),rgba(8,15,24,.78) 58%,rgba(4,8,14,.88));
   -webkit-backdrop-filter:blur(9px) saturate(1.12);backdrop-filter:blur(9px) saturate(1.12);
   box-shadow:0 30px 74px rgba(0,0,0,.66),0 0 42px rgba(67,204,185,.20),0 0 92px rgba(217,178,95,.14),inset 0 1px 0 rgba(255,255,255,.07);
   transform:translateY(14px) scale(.985);transition:transform .55s cubic-bezier(.22,.9,.28,1),box-shadow .5s ease}
@@ -53,7 +53,7 @@
   background:linear-gradient(138deg,#b9fff4 0%,#5fe6d2 18%,#2fa8a0 36%,#8fbfa0 52%,#d9b25f 74%,#f6e6b8 100%);
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
   mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;
-  filter:drop-shadow(0 0 7px rgba(95,230,210,.85)) drop-shadow(0 0 18px rgba(67,204,185,.45)) drop-shadow(0 0 30px rgba(217,178,95,.30))}
+  filter:drop-shadow(0 0 9px rgba(120,245,225,.95)) drop-shadow(0 0 22px rgba(67,204,185,.60)) drop-shadow(0 0 38px rgba(217,178,95,.38))}
 /* الخط الداخلي الدهبي الرفيع */
 .neon-inner{position:absolute;inset:9px;border-radius:22px;border:1px solid rgba(233,212,154,.42);pointer-events:none;
   box-shadow:inset 0 0 20px rgba(217,178,95,.10),inset 0 0 0 1px rgba(255,255,255,.02)}
@@ -84,7 +84,7 @@
   filter:drop-shadow(0 1px 0 rgba(255,247,222,.45)) drop-shadow(0 2px 1px rgba(96,64,18,.9)) drop-shadow(0 5px 6px rgba(0,0,0,.75)) drop-shadow(0 0 20px rgba(217,178,95,.45))}
 
 .greet-stage{position:relative;width:100%;height:228px;margin:2px auto 0;display:grid;place-items:center}
-.greet-orb{position:absolute;left:50%;top:50%;width:228px;height:228px;transform:translate(-50%,-50%);overflow:visible}
+.greet-orb{position:absolute;left:50%;top:50%;width:228px;height:228px;transform:translate(-50%,-50%);overflow:visible;filter:drop-shadow(0 0 6px rgba(95,230,210,.55)) drop-shadow(0 0 14px rgba(67,204,185,.30))}
 .greet-orb .orb-pulse{transform-origin:150px 150px;transition:transform .12s ease-out}
 .greet-orb .orb-halo{opacity:.55;transition:opacity .12s ease-out}
 .greet-orb .orb-sparkle{transition:opacity .18s ease-out}
@@ -114,3 +114,6 @@
 @media (max-height:720px){.greet-stage{height:200px}.greet-orb{width:200px;height:200px}.greet-wave{height:92px}.greet-card.neon{padding:20px 16px 16px}.greet-card.neon .greet-title{font-size:clamp(1.6rem,7.6vw,2.05rem)}}
 @media (max-height:640px){.greet-stage{height:168px}.greet-orb{width:168px;height:168px}.greet-card.neon .greet-play{width:72px;height:72px}.greet-card.neon .greet-play svg{width:36px;height:36px}}
 @media (prefers-reduced-motion:reduce){.greet-card.neon,.greet-orb .orb-pulse,.greet-orb .orb-halo,.greet-orb .orb-sparkle{transition:none}}
+
+/* الفيديو نفسه أفتح شوية عشان النار تبان زي الصورة */
+.greet-video{filter:brightness(1.16) saturate(1.12)}

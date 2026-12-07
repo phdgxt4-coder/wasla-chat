@@ -152,8 +152,9 @@
     }
     var dpr = els.waveDpr || 1;
     ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = grad;
-    ctx.shadowColor = 'rgba(143,243,226,.7)'; ctx.shadowBlur = 9 * dpr;
-    ctx.lineWidth = 2.1 * dpr; ctx.globalAlpha = 1; trace(1); ctx.stroke();
+    ctx.shadowColor = 'rgba(160,246,232,.95)'; ctx.shadowBlur = 15 * dpr;
+    ctx.lineWidth = 2.6 * dpr; ctx.globalAlpha = 1; trace(1); ctx.stroke();
+    ctx.shadowBlur = 7 * dpr; ctx.lineWidth = 1.1 * dpr; ctx.strokeStyle = 'rgba(255,250,230,.85)'; ctx.globalAlpha = .55; trace(1); ctx.stroke(); ctx.strokeStyle = grad;
     ctx.shadowBlur = 0; ctx.lineWidth = 1.3 * dpr; ctx.globalAlpha = .34; trace(-0.6); ctx.stroke();
     ctx.globalAlpha = 1;
   }
