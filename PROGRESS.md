@@ -611,6 +611,12 @@
 - **`«Not spam»`** كانت الأقواس معكوسة في السطرين (bidi)؛ بقت `<bdi dir="ltr">Not spam</bdi>`.
 - **تحقق لايف 390 و768** بحساب حقيقي اتعمل من الواجهة على الإنتاج: رسالة «متربط بحساب تاني» ظاهرة في الإعدادات، ورسالة «الإرسال واقع» ظاهرة في 768. الحسابات التجريبية (mailp213344, linkp18832, linkvis4169) اتشالت وكلها بترجع 401.
 
+## حالة البريد بقت مقروءة من برّه — `1c5c513`
+- `/healthz` (الرد العام، من غير توكن) بقى فيه `mail: {mode, lastCode, lastAt}` — اسم المزوّد وكود آخر خطأ ووقته بس. مفيش مفتاح ولا نص رسالة بريفو ولا عنوان بريد. `/healthz?diag=1` لسه محتاج أدمن (401 من غير جلسة).
+- **النتيجة على الإنتاج:** `{"mode":"brevo","lastCode":"brevo_http_403"}` — يعني الإرسال لسه رايح لبريفو (مش جيميل)، وبريفو رافض بـ403 permission_denied: المرسل/الدومين مش متوثّق. ده سبب فشل كود الإيميل لكل العناوين، ومالوش علاقة بعنوان المستخدم.
+- الحل من ناحية السيرفر: `MAIL_PROVIDER=gmail` + وجود `GMAIL_USER` و`GMAIL_APP_PASSWORD` (app password من غير مسافات). لو المفاتيح مش موجودة، الفرض على gmail بيرجع لبريفو تاني.
+- تحقق محلي بنفس الكود: سيرفر بـSMTP على بورت مقفول → `{"mode":"smtp","lastCode":"smtp_ESOCKET"}` بعد محاولة إرسال فاشلة.
+
 ## Next
 - The app shows "بنعيد الاتصال…" right after the gate closes on a brand-new account (seen on one run, not on the last).
 - Session persistence, then the four errors (reels playback, read receipts, dead first tap on signup, crop/gallery round-trip), watermark frames, reels admin panel at 390, resumable chunked upload, docs audit.
