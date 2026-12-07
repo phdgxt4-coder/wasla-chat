@@ -176,12 +176,24 @@ window.addEventListener("message",function(e){
   else if(d.wasla==="reel"){var i=state.findIndex(function(x){return Number(x.id)===Number(d.id)});if(i>=0){feed.scrollTo(0,i*feed.clientHeight);setActive(i)}}
   else if(d.wasla==="at"){var k=Number(d.i);if(k>=0&&k<state.length){setTimeout(function(){var r=reel(k);if(r)feed.scrollTo(0,r.offsetTop);if(k===active){paused=false;startReel(k)}else{setActive(k)}},60)}}
 });
+// ترتيب مختلف كل جلسة، وثابت طول الجلسة عشان الريفريش ما يلغبطش اللي بيتفرج عليه.
+function ttShuffle(list){
+  var key='wasla_tt_order',order=null;
+  try{order=JSON.parse(sessionStorage.getItem(key)||'null')}catch(e){order=null}
+  if(!order||order.length!==list.length){
+    order=list.map(function(_,i){return i});
+    for(var i=order.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=order[i];order[i]=order[j];order[j]=t}
+    try{sessionStorage.setItem(key,JSON.stringify(order))}catch(e){}
+  }
+  return order.map(function(i){return list[i]});
+}
 async function load(which){
   var q=which==="fol"?'/api/videos?limit=20&scope=following':'/api/videos?limit=30';
   var list=[];
   try{var d=await api(q);list=d.videos||[]}catch(e){}
   var tts=[];
-  try{var t=await api('/api/reels/tiktok?limit=30');tts=(t.items||[]).map(function(x){x.tt=1;return x})}catch(e){}
+  // قايمة أرقام فيديوهات تيك توك: ملف ثابت بنقراه من المتصفح، مفيش أي ملف فيديو عندنا.
+  try{var t=await api('/tiktok-reels.json');tts=ttShuffle(Array.isArray(t)?t:[]).slice(0,30).map(function(x){x.tt=1;return x})}catch(e){}
   if(!list.length&&!tts.length){feed.innerHTML='<div class="empty">مش قادرين نجيب الفيديوهات دلوقتي.</div>';return []}
   paint(list,tts);return list;
 }
