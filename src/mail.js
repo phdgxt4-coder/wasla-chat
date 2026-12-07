@@ -49,10 +49,28 @@ function getTransport(kind) {
         connectionTimeout: 12000,
         greetingTimeout: 12000,
       });
-    } else {
+    } else if (kind === 'gmail587') {
+      // بعض الاستضافات (Railway منها) بتقفل 465؛ بنجرب 587/STARTTLS كخطة تانية بنفس المهلة القصيرة.
       transports[kind] = nodemailer.createTransport({
-        service: 'gmail',
+        host: 'smtp.gmail.com',
+        port: 587,
+        secure: false,
+        requireTLS: true,
         auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD },
+        connectionTimeout: 8000,
+        greetingTimeout: 8000,
+        socketTimeout: 12000,
+      });
+    } else {
+      // من غير مهل، أي شبكة سادة بتسيب الطلب معلق دقيقتين والواجهة بتفضل مستنية. المهلة القصيرة بترجّع خطأ بسرعة.
+      transports[kind] = nodemailer.createTransport({
+        host: 'smtp.gmail.com',
+        port: Number(process.env.GMAIL_PORT) || 465,
+        secure: (Number(process.env.GMAIL_PORT) || 465) === 465,
+        auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD },
+        connectionTimeout: 8000,
+        greetingTimeout: 8000,
+        socketTimeout: 12000,
       });
     }
   }
@@ -122,14 +140,25 @@ async function deliverInner({ to, subject, text, html, onConsole }) {
     const from = m === 'smtp'
       ? (process.env.MAIL_FROM || process.env.SMTP_USER)
       : process.env.GMAIL_USER;
-    try {
-      await getTransport(m).sendMail({ from: `وصلة <${from}>`, to, subject, text, html: html || undefined });
-    } catch (e) {
-      const code = m + '_' + (e && (e.code || e.responseCode) ? String(e.code || e.responseCode) : 'failed');
-      last.code = code; last.at = Date.now(); last.ok = null;
-      throw mailError(code);
+    // جيميل: 465 الأول، ولو الشبكة سدّت (مش بيانات غلط) بنجرب 587 قبل ما نستسلم.
+    const tries = m === 'gmail' ? ['gmail', 'gmail587'] : ['smtp'];
+    let lastErr = null;
+    for (const kind of tries) {
+      try {
+        await getTransport(kind).sendMail({ from: `وصلة <${from}>`, to, subject, text, html: html || undefined });
+        return m;
+      } catch (e) {
+        lastErr = e;
+        const raw = String((e && (e.code || e.responseCode)) || 'failed');
+        // EAUTH / بيانات غلط: مفيش فايدة من بورت تاني. الشبكة السادة بس هي اللي بتستاهل محاولة تانية.
+        const network = /^(ETIMEDOUT|ESOCKET|ECONNECTION|ECONNREFUSED|EHOSTUNREACH|ENOTFOUND|EDNS)$/.test(raw);
+        if (!(m === 'gmail' && kind === 'gmail' && network)) break;
+      }
     }
-    return m;
+    const raw = String((lastErr && (lastErr.code || lastErr.responseCode)) || 'failed');
+    const code = m + '_' + raw;
+    last.code = code; last.at = Date.now(); last.ok = null;
+    throw mailError(code);
   }
   // Production without a sender must not pretend a message was sent.
   if (process.env.NODE_ENV === 'production') { last.code = 'not_configured'; last.at = Date.now(); throw mailError('not_configured'); }
