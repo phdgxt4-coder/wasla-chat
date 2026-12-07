@@ -2269,6 +2269,7 @@ function reactionBar(m) {
 }
 function msgActions(m, mine) {
   const kids = [el('button', { type: 'button', class: 'act', text: 'رد', onclick: () => setCtx('reply', m) })];
+  if (m.kind === 'text' && m.dec && m.dec.t) kids.push(el('button', { type: 'button', class: 'act', text: 'نسخ', onclick: () => copyMsg(m) }));
   if (mine && m.kind === 'text') kids.push(el('button', { type: 'button', class: 'act', text: 'تعديل', onclick: () => setCtx('edit', m) }));
   if (m.kind === 'text' && !mine) kids.push(el('button', { type: 'button', class: 'act', text: 'تحويل', onclick: () => openForward(m) }));
   if (m.kind === 'text') kids.push(el('button', { type: 'button', class: 'act', text: S.pinnedByPeer.get(S.chat) === m.id ? 'فك التثبيت' : 'تثبيت', onclick: () => togglePin(m) }));
@@ -2276,6 +2277,12 @@ function msgActions(m, mine) {
   if (mine) kids.push(el('button', { type: 'button', class: 'act danger', text: 'امسح عند الكل', onclick: () => deleteMessage(m) }));
   const palette = el('div', { class: 'palette' }, REACTION_SET.map(e => el('button', { type: 'button', class: 'emo', text: e, 'aria-label': 'تفاعل ' + e, onclick: () => reactTo(m, e) })));
   return el('div', { class: 'msg-acts' }, [palette, el('div', { class: 'act-row' }, kids)]);
+}
+async function copyMsg(m) {
+  const t = m.dec && m.dec.t;
+  if (!t) return;
+  try { await navigator.clipboard.writeText(t); toast('اتنسخت'); }
+  catch (e) { toast('حدد الرسالة وانسخها'); }
 }
 function setCtx(mode, m) {
   S.ctx = { mode, m };
