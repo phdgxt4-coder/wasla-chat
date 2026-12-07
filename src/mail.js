@@ -1,6 +1,7 @@
 'use strict';
 // Sends the 6-digit codes. Four ways, first one that is configured wins:
-//   1. Brevo (HTTPS API, works on hosts that block SMTP such as Railway): BREVO_API_KEY + MAIL_FROM
+//   1. HTTPS APIs (work on hosts that block SMTP such as Railway), first configured wins:
+//      Brevo: BREVO_API_KEY + MAIL_FROM | SendGrid: SENDGRID_API_KEY + MAIL_FROM | SMTP2GO: SMTP2GO_API_KEY + MAIL_FROM
 //   2. Any SMTP server: SMTP_HOST + SMTP_USER + SMTP_PASS (SMTP_PORT default 587, MAIL_FROM optional)
 //   3. Gmail SMTP with an app password: GMAIL_USER + GMAIL_APP_PASSWORD (older setting, kept working)
 //   4. Console: the code is written to the server log (local testing only)
@@ -10,6 +11,10 @@ const template = require('./mail-template');
 
 const BREVO_URL = 'https://api.brevo.com/v3/smtp/email';
 const BREVO_TIMEOUT_MS = 12000;
+// مزوّدان بديلان بالـAPI على HTTPS: بيقبلوا مرسل واحد موثّق من غير دومين، ومحتاجين مفتاح واحد بس.
+const SENDGRID_URL = 'https://api.sendgrid.com/v3/mail/send';
+const SMTP2GO_URL = 'https://api.smtp2go.com/v3/email/send';
+const API_TIMEOUT_MS = 12000;
 
 const transports = {};
 // آخر مرة فشلت فيها الشبكة على SMTP: بنمنع المحاولات لمدة قصيرة عشان الواجهة ما تستناش 10 ثواني كل مرة.
@@ -18,6 +23,12 @@ const netDown = { until: 0 };
 function brevoConfigured() {
   return !!(process.env.BREVO_API_KEY && process.env.MAIL_FROM);
 }
+function sendgridConfigured() {
+  return !!(process.env.SENDGRID_API_KEY && process.env.MAIL_FROM);
+}
+function smtp2goConfigured() {
+  return !!(process.env.SMTP2GO_API_KEY && process.env.MAIL_FROM);
+}
 function smtpConfigured() {
   return !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
 }
@@ -25,7 +36,7 @@ function gmailConfigured() {
   return !!(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD);
 }
 function configured() {
-  return brevoConfigured() || smtpConfigured() || gmailConfigured();
+  return brevoConfigured() || sendgridConfigured() || smtp2goConfigured() || smtpConfigured() || gmailConfigured();
 }
 // Which sender a code would use right now: 'brevo', 'smtp', 'gmail' or 'console'.
 function mode() {
@@ -33,9 +44,13 @@ function mode() {
   // never needs deleting the old keys (Brevo stays configured but unused).
   const forced = String(process.env.MAIL_PROVIDER || '').trim().toLowerCase();
   if (forced === 'brevo' && brevoConfigured()) return 'brevo';
+  if (forced === 'sendgrid' && sendgridConfigured()) return 'sendgrid';
+  if (forced === 'smtp2go' && smtp2goConfigured()) return 'smtp2go';
   if (forced === 'smtp' && smtpConfigured()) return 'smtp';
   if (forced === 'gmail' && gmailConfigured()) return 'gmail';
   if (brevoConfigured()) return 'brevo';
+  if (sendgridConfigured()) return 'sendgrid';
+  if (smtp2goConfigured()) return 'smtp2go';
   if (smtpConfigured()) return 'smtp';
   if (gmailConfigured()) return 'gmail';
   return 'console';
@@ -100,6 +115,43 @@ function mailError(code) {
   return e;
 }
 
+// POST على HTTPS بمهلة: نفس فكرة بريفو، بس بمزوّد تاني. الخطأ بيرجع بكود قصير + كلام المزوّد بعد التنقية.
+async function postJson(url, headers, body, tag) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), API_TIMEOUT_MS);
+  let res;
+  try {
+    res = await fetch(url, { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, headers), body: JSON.stringify(body), signal: ctrl.signal });
+  } catch (e) {
+    throw mailError(e && e.name === 'AbortError' ? tag + '_timeout' : tag + '_network');
+  } finally { clearTimeout(timer); }
+  if (!res.ok) {
+    let detail = '';
+    try { detail = scrub(String(await res.text())).slice(0, 240); } catch (_) {}
+    last.detail = detail;
+    throw mailError(tag + '_http_' + res.status);
+  }
+  return true;
+}
+async function sendSendgrid({ to, subject, text, html }) {
+  return postJson(SENDGRID_URL, { authorization: 'Bearer ' + process.env.SENDGRID_API_KEY }, {
+    personalizations: [{ to: [{ email: to }] }],
+    from: { email: process.env.MAIL_FROM, name: 'وصلة' },
+    subject,
+    content: [{ type: 'text/plain', value: text }].concat(html ? [{ type: 'text/html', value: html }] : []),
+  }, 'sendgrid');
+}
+async function sendSmtp2go({ to, subject, text, html }) {
+  return postJson(SMTP2GO_URL, {}, {
+    api_key: process.env.SMTP2GO_API_KEY,
+    sender: process.env.MAIL_FROM,
+    to: [to],
+    subject,
+    text_body: text,
+    html_body: html || undefined,
+  }, 'smtp2go');
+}
+
 async function sendBrevo({ to, subject, text, html }) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), BREVO_TIMEOUT_MS);
@@ -138,6 +190,14 @@ async function deliverInner({ to, subject, text, html, onConsole }) {
   if (m === 'brevo') {
     await sendBrevo({ to, subject, text, html });
     return 'brevo';
+  }
+  if (m === 'sendgrid') {
+    await sendSendgrid({ to, subject, text, html });
+    return 'sendgrid';
+  }
+  if (m === 'smtp2go') {
+    await sendSmtp2go({ to, subject, text, html });
+    return 'smtp2go';
   }
   if (m === 'smtp' || m === 'gmail') {
     const from = m === 'smtp'
