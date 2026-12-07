@@ -911,7 +911,8 @@ async function onIncoming(msg) {
   const info = S.contactInfo.get(peer);
   if (S.chat === peer && document.visibilityState === 'visible') {
     markChatViewed(peer);
-    renderMessages(true);
+    // Only follow the new message when the reader is already at the bottom; far up in history, keep their place.
+    renderMessages(false);
   } else {
     if (info) info.unread = (info.unread || 0) + 1;
     renderContacts();
