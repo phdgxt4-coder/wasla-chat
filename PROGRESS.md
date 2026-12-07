@@ -482,6 +482,13 @@
 - Verified live: 390 idle (`/downloads/cloud-browser-20261207-010610.png`), 390 playing with the waveform and ring moving (`-010621.png`), 768 playing (`-010628.png`), and the full 21s playthrough still closes the gate and opens the app on its own.
 - Test account created for this check: `gateprobe4` (221) - no posts, delete at cleanup.
 
+## Session persistence and the false reconnect banner
+- Session persistence was already real: the session cookie is 30 days and the chat key lives in IndexedDB, so a new tab (what a phone does when it reopens the app) lands straight inside the app - no password, no unlock screen. Verified live as `amr14probe`.
+- What was wrong was the login screen: "تذكرني على هذا الجهاز لمدة 30 يومًا" was unticked by default while the server always issued a 30-day cookie. It is ticked by default now, and the server honours an explicit untick with a session-only cookie (`req.body.remember !== false`), so a shared device still behaves the way the hint says. Verified by response header: unticked has no `Max-Age`, absent or ticked has `Max-Age=2592000`.
+- The reconnect banner after the gate was our own doing: `enterApp()` opened the socket while the greeting was still pending, the server refuses `/ws` until it is heard, so the socket kept failing behind the gate, the backoff climbed to 15s and the app showed "بنعيد الاتصال…" as soon as the gate closed. The socket now waits for the gate (`WaslaGate.show({onDone})`, with a 32s fallback), and the banner only says "بنعيد الاتصال…" if a connection had actually been established once - before that it says "بنتصل…".
+- Verified live on a brand-new account (`gateprobe5`, signed up through the UI at 390): the gate mounts with the song already playing from the signup tap, no banner while it is up, and after the 21s the app opens on استكشاف with the socket connected and no banner (`/downloads/cloud-browser-20261207-011414.png`).
+- Login screen with the tick, at 390: `/downloads/cloud-browser-20261207-011303.png`.
+
 ## Next
 - The app shows "بنعيد الاتصال…" right after the gate closes on a brand-new account (seen on one run, not on the last).
 - Session persistence, then the four errors (reels playback, read receipts, dead first tap on signup, crop/gallery round-trip), watermark frames, reels admin panel at 390, resumable chunked upload, docs audit.
