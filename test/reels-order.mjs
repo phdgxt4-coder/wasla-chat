@@ -1,3 +1,4 @@
+import { passGreetings } from './_greeting.mjs';
 // Reels order: different per account, stable inside one session.
 process.env.NO_PROXY = '127.0.0.1,localhost';
 process.env.no_proxy = '127.0.0.1,localhost';
@@ -33,6 +34,7 @@ async function order(cookie) {
 
 const c1 = await signup('order_a');
 const c2 = await signup('order_b');
+await passGreetings(BASE, [c1, c2]);
 const raw = new Database(join(DATA_DIR, 'wasla.db'));
 const a = raw.prepare('SELECT id FROM users WHERE username=?').get('order_a').id;
 const now = Date.now();

@@ -1,3 +1,4 @@
+import { passGreetings } from './_greeting.mjs';
 // A video post whose url is not a video never shows up where it would be played, and nothing is deleted.
 process.env.NO_PROXY = '127.0.0.1,localhost';
 process.env.no_proxy = '127.0.0.1,localhost';
@@ -21,6 +22,7 @@ await new Promise((res, rej) => { let o = ''; server.stdout.on('data', d => { o 
 
 const r = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'ha_a', name: 'تجربة مخفي', password: PASS }) });
 const cookie = ((r.headers.getSetCookie ? r.headers.getSetCookie() : [])[0] || '').split(';')[0];
+await passGreetings(BASE, [cookie]);
 const raw = new Database(join(DATA_DIR, 'wasla.db'));
 const uid = raw.prepare('SELECT id FROM users WHERE username=?').get('ha_a').id;
 const good = Number(raw.prepare("INSERT INTO posts (user_id, kind, body, video_url, video_host, surface, created_at) VALUES (?, 'video', 'فيديو تمام', 'https://res.cloudinary.com/bxmfhe3o/video/upload/v1/a.mp4', 'cloudinary', 'reels', ?)").run(uid, Date.now()).lastInsertRowid);

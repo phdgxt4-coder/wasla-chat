@@ -1,3 +1,4 @@
+import { passGreetings } from './_greeting.mjs';
 // Watched videos: inside one session a video stays in the feed, in a later session it is gone,
 // and the watched list still offers it again. Runs a real server on a temp data folder.
 process.env.NO_PROXY = '127.0.0.1,localhost';
@@ -59,6 +60,7 @@ try {
   await startServer();
   const ann = await call('POST', '/api/signup', { username: 'ann_watch', name: 'أن', password: PASS });
   const ben = await call('POST', '/api/signup', { username: 'ben_watch', name: 'بن', password: PASS });
+  await passGreetings(BASE, [ann.cookie, ben.cookie]);
   ok(!!ann.cookie && !!ben.cookie, 'signed up two accounts');
   await call('POST', '/api/posts', { body: 'منشور نصي عادي' }, ann.cookie);
   // A video post needs an outside video host, so the row is written straight into the test database.

@@ -1,3 +1,4 @@
+import { passGreetings } from './_greeting.mjs';
 // A video watched in reels must not come back in a later session of the same account.
 process.env.NO_PROXY = '127.0.0.1,localhost';
 process.env.no_proxy = '127.0.0.1,localhost';
@@ -28,6 +29,7 @@ const ids = async (cookie) => (await (await fetch(BASE + '/api/videos?limit=30',
 const watch = async (cookie, id) => (await fetch(BASE + '/api/posts/' + id + '/watched', { method: 'POST', headers: { cookie } })).status;
 
 const c1 = await login('rw_a', true);
+await passGreetings(BASE, [c1]);
 const raw = new Database(join(DATA_DIR, 'wasla.db'));
 const uid = raw.prepare('SELECT id FROM users WHERE username=?').get('rw_a').id;
 const now = Date.now();
@@ -52,6 +54,7 @@ ok(all.length === 6 && all[0] === target, 'when everything is seen the oldest-se
 
 // a different account still sees it
 const other = await login('rw_b', true);
+await passGreetings(BASE, [other]);
 const otherIds = await ids(other);
 ok(otherIds.includes(target), 'another account still sees that video: watched is per account');
 

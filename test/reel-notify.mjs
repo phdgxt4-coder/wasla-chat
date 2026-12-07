@@ -1,3 +1,4 @@
+import { passGreetings } from './_greeting.mjs';
 // A reel like and a reel comment land in the same notification system as follow, like, comment and message.
 process.env.NO_PROXY = '127.0.0.1,localhost';
 process.env.no_proxy = '127.0.0.1,localhost';
@@ -32,6 +33,7 @@ const notis = async (cookie) => (await (await fetch(BASE + '/api/notifications',
 
 const owner = await login('rn_owner', true);
 const fan = await login('rn_fan', true);
+await passGreetings(BASE, [owner, fan]);
 const raw = new Database(join(DATA_DIR, 'wasla.db'));
 const ownerId = raw.prepare('SELECT id FROM users WHERE username=?').get('rn_owner').id;
 const vid = Number(raw.prepare("INSERT INTO posts (user_id, kind, body, video_url, video_host, surface, created_at) VALUES (?, 'video', 'ريل تجربة', 'https://res.cloudinary.com/bxmfhe3o/video/upload/v1/rn.mp4', 'cloudinary', 'reels', ?)").run(ownerId, Date.now()).lastInsertRowid);

@@ -1,3 +1,4 @@
+import { passGreetings } from './_greeting.mjs';
 // A single publish page at /publish: it serves the page for post, reel and story, and the
 // reel entry point never lands on the reels feed.
 process.env.NO_PROXY = '127.0.0.1,localhost';
@@ -22,6 +23,8 @@ await new Promise((res, rej) => { let o = ''; server.stdout.on('data', d => { o 
 
 const r = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'pp_a', name: 'تجربة نشر', password: PASS }) });
 const cookie = ((r.headers.getSetCookie ? r.headers.getSetCookie() : [])[0] || '').split(';')[0];
+
+await passGreetings(BASE, [cookie]);
 
 // اللينك الدايركت مابقاش صفحة: بيروح للتطبيق وأوفرلاي النشر جواه.
 const direct = await fetch(BASE + '/publish', { headers: { cookie }, redirect: 'manual' });

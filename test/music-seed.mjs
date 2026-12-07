@@ -1,3 +1,4 @@
+import { passGreetings } from './_greeting.mjs';
 // Music library from the repo folder: lines in tracks.json hide and show folder songs; admin songs stay.
 // Also covers the unread counter ignoring a deleted message. Runs on temp folders.
 import { spawn } from 'node:child_process';
@@ -57,6 +58,7 @@ try {
   await start();
   const u = await call('POST', '/api/signup', { username: 'music_user', name: 'اسم تجريبي', password: PASS });
   check(u.status === 201 || u.status === 200, 'test member signs up');
+  await passGreetings(BASE, [u.cookie]);
   check(await names(u.cookie) === 'Song A,Song B', 'both listed songs appear');
 
   // An admin song published on the site (not from the repo folder).
@@ -99,6 +101,7 @@ try {
   d2.close();
   await start();
   const bob2 = await call('POST', '/api/login', { username: 'unread_bob', name: 'اسم تجريبي', password: PASS });
+  await passGreetings(BASE, [bob2.cookie]);
   const contacts = await call('GET', '/api/contacts', undefined, bob2.cookie);
   const row = (contacts.data.contacts || contacts.data || []).find?.(c => c.username === 'music_user');
   check(row && row.unread === 1, 'unread counts the live message, not the deleted one');

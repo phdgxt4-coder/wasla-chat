@@ -1,3 +1,4 @@
+import { passGreetings } from './_greeting.mjs';
 // Checks for hashtags: reading them out of a post, the trending list, the tag page, and that deleting
 // a post removes its tags. Part 1 runs the tag helpers on a temp database; part 2 runs a real server.
 // Run: node test/tags.mjs (also part of npm test).
@@ -91,6 +92,7 @@ try {
   const ben = await call('POST', '/api/signup', { username: 'ben_tag', name: 'بن', password: PASS });
   ok(ann.status === 200 || ann.status === 201, 'signed up the first account');
   ok(ben.status === 200 || ben.status === 201, 'signed up the second account');
+  await passGreetings(BASE, [ann.cookie, ben.cookie]);
 
   const p1 = await call('POST', '/api/posts', { body: 'أول منشور #مصر #وصلة' }, ann.cookie);
   ok(!!p1.data?.post?.id, 'published a post with Arabic hashtags');
