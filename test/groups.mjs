@@ -1,3 +1,4 @@
+import { passGreetings } from './_greeting.mjs';
 // Checks for encrypted groups: create, keys, messages, access rules, join by link, leave/remove with key rotation.
 // The server only stores opaque wrapped keys and ciphertext, so the test uses opaque base64 strings.
 // Run: npm test (or node test/groups.mjs).
@@ -55,7 +56,10 @@ async function main() {
   for (const n of ['gann', 'gben', 'gcara', 'gdan', 'geve']) {
     const r = await call('POST', '/api/signup', { username: n, name: 'اسم تجريبي', password: PASS });
     users[n] = r.cookie;
-    await call('PUT', '/api/keys', { publicKey: JSON.stringify({ kty: 'EC', crv: 'P-256', x: n, y: n }), wrappedKey: JSON.stringify({ v: 1, ct: 'x' }) }, r.cookie);
+  }
+  await passGreetings(BASE, Object.values(users));
+  for (const n of ['gann', 'gben', 'gcara', 'gdan', 'geve']) {
+    await call('PUT', '/api/keys', { publicKey: JSON.stringify({ kty: 'EC', crv: 'P-256', x: n, y: n }), wrappedKey: JSON.stringify({ v: 1, ct: 'x' }) }, users[n]);
   }
   const { gann, gben, gcara, gdan, geve } = users;
   for (const n of ['gben', 'gcara']) {
