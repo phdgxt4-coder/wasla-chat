@@ -7,7 +7,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
 (function () {
   const G = {
     list: [], detail: new Map(), raw: new Map(), aes: new Map(), msgs: new Map(), last: new Map(),
-    open: null, busy: new Set(), ready: false, typing: new Map(), typingStopTimer: null,
+    open: null, busy: new Set(), ready: false, typing: new Map(), typingStopTimer: null, readUpTo: new Map(),
   };
   const GERR = {
     bad_name: 'اكتب اسم للجروب', bad_members: 'اختار أعضاء من جهات الاتصال بس', bad_keys: 'حصلت مشكلة في المفاتيح، جرب تاني',
@@ -257,6 +257,8 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   }
   async function loadMessages(id) {
     const r = await api('GET', `/api/groups/${id}/messages?limit=100`);
+    // مؤشر قراية الجروب جاي مع الرسايل، زي الفردي بالظبط.
+    if (r && r.readUpTo !== undefined) G.readUpTo.set(id, Number(r.readUpTo) || 0);
     const out = [];
     for (const m of r.messages) { const dec = await openText(id, m); out.push({ ...m, dec }); }
     // اللي لسه بيتبعت (من غير رقم) مابيتشالش بالسحب من السيرفر.
@@ -311,9 +313,14 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
         bubble.append(el('p', { class: 'txt' + (m.deleted ? ' gone-txt' : ''), rich: text }));
       }
       if (!m.deleted && (m.reactions || []).length) bubble.append(el('div', { class: 'rx' }, m.reactions.filter(r => r.count > 0).map(r => el('span', { class: 'rx-chip' + (r.mine ? ' on' : ''), text: r.emoji + (r.count > 1 ? ' ' + r.count : '') }))));
+      // نفس علامات الفردي: ساعة وهي بتتبعت، ✓ اتبعتت، ✓✓ اتقريت (لما كل الأعضاء يوصلوا ليها).
+      const upTo = Number(G.readUpTo.get(id) || 0);
+      const tk = m.failed ? { t: '!', c: 'fail' }
+        : !m.id ? { t: '◷', c: 'pending' }
+        : (upTo && m.id <= upTo ? { t: '✓✓', c: 'read' } : { t: '✓', c: 'sent' });
       bubble.append(el('div', { class: 'meta' }, [
         el('span', { class: 'time', text: fmtTime(m.ts) }),
-        mine && !m.id ? el('span', { class: 'tick ' + (m.failed ? 'fail' : 'pending'), text: m.failed ? '!' : '◷' }) : null,
+        mine ? el('span', { class: 'tick ' + tk.c, text: tk.t, 'aria-label': tk.c === 'read' ? 'اتقريت' : tk.c === 'sent' ? 'اتبعتت' : 'بتتبعت' }) : null,
       ]));
       col.append(bubble);
       let row;
@@ -1034,6 +1041,13 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
           const live = G.typing.get(d.groupId);
           if (live) { live.delete(d.from); if (!live.size) G.typing.delete(d.groupId); renderGroupSub(d.groupId, detail); }
         }, 3200);
+      }
+    } else if (d.type === 'group_read') {
+      // عضو فتح الجروب وقرا: بنحرّك العلامة عند اللي بعت في نفس اللحظة.
+      const cur = Number(G.readUpTo.get(d.groupId) || 0);
+      if (Number(d.upTo) > cur) {
+        G.readUpTo.set(d.groupId, Number(d.upTo));
+        if (G.open === d.groupId) renderMessages();
       }
     } else if (d.type === 'group_reaction') {
       const m = (G.msgs.get(d.groupId) || []).find(x => x.id === d.id);
