@@ -82,8 +82,7 @@
   background:linear-gradient(180deg,#fffdf0 0%,#fbecc2 30%,#e8c883 58%,#b8893a 100%);
   -webkit-background-clip:text;background-clip:text;color:transparent;
   filter:drop-shadow(0 1px 0 rgba(255,250,228,.55)) drop-shadow(0 3px 2px rgba(84,54,12,.95)) drop-shadow(0 6px 8px rgba(0,0,0,.8)) drop-shadow(0 0 22px rgba(217,178,95,.5))}
-/* الحرف البارز: ظل داخلي غامق تحت الحرف بيدي إحساس النقش من غير نسخة مكررة */
-.greet-card.neon .greet-title{text-shadow:0 2px 0 rgba(90,58,14,.55)}
+
 
 .greet-stage{position:relative;width:100%;height:228px;margin:2px auto 0;display:grid;place-items:center}
 .greet-orb{position:absolute;left:50%;top:50%;width:228px;height:228px;transform:translate(-50%,-50%);overflow:visible;filter:drop-shadow(0 0 6px rgba(95,230,210,.55)) drop-shadow(0 0 14px rgba(67,204,185,.30))}
