@@ -1241,6 +1241,8 @@ function buildMsg(m) {
   return row;
 }
 function patchMsg(node, m) {
+  // الرسالة المحلية بتاخد رقمها من السيرفر بعد الإرسال، فالسطر لازم يعرف رقمه عشان علامة القراية تلاقيه.
+  if (m.id && node.dataset.mid !== String(m.id)) node.dataset.mid = String(m.id);
   const tick = node.querySelector('.tick');
   if (tick) { const tk = ticksFor(m); tick.className = 'tick ' + tk.c; tick.textContent = tk.t; }
   const like = node.querySelector('.like');
