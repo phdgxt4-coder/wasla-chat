@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-gate="1">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -12,14 +12,5 @@
 </head>
 <body>
 <script src="/gate.js"></script>
-<script>
-(function(){
-  function go(){
-    if (window.WaslaGate) return window.WaslaGate.show({});
-    setTimeout(function(){ if (window.WaslaGate) window.WaslaGate.show({}); else location.reload(); }, 600);
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
-})();
-</script>
 </body>
 </html>
