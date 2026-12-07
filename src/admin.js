@@ -115,12 +115,19 @@ function mount(app, { db, requireUser, removeAccountData, sendTo }) {
 
   // ===== الجروبات السرية =====
   // ---------- التحية: قايمة المستخدمين، معاينة العدد، الإرسال، ومتابعة مين سمع ----------
+  // A real member is any account that is not the bot, not the deleted placeholder, and not flagged as a bot.
+  // COALESCE keeps rows whose is_bot is NULL (databases older than the column) in the list instead of dropping them.
+  const REAL_USER = "COALESCE(is_bot, 0) = 0 AND username <> 'deleted-account' AND username <> 'wasla_bot'";
   const greetUsers = (mode, names) => {
-    if (mode === 'all') return db.all('SELECT id, username FROM users WHERE is_bot = 0 ORDER BY username');
+    if (mode === 'all') return db.all(`SELECT id, username FROM users WHERE ${REAL_USER} ORDER BY username`);
     const list = (Array.isArray(names) ? names : []).map((n) => String(n || '').replace(/^@/, '').trim()).filter(Boolean);
     const uniq = [...new Set(list)];
-    return uniq.map((n) => db.get('SELECT id, username FROM users WHERE username = ? AND is_bot = 0', n)).filter(Boolean);
+    return uniq.map((n) => db.get(`SELECT id, username FROM users WHERE username = ? AND ${REAL_USER}`, n)).filter(Boolean);
   };
+  const greetTotals = () => ({
+    users: db.get('SELECT COUNT(*) AS n FROM users').n,
+    real: db.get(`SELECT COUNT(*) AS n FROM users WHERE ${REAL_USER}`).n,
+  });
 
   app.get(base + '/api/greeting/users', gate, (req, res) => {
     const users = db.all("SELECT u.id, u.username, u.name, (SELECT COUNT(*) FROM greetings g WHERE g.user_id = u.id AND g.played_at IS NULL) AS pending FROM users u WHERE u.is_bot = 0 ORDER BY u.username");
@@ -131,7 +138,8 @@ function mount(app, { db, requireUser, removeAccountData, sendTo }) {
     const b = req.body || {};
     const mode = b.mode === 'all' ? 'all' : (Array.isArray(b.usernames) && b.usernames.length > 1 ? 'many' : 'one');
     const users = greetUsers(mode, b.usernames);
-    res.json({ count: users.length, mode, usernames: users.map((u) => u.username) });
+    // The totals ride along so the panel can say why a count is zero instead of guessing.
+    res.json({ count: users.length, mode, usernames: users.map((u) => u.username), totals: greetTotals() });
   });
 
   app.get(base + '/api/greeting/sends', gate, (req, res) => {

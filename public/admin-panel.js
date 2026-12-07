@@ -315,7 +315,9 @@
     api('/greeting/preview', { method: 'POST', body: JSON.stringify(body) }).then(function (x) {
       if (x.s !== 200) { $('gMsg').textContent = 'مش راجع (' + x.s + ')'; return; }
       var d = x.d || {};
+      var tot = d.totals || {};
       $('gMsg').textContent = 'هتتبعت لـ ' + (d.count || 0) + ' حساب' + (d.count ? ': ' + (d.usernames || []).slice(0, 8).join(', ') + (d.count > 8 ? '…' : '') : '');
+      if (!d.count) $('gMsg').textContent += ' — القاعدة فيها ' + (tot.users == null ? '؟' : tot.users) + ' حساب، منهم ' + (tot.real == null ? '؟' : tot.real) + ' مستخدم حقيقي';
     });
   };
   $('gSend').onclick = function () {
@@ -323,7 +325,7 @@
     api('/greeting/preview', { method: 'POST', body: JSON.stringify(body) }).then(function (x) {
       if (x.s !== 200) { $('gMsg').textContent = 'مش راجع (' + x.s + ')'; return; }
       var d = x.d || {};
-      if (!d.count) { $('gMsg').textContent = 'مفيش مستلمين'; return; }
+      if (!d.count) { var t = d.totals || {}; $('gMsg').textContent = 'مفيش مستلمين — القاعدة فيها ' + (t.users == null ? '؟' : t.users) + ' حساب، منهم ' + (t.real == null ? '؟' : t.real) + ' مستخدم حقيقي'; return; }
       var who = d.mode === 'all' ? 'كل الموجودين على المنصة (' + d.count + ' حساب)' : (d.count === 1 ? '@' + d.usernames[0] : d.count + ' حسابات');
       if (!confirm('ابعت التحية لـ ' + who + '؟' + String.fromCharCode(10, 10) + 'كل واحد فيهم مش هيقدر يدخل التطبيق غير لما يسمع المقطع كامل.')) return;
       $('gMsg').textContent = 'بنبعت…';

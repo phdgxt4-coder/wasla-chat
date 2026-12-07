@@ -617,7 +617,11 @@ app.get('/healthz', async (req, res) => {
   if (req.query.diag !== '1') return res.json({ ok: true });
   const me = currentUser(req);
   if (!me) return res.status(401).json({ error: 'not_signed_in' });
-  if (me.username !== MUSIC_ADMIN_USERNAME) return res.status(403).json({ error: 'admin_only' });
+  // The panel authorises ADMIN_USERS; diagnostics must accept the same people, or the owner
+  // gets admin_only on /healthz?diag=1 while the panel itself works for him.
+  const diagAdmins = String(process.env.ADMIN_USERS || 'phdgxt4').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+  const isDiagAdmin = me.username === MUSIC_ADMIN_USERNAME || diagAdmins.includes(String(me.username || '').toLowerCase());
+  if (!isDiagAdmin) return res.status(403).json({ error: 'admin_only' });
   const out = { ok: true, host: require('os').hostname(), started: BOOT_AT, pid: process.pid };
   if (req.query.diag === '1') {
     try {
