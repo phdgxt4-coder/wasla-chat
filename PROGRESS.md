@@ -617,6 +617,12 @@
 - الحل من ناحية السيرفر: `MAIL_PROVIDER=gmail` + وجود `GMAIL_USER` و`GMAIL_APP_PASSWORD` (app password من غير مسافات). لو المفاتيح مش موجودة، الفرض على gmail بيرجع لبريفو تاني.
 - تحقق محلي بنفس الكود: سيرفر بـSMTP على بورت مقفول → `{"mode":"smtp","lastCode":"smtp_ESOCKET"}` بعد محاولة إرسال فاشلة.
 
+## البريد: gmail على Railway = ETIMEDOUT (الشبكة قافلة SMTP) — `4f6d0da`
+- بعد ما اتسجل `MAIL_PROVIDER=gmail`: `/healthz` بقى `{"mode":"gmail","lastCode":null}`، وأول إرسال حقيقي رجع `mail_failed` بعد **10.3s** و`lastCode: gmail_ETIMEDOUT`، والتاني في **0.24s** بـ`gmail_unreachable`.
+- **مفيش EAUTH خالص:** الاتصال بـsmtp.gmail.com على 465 و587 بيتعلق لحد المهلة، فالباسورد عمره ما اتجرب. نفس الكود من شبكة مفتوحة رجّع `gmail_EAUTH` في 224ms بباسورد غلط — يعني الكود سليم والمشكلة في شبكة Railway.
+- **الخلاصة: جيميل SMTP مش ممكن على Railway.** المسار الشغال الوحيد هو HTTPS (بريفو) بعد توثيق الدومين/المرسل، أو خدمة بريد بالـAPI.
+- اتصلح كمان: الطلب كان بيقعد معلق **دقيقتين** من غير رد (مفيش مهل على ترانسپورت جيميل). بقى: مهل 5s، محاولة 587 لو 465 مسدود، وقفل 5 دقايق بعد فشل شبكة (`gmail_unreachable`) عشان المحاولات اللي بعدها تفشل فورًا.
+
 ## Next
 - The app shows "بنعيد الاتصال…" right after the gate closes on a brand-new account (seen on one run, not on the last).
 - Session persistence, then the four errors (reels playback, read receipts, dead first tap on signup, crop/gallery round-trip), watermark frames, reels admin panel at 390, resumable chunked upload, docs audit.
