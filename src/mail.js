@@ -12,6 +12,9 @@ const BREVO_URL = 'https://api.brevo.com/v3/smtp/email';
 const BREVO_TIMEOUT_MS = 12000;
 
 const transports = {};
+// آخر مرة فشلت فيها الشبكة على SMTP: بنمنع المحاولات لمدة قصيرة عشان الواجهة ما تستناش 10 ثواني كل مرة.
+const NET_DOWN_MS = 5 * 60 * 1000;
+const netDown = { until: 0 };
 function brevoConfigured() {
   return !!(process.env.BREVO_API_KEY && process.env.MAIL_FROM);
 }
@@ -57,9 +60,9 @@ function getTransport(kind) {
         secure: false,
         requireTLS: true,
         auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD },
-        connectionTimeout: 8000,
-        greetingTimeout: 8000,
-        socketTimeout: 12000,
+        connectionTimeout: 5000,
+        greetingTimeout: 5000,
+        socketTimeout: 8000,
       });
     } else {
       // من غير مهل، أي شبكة سادة بتسيب الطلب معلق دقيقتين والواجهة بتفضل مستنية. المهلة القصيرة بترجّع خطأ بسرعة.
@@ -68,9 +71,9 @@ function getTransport(kind) {
         port: Number(process.env.GMAIL_PORT) || 465,
         secure: (Number(process.env.GMAIL_PORT) || 465) === 465,
         auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD },
-        connectionTimeout: 8000,
-        greetingTimeout: 8000,
-        socketTimeout: 12000,
+        connectionTimeout: 5000,
+        greetingTimeout: 5000,
+        socketTimeout: 8000,
       });
     }
   }
@@ -141,6 +144,8 @@ async function deliverInner({ to, subject, text, html, onConsole }) {
       ? (process.env.MAIL_FROM || process.env.SMTP_USER)
       : process.env.GMAIL_USER;
     // جيميل: 465 الأول، ولو الشبكة سدّت (مش بيانات غلط) بنجرب 587 قبل ما نستسلم.
+    // شبكة سادة (مش بيانات غلط): بنفتكرها 5 دقايق ونفشل فورًا بدل ما كل محاولة تكلّف 10 ثواني.
+    if (m === 'gmail' && netDown.until > Date.now()) throw mailError('gmail_unreachable');
     const tries = m === 'gmail' ? ['gmail', 'gmail587'] : ['smtp'];
     let lastErr = null;
     for (const kind of tries) {
@@ -156,6 +161,7 @@ async function deliverInner({ to, subject, text, html, onConsole }) {
       }
     }
     const raw = String((lastErr && (lastErr.code || lastErr.responseCode)) || 'failed');
+    if (m === 'gmail' && /^(ETIMEDOUT|ESOCKET|ECONNECTION|ECONNREFUSED|EHOSTUNREACH|ENOTFOUND|EDNS)$/.test(raw)) netDown.until = Date.now() + NET_DOWN_MS;
     const code = m + '_' + raw;
     last.code = code; last.at = Date.now(); last.ok = null;
     throw mailError(code);
