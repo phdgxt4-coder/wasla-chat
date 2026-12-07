@@ -489,6 +489,13 @@
 - Verified live on a brand-new account (`gateprobe5`, signed up through the UI at 390): the gate mounts with the song already playing from the signup tap, no banner while it is up, and after the 21s the app opens on استكشاف with the socket connected and no banner (`/downloads/cloud-browser-20261207-011414.png`).
 - Login screen with the tick, at 390: `/downloads/cloud-browser-20261207-011303.png`.
 
+## Read receipts (b1f6a1c, c7c9f0d-ish)
+- The sender now sees a second tick when the other side opens the chat. One tick means it reached the server, two teal ticks mean the reader's cursor passed it.
+- Server: `advanceReadCursor` returns how far the reader got and `/api/chats/:username/read` pushes `{type:'read', by, upTo}` to the other side's sockets; the history response carries `readUpTo` so already-read messages show both ticks after a reload. The unread badge uses the same `chat_reads` row, so nothing new was stored.
+- Client: `ticksFor` renders ✓ / ✓✓ / ◷ / !, `msgSig` includes the read state so a re-render keeps it, a `read` socket event paints the open chat in place, and `patchMsg` now stamps the server id on the row (without that the just-sent message never matched).
+- Verified live at 390 with two accounts: `gateprobe5` sends, `amr14probe` opens the chat, the sender's own message flips from ✓ to ✓✓ without a reload (`/downloads/cloud-browser-20261207-012017.png`).
+- Still to do on this: group chats use `groups.js` and have their own tick code (`!`/`◷` only), so group read receipts are not covered yet.
+
 ## Next
 - The app shows "بنعيد الاتصال…" right after the gate closes on a brand-new account (seen on one run, not on the last).
 - Session persistence, then the four errors (reels playback, read receipts, dead first tap on signup, crop/gallery round-trip), watermark frames, reels admin panel at 390, resumable chunked upload, docs audit.
