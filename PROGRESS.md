@@ -496,6 +496,11 @@
 - Verified live at 390 with two accounts: `gateprobe5` sends, `amr14probe` opens the chat, the sender's own message flips from ✓ to ✓✓ without a reload (`/downloads/cloud-browser-20261207-012017.png`).
 - Still to do on this: group chats use `groups.js` and have their own tick code (`!`/`◷` only), so group read receipts are not covered yet.
 
+## Docs pass, first tap on signup
+- README corrected where it had gone stale: it still said the chat has no read receipts (it does now), it said posts take no video (they do), and the sessions section now says «تذكرني» is on by default and that unticking gives a session cookie, which is what the server actually does.
+- Added the greeting gate and the reels feed to the feature list, with where the reel ids live and the note that the reels look is a front-end job.
+- The first tap on signup is not dead: on a brand-new account created through the UI, the gate comes up with the song already at 0:05, i.e. the same tap that created the account started the audio. Seen twice tonight (gateprobe4 and gateprobe5 flows).
+
 ## Next
 - The app shows "بنعيد الاتصال…" right after the gate closes on a brand-new account (seen on one run, not on the last).
 - Session persistence, then the four errors (reels playback, read receipts, dead first tap on signup, crop/gallery round-trip), watermark frames, reels admin panel at 390, resumable chunked upload, docs audit.
