@@ -1,3 +1,4 @@
+import { passGreetings } from './_greeting.mjs';
 // End-to-end check: starts the server on a temp data folder, signs up two users,
 // talks over WebSocket, checks ticks, restarts the server and checks history,
 // then checks a wrong password and the login rate limit.
@@ -75,26 +76,6 @@ async function call(method, path, body, cookie) {
   return { status: r.status, data, cookie: m ? m[0] : null, headers: r.headers };
 }
 
-// A new account must hear its one-time greeting before the API or the chat socket opens.
-// Play it the way the app does: start it, let the clip run its full length, then complete it.
-// The accounts given here share one wait.
-async function passGreetings(cookies) {
-  const plays = [];
-  for (const cookie of cookies) {
-    const g = await call('GET', '/api/greeting', undefined, cookie);
-    if (!g.data || !g.data.pending) continue;
-    const s = await call('POST', `/api/greeting/${g.data.pending.id}/start`, undefined, cookie);
-    if (s.status !== 200 || !(s.data.durMs > 0)) throw new Error('greeting did not start');
-    plays.push({ cookie, id: g.data.pending.id, durMs: s.data.durMs });
-  }
-  if (!plays.length) return;
-  await sleep(Math.max(...plays.map(p => p.durMs)) + 500);
-  for (const p of plays) {
-    const c = await call('POST', `/api/greeting/${p.id}/complete`, { posMs: p.durMs, durMs: p.durMs }, p.cookie);
-    if (c.status !== 200) throw new Error('greeting did not complete');
-  }
-}
-
 // A WebSocket client that records every event it receives.
 function openWs(cookie) {
   return new Promise((resolve, reject) => {
@@ -136,7 +117,7 @@ async function main() {
   ok(weak.status === 400 && weak.data.error === 'bad_password', 'weak password is refused');
   const noCookie = await call('GET', '/api/me');
   ok(noCookie.status === 401, '/api/me without a session returns 401');
-  await passGreetings([a.cookie, b.cookie]);
+  await passGreetings(BASE, [a.cookie, b.cookie]);
 
   // Search and add contact
   const found = await call('GET', '/api/users?q=omar_e2e', undefined, a.cookie);
@@ -353,7 +334,7 @@ async function extraChecks(linkedCookie) {
   ok(setName.status === 200 && setName.data.user.name === 'منى' && setName.data.user.named === true, 'an account can set its display name once');
   const n = await call('POST', '/api/signup', { username: 'nour_e2e', name: 'نور', password: PASS, publicKey: KEY, wrappedKey: WRAP });
   ok(n.status === 201 && n.data.user.keys && n.data.user.keys.wrapped.ct === 'AAAA', 'signup can carry the end-to-end key blobs');
-  await passGreetings([m.cookie, n.cookie]);
+  await passGreetings(BASE, [m.cookie, n.cookie]);
   const up = await call('PUT', '/api/keys', { publicKey: KEY, wrappedKey: WRAP }, m.cookie);
   ok(up.status === 200, 'a user without keys uploads them once');
   const upAgain = await call('PUT', '/api/keys', { publicKey: KEY, wrappedKey: WRAP }, m.cookie);
@@ -385,7 +366,7 @@ async function extraChecks(linkedCookie) {
   const l2 = await call('POST', `/api/messages/${mid}/like`, undefined, n.cookie);
   ok(l2.data.liked === false && l2.data.likes === 0, 'a second tap on a message removes the like');
   const kareem = await call('POST', '/api/signup', { username: 'kareem_e2e', name: 'اسم تجريبي', password: PASS });
-  await passGreetings([kareem.cookie]);
+  await passGreetings(BASE, [kareem.cookie]);
   const lx = await call('POST', `/api/messages/${mid}/like`, undefined, kareem.cookie);
   ok(lx.status === 404, 'someone outside the chat cannot like the message');
 
