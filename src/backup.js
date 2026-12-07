@@ -128,8 +128,21 @@ async function run({ db, dataDir, uploadDir, log = () => {} }) {
     }
     const dbFile = snapshotDb(db, dir);
     out.files.push({ file: path.basename(dbFile), size: fs.statSync(dbFile).size });
-    const up = await tarUploads(uploadDir, path.join(dir, 'wasla-' + stamp() + '-uploads.tar.gz'));
-    if (up) out.files.push({ file: path.basename(up), size: fs.statSync(up).size });
+    // أرشيف الـuploads بيتعمل بس لو فيه مساحة تكفيه (الميديا عندنا 220MB والقرص ضيق).
+    // من غير مساحة، بنكتفي بلقطة الداتابيز الصغيرة وبنسجل السبب.
+    let rawForTar = 0;
+    try {
+      for (const n of fs.readdirSync(uploadDir)) {
+        try { const st = fs.statSync(path.join(uploadDir, n)); if (st.isFile()) rawForTar += st.size; } catch (e) { /* ignore */ }
+      }
+    } catch (e) { rawForTar = 0; }
+    const freeNow = freeBytes(dir);
+    if (rawForTar && freeNow != null && freeNow > rawForTar * 1.2 + dbSize) {
+      const up = await tarUploads(uploadDir, path.join(dir, 'wasla-' + stamp() + '-uploads.tar.gz'));
+      if (up) out.files.push({ file: path.basename(up), size: fs.statSync(up).size });
+    } else if (rawForTar) {
+      out.uploadsSkipped = 'low_disk';
+    }
     // حجم الـuploads الخام (من غير ضغط) عشان مساحة الفوليوم تتحسب صح.
     try {
       let raw = 0;
