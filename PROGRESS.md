@@ -489,7 +489,7 @@
 - Verified live on a brand-new account (`gateprobe5`, signed up through the UI at 390): the gate mounts with the song already playing from the signup tap, no banner while it is up, and after the 21s the app opens on استكشاف with the socket connected and no banner (`/downloads/cloud-browser-20261207-011414.png`).
 - Login screen with the tick, at 390: `/downloads/cloud-browser-20261207-011303.png`.
 
-## Read receipts (b1f6a1c, c7c9f0d-ish)
+## Read receipts
 - The sender now sees a second tick when the other side opens the chat. One tick means it reached the server, two teal ticks mean the reader's cursor passed it.
 - Server: `advanceReadCursor` returns how far the reader got and `/api/chats/:username/read` pushes `{type:'read', by, upTo}` to the other side's sockets; the history response carries `readUpTo` so already-read messages show both ticks after a reload. The unread badge uses the same `chat_reads` row, so nothing new was stored.
 - Client: `ticksFor` renders ✓ / ✓✓ / ◷ / !, `msgSig` includes the read state so a re-render keeps it, a `read` socket event paints the open chat in place, and `patchMsg` now stamps the server id on the row (without that the just-sent message never matched).
