@@ -2834,7 +2834,10 @@ try { require('./src/admin').mount(app, { db, requireUser, removeAccountData, se
 
 // نسخة احتياطية تلقائية كل 24 ساعة على Firebase (لو المفاتيح موجودة)، ولقطة محلية دايمًا.
 try {
-  require('./src/backup').start({ db, dataDir: DATA_DIR, uploadDir: UPLOAD_DIR, log });
+  const bk = require('./src/backup');
+  // تنظيف نسخ قديمة عند التشغيل: الفوليوم صغير وأي نسخة قديمة بتقفل باب الكتابة على التطبيق.
+  try { fs.rmSync(path.join(DATA_DIR, 'backups'), { recursive: true, force: true }); } catch (e) { /* مش موجودة */ }
+  bk.start({ db, dataDir: DATA_DIR, uploadDir: UPLOAD_DIR, log });
 } catch (e) { log('backup start: ' + e.message); }
 app.use((req, res) => res.status(404).type('text/plain; charset=utf-8').send('غير موجود'));
 app.use((err, req, res, next) => {

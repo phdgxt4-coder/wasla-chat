@@ -6,7 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
 
-const KEEP = Math.max(2, Number(process.env.BACKUP_KEEP || 7));
+const KEEP = Math.max(1, Number(process.env.BACKUP_KEEP || 1));
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function stamp(d = new Date()) {
@@ -106,10 +106,26 @@ function prune(dir, keep = KEEP) {
   } catch (e) { /* التنظيف مش شرط */ }
 }
 
+// الفوليوم صغير (0.5GB على الخطة المجانية): أي نسخة محلية لازم تتأكد إن فيه مساحة الأول،
+// وإلا VACUUM بيملا القرص والكتابة كلها في التطبيق بتقف.
+function freeBytes(dir) {
+  try { const st = fs.statfsSync(dir); return st.bsize * st.bavail; } catch (e) { return null; }
+}
+
 async function run({ db, dataDir, uploadDir, log = () => {} }) {
   const dir = path.join(dataDir, 'backups');
   const out = { at: new Date().toISOString(), files: [], uploaded: [], error: null };
   try {
+    fs.mkdirSync(dir, { recursive: true });
+    let dbSize = 0;
+    try { dbSize = fs.statSync(path.join(dataDir, 'wasla.db')).size; } catch (e) { /* first boot */ }
+    const free = freeBytes(dir);
+    if (free != null && dbSize && free < dbSize * 1.3) {
+      out.skipped = 'low_disk';
+      out.free = free; out.needed = Math.round(dbSize * 1.3);
+      prune(dir, 1);
+      return out;
+    }
     const dbFile = snapshotDb(db, dir);
     out.files.push({ file: path.basename(dbFile), size: fs.statSync(dbFile).size });
     const up = await tarUploads(uploadDir, path.join(dir, 'wasla-' + stamp() + '-uploads.tar.gz'));
