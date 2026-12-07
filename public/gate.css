@@ -1,32 +1,25 @@
-/* بوابة التحية: تصميم المالك، ونفس الشكل في الصفحة المستقلة وجوّه التطبيق */
-.gate-root{position:fixed;inset:0;z-index:9000;background:#000;color:#FFF4E6;font-family:'Cairo',system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;color-scheme:dark;--ink:#FFF4E6;--mut:#EBDCCB;--ac:#FFB347;--bass:0;--fl:1;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-.gate-root *{box-sizing:border-box}
-.gate-root .g-app{position:relative;height:100%;max-width:480px;margin:0 auto;overflow:hidden;background:#000}
-.gate-root .g-stage{position:absolute;inset:0}
-.gate-root .g-sc{position:absolute;inset:0;opacity:0;transition:opacity 1s}
-.gate-root .g-sc.on{opacity:1}
-.gate-root .g-z{position:absolute;inset:-8%;transform:scale(calc(1.06 + var(--bass)*.16));filter:brightness(calc((.7 + var(--bass)*1.05)*var(--fl))) saturate(calc(1 + var(--bass)*1.2)) contrast(calc(1 + var(--bass)*.22)) hue-rotate(calc(var(--bass)*-10deg));transition:transform .06s linear}
-.gate-root .g-m{width:100%;height:100%;object-fit:cover;animation:g-kb 14s ease-in-out infinite alternate}
-@keyframes g-kb{from{transform:scale(1) translate(0,0)}to{transform:scale(1.14) translate(-2%,-2%)}}
-.gate-root .g-glow,.gate-root .g-fl{position:absolute;inset:0;pointer-events:none;mix-blend-mode:screen}
-.gate-root .g-glow{background:radial-gradient(ellipse 90% 60% at 50% 105%,var(--ac),transparent 70%);opacity:.32}
-.gate-root .g-fl{background:radial-gradient(circle at 50% 75%,#fff 0,var(--ac) 28%,transparent 70%);opacity:0}
-.gate-root .g-fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.gate-root .g-shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.4),rgba(0,0,0,0) 28%,rgba(0,0,0,.15) 55%,rgba(0,0,0,.85))}
-.gate-root .g-ui{position:absolute;inset:0;display:flex;flex-direction:column;padding:max(16px,env(safe-area-inset-top,0px)) 18px 20px}
-.gate-root .g-chip{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:rgba(0,0,0,.5);border:1px solid var(--ac);font-size:14px;font-weight:600;color:var(--ac)}
-.gate-root h1{margin:0;max-width:100%;font-family:'Lalezar','Cairo',sans-serif;font-weight:400;font-size:clamp(30px,10.2vw,52px);line-height:1.3;overflow-wrap:break-word;text-wrap:balance;transform-origin:center center;transform:scale(calc(1 + var(--bass)*.03));text-shadow:0 3px 20px rgba(0,0,0,.9),0 0 calc(12px + var(--bass)*60px) var(--ac)}
-.gate-root h1 b{font-weight:400;color:var(--ac)}
-.gate-root .g-sub{margin:6px 0 16px;font-size:clamp(14px,4.2vw,17px);font-weight:600;line-height:1.7;color:var(--mut);text-shadow:0 1px 12px #000;max-width:100%;text-wrap:balance}
-.gate-root .g-pl{padding:12px 14px 14px;border-radius:22px;background:rgba(10,6,4,.55);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
-.gate-root .g-spec{display:block;width:100%;height:84px}
-.gate-root .g-pb{height:5px;border-radius:3px;background:rgba(255,255,255,.2);margin-top:10px;overflow:hidden;direction:ltr}
-.gate-root .g-pf{height:100%;width:0;background:var(--ac);box-shadow:0 0 10px var(--ac)}
-.gate-root .g-tm{display:flex;justify-content:space-between;margin-top:6px;font-size:13px;color:var(--mut);direction:ltr}
-.gate-root .g-dots{display:flex;gap:6px;justify-content:center;margin-bottom:12px}
-.gate-root .g-dots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.35);transition:.3s}
-.gate-root .g-dots i.on{background:var(--ac);width:20px;border-radius:4px}
-.gate-root .g-err{position:absolute;inset:auto 20px 90px;padding:12px 14px;border-radius:14px;background:rgba(0,0,0,.8);border:1px solid var(--ac);color:var(--ac);font-size:14px;font-weight:600;text-align:center;display:none}
-/* لما المتصفح يمنع التشغيل التلقائي: البانل نفسه بينبض، واللمسة في أي مكان بتبدأ — من غير زر ولا تعليمات */
-.gate-root .g-pl.g-arm{border-color:var(--ac);animation:g-arm 1.7s ease-out infinite}
-@keyframes g-arm{0%{box-shadow:0 0 0 0 rgba(255,179,71,.55)}70%{box-shadow:0 0 0 24px rgba(255,179,71,0)}100%{box-shadow:0 0 0 24px rgba(255,179,71,0)}}
+/* بوابة التحية — كارت زجاجي داكن فوق مقطع النار. نفس الشكل في الصفحة المستقلة وجوّه التطبيق. */
+.greet-gate{position:fixed;inset:0;z-index:6000;display:grid;place-items:center;padding:24px;opacity:0;transition:opacity .42s ease;font-family:'Cairo',system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-tap-highlight-color:transparent}
+.greet-gate.in{opacity:1}
+.greet-bg{position:absolute;inset:0;overflow:hidden;background:#06090f}
+.greet-video{width:100%;height:100%;object-fit:cover;display:block}
+.greet-veil{position:absolute;inset:0;background:radial-gradient(120% 70% at 50% 0%,rgba(67,204,185,.10),transparent 60%),linear-gradient(180deg,rgba(6,10,18,.42),rgba(6,10,18,.80) 58%,rgba(6,10,18,.95))}
+.greet-card{position:relative;width:min(100%,420px);padding:34px 24px 30px;border-radius:30px;text-align:center;background:linear-gradient(180deg,rgba(30,44,66,.96),rgba(13,20,34,.98));border:1px solid rgba(120,160,200,.16);box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.06);transform:translateY(14px) scale(.985);transition:transform .5s cubic-bezier(.22,.9,.28,1)}
+.greet-gate.in .greet-card{transform:none}
+.greet-kicker{display:inline-block;font-size:.72rem;letter-spacing:.28em;color:rgba(67,204,185,.9);margin-bottom:14px}
+.greet-title{font-size:clamp(1.6rem,7.8vw,2.1rem);line-height:1.28;font-weight:800;margin:0 0 10px;color:#F6F9FF;letter-spacing:-.01em;text-shadow:0 1px 24px rgba(67,204,185,.18)}
+.greet-sub{margin:0 0 22px;color:#94A3B8;font-size:.92rem}
+.greet-player{position:relative;width:132px;height:132px;margin:0 auto 12px;display:grid;place-items:center}
+.greet-ring{position:absolute;inset:0;transform:rotate(-90deg);pointer-events:none}
+.greet-ring circle{fill:none;stroke-width:3.5}
+.greet-ring .ring-bg{stroke:rgba(120,160,200,.30)}
+.greet-ring .ring-fg{stroke:#43ccb9;stroke-linecap:round;transition:stroke-dashoffset .25s linear}
+.greet-play{width:96px;height:96px;border-radius:50%;border:1px solid rgba(255,255,255,.10);background:radial-gradient(120% 120% at 30% 20%,#4fe0cb,#2b9c8e);color:#062a25;display:grid;place-items:center;cursor:pointer;box-shadow:0 14px 30px rgba(43,156,142,.35);transition:transform .18s ease,box-shadow .25s ease}
+.greet-play svg{width:40px;height:40px;fill:currentColor;stroke:none;margin-inline-start:4px}
+.greet-play:active{transform:scale(.96)}
+.greet-play.on{transform:scale(1.02);box-shadow:0 16px 40px rgba(67,204,185,.45)}
+.greet-time{font-variant-numeric:tabular-nums;color:#94A3B8;font-size:.86rem;letter-spacing:.02em;direction:ltr;unicode-bidi:isolate}
+.greet-err{margin-top:12px;color:#FFB347;font-size:.82rem;line-height:1.5}
+@media (max-width:420px){.greet-card{padding:26px 18px 22px;border-radius:24px}}
+@media (max-height:680px){.greet-card{padding:22px 18px 18px}.greet-player{width:112px;height:112px;margin-bottom:8px}.greet-play{width:82px;height:82px}.greet-play svg{width:34px;height:34px}.greet-sub{margin-bottom:16px}}
+@media (prefers-reduced-motion:reduce){.greet-gate,.greet-card,.greet-play,.greet-ring .ring-fg{transition:none}}
