@@ -13,11 +13,11 @@
 .gate-root .g-fl{background:radial-gradient(circle at 50% 75%,#fff 0,var(--ac) 28%,transparent 70%);opacity:0}
 .gate-root .g-fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .gate-root .g-shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.4),rgba(0,0,0,0) 28%,rgba(0,0,0,.15) 55%,rgba(0,0,0,.85))}
-.gate-root .g-ui{position:absolute;inset:0;display:flex;flex-direction:column;padding:max(16px,env(safe-area-inset-top,0px)) 20px 20px}
+.gate-root .g-ui{position:absolute;inset:0;display:flex;flex-direction:column;padding:max(16px,env(safe-area-inset-top,0px)) 18px 20px}
 .gate-root .g-chip{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:rgba(0,0,0,.5);border:1px solid var(--ac);font-size:14px;font-weight:600;color:var(--ac)}
-.gate-root h1{margin:0;font-family:'Lalezar','Cairo',sans-serif;font-weight:400;font-size:58px;line-height:1.25;transform-origin:right center;transform:scale(calc(1 + var(--bass)*.05));text-shadow:0 3px 20px rgba(0,0,0,.9),0 0 calc(12px + var(--bass)*60px) var(--ac)}
+.gate-root h1{margin:0;max-width:100%;font-family:'Lalezar','Cairo',sans-serif;font-weight:400;font-size:clamp(30px,10.2vw,52px);line-height:1.3;overflow-wrap:break-word;text-wrap:balance;transform-origin:center center;transform:scale(calc(1 + var(--bass)*.03));text-shadow:0 3px 20px rgba(0,0,0,.9),0 0 calc(12px + var(--bass)*60px) var(--ac)}
 .gate-root h1 b{font-weight:400;color:var(--ac)}
-.gate-root .g-sub{margin:4px 0 14px;font-size:17px;font-weight:600;line-height:1.7;color:var(--mut);text-shadow:0 1px 12px #000}
+.gate-root .g-sub{margin:6px 0 16px;font-size:clamp(14px,4.2vw,17px);font-weight:600;line-height:1.7;color:var(--mut);text-shadow:0 1px 12px #000;max-width:100%;text-wrap:balance}
 .gate-root .g-pl{padding:12px 14px 14px;border-radius:22px;background:rgba(10,6,4,.55);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .gate-root .g-spec{display:block;width:100%;height:84px}
 .gate-root .g-pb{height:5px;border-radius:3px;background:rgba(255,255,255,.2);margin-top:10px;overflow:hidden;direction:ltr}

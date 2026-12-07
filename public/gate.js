@@ -187,7 +187,7 @@
     var tm = mk('div', 'g-tm'); tm.append(els.t1, els.t2);
     els.pl.append(els.spec, pb, tm);
     var ui = mk('div', 'g-ui');
-    ui.append(chipRow, spacer, h1, mk('p', 'g-sub', 'اسمع الأغنية وابدأ رحلتك معانا'), els.dots, els.pl);
+    ui.append(chipRow, spacer, h1, mk('p', 'g-sub', 'اسمع الأغنية وابدأ رحلتك معانا'), els.pl);
     app.append(els.stage, mk('div', 'g-glow'), els.fx, els.fl, mk('div', 'g-shade'), ui, mk('div', 'g-err'));
     root.appendChild(app);
     document.body.appendChild(root);
