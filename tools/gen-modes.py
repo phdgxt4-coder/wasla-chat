@@ -152,6 +152,7 @@ def gen():
         M=MODES[mode]; ai=parse_hex(M['accent_ink'])
         ai62='rgba(%d, %d, %d, .62)'%ai
         ai50='rgba(%d, %d, %d, .5)'%ai
+        ai75='rgba(%d, %d, %d, .78)'%ai
         P='html[data-theme="%s"] body '%mode
         parts.append(
           P+'.row.mine .bubble,'+P+'#chatCol .mine .bubble,'+P+'#grpMsgs .mine .bubble{background:%s!important;border:1px solid %s!important;color:%s!important}\n'
@@ -159,6 +160,11 @@ def gen():
           + P+'.row.mine .bubble .txt,'+P+'.row.mine .bubble .meta,'+P+'.row.mine .bubble .msg-acts{color:%s!important}\n'%M['accent_ink']
           + P+'.row.mine .bubble .meta,'+P+'.row.mine .bubble .meta .time{color:%s!important}\n'%ai62
           + P+'.row.mine .bubble .tick,'+P+'.row.mine .bubble .like,'+P+'.row.mine .bubble .like .n{color:%s!important}\n'%ai50
+          # علامات الرسالة على فقاعة «بتاعتي»: الفقاعة بلون الأكسنت نفسه، فأي لون أكسنت عليها بيختفي (الذهبي كان 1:1).
+          # المرسلة بلون الحبر بتركيز واضح، والمقروءة بلون الحبر كامل، والفاشلة بلون الخطر.
+          + P+'.row.mine .bubble .tick.sent,'+P+'.row.mine .bubble .tick.pending{color:%s!important}\n'%ai75
+          + P+'.row.mine .bubble .tick.read{color:%s!important}\n'%M['accent_ink']
+          + P+'.row.mine .bubble .tick.fail{color:%s!important}\n'%M['danger']
           + P+'.row.theirs .bubble,'+P+'#chatCol .row.theirs .bubble,'+P+'#grpMsgs .row.theirs .bubble{background:%s!important;border:1px solid %s!important;color:%s!important}\n'
           % (M['card'],M['line'],M['ink'])
           + P+'.row.theirs .bubble .txt{color:%s!important}\n'%M['ink']
