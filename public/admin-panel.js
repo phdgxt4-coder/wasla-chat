@@ -1,6 +1,7 @@
 /* لوحة الإدارة: بيتم تحميلها من /a/<token>/panel.js والتوكن بيتقرا من المسار نفسه. */
 (function () {
-  var TOK = (location.pathname.split('/')[2] || '').replace(/[^a-zA-Z0-9]/g, '');
+  // التوكن ممكن يكون فيه شرطة أو underscore: لو شيلناه من غير ما نرمّزه، طلبات اللوحة كلها بتروح 404.
+  var TOK = decodeURIComponent(location.pathname.split('/')[2] || '').replace(/[^a-zA-Z0-9_-]/g, '');
   var api = function (p, opt) {
     return fetch('/a/' + TOK + '/api' + p, Object.assign({ credentials: 'same-origin' }, opt || {}))
       .then(function (r) { return r.json().then(function (d) { return { s: r.status, d: d }; }); });
@@ -9,9 +10,24 @@
   var dt = function (t) { return t ? new Date(t).toLocaleString('ar-EG') : ''; };
   var $ = function (id) { return document.getElementById(id); };
   var msg = function (m) { var e = $('msg'); if (e) e.textContent = m; };
+  // زرار النسخ لازم يشتغل على الموبايل برضه: لو الـclipboard API مرفوض أو مش موجود، بننسخ بطريقة قديمة.
   var copy = function (txt) {
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function () { msg('اتنسخ'); }, function () { msg('انسخه بإيدك: ' + txt); });
-    else msg('انسخه بإيدك: ' + txt);
+    var done = function () { msg('اتنسخ'); };
+    var manual = function () { msg('انسخه بإيدك: ' + txt); };
+    var legacy = function () {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = txt; ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;top:-1000px;opacity:0';
+        document.body.appendChild(ta); ta.select();
+        if (ta.setSelectionRange) ta.setSelectionRange(0, txt.length);
+        var ok = document.execCommand && document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) done(); else manual();
+      } catch (e) { manual(); }
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, legacy);
+    else legacy();
   };
 
   function stats() {

@@ -382,7 +382,7 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--muted);font-size:13px;
 <h2>القصص</h2><div id="stories"></div>
 <h2>المنشورات العادية</h2><div id="posts"></div>
 <h2>الريلز</h2><div id="reels"></div>
-<script src="/a/${t}/panel.js" defer></script>
+<script src="/a/${encodeURIComponent(String(token))}/panel.js" defer></script>
 </body></html>`;
 }
 
