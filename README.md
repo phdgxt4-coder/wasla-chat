@@ -76,7 +76,8 @@ npm start
 | `DATA_DIR` | مكان قاعدة البيانات (افتراضي `./data`). على Railway حطه `/app/data` |
 | `UPLOAD_DIR` | مكان الصور والرسايل الصوتية. على Railway حطه `/app/data/uploads` |
 | `NODE_ENV=production` | يفعّل الكوكي الآمنة (لازم HTTPS) ويقفل الإرسال لو مفيش إعداد إيميل |
-| `ALLOWED_ORIGINS` | رابط الموقع، مثال `https://wasla.up.railway.app` |
+| `ALLOWED_ORIGINS` | رابط الموقع، مثال `https://wasla-chat-production.up.railway.app` |
+| **رابط الموقع** | `https://wasla-chat-production.up.railway.app` — ده الدومين الوحيد المربوط بالخدمة. أي دومين تاني زي `wasla.up.railway.app` أو `wasla-chat.up.railway.app` مش مربوط وبيرد صفحة Railway بتاعة "train has not arrived" |
 | `BREVO_API_KEY` و `MAIL_FROM` | إرسال الإيميل عن طريق Brevo (الأفضل، تحت) |
 | `SMTP_HOST` و `SMTP_PORT` و `SMTP_USER` و `SMTP_PASS` | بديل: أي سيرفر SMTP (اختياري) |
 | `GMAIL_USER` و `GMAIL_APP_PASSWORD` | بديل قديم عن طريق Gmail (اختياري) |
