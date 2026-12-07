@@ -525,6 +525,17 @@
 - The publish page is reached as `/publish?embed=1&type=reel`; from inside the app shell it loads in an iframe (`#publishFrame`) and the type switch closes the overlay, so driving it top-level is the reliable way.
 - Test posts and the probe account were removed right after: both posts deleted, profile at 0, account deleted, login now 401.
 
+## Gate rebuilt to match his picture (card by card)
+- He said the live gate was not like his reference, and he was right: the first pass had a thin cyan hairline, flat gold text, thin rings, a bar-spectrum waveform, a teal speaker and a still background.
+- Rebuilt in `public/gate.js` + `public/gate.css` against `/downloads/image-1be22d62.jpg`: double neon outline (3px gradient cyan to gold with layered glow) plus a thin gold inner line, gold filigree in all four corners, bracket ears on both sides, glowing top notch, a bigger gold title in Lalezar (self-hosted at `/fonts/lalezar-arabic-400.woff2`, because the CSP is font-src 'self' and the old build only ever fell back to Cairo), nine concentric rings with gold ticks, sparkles and light rays, a smooth gold/cyan wave line instead of vertical bars, a dark disc with a gold 3D speaker, gold time, and a progress bar with a knob. The background is the fire clip with a canvas ember/spark layer over it, and the veil is lighter so the flames read through the card.
+- Rules he set still hold: no instruction line, the speaker is decorative and never mutes, rings and the wave are driven by a real AudioContext on `/greeting.mp3`, the title is the server text (`greetings.title`, fallback «دي تحية لعمك مورا»), and there is no pause or skip - the gate still only opens at 95% of the clip, confirmed by playing it through to the end on a fresh account.
+- Screenshot at 390 against his image: `/downloads/cloud-browser-20261207-090603.png` (gate playing, 0:07) and the side-by-side `/downloads/gate-compare-final.png`.
+- Still not identical: his ring cluster is tighter and more teal, his title has a heavier 3D extrusion, his card is a little taller (his picture also has the transport row we deliberately leave out), and his fire is warmer than the clip we have.
+
+## The red «حصلت مشكلة في السيرفر» toast behind the gate
+- Cause: the app booted and called contacts/groups/stories/feed/bell while the greeting was still pending, and the server refuses every API in that state (`403 greeting_required`). The client had no message for that code, so it fell back to the generic server error.
+- Fix: those loads now wait for the gate (`startAppData` runs on the gate's onDone, or on the 32s fallback), `greeting_required` maps to no message, and `toast('')` does nothing. Seen on two fresh accounts afterwards: no red toast behind the gate, and the app is populated as soon as it opens.
+
 ## Next
 - The app shows "بنعيد الاتصال…" right after the gate closes on a brand-new account (seen on one run, not on the last).
 - Session persistence, then the four errors (reels playback, read receipts, dead first tap on signup, crop/gallery round-trip), watermark frames, reels admin panel at 390, resumable chunked upload, docs audit.
