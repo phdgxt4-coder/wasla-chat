@@ -1517,7 +1517,7 @@ let tiktokReels = null;
 function loadTiktokReels() {
   if (tiktokReels) return tiktokReels;
   try {
-    const raw = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'tiktok-reels.json'), 'utf8'));
+    const raw = JSON.parse(fs.readFileSync(path.join(__dirname, 'src', 'tiktok-reels.json'), 'utf8'));
     tiktokReels = Array.isArray(raw) ? raw.filter((x) => x && /^\d{6,25}$/.test(String(x.id))) : [];
   } catch (e) { tiktokReels = []; }
   return tiktokReels;
