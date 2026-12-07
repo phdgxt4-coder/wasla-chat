@@ -347,6 +347,7 @@ app.use((req, res, next) => {
     "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
     "font-src 'self' data:", "img-src 'self' data: blob: https://res.cloudinary.com", "media-src 'self' blob: https://res.cloudinary.com", "connect-src 'self'",
     "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'self'",
+    "frame-src 'self' https://www.tiktok.com",
     "worker-src 'self'", "manifest-src 'self'",
   ].join('; '));
   res.setHeader('X-Content-Type-Options', 'nosniff');
