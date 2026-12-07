@@ -2377,7 +2377,7 @@ app.delete('/api/comments/:id', requireUser, (req, res) => {
 
 // Encrypted groups (routes under /api/groups).
 const groupsMod = require('./src/groups');
-groupsMod.mount(app, { db, requireUser, sendTo, isContact, isBlockedEither, removeBlob, fileInUse });
+groupsMod.mount(app, { db, requireUser, sendTo, isContact, isBlockedEither, removeBlob, fileInUse, makeLimiter });
 // مفيش مسح تلقائي للجروبات الفاضية وقت التشغيل: بنمسح بس جروبات الحساب اللي اتمسح (تحت).
 
 // Static client. Unknown API paths get JSON, not the page.

@@ -82,7 +82,9 @@ const SCHEMA = `
 `;
 
 function mount(app, deps) {
-  const { db, requireUser, sendTo, isContact, isBlockedEither, removeBlob, fileInUse } = deps;
+  const { db, requireUser, sendTo, isContact, isBlockedEither, removeBlob, fileInUse, makeLimiter } = deps;
+  // حد للرسايل في الجروبات (راوت HTTP، مش السوكيت): 60 رسالة في الدقيقة للحساب.
+  const groupMsgByUser = typeof makeLimiter === 'function' ? makeLimiter({ limit: 60, windowMs: 60 * 1000 }) : null;
 
   const GNAME = /^[a-z][a-z0-9_]{4,31}$/;
   const cleanGroupName = v => (typeof v === 'string' ? v.trim().replace(/^@/, '').toLowerCase() : '');
@@ -271,6 +273,8 @@ function mount(app, deps) {
     if (!id || !activeMember(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
     const g = db.get('SELECT key_epoch, needs_rotation FROM chat_groups WHERE id = ?', id);
     if (g.needs_rotation) return res.status(409).json({ error: 'needs_rotation' });
+    const gkey = 'gmsg:' + req.me.id;
+    if (groupMsgByUser && groupMsgByUser.blocked(gkey)) return res.status(429).json({ error: 'too_many' });
     const text = cleanCipher(req.body && req.body.text);
     const epoch = Number(req.body && req.body.epoch);
     const cid = typeof (req.body && req.body.cid) === 'string' && req.body.cid.length <= 64 ? req.body.cid : null;
@@ -289,6 +293,7 @@ function mount(app, deps) {
       if (dup) return res.json({ message: msgView(dup), dup: true });
     }
     const r = db.run('INSERT INTO group_messages (group_id, from_id, text, epoch, cid, ts, kind, file, enc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', id, req.me.id, text, epoch, cid, Date.now(), kind, file, kind === 'text' ? 0 : 1);
+    if (groupMsgByUser) groupMsgByUser.hit(gkey);
     const row = db.get(`${MSG_SQL} WHERE m.id = ?`, Number(r.lastInsertRowid));
     wsAll(id, { type: 'group_message', msg: msgView(row) }, req.me.id);
     res.json({ message: msgView(row) });
