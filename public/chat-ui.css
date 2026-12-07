@@ -215,3 +215,67 @@ html body .chat-in.has-wp #msgs,html body .chat-in.has-wp .msgs{background:trans
 .tick.read{color:#43ccb9;opacity:1}
 .tick.fail{color:#ff6b6b;opacity:1}
 .tick.pending{color:#94A3B8;opacity:.6}
+
+/* =====================================================================
+   طبقة المرجع (صورة المالك: شات داكن، فقاعات رمادية، أنا ذهبي)
+   لازم !important لأن redesign/modern بيستخدموا html[data-theme] و #chatCol.
+   ===================================================================== */
+html[data-theme] body #msgs,html[data-theme] body #grpMsgs{background:#050505!important}
+
+/* الهيدر */
+html[data-theme] body #chatCol .chat-head,html[data-theme] body .grp-bar{background:#0a0a0a!important;border-bottom:1px solid #17171a!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;min-height:66px!important;padding:9px 12px!important;gap:10px!important}
+html[data-theme] body #chatCol .chat-head .avatar,html[data-theme] body #grpAv{width:42px!important;height:42px!important;border-radius:50%!important;background:#17171a!important;border:1px solid #2b2b30!important;box-shadow:none!important;color:#d8d8d8!important;font-size:.95rem!important;font-weight:700!important;display:grid!important;place-items:center!important;flex:none!important;overflow:hidden!important}
+html[data-theme] body #chatCol .chat-head .h-text b,html[data-theme] body .grp-bar .grp-titles b{font-size:17px!important;font-weight:800!important;color:#f4f4f4!important;letter-spacing:-.01em!important}
+html[data-theme] body #chatCol .chat-head .h-text small,html[data-theme] body #grpSub{font-size:12.5px!important;color:#8d8d8d!important;font-weight:500!important}
+html[data-theme] body #chatCol .chat-head .icon-btn,html[data-theme] body .grp-bar .icon-btn{width:38px!important;height:38px!important;min-width:38px!important;padding:0!important;border:0!important;border-radius:50%!important;background:none!important;color:#cfcfcf!important;display:grid!important;place-items:center!important;flex:none!important}
+html[data-theme] body #chatCol .chat-head .icon-btn svg,html[data-theme] body .grp-bar .icon-btn svg{width:23px!important;height:23px!important;stroke:currentColor!important;fill:none!important;stroke-width:1.7!important}
+html[data-theme] body #chatCol .chat-head .back,html[data-theme] body .grp-bar .back{width:34px!important;height:34px!important;min-width:34px!important;border:0!important;background:none!important;color:#d8d8d8!important;padding:0!important}
+html[data-theme] body .chat-note{background:none!important;border:0!important;color:#6f6f6f!important}
+
+/* الفقاعات */
+html[data-theme] body .row .bubble,html[data-theme] body #chatCol .bubble,html[data-theme] body #grpMsgs .bubble{background:#141416!important;border:1px solid #232327!important;color:#ececec!important;border-radius:20px 20px 20px 6px!important;padding:9px 13px 6px!important;box-shadow:none!important}
+html[data-theme] body .row.mine .bubble,html[data-theme] body #chatCol .mine .bubble,html[data-theme] body #grpMsgs .mine .bubble{background:#C6A15B!important;border:1px solid #C6A15B!important;color:#1b1305!important;border-radius:20px 20px 6px 20px!important;box-shadow:none!important}
+html[data-theme] body .row .bubble .txt,html[data-theme] body #chatCol .bubble .txt{font-size:.95rem!important;line-height:1.62!important;color:inherit!important}
+html[data-theme] body .row .bubble .meta,html[data-theme] body #chatCol .bubble .meta{color:#8b8b8b!important;font-size:.68rem!important;gap:6px!important;justify-content:flex-end!important}
+html[data-theme] body .row.mine .bubble .meta,html[data-theme] body #chatCol .mine .bubble .meta{color:rgba(27,19,5,.62)!important}
+html[data-theme] body .row.mine .bubble .tick.sent,html[data-theme] body .row.mine .bubble .tick.pending{color:rgba(27,19,5,.55)!important}
+html[data-theme] body .row.mine .bubble .tick.read{color:#2f5d3a!important}
+html[data-theme] body .row.mine .bubble .like{color:rgba(27,19,5,.5)!important;background:none!important}
+html[data-theme] body .row.mine .bubble .like.on{color:#7a2e2e!important}
+html[data-theme] body .row .bubble .quote,html[data-theme] body .row .bubble .gi-quote,html[data-theme] body #grpMsgs .gi-quote{border:0!important;border-inline-start:3px solid #C6A15B!important;background:rgba(255,255,255,.055)!important;border-radius:10px!important;padding:6px 10px!important;margin-bottom:6px!important;font-size:.84rem!important;line-height:1.5!important;color:#cfcfcf!important}
+html[data-theme] body .row .bubble .gi-quote b{color:#E4C07A!important;font-size:.78rem!important;font-weight:700!important}
+html[data-theme] body .row.mine .bubble .quote,html[data-theme] body .row.mine .bubble .gi-quote{background:rgba(27,19,5,.10)!important;border-inline-start-color:#7a5a18!important;color:#3a2c10!important}
+html[data-theme] body .row.mine .bubble .gi-quote b{color:#5a4112!important}
+
+/* اسم المرسل ولقبه فوق الفقاعة، وصورته جنبها من تحت */
+html[data-theme] body #grpMsgs .row .mcol{display:flex!important;flex-direction:column!important;gap:5px!important;min-width:0!important;max-width:84%!important}
+html[data-theme] body #grpMsgs .row.theirs{display:flex!important;align-items:flex-end!important;gap:8px!important}
+html[data-theme] body #grpMsgs .row .who{display:flex!important;align-items:center!important;gap:7px!important;padding-inline-start:6px!important}
+html[data-theme] body #grpMsgs .row .who .who-name{font-size:.8rem!important;font-weight:700!important;line-height:1.2!important;cursor:pointer!important}
+html[data-theme] body #grpMsgs .row .who .role{border:1px solid #6f5c2e!important;color:#E4C07A!important;border-radius:999px!important;padding:1px 8px!important;font-size:.58rem!important;font-weight:700!important;letter-spacing:.08em!important;line-height:1.6!important;background:none!important}
+html[data-theme] body #grpMsgs .row .msg-av{position:relative!important;width:30px!important;height:30px!important;border-radius:50%!important;background:#26262b!important;color:#dcdcdc!important;display:grid!important;place-items:center!important;font-size:.78rem!important;font-weight:700!important;flex:none!important;margin-bottom:2px!important;overflow:visible!important;border:0!important}
+html[data-theme] body #grpMsgs .row .msg-av i{position:absolute!important;inset-inline-end:-4px!important;bottom:-4px!important;width:14px!important;height:14px!important;border-radius:50%!important;background:#0a0a0a!important;border:1px solid #2b2b30!important;display:grid!important;place-items:center!important;font-size:7px!important;line-height:1!important;color:#C6A15B!important;font-style:normal!important}
+
+/* الكمبوزر */
+html[data-theme] body .composer,html[data-theme] body #chatCol .composer{background:#050505!important;border-top:1px solid #17171a!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;gap:10px!important;min-height:0!important}
+html[data-theme] body .composer .input,html[data-theme] body #chatCol .composer .input{background:#111113!important;border:1px solid #232327!important;border-radius:999px!important;min-height:48px!important;box-shadow:none!important}
+html[data-theme] body .composer .input input,html[data-theme] body #chatCol .composer input{color:#eaeaea!important;background:none!important;font-size:.95rem!important}
+html[data-theme] body .composer .input input::placeholder,html[data-theme] body #chatCol .composer input::placeholder{color:#7d7d7d!important}
+html[data-theme] body .composer .mic,html[data-theme] body #chatCol .composer .mic{width:40px!important;height:40px!important;min-height:40px!important;padding:0!important;border:0!important;border-radius:50%!important;background:none!important;color:#cfcfcf!important;box-shadow:none!important;display:grid!important;place-items:center!important;flex:none!important}
+html[data-theme] body .composer .mic svg{width:23px!important;height:23px!important;stroke:currentColor!important;fill:none!important;stroke-width:1.7!important}
+html[data-theme] body .composer .send,html[data-theme] body #chatCol .composer #sendBtn,html[data-theme] body #grpComposer .send{width:48px!important;height:48px!important;min-height:48px!important;padding:0!important;border:0!important;border-radius:50%!important;background:#C6A15B!important;color:#1b1305!important;box-shadow:none!important;display:grid!important;place-items:center!important;flex:none!important}
+html[data-theme] body .composer .send svg,html[data-theme] body #chatCol .composer #sendBtn svg,html[data-theme] body #grpComposer .send svg{width:22px!important;height:22px!important;stroke:#1b1305!important;fill:none!important;stroke-width:2.2!important;color:#1b1305!important}
+html[data-theme] body .composer .send .plane{display:grid!important;place-items:center!important}
+
+/* فاصل اليوم وسطور النظام */
+html[data-theme] body .row .day-sep span{background:#141416!important;border-color:#232327!important;color:#9a9a9a!important}
+html[data-theme] body .row.sys .sys-line{background:#141416!important;border-color:#232327!important;color:#9a9a9a!important}
+
+/* المشبك والميك: أيقونات رمادية على غير خلفية، زي المرجع */
+html[data-theme] body .composer .mic:not(.rec),html[data-theme] body #chatCol .composer .mic:not(.rec),html[data-theme] body #grpComposer .mic:not(.rec){background:none!important;color:#cfcfcf!important;box-shadow:none!important;border:0!important;width:40px!important;height:40px!important;min-height:40px!important;padding:0!important;border-radius:50%!important}
+html[data-theme] body .composer .mic:not(.rec) svg{stroke:currentColor!important;fill:none!important;width:23px!important;height:23px!important}
+/* كارت أول الجروب */
+html[data-theme] body #grpMsgs .gi-start{background:#141416!important;border:1px solid #232327!important;color:#ececec!important}
+html[data-theme] body #grpMsgs .gi-start b{color:#f4f4f4!important}
+html[data-theme] body #grpMsgs .gi-pill{background:none!important;border:1px solid #2b2b30!important;color:#C6A15B!important}
+html[data-theme] body #grpMsgs .gi-start .avatar{background:#26262b!important;color:#e6e6e6!important;border:1px solid #2b2b30!important}

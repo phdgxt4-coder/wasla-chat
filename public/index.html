@@ -773,7 +773,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
             <button id="recCancel" class="rec-x" type="button">إلغاء</button>
             <button id="recSend" class="rec-send" type="button">ابعت</button>
           </div>
-          <button id="photoBtn" class="mic" type="button" aria-label="صورة" title="ابعت صورة"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="3.5"/><path d="M8.5 6l1.5-2h4l1.5 2"/></svg></button>
+          <button id="photoBtn" class="mic" type="button" aria-label="صورة" title="ابعت صورة"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 11.5 12 20a5 5 0 0 1-7-7l8-8a3.4 3.4 0 0 1 4.8 4.8l-8 8a1.8 1.8 0 0 1-2.5-2.5l7.3-7.3"/></svg></button>
           <input id="chatPhoto" type="file" accept="image/*" class="hidden">
           <input id="audioFile" type="file" accept="audio/*" capture class="hidden">
           <div class="input">
@@ -782,7 +782,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
           </div>
           <button id="micBtn" class="mic" type="button" aria-label="رسالة صوتية" title="سجّل رسالة صوتية"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
           <button id="sendBtn" class="send" type="button" aria-label="إرسال">
-            <span class="plane" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg></span>
+            <span class="plane" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15"/><path d="M13 6l6 6-6 6"/></svg></span>
             
           </button>
         </div>
@@ -1111,12 +1111,14 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 </style>
   <header class="grp-bar">
     <button id="grpBack" class="back" type="button" aria-label="رجوع"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    <span id="grpAv" class="avatar sm"></span>
     <span class="grp-titles">
       <small id="grpEyebrow" class="hidden" style="color:var(--gold);font-weight:700;letter-spacing:.02em">🔒 غرفة سرية</small>
       <b id="grpTitle"></b>
       <small id="grpSub" aria-live="polite"></small>
     </span>
-    <button id="grpInfoBtn" class="mini ghost" type="button">الأعضاء</button>
+    <button id="grpInviteBtn" class="icon-btn" type="button" aria-label="دعوة بلينك" title="دعوة بلينك"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.2 1.2"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.2-1.2"/></svg></button>
+    <button id="grpInfoBtn" class="icon-btn" type="button" aria-label="الأعضاء" title="الأعضاء"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6v.6"/></svg></button>
   </header>
   <div id="grpMsgs" class="msgs" role="log" aria-live="polite"></div>
   <div id="grpComposer" class="composer">
@@ -1126,7 +1128,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
       <button id="grpRecCancel" class="rec-x" type="button">إلغاء</button>
       <button id="grpRecSend" class="rec-send" type="button">ابعت</button>
     </div>
-    <button id="grpPhoto" class="mic" type="button" aria-label="صورة" title="ابعت صورة"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="3.5"/><path d="M8.5 6l1.5-2h4l1.5 2"/></svg></button>
+    <button id="grpPhoto" class="mic" type="button" aria-label="صورة" title="ابعت صورة"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 11.5 12 20a5 5 0 0 1-7-7l8-8a3.4 3.4 0 0 1 4.8 4.8l-8 8a1.8 1.8 0 0 1-2.5-2.5l7.3-7.3"/></svg></button>
     <input id="grpPhotoFile" type="file" accept="image/*" class="hidden">
     <input id="grpVoiceFile" type="file" accept="audio/*" capture class="hidden">
     <div class="input">
@@ -1135,7 +1137,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
     </div>
     <button id="grpMic" class="mic" type="button" aria-label="رسالة صوتية" title="سجّل رسالة صوتية"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <button id="grpSend" class="send" type="button" aria-label="إرسال">
-      <span class="plane" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg></span>
+      <span class="plane" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15"/><path d="M13 6l6 6-6 6"/></svg></span>
     </button>
   </div>
   <div id="grpMembers" class="grp-dlg hidden" role="dialog" aria-label="أعضاء الجروب">

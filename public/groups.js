@@ -130,6 +130,12 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   // الغرفة السرية ليها شكلها: علامة قفل وعنوان صغير فوق الاسم، وخط دهبي تحت الهيدر. مفيش لون جديد.
   // السطر الأبيض تحت اللابل هو اسم الغرفة اللي اتكتب وقت إنشائها. لو الغرفة نفسها اسمها هو اللابل،
   // بنعرضه مرة واحدة بس (الذهبي) عشان الهيدر ميكررش نفس الكلمتين.
+  const NAME_COLORS = ['#E4C07A', '#9AD0C2', '#C7B9E8', '#E8A87C', '#8FB8E8', '#D9A7C7'];
+  function nameColor(u) {
+    const t = String(u || ''); let h = 0;
+    for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0;
+    return NAME_COLORS[h % NAME_COLORS.length];
+  }
   function paintSecret(d) {
     const on = !!(d && d.secret);
     const bar = document.querySelector('.grp-bar');
@@ -147,6 +153,11 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     if (G.open !== id || !d) return;
     const base = d.pending ? 'في انتظار موافقة الأدمن' : d.members.filter(m => !m.pending).length + ' عضو';
     const names = [...(G.typing.get(id) || [])];
+    const av = $g('grpAv');
+    if (av) {
+      av.textContent = d.avatar ? '' : initial(d.name);
+      av.style.background = d.avatar ? "url('" + String(d.avatar).replace(/'/g, '%27') + "') center/cover" : '';
+    }
     $g('grpSub').textContent = names.length ? 'بيكتب: ' + names.slice(0, 2).map(atUser).join(' و') : base;
     $g('grpSub').classList.toggle('typing', names.length > 0);
   }
@@ -229,6 +240,8 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     renderGroupSub(id, d);
     $g('grpComposer').classList.toggle('hidden', !!d.pending);
     $g('grpInfoBtn').classList.toggle('hidden', !!d.pending);
+    const inv2 = $g('grpInviteBtn');
+    if (inv2) inv2.classList.toggle('hidden', !!d.pending);
     if (d.pending) { $g('grpMsgs').replaceChildren(el('p', { class: 'muted', text: 'طلبك اتبعت. أول ما الأدمن يوافق هتشوف الرسايل.' })); return; }
     await loadMessages(id);
     markRead(id);
@@ -274,11 +287,16 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     box.replaceChildren(...[startCard].filter(Boolean), ...list.map(m => {
       const mine = m.from === S.me;
       const bubble = el('div', { class: 'bubble' });
+      // زي المرجع: اسم المرسل (بلونه) وحبة اللقب فوق الفقاعة، والصورة جنب الفقاعة من تحت.
+      const col = el('div', { class: 'mcol' });
       if (!mine) {
-        // زي واتساب في الجروبات: صورة الشخص واسمه فوق الرسالة.
-        const av = el('span', { class: 'grp-av', text: String(m.fromName || m.from || '?').trim().charAt(0) || '?' });
-        if (m.fromAvatar) av.style.background = "url('" + String(m.fromAvatar).replace(/'/g, '%27') + "') center/cover";
-        bubble.append(el('div', { class: 'grp-who' }, [av, el('small', { class: 'grp-from', text: m.fromName || atUser(m.from), onclick: () => openProfile(m.from) })]));
+        const d0 = G.detail.get(id);
+        const mm = d0 && d0.members && d0.members.find(x => x.username === m.from);
+        const role = mm && mm.role;
+        const badge = role === 'admin' ? 'أدمن' : role === 'mod' ? 'مشرف' : '';
+        const nameEl = el('b', { class: 'who-name', text: m.fromName || atUser(m.from), style: 'color:' + nameColor(m.from) });
+        nameEl.addEventListener('click', () => openProfile(m.from));
+        col.append(el('div', { class: 'who' }, [nameEl, badge ? el('span', { class: 'role', text: badge }) : null]));
       }
       if (!m.deleted && m.q && m.q.t) bubble.append(el('div', { class: 'gi-quote' }, [el('b', { text: m.q.f }), el('span', { text: m.q.t })]));
       const isReel = !m.deleted && m.kind === 'reel';
@@ -297,7 +315,15 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
         el('span', { class: 'time', text: fmtTime(m.ts) }),
         mine && !m.id ? el('span', { class: 'tick ' + (m.failed ? 'fail' : 'pending'), text: m.failed ? '!' : '◷' }) : null,
       ]));
-      const row = el('div', { class: 'row ' + (mine ? 'mine' : 'theirs') }, [bubble]);
+      col.append(bubble);
+      let row;
+      if (mine) {
+        row = el('div', { class: 'row mine' }, [col]);
+      } else {
+        const av = el('span', { class: 'msg-av', text: String(m.fromName || m.from || '?').trim().charAt(0) || '?' }, [el('i', { text: '✦' })]);
+        if (m.fromAvatar) av.style.background = "url('" + String(m.fromAvatar).replace(/'/g, '%27') + "') center/cover";
+        row = el('div', { class: 'row theirs' }, [av, col]);
+      }
       if (m.id) {
         const d = G.detail.get(id);
         const isAdmin = d && (d.role === 'admin' || d.role === 'mod');
@@ -1033,6 +1059,8 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     $g('grpCreateGo').addEventListener('click', doCreate);
     $g('grpBack').addEventListener('click', closeGroup);
     $g('grpInfoBtn').addEventListener('click', openMembers);
+    const inv = $g('grpInviteBtn');
+    if (inv) inv.addEventListener('click', () => { G.tab = 'settings'; openMembers(); });
     $g('grpInput').addEventListener('input', () => {
       let box = $g('grpMention');
       if (!box) { box = el('div', { id: 'grpMention', class: 'gi-mention hidden' }); $g('grpComposer').before(box); }
