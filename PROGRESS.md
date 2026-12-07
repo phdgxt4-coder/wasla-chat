@@ -583,6 +583,11 @@
 - دليل محلي بنفس الكود: `preview all` → `count: 3` و`totals {users:4, real:3}`، `one` + اسم → `count: 1`، وإرسال لـ`sara` → `sent: 1` وصف `greetings` اتعمل بـ`played_at: null` (يعني هتشوف جيت التحية أول فتحة).
 - `/healthz` بقى بيرجّع `build` (أول 12 حرف من كوميت Railway) عشان أي حد يتأكد إن اللايف على الكوميت الصح.
 
+## الأوضاع الستة: إصلاح مولّد الـCSS + رفع نسخة الـSW
+- **باج في المولّد:** أي سيلكتور يبدأ بـ`html` كان بيتحول لـ`html[data-theme="gold"] html body …` — سيلكتور ميّت (مستحيل `html` جوه `html`)، فقواعد `modern.css` اللي بتبدأ بـ`html body` كانت بتفضل بألوان البالِتة القديمة. الدليل: تاب الريلز في الوضع الذهبي كان لونه تركواز `rgba(75,215,196,.13)` (بكسل 25,41,33) بدل الذهبي. اتصلح في `scope_sel()` وبقى يستبدل `html` بدل ما يضيف قبله، ويتعامل مع كل سيلكتور في القايمة لوحده. `modes.css` بقى 191044 بايت و0 سيلكتور ميّت و**0 قاعدة** بتلمس `light`/`dark`.
+- الـ`sw.js` ات bumped لـ`wasla-v11` (كان v10 على main)، وإلا المتصفح اللي زار قبل كده كان هيفضل يخدم `index.html` و`modes.css` القديمين من الكاش.
+- بعد الإصلاح: تاب الريلز في الذهبي بقى `rgba(212,175,55,.13)` (بكسل 42,36,15) بدل التركواز.
+
 ## Next
 - The app shows "بنعيد الاتصال…" right after the gate closes on a brand-new account (seen on one run, not on the last).
 - Session persistence, then the four errors (reels playback, read receipts, dead first tap on signup, crop/gallery round-trip), watermark frames, reels admin panel at 390, resumable chunked upload, docs audit.

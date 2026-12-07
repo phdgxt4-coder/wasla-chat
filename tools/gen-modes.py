@@ -103,6 +103,23 @@ def rules_with_colors(path):
         if decls: out.append((sel,decls))
     return out
 
+def scope_sel(sel,mode):
+    """Scopes every selector in the list to the mode. A leading `html` is replaced, not prefixed:
+    `html body .x` must become `html[data-theme="gold"] body .x`, because `html[...] html body .x`
+    matches nothing (html can never be inside html) and the old palette survived through it."""
+    out=[]
+    for part in [x.strip() for x in sel.split(',') if x.strip()]:
+        if MODES[mode]['scheme']=='dark' and 'data-theme="light"' in part: continue
+        if MODES[mode]['scheme']!='dark' and 'data-theme="dark"' in part: continue
+        p2=re.sub(r'html\[data-theme(="(dark|light)")?\]', 'html[data-theme="%s"]'%mode, part)
+        if 'html[data-theme' in p2:
+            out.append(p2); continue
+        if re.match(r'^html(?![\w-])', p2):
+            out.append('html[data-theme="%s"]'%mode + p2[4:])
+        else:
+            out.append('html[data-theme="%s"] %s'%(mode,p2))
+    return ','.join(out)
+
 def gen():
     parts=['/* أوضاع ألوان إضافية: ذهبي، محيط، زمرد، ورد. ملف مولّد — مفيش تعديل يدوي. */\n']
     for mode in ('gold','ocean','emerald','rose'):
@@ -124,14 +141,8 @@ def gen():
                     nv=COLOR_RE.sub(lambda m: remap(m.group(0),prop,mode), val)
                     if nv!=val: new.append((prop,nv))
                 if not new: continue
-                if M['scheme']=='dark':
-                    if 'data-theme="light"' in sel: continue
-                    sel2=re.sub(r'html\[data-theme(="dark")?\]', 'html[data-theme="%s"]'%mode, sel)
-                else:
-                    if 'data-theme="dark"' in sel: continue
-                    sel2=re.sub(r'html\[data-theme(="light")?\]', 'html[data-theme="%s"]'%mode, sel)
-                if 'html[data-theme' not in sel2:
-                    sel2='html[data-theme="%s"] %s'%(mode,sel2)
+                sel2=scope_sel(sel,mode)
+                if not sel2: continue
                 key=(sel2,tuple(sorted(new)))
                 if key in seen: continue
                 seen.add(key)
