@@ -1,3 +1,4 @@
+import { completeTestGreetings } from './greeting-fixture.mjs';
 // End-to-end check: starts the server on a temp data folder, signs up two users,
 // talks over WebSocket, checks ticks, restarts the server and checks history,
 // then checks a wrong password and the login rate limit.
@@ -68,6 +69,7 @@ async function call(method, path, body, cookie) {
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (cookie) headers.Cookie = cookie;
   const r = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (method === 'POST' && path === '/api/signup' && r.status === 201) completeTestGreetings(DATA_DIR);
   let data = null;
   try { data = await r.json(); } catch (e) { /* no body */ }
   const sc = r.headers.get('set-cookie') || '';

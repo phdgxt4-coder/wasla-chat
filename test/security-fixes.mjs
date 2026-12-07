@@ -1,3 +1,4 @@
+import { completeTestGreetings } from './greeting-fixture.mjs';
 // Checks for the security review fixes: diagnostics page, reserved usernames, delete-for-everyone rules, secret group names.
 // Each part runs a real server on 127.0.0.1 with a temp data folder. No outside requests.
 // Run: npm test (or node test/security-fixes.mjs).
@@ -48,6 +49,7 @@ async function call(method, path, body, cookie) {
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (cookie) headers.Cookie = cookie;
   const r = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (method === 'POST' && path === '/api/signup' && r.status === 201) completeTestGreetings(DATA_DIR);
   const text = await r.text();
   let data = null; try { data = JSON.parse(text); } catch (e) { /* not json */ }
   const m = (r.headers.get('set-cookie') || '').match(/wasla_sid=[^;]+/);

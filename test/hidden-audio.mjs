@@ -1,3 +1,4 @@
+import { completeTestGreetings } from './greeting-fixture.mjs';
 // A video post whose url is not a video never shows up where it would be played, and nothing is deleted.
 process.env.NO_PROXY = '127.0.0.1,localhost';
 process.env.no_proxy = '127.0.0.1,localhost';
@@ -20,6 +21,7 @@ const server = spawn(process.execPath, [join(ROOT, 'server.js')], { env: { ...pr
 await new Promise((res, rej) => { let o = ''; server.stdout.on('data', d => { o += d; if (o.includes('شغالة')) res(); }); server.stderr.on('data', d => { o += d; }); setTimeout(() => rej(new Error('no start\n' + o)), 12000); });
 
 const r = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'ha_a', name: 'تجربة مخفي', password: PASS }) });
+if (r.status === 201) completeTestGreetings(DATA_DIR);
 const cookie = ((r.headers.getSetCookie ? r.headers.getSetCookie() : [])[0] || '').split(';')[0];
 const raw = new Database(join(DATA_DIR, 'wasla.db'));
 const uid = raw.prepare('SELECT id FROM users WHERE username=?').get('ha_a').id;

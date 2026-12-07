@@ -1,3 +1,4 @@
+import { completeTestGreetings } from './greeting-fixture.mjs';
 // Persistent-session integration coverage. Runs against an isolated temporary SQLite database.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -49,6 +50,7 @@ async function call(method, path, body, cookie, origin) {
   if (cookie) headers.Cookie = cookie;
   if (origin) headers.Origin = origin;
   const response = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (method === 'POST' && path === '/api/signup' && response.status === 201) completeTestGreetings(DATA_DIR);
   let data = null;
   try { data = await response.json(); } catch {}
   const setCookie = response.headers.get('set-cookie') || '';
