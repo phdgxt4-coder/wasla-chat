@@ -572,6 +572,17 @@
 - إثبات لايف على الإنتاج بحسابين (rra921/rrb921): 390 قبل القراية ✓ (`cloud-browser-20261207-111152.png`)، وبعد ما الطرف التاني فتح الجروب ✓✓ على 390 (`-111228.png`) و768 (`-111236.png`).
 - التنظيف: الحسابين اتحذفوا وريلوجينهم 401.
 
+## معاينة اللينك (Open Graph) — `2f2c723`
+- صورة `public/og-wasla.png` 1200×630 بهوية الذهبي وخط القاهرة، على مسار ثابت، و17 ميتا (og + twitter) بعد `<title>` في `index.html` بروابط مطلقة.
+- لايف: الصورة `200` و`content-type: image/png` و`259688` بايت، والـCSP بتسمح بـ`img-src 'self'`، والصفحة بترجّع الميتا كاملة لـuser-agent بتاع بوت (`WhatsApp/2.23`).
+
+## لوحة التحية: «0 حساب» — `71b5379` + `2b6a4fc`
+- **السبب:** مش استعلام ولا جلسة. الـ`<select id="gMode">` الافتراضي كان «مستخدم واحد»، وخانة الاسم فاضية، فاللوحة كانت بتبعت `usernames: []` وترجع `count: 0` — يعني «0 حساب» و«مفيش مستلمين» على أي حساب أدمن، مش على حساب المالك.
+- الإصلاح: الافتراضي بقى «كل الموجودين على المنصة»، و«مستخدم واحد» من غير اسم بقى يقول «اكتب اسم المستخدم» و«أكتر من مستخدم» من غير اختيار يقول «اختار مستخدم واحد على الأقل». الاستعلام كمان بقى `COALESCE(is_bot,0)=0` مع استثناء `deleted-account` و`wasla_bot` صراحة، ورد المعاينة بقى فيه `totals` فاللوحة تقول «0 من N» لو العدد صفر فعلًا.
+- `/healthz?diag=1` بقى يقبل أي حد في `ADMIN_USERS` (كان `MUSIC_ADMIN_USERNAME` بس، فالمالك كان بياخد `admin_only` وهو أدمن اللوحة).
+- دليل محلي بنفس الكود: `preview all` → `count: 3` و`totals {users:4, real:3}`، `one` + اسم → `count: 1`، وإرسال لـ`sara` → `sent: 1` وصف `greetings` اتعمل بـ`played_at: null` (يعني هتشوف جيت التحية أول فتحة).
+- `/healthz` بقى بيرجّع `build` (أول 12 حرف من كوميت Railway) عشان أي حد يتأكد إن اللايف على الكوميت الصح.
+
 ## Next
 - The app shows "بنعيد الاتصال…" right after the gate closes on a brand-new account (seen on one run, not on the last).
 - Session persistence, then the four errors (reels playback, read receipts, dead first tap on signup, crop/gallery round-trip), watermark frames, reels admin panel at 390, resumable chunked upload, docs audit.

@@ -614,7 +614,10 @@ app.get('/api/stats/totals', (req, res) => {
 
 app.get('/healthz', async (req, res) => {
   // Public answer: only that the server is up. Diagnostics (paths, counts, mail and upload details) are for the owner only.
-  if (req.query.diag !== '1') return res.json({ ok: true });
+  // The build id is public on purpose: the repo is public anyway, and it lets anyone confirm which
+  // commit is actually serving. Railway sets RAILWAY_GIT_COMMIT_SHA on every deploy.
+  const BUILD = String(process.env.RAILWAY_GIT_COMMIT_SHA || '').slice(0, 12) || null;
+  if (req.query.diag !== '1') return res.json({ ok: true, build: BUILD });
   const me = currentUser(req);
   if (!me) return res.status(401).json({ error: 'not_signed_in' });
   // The panel authorises ADMIN_USERS; diagnostics must accept the same people, or the owner
