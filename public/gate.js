@@ -4,6 +4,7 @@
 (function () {
   'use strict';
   var au = null, root = null, gate = null, done = false, onDone = null, standalone = false;
+  var started = false;
   var CIRC = 2 * Math.PI * 60;
   var els = {};
 
@@ -37,13 +38,14 @@
   }
   function leave() { location.replace('/'); }
 
-  // السيرفر بيختم لحظة التشغيل الحقيقية، مرة واحدة لكل بوابة.
-  // لو الصوت بدأ من نفس لمسة التسجيل، البوابة بتترسم والصوت شغال أصلاً، فبنختم من غير ما نستنى حدث playing تاني.
-  var startSent = false;
+  // السيرفر بيختم لحظة التشغيل الحقيقية. لو التشغيل اتوقف لأي سبب، /pause بيوقف الساعة و/start بيكمّلها.
   function markStarted() {
-    if (!gate || startSent) return;
-    startSent = true;
+    if (!gate) return;
     post('/api/greeting/' + gate.id + '/start');
+  }
+  function markPaused() {
+    if (!gate || !started || done) return;
+    post('/api/greeting/' + gate.id + '/pause');
   }
 
   function paint() {
@@ -55,7 +57,9 @@
 
   function icon(kind) {
     if (!els.icon) return;
-    els.icon.setAttribute('d', kind === 'pause' ? 'M8 6h3.2v12H8zM12.8 6H16v12h-3.2z' : 'M9 6.5v11l10-5.5z');
+    var d = 'M9 6.5v11l10-5.5z';
+    if (kind === 'sound') d = 'M5 9v6h3l4 3.2V5.8L8 9H5z';
+    els.icon.setAttribute('d', d);
   }
 
   function close() {
@@ -76,7 +80,7 @@
       .then(function (j) {
         if (j && (j.ok || j.already)) { close(); return; }
         // لو الختم ماوصلش للسيرفر لأي سبب، بنختمه دلوقتي والسيرفر هيفتح البوابة بعد ما وقته يكمل.
-        if (j && j.error === 'not_started') { startSent = false; markStarted(); }
+        if (j && j.error === 'not_started') markStarted();
         retry(1500);
       })
       .catch(function () { retry(1500); });
@@ -144,13 +148,18 @@
 
     var a = audio();
     a.addEventListener('playing', function () {
-      if (els.play) els.play.classList.add('on');
-      icon('pause');
+      started = true;
+      if (els.play) { els.play.classList.add('on'); els.play.classList.add('locked'); }
+      icon('sound');
       if (els.err) els.err.style.display = 'none';
       markStarted();
       paint();
     });
-    a.addEventListener('pause', function () { if (els.play) els.play.classList.remove('on'); icon('play'); });
+    // مفيش إيد للمستخدم على الصوت. لو المتصفح هو اللي وقفه (مكالمة، الشاشة اتقفلت)، الساعة بتقف معاه.
+    a.addEventListener('pause', function () {
+      if (els.play) els.play.classList.remove('on');
+      if (!done && !a.ended) { markPaused(); icon('sound'); }
+    });
     a.addEventListener('timeupdate', function () { paint(); finish(); });
     a.addEventListener('loadedmetadata', paint);
     a.addEventListener('ended', finish);
@@ -164,23 +173,25 @@
       if (!done) setTimeout(function () { if (!done && !okNow()) tryPlay(); }, 1200);
     });
 
-    // الدوسة على الزرار هي اللمسة الوحيدة: بتشغّل، وبتوقف لو شغّال.
+    // الدوسة الأولى بس هي اللي بتشغّل. بعد كده الحلقة عرض تقدّم مش زرار.
     playBtn.addEventListener('click', function (e) {
       e.preventDefault();
       e.stopPropagation();
-      if (done) return;
-      if (!a.paused) { a.pause(); return; }
+      if (done || started) return;
       tryPlay();
     });
+    window.addEventListener('pagehide', function () { if (started && !done) markPaused(); });
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden && !done && !okNow() && !a.paused) tryPlay();
+      if (document.hidden) { if (started && !done) markPaused(); return; }
+      if (started && !done && a.paused && !a.ended) tryPlay();
     });
 
     paint();
-    // لو الصوت متمنع (تشغيل تلقائي)، الزرار نفسه هو اللي بيبدأ — من غير أي تلميح زيادة.
+    // لو الصوت بدأ من نفس لمسة التسجيل، البوابة بتترسم والصوت شغال أصلاً، فبنختم من غير ما نستنى حدث playing تاني.
     if (okNow() || a.currentTime > 0) {
-      if (els.play) els.play.classList.add('on');
-      icon('pause');
+      started = true;
+      if (els.play) { els.play.classList.add('on'); els.play.classList.add('locked'); }
+      icon('sound');
       markStarted();
     }
   }

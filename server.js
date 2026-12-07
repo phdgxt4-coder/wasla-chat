@@ -539,13 +539,25 @@ app.get('/api/greeting', requireUser, (req, res) => {
 });
 
 // بداية التشغيل الحقيقية: السيرفر بيبدأ العدّاد هنا، مش وقت فتح الصفحة، عشان النت الضعيف ما يظلمش حد.
+// ولو التشغيل اتوقف لأي سبب (مكالمة، الشاشة اتقفلت)، العدّاد بيقف معاه ويكمّل من نفس المكان.
 app.post('/api/greeting/:id/start', requireUser, (req, res) => {
   const id = Number(req.params.id);
-  const row = Number.isSafeInteger(id) && id > 0 ? db.get('SELECT id, played_at FROM greetings WHERE id = ? AND user_id = ?', id, req.me.id) : null;
+  const row = Number.isSafeInteger(id) && id > 0 ? db.get('SELECT id, played_at, started_at FROM greetings WHERE id = ? AND user_id = ?', id, req.me.id) : null;
   if (!row) return res.status(404).json({ error: 'not_found' });
   if (row.played_at) return res.json({ ok: true, already: true });
-  db.run('UPDATE greetings SET started_at = ? WHERE id = ?', Date.now(), id);
+  if (!row.started_at) db.run('UPDATE greetings SET started_at = ? WHERE id = ?', Date.now(), id);
   res.json({ ok: true, durMs: GREETING_MS });
+});
+
+// إيقاف مؤقت (من غير إيد المستخدم): بنحسب اللي اتسمع فعلًا وبنوقف الساعة.
+app.post('/api/greeting/:id/pause', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  const row = Number.isSafeInteger(id) && id > 0 ? db.get('SELECT id, played_at, started_at, heard_ms FROM greetings WHERE id = ? AND user_id = ?', id, req.me.id) : null;
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  if (row.played_at || !row.started_at) return res.json({ ok: true });
+  const heard = (Number(row.heard_ms) || 0) + Math.max(0, Date.now() - Number(row.started_at));
+  db.run('UPDATE greetings SET heard_ms = ?, started_at = NULL WHERE id = ?', Math.min(heard, GREETING_MS * 4), id);
+  res.json({ ok: true });
 });
 
 app.post('/api/greeting/:id/complete', requireUser, (req, res) => {
@@ -558,9 +570,11 @@ app.post('/api/greeting/:id/complete', requireUser, (req, res) => {
   // لازم التشغيل يوصل 95% من المقطع: دوسة تشغيل ووقف فورًا مش بتعدّي.
   if (!(dur > 1000) || !(pos >= dur * 0.95)) return res.status(400).json({ error: 'not_finished' });
   // والسيرفر بيحسب بنفسه: لازم يكون عدّى وقت المقطع من لحظة ما التشغيل بدأ فعلًا.
-  const st = db.get('SELECT started_at FROM greetings WHERE id = ?', id).started_at;
-  if (!st) return res.status(400).json({ error: 'not_started' });
-  if (Date.now() - st < GREETING_MS * 0.97) return res.status(400).json({ error: 'not_finished' });
+  const st = db.get('SELECT started_at, heard_ms FROM greetings WHERE id = ?', id);
+  const heard = (Number(st.heard_ms) || 0) + (st.started_at ? Math.max(0, Date.now() - Number(st.started_at)) : 0);
+  if (!st.started_at && !(Number(st.heard_ms) > 0)) return res.status(400).json({ error: 'not_started' });
+  // السيرفر بيجمع الثواني اللي اتسمعت فعلًا، مش الوقت اللي عدّى من أول دوسة.
+  if (heard < GREETING_MS * 0.97) return res.status(400).json({ error: 'not_finished' });
   db.run('UPDATE greetings SET played_at = ?, played_ms = ? WHERE id = ?', Date.now(), Math.round(pos), id);
   res.json({ ok: true });
 });
