@@ -26,6 +26,12 @@ function configured() {
 }
 // Which sender a code would use right now: 'brevo', 'smtp', 'gmail' or 'console'.
 function mode() {
+  // MAIL_PROVIDER=brevo|smtp|gmail forces one when more than one is set up, so switching providers
+  // never needs deleting the old keys (Brevo stays configured but unused).
+  const forced = String(process.env.MAIL_PROVIDER || '').trim().toLowerCase();
+  if (forced === 'brevo' && brevoConfigured()) return 'brevo';
+  if (forced === 'smtp' && smtpConfigured()) return 'smtp';
+  if (forced === 'gmail' && gmailConfigured()) return 'gmail';
   if (brevoConfigured()) return 'brevo';
   if (smtpConfigured()) return 'smtp';
   if (gmailConfigured()) return 'gmail';

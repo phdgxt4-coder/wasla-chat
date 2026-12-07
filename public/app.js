@@ -49,8 +49,9 @@ const AR_DIGITS = ['\u0660','\u0661','\u0662','\u0663','\u0664','\u0665','\u0666
 function arNum(v){ return String(v).replace(/\d/g, d => AR_DIGITS[+d]); }
 function fmtCount(n){
   n = Number(n) || 0;
-  if (n < 1000) return arNum(n);
-  const short = v => arNum((v >= 100 ? Math.round(v) : Math.round(v * 10) / 10).toString().replace(/\.0$/, ''));
+  // أرقام لاتينية: الصفر العربي (٠) بيبان كنقطة صغيرة في الكروت، وصاحب المشروع عايز الرقم يبان.
+  if (n < 1000) return String(Math.round(n));
+  const short = v => (v >= 100 ? Math.round(v) : Math.round(v * 10) / 10).toString().replace(/\.0$/, '');
   if (n < 1000000) return short(n / 1000) + ' ألف';
   return short(n / 1000000) + ' مليون';
 }

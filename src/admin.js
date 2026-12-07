@@ -47,7 +47,9 @@ function mount(app, { db, requireUser, removeAccountData, sendTo }) {
 
   app.get(base, gate, (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    res.type('html').send(page(req.params.token));
+    const build = String(process.env.RAILWAY_GIT_COMMIT_SHA || '').slice(0, 12) || 'local';
+    // بصمة النسخة في الفوتر: لو المالك شايف رقم غير اللي على main يبقى صفحته قديمة من الكاش.
+    res.type('html').send(page(req.params.token).replace('</body>', '<p class="hint" style="text-align:center;opacity:.75">نسخة اللوحة: ' + build + '</p></body>'));
   });
 
   // الـCSP بيسمح بس بملفات السكربت من نفس الموقع، فالسكريبت ملف مش inline.
@@ -136,10 +138,12 @@ function mount(app, { db, requireUser, removeAccountData, sendTo }) {
 
   app.post(base + '/api/greeting/preview', gate, (req, res) => {
     const b = req.body || {};
-    const mode = b.mode === 'all' ? 'all' : (Array.isArray(b.usernames) && b.usernames.length > 1 ? 'many' : 'one');
+    // الوضع بيتبعت في الكويري كمان: لو جسم الـJSON ماوصلش (بروكسي/كاش/عميل قديم) منقعش على «مستخدم واحد» بصفر.
+    const wanted = String((req.query && req.query.mode) || b.mode || '');
+    const mode = wanted === 'all' ? 'all' : (wanted === 'many' || (Array.isArray(b.usernames) && b.usernames.length > 1) ? 'many' : 'one');
     const users = greetUsers(mode, b.usernames);
     // The totals ride along so the panel can say why a count is zero instead of guessing.
-    res.json({ count: users.length, mode, usernames: users.map((u) => u.username), totals: greetTotals() });
+    res.json({ count: users.length, mode, wanted, bodyKeys: Object.keys(b), usernames: users.map((u) => u.username), totals: greetTotals() });
   });
 
   app.get(base + '/api/greeting/sends', gate, (req, res) => {

@@ -8,8 +8,8 @@ DARK=dict(bg='#09111e',bg2='#0d1828',card='#121f33',line='#263952',field='#344a6
 MODES={
  'gold':dict(bg='#0D0B07',bg2='#120F0A',card='#1A1610',line='#3A3120',field='#241E14',av='#2A2318',ink='#F6EBD0',muted='#B8A67E',faint='#8E7F5F',gold='#E8C86A',accent='#D4AF37',accent2='#B9962C',accent_ink='#1A1405',danger='#FF8A80',scheme='dark'),
  'ocean':dict(bg='#0A1A2F',bg2='#0E2038',card='#12294A',line='#1F3C66',field='#16345C',av='#183255',ink='#EAF3FF',muted='#9DB6D6',faint='#7C97B9',gold='#8FD0F5',accent='#38BDF8',accent2='#0EA5E9',accent_ink='#04202F',danger='#FF8A8A',scheme='dark'),
- 'emerald':dict(bg='#F1F7F3',bg2='#F7FBF8',card='#FFFFFF',line='#D3E4DA',field='#DCEAE2',av='#E6F0EA',ink='#10231A',muted='#4C6358',faint='#6E8478',gold='#0F7B4F',accent='#0F7B4F',accent2='#0B6540',accent_ink='#FFFFFF',danger='#B3261E',scheme='light'),
- 'rose':dict(bg='#FFF4F2',bg2='#FFF9F8',card='#FFFFFF',line='#F2D6D6',field='#F7E3E1',av='#FBE9E7',ink='#2B1618',muted='#7A5457',faint='#9A7376',gold='#D9485F',accent='#D9485F',accent2='#B93A4F',accent_ink='#FFFFFF',danger='#B3261E',scheme='light'),
+ 'emerald':dict(bg='#F1F7F3',bg2='#F7FBF8',card='#FFFFFF',line='#D3E4DA',field='#DCEAE2',av='#E6F0EA',ink='#10231A',muted='#4C6358',faint='#546A5F',gold='#0F7B4F',accent='#0F7B4F',accent2='#0B6540',accent_ink='#FFFFFF',danger='#B3261E',scheme='light'),
+ 'rose':dict(bg='#FFF4F2',bg2='#FFF9F8',card='#FFFFFF',line='#F2D6D6',field='#F7E3E1',av='#FBE9E7',ink='#2B1618',muted='#7A5457',faint='#856063',gold='#D9485F',accent='#D9485F',accent2='#B93A4F',accent_ink='#FFFFFF',danger='#B3261E',scheme='light'),
 }
 
 def parse_hex(c):
@@ -162,7 +162,13 @@ def gen():
           + P+'.row.theirs .bubble,'+P+'#chatCol .row.theirs .bubble,'+P+'#grpMsgs .row.theirs .bubble{background:%s!important;border:1px solid %s!important;color:%s!important}\n'
           % (M['card'],M['line'],M['ink'])
           + P+'.row.theirs .bubble .txt{color:%s!important}\n'%M['ink']
-          + P+'.row.theirs .bubble .meta{color:%s!important}\n'%M['muted'])
+          + P+'.row.theirs .bubble .meta{color:%s!important}\n'%M['muted']
+          # أزرار البروفايل: كانت بتاخد لون الأكسنت كنص على خلفية الصفحة (تباين 1.07 في الذهبي).
+          + P+'#paneMe .prof-actions .mini,'+P+'#profHost .prof-actions .mini{background:%s!important;color:%s!important;border:1px solid %s!important}\n'%(M['accent'],M['accent_ink'],M['accent'])
+          + P+'#paneMe .prof-actions .mini.ghost,'+P+'#profHost .prof-actions .mini.ghost{background:%s!important;color:%s!important;border:1px solid %s!important}\n'%(M['card'],M['ink'],M['line'])
+          + P+'#paneMe .prof-actions label,'+P+'#profHost .prof-actions label{background:%s!important;color:%s!important;border:1px solid %s!important}\n'%(M['card'],M['ink'],M['line'])
+          # زر «أضف قصة» كان نصه أبيض على خلفية بيضاء في الاستكشاف
+          + P+'#paneFeed .story.add b,'+P+'#paneFeed .story.add small,'+P+'#paneFeed .story b{color:%s!important}\n'%M['ink'])
     open(os.path.join(SRC_DIR,'modes.css'),'w',encoding='utf-8').write(''.join(parts))
     print('modes.css bytes', os.path.getsize(os.path.join(SRC_DIR,'modes.css')))
 

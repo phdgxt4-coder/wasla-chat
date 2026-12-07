@@ -324,18 +324,22 @@
     var body = greetBody();
     if (!body) return;
     $('gMsg').textContent = 'بنجهّز العدد…';
-    api('/greeting/preview', { method: 'POST', body: JSON.stringify(body) }).then(function (x) {
+    api('/greeting/preview?mode=' + encodeURIComponent(body.mode), { method: 'POST', body: JSON.stringify(body) }).then(function (x) {
       if (x.s !== 200) { $('gMsg').textContent = 'مش راجع (' + x.s + ')'; return; }
       var d = x.d || {};
       var tot = d.totals || {};
-      $('gMsg').textContent = 'هتتبعت لـ ' + (d.count || 0) + ' حساب' + (d.count ? ': ' + (d.usernames || []).slice(0, 8).join(', ') + (d.count > 8 ? '…' : '') : '');
+      // الوضع اللي السيرفر فهمه بيتكتب على الشاشة: لو مش نفس اللي مختاره، المشكلة في وصول الطلب مش في الاستعلام.
+      var modeNames = { all: 'كل الموجودين', one: 'مستخدم واحد', many: 'أكتر من مستخدم' };
+      $('gMsg').textContent = 'هتتبعت لـ ' + (d.count || 0) + ' حساب (' + (modeNames[d.mode] || d.mode || '؟') + ')' + (d.count ? ': ' + (d.usernames || []).slice(0, 8).join(', ') + (d.count > 8 ? '…' : '') : '');
       if (!d.count) $('gMsg').textContent += ' — القاعدة فيها ' + (tot.users == null ? '؟' : tot.users) + ' حساب، منهم ' + (tot.real == null ? '؟' : tot.real) + ' مستخدم حقيقي';
+      // الرد الخام من السيرفر، عشان أي رقم غريب يبان على الشاشة من غير تخمين.
+      $('gMsg').title = JSON.stringify(d);
     });
   };
   $('gSend').onclick = function () {
     var body = greetBody();
     if (!body) return;
-    api('/greeting/preview', { method: 'POST', body: JSON.stringify(body) }).then(function (x) {
+    api('/greeting/preview?mode=' + encodeURIComponent(body.mode), { method: 'POST', body: JSON.stringify(body) }).then(function (x) {
       if (x.s !== 200) { $('gMsg').textContent = 'مش راجع (' + x.s + ')'; return; }
       var d = x.d || {};
       if (!d.count) { var t = d.totals || {}; $('gMsg').textContent = 'مفيش مستلمين — القاعدة فيها ' + (t.users == null ? '؟' : t.users) + ' حساب، منهم ' + (t.real == null ? '؟' : t.real) + ' مستخدم حقيقي'; return; }
