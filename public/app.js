@@ -115,18 +115,25 @@ function setVh() {
 }
 
 const THEME_STORAGE_KEY = 'wasla-theme';
+const THEMES = {
+  light: { label: 'فاتح', color: '#F4F1EA', scheme: 'light' },
+  dark: { label: 'داكن', color: '#09111E', scheme: 'dark' },
+  gold: { label: 'ذهبي', color: '#0D0B07', scheme: 'dark' },
+  ocean: { label: 'محيط', color: '#0A1A2F', scheme: 'dark' },
+  emerald: { label: 'زمرد', color: '#F1F7F3', scheme: 'light' },
+  rose: { label: 'ورد', color: '#FFF4F2', scheme: 'light' }
+};
 function applyTheme(theme, persist = true) {
-  const selected = theme === 'dark' ? 'dark' : 'light';
+  const selected = THEMES[theme] ? theme : 'light';
+  const spec = THEMES[selected];
   document.documentElement.dataset.theme = selected;
-  document.documentElement.style.colorScheme = selected;
-  const color = selected === 'dark' ? '#09111E' : '#F4F1EA';
+  document.documentElement.style.colorScheme = spec.scheme;
   const themeMeta = $('meta[name="theme-color"]');
   const schemeMeta = $('meta[name="color-scheme"]');
-  if (themeMeta) themeMeta.content = color;
-  if (schemeMeta) schemeMeta.content = selected;
-  const label = selected === 'dark' ? 'داكن' : 'فاتح';
+  if (themeMeta) themeMeta.content = spec.color;
+  if (schemeMeta) schemeMeta.content = spec.scheme;
   const current = $('#themeCurrent');
-  if (current) current.textContent = label;
+  if (current) current.textContent = spec.label;
   for (const button of $$('[data-theme-choice]')) {
     button.setAttribute('aria-pressed', String(button.dataset.themeChoice === selected));
   }
