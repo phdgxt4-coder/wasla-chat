@@ -42,7 +42,7 @@
 .greet-embers{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
 
 .greet-card.neon{position:relative;z-index:2;box-sizing:border-box;width:min(100%,344px);max-width:344px;padding:26px 20px 20px;border-radius:30px;text-align:center;
-  background:linear-gradient(168deg,rgba(20,36,50,.58),rgba(8,15,24,.78) 58%,rgba(4,8,14,.88));
+  background:linear-gradient(168deg,rgba(22,38,52,.52),rgba(9,16,26,.72) 58%,rgba(4,8,14,.84));
   -webkit-backdrop-filter:blur(9px) saturate(1.12);backdrop-filter:blur(9px) saturate(1.12);
   box-shadow:0 30px 74px rgba(0,0,0,.66),0 0 42px rgba(67,204,185,.20),0 0 92px rgba(217,178,95,.14),inset 0 1px 0 rgba(255,255,255,.07);
   transform:translateY(14px) scale(.985);transition:transform .55s cubic-bezier(.22,.9,.28,1),box-shadow .5s ease}
@@ -55,7 +55,7 @@
   mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;
   filter:drop-shadow(0 0 9px rgba(120,245,225,.95)) drop-shadow(0 0 22px rgba(67,204,185,.60)) drop-shadow(0 0 38px rgba(217,178,95,.38))}
 /* الخط الداخلي الدهبي الرفيع */
-.neon-inner{position:absolute;inset:9px;border-radius:22px;border:1px solid rgba(233,212,154,.42);pointer-events:none;
+.neon-inner{position:absolute;inset:9px;border-radius:22px;border:1.2px solid rgba(240,217,154,.55);pointer-events:none;
   box-shadow:inset 0 0 20px rgba(217,178,95,.10),inset 0 0 0 1px rgba(255,255,255,.02)}
 
 .neon-notch{position:absolute;top:-1.5px;left:50%;transform:translateX(-50%);width:104px;height:9px;border-radius:0 0 10px 10px;
@@ -78,10 +78,14 @@
   margin:4px 0 2px;text-shadow:0 0 14px rgba(217,178,95,.55)}
 
 /* العنوان الدهبي البارز: تدرّج معدني + ظل + وهج */
-.greet-card.neon .greet-title{font-family:'Lalezar',Cairo,sans-serif;font-size:clamp(1.85rem,8.8vw,2.45rem);line-height:1.2;margin:0 0 2px;font-weight:400;letter-spacing:.005em;
-  background:linear-gradient(180deg,#fffaea 0%,#f7e6b6 34%,#e2c17d 62%,#b78e3f 100%);
+.greet-card.neon .greet-title{position:relative;z-index:1;font-family:'Lalezar',Cairo,sans-serif;font-size:clamp(2rem,9.4vw,2.7rem);line-height:1.18;margin:0 0 4px;font-weight:400;letter-spacing:.005em;
+  background:linear-gradient(180deg,#fffdf0 0%,#fbecc2 30%,#e8c883 58%,#b8893a 100%);
   -webkit-background-clip:text;background-clip:text;color:transparent;
-  filter:drop-shadow(0 1px 0 rgba(255,247,222,.45)) drop-shadow(0 2px 1px rgba(96,64,18,.9)) drop-shadow(0 5px 6px rgba(0,0,0,.75)) drop-shadow(0 0 20px rgba(217,178,95,.45))}
+  filter:drop-shadow(0 1px 0 rgba(255,250,228,.55)) drop-shadow(0 3px 2px rgba(84,54,12,.95)) drop-shadow(0 6px 8px rgba(0,0,0,.8)) drop-shadow(0 0 22px rgba(217,178,95,.5))}
+/* الحرف البارز: نسخة غامقة مزحلقة تحت الوش الدهبي */
+.greet-card.neon .greet-title::before{content:attr(data-txt);position:absolute;left:0;right:0;top:0;z-index:-1;
+  background:linear-gradient(180deg,#9a6f2b,#5b3d10);-webkit-background-clip:text;background-clip:text;color:transparent;
+  transform:translateY(3.5px) scale(1.004);filter:blur(.35px) drop-shadow(0 2px 3px rgba(0,0,0,.7))}
 
 .greet-stage{position:relative;width:100%;height:228px;margin:2px auto 0;display:grid;place-items:center}
 .greet-orb{position:absolute;left:50%;top:50%;width:228px;height:228px;transform:translate(-50%,-50%);overflow:visible;filter:drop-shadow(0 0 6px rgba(95,230,210,.55)) drop-shadow(0 0 14px rgba(67,204,185,.30))}

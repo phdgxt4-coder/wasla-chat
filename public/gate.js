@@ -152,9 +152,9 @@
     }
     var dpr = els.waveDpr || 1;
     ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = grad;
-    ctx.shadowColor = 'rgba(160,246,232,.95)'; ctx.shadowBlur = 15 * dpr;
-    ctx.lineWidth = 2.6 * dpr; ctx.globalAlpha = 1; trace(1); ctx.stroke();
-    ctx.shadowBlur = 7 * dpr; ctx.lineWidth = 1.1 * dpr; ctx.strokeStyle = 'rgba(255,250,230,.85)'; ctx.globalAlpha = .55; trace(1); ctx.stroke(); ctx.strokeStyle = grad;
+    ctx.shadowColor = 'rgba(160,246,232,1)'; ctx.shadowBlur = 18 * dpr;
+    ctx.lineWidth = 3.2 * dpr; ctx.globalAlpha = 1; trace(1); ctx.stroke();
+    ctx.shadowBlur = 8 * dpr; ctx.lineWidth = 1.3 * dpr; ctx.strokeStyle = 'rgba(255,252,236,.95)'; ctx.globalAlpha = .7; trace(1); ctx.stroke(); ctx.strokeStyle = grad;
     ctx.shadowBlur = 0; ctx.lineWidth = 1.3 * dpr; ctx.globalAlpha = .34; trace(-0.6); ctx.stroke();
     ctx.globalAlpha = 1;
   }
@@ -163,7 +163,7 @@
   var embers = [];
   function seedEmbers(w, h) {
     embers = [];
-    var count = Math.round(Math.min(90, Math.max(40, w / 6)));
+    var count = Math.round(Math.min(120, Math.max(55, w / 4.5)));
     for (var i = 0; i < count; i++) {
       embers.push({
         x: Math.random() * w,
@@ -304,7 +304,10 @@
     ['tl', 'tr', 'bl', 'br'].forEach(function (c) { card.appendChild(filigree(c)); });
     card.appendChild(mk('span', 'greet-kicker', 'وصلة'));
     // العنوان: النص اللي بيتحدد من لوحة التحكم وقت إرسال التحية، والافتراضي لو مفيش.
-    card.appendChild(mk('h1', 'greet-title', (g.title && String(g.title).trim()) || 'دي تحية لعمك مورا'));
+    var titleTxt = (g.title && String(g.title).trim()) || 'دي تحية لعمك مورا';
+    var h1 = mk('h1', 'greet-title', titleTxt);
+    h1.setAttribute('data-txt', titleTxt);
+    card.appendChild(h1);
 
     var stage = mk('div', 'greet-stage');
     var orb = svg('svg', { viewBox: '0 0 300 300', class: 'greet-orb', 'aria-hidden': 'true' });
@@ -320,14 +323,15 @@
     }
     // دواير كتير متراكبة: النواة الغامقة اللي ورا السماعة، وبعدها حلقات نيون وذهبية.
     pulse.appendChild(svg('circle', { cx: 150, cy: 150, r: 76, fill: 'url(#gDisc)', stroke: 'rgba(233,212,154,.30)', 'stroke-width': 1 }));
-    pulse.appendChild(ring(146, 'rgba(143,243,226,.10)', 8));
-    pulse.appendChild(ring(139, 'url(#gTeal)', 1.1, '1 6', .55));
-    pulse.appendChild(ring(131, 'rgba(233,212,154,.55)', 1, null, .7));
-    pulse.appendChild(ring(122, 'url(#gTeal)', 2.4, null, .55, 'orb-halo'));
-    pulse.appendChild(ring(110, 'rgba(143,243,226,.32)', 1.2, '3 7', .8));
-    pulse.appendChild(ring(99, 'url(#gGold)', 1.5, null, .75));
-    pulse.appendChild(ring(88, 'rgba(143,243,226,.42)', 1.1, '2 9', .85));
-    pulse.appendChild(ring(78, 'rgba(233,212,154,.30)', 1));
+    pulse.appendChild(ring(147, 'rgba(143,243,226,.10)', 9));
+    pulse.appendChild(ring(140, 'url(#gTeal)', 1.4, '1 5', .70));
+    pulse.appendChild(ring(133, 'rgba(233,212,154,.70)', 1.1, null, .85));
+    pulse.appendChild(ring(126, 'url(#gTeal)', 3.4, null, .70, 'orb-halo'));
+    pulse.appendChild(ring(116, 'rgba(201,255,246,.55)', 1.2, '3 6', .85));
+    pulse.appendChild(ring(107, 'url(#gGold)', 1.9, null, .85));
+    pulse.appendChild(ring(98, 'rgba(143,243,226,.55)', 1.4, '2 7', .90));
+    pulse.appendChild(ring(89, 'url(#gGold)', 1.1, '1 8', .70));
+    pulse.appendChild(ring(80, 'rgba(201,255,246,.42)', 1));
     // شرطات دهبية حوالين الدواير
     for (var t = 0; t < 64; t++) {
       var ang = (t / 64) * Math.PI * 2, r1 = 133, r2 = (t % 8 === 0) ? 141 : (t % 2 === 0 ? 136 : 134);
