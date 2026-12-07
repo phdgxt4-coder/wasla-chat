@@ -6,35 +6,37 @@
    (وبأسماء الصفحات لما لازم) عشان الخصوصية تكون أعلى منها. لو زرار بيتقاس بمقاس تاني
    لازم يتعدّل هنا بس، مش في الملفات القديمة. */
 
-.icon-btn,
-#app .icon-btn,
-#photoBtn,
-.mic,
-.send {
-  min-width: var(--touch) !important;
-  min-height: var(--touch) !important;
-}
-.icon-btn,
-#app .icon-btn {
-  width: var(--touch) !important;
-  height: var(--touch) !important;
-}
+@media (max-width: 1279px) {
+  .icon-btn,
+  #app .icon-btn,
+  #photoBtn,
+  .mic,
+  .send {
+    min-width: var(--touch) !important;
+    min-height: var(--touch) !important;
+  }
+  .icon-btn,
+  #app .icon-btn {
+    width: var(--touch) !important;
+    height: var(--touch) !important;
+  }
 
-#app .seg button,
-#app .side-tabs button,
-#app .chat-filters button,
-#app #paneChat .chat-filters button,
-#app #paneChat .seg button,
-#app #paneFeed .feed-tabs button,
-#app .feed-tabs button,
-#app .ex-tabs button,
-#app .ex-filters button,
-#app [role="tab"],
-#app button[data-filter],
-#app button[data-etab],
-#app button[data-efilter],
-#app #savedOpen {
-  min-height: var(--touch) !important;
+  #app .seg button,
+  #app .side-tabs button,
+  #app .chat-filters button,
+  #app #paneChat .chat-filters button,
+  #app #paneChat .seg button,
+  #app #paneFeed .feed-tabs button,
+  #app .feed-tabs button,
+  #app .ex-tabs button,
+  #app .ex-filters button,
+  #app [role="tab"],
+  #app button[data-filter],
+  #app button[data-etab],
+  #app button[data-efilter],
+  #app #savedOpen {
+    min-height: var(--touch) !important;
+  }
 }
 
 /* المرحلة 4: مكوّنات وحوارات.
