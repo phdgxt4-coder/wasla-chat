@@ -10,8 +10,8 @@ function pageShell(dir) {
     if (/<\/style/i.test(css)) throw new Error('unsafe stylesheet content');
     html = html.replace('<link rel="stylesheet" href="/' + name + '.css">', '<style data-source="/' + name + '.css">' + css + '</style>');
   }
-  const theme = fs.readFileSync(path.join(dir, 'theme.js'), 'utf8');
-  if (/<\/script/i.test(theme)) throw new Error('unsafe theme content');
-  return html.replace('<script src="/theme.js"></script>', '<script>' + theme + '</script>');
+  // theme.js stays an external same-origin script: the page's CSP is script-src 'self'
+  // with no nonce/hash, so an inlined copy is blocked and the saved mode never applies.
+  return html;
 }
 module.exports = { pageShell };

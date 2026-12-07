@@ -2,12 +2,12 @@
 (() => {
   const MODES = { light: '#F4F1EA', dark: '#09111E', gold: '#0D0B07', ocean: '#0A1A2F', emerald: '#F1F7F3', rose: '#FFF4F2' };
   const LIGHT_MODES = { light: 1, emerald: 1, rose: 1 };
-  let theme = 'dark';
+  let theme = 'gold';
   try {
     const saved = localStorage.getItem('wasla-theme');
     if (saved && MODES[saved]) theme = saved;
   } catch (e) {
-    // Storage can be unavailable in private browsing; the approved dark theme remains the fallback.
+    // Storage can be unavailable in private browsing; the approved gold mode remains the fallback.
   }
   try {
     const asked = new URLSearchParams(location.search).get('theme');

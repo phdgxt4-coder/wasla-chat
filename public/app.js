@@ -124,7 +124,7 @@ const THEMES = {
   rose: { label: 'ورد', color: '#FFF4F2', scheme: 'light' }
 };
 function applyTheme(theme, persist = true) {
-  const selected = THEMES[theme] ? theme : 'light';
+  const selected = THEMES[theme] ? theme : 'gold';
   const spec = THEMES[selected];
   document.documentElement.dataset.theme = selected;
   document.documentElement.style.colorScheme = spec.scheme;
