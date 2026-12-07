@@ -936,6 +936,7 @@ function onEvent(d) {
     case 'error': onSendError(d); break;
     case 'message': onIncoming(d.msg); if (window.WaslaPush) WaslaPush.maybeAsk(); break;
     case 'notification': refreshBell(); break;
+    case 'greeting': showGreetingNow(); break;
     case 'mlike': {
       const m = S.byId.get(d.id);
       if (m) { m.likes = d.likes; patchMsgById(d.id); }
@@ -945,6 +946,29 @@ function onEvent(d) {
       if (typeof d.type === 'string' && d.type.startsWith('group_') && window.WaslaGroups) window.WaslaGroups.onEvent(d);
       break;
   }
+}
+
+// التحية اللي بتيجي من الإدارة بقت بتوصل على السوكت: اللي فاتح التطبيق بيشوف البوابة في نفس اللحظة،
+// واللي مش فاتح هيلاقيها مستنية أول ما يفتح (السيرفر بيرفض أي API طول ما فيه تحية مستنية).
+let greetingUp = false;
+function showGreetingNow() {
+  if (!window.WaslaGate) return;
+  if (greetingUp || document.querySelector('.greet-gate')) return;
+  greetingUp = true;
+  // السوكت بيتقفل شوية البوابة: السيرفر بيرفض اتصال جديد وهو فيه تحية مستنية،
+  // فسايبه مفتوح كان هيحاول ويفشل ويطلع شريط "بنعيد الاتصال" ورا البوابة.
+  stopSocket();
+  const after = () => {
+    if (!greetingUp) return;
+    greetingUp = false;
+    connect();
+    loadContacts();
+    loadStories();
+    if (!S.feed.length) loadFeed(true);
+    refreshBell();
+  };
+  window.WaslaGate.show({ onDone: after });
+  setTimeout(() => { if (greetingUp) after(); }, 32000);
 }
 
 function lastOf(peer) {

@@ -73,8 +73,19 @@
           return '<tr><td>' + esc(u.username) + '</td><td><button class="mini" data-mkcode="' + g.id + '|' + esc(u.username) + '">توليد كود</button></td>' +
             '<td><span class="code" id="cd_' + g.id + '_' + esc(u.username) + '"></span></td></tr>';
         }).join('');
+        var jc = g.joinCode || '';
+        var codeRow = '<div class="row"><small>كود دخول الجروب:</small>' +
+          (jc
+            ? '<code class="code" style="font-size:15px">' + esc(jc) + '</code>' +
+              '<button class="ghost mini" data-copyjoin="' + g.id + '|' + esc(jc) + '">انسخ الكود</button>' +
+              '<button class="mini" data-rotatejoin="' + g.id + '">غيّر الكود</button>' +
+              '<button class="danger mini" data-closejoin="' + g.id + '">اقفل الكود</button>'
+            : '<span class="hint">مقفول — مفيش حد يقدر يدخل غير بأكواد شخصية</span>' +
+              '<button class="mini" data-rotatejoin="' + g.id + '">ولّد كود للجروب</button>') +
+          '</div>';
         return '<div class="box"><div class="row"><b>' + esc(g.name) + '</b>' +
           '<button class="ghost mini" data-open="' + esc(g.slug) + '">افتح الجروب</button></div>' +
+          codeRow +
           '<div class="row"><input readonly value="' + esc(link) + '" style="flex:1 1 200px" id="lk' + g.id + '">' +
           '<button class="ghost" data-copy="' + g.id + '">انسخ اللينك</button></div>' +
           '<div class="row"><small>الأعضاء:</small>' + mem + '</div>' +
@@ -170,6 +181,23 @@
         });
     }
     if (d.copycode) copy(d.copycode);
+    if (d.copyjoin) copy(String(d.copyjoin).split('|')[1] || '');
+    if (d.rotatejoin) {
+      api('/secret/' + d.rotatejoin + '/joincode', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+        .then(function (x) {
+          if (x.s !== 200) { msg('مش اتعمل (' + x.s + ')'); return; }
+          copy(x.d.code);
+          msg('كود الجروب الجديد: ' + x.d.code);
+          secret();
+        });
+    }
+    if (d.closejoin) {
+      api('/secret/' + d.closejoin + '/joincode', { method: 'DELETE' })
+        .then(function (x) {
+          msg(x.s === 200 ? 'الكود اتقفل' : 'مش اتعمل (' + x.s + ')');
+          secret();
+        });
+    }
     if (d.revoke) {
       var p2 = d.revoke.split('|');
       if (!confirm('منع ' + p2[1] + ' من الجروب؟ هيخرج والكود القديم مش هيفتحله.')) return;

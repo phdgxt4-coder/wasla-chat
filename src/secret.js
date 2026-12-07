@@ -41,7 +41,16 @@ function mount(app, { db, requireUser }) {
     if (db.get('SELECT 1 AS x FROM secret_blocks WHERE group_id = ? AND user_id = ?', g.id, req.me.id)) return res.status(403).json({ error: 'blocked' });
     if (memberOf(g.id, req.me.id)) return res.json({ ok: true, already: true, name: g.name, id: g.id });
     const row = db.get('SELECT id, user_id, used_at FROM secret_codes WHERE group_id = ? AND code_hash = ?', g.id, hash(code));
-    if (!row || row.used_at || Number(row.user_id) !== Number(req.me.id)) return res.status(400).json({ error: 'bad_code' });
+    if (!row) {
+      // كود الجروب الواحد اللي الأدمن بيشوفه وينسخه من اللوحة. الكود الشخصي (مرة واحدة) لسه شغال زي ما هو.
+      const gc = db.get('SELECT join_code FROM chat_groups WHERE id = ?', g.id);
+      if (gc && gc.join_code && norm(code) === norm(gc.join_code)) {
+        db.run("INSERT OR IGNORE INTO group_members (group_id, user_id, role, pending, joined_at) VALUES (?, ?, 'member', 0, ?)", g.id, req.me.id, Date.now());
+        return res.json({ ok: true, name: g.name, id: g.id });
+      }
+      return res.status(400).json({ error: 'bad_code' });
+    }
+    if (row.used_at || Number(row.user_id) !== Number(req.me.id)) return res.status(400).json({ error: 'bad_code' });
     db.tx(() => {
       db.run('UPDATE secret_codes SET used_at = ? WHERE id = ?', Date.now(), row.id);
       db.run("INSERT OR IGNORE INTO group_members (group_id, user_id, role, pending, joined_at) VALUES (?, ?, 'member', 0, ?)", g.id, req.me.id, Date.now());

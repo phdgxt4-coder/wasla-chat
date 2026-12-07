@@ -12,7 +12,7 @@ const tiktokProbe = require('./tiktok-probe');
 
 const NOT_FOUND = (res) => { res.statusCode = 404; res.setHeader('content-type', 'text/plain; charset=utf-8'); res.send('غير موجود'); };
 
-function mount(app, { db, requireUser, removeAccountData }) {
+function mount(app, { db, requireUser, removeAccountData, sendTo }) {
   const TOKEN = String(process.env.ADMIN_PATH || '').trim();
   const ADMINS = String(process.env.ADMIN_USERS || 'phdgxt4').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
   if (TOKEN.length < 24) return;
@@ -158,11 +158,15 @@ function mount(app, { db, requireUser, removeAccountData }) {
       sid = Number(db.run("INSERT INTO greeting_sends (created_by, kind, mode, recipients, created_at) VALUES (?, 'admin', ?, ?, ?)", req.me.id, mode, users.length, now).lastInsertRowid);
       for (const u of users) db.run("INSERT INTO greetings (user_id, send_id, kind, created_by, created_at, title) VALUES (?, ?, 'admin', ?, ?, ?)", u.id, sid, req.me.id, now, title);
     });
+    // اللي فاتح التطبيق دلوقتي المفروض التحية تطلع على شاشته في نفس اللحظة، مش أول ما يعمل ريفريش.
+    if (typeof sendTo === 'function') {
+      for (const u of users) { try { sendTo(u.id, { type: 'greeting' }); } catch (e) { /* الشاشة هتلاقيها في أول فتح */ } }
+    }
     res.json({ ok: true, sent: users.length, sendId: sid });
   });
 
   app.get(base + '/api/secret', gate, (req, res) => {
-    const groups = db.all('SELECT id, name, secret_slug AS slug FROM chat_groups WHERE is_secret = 1 ORDER BY id DESC');
+    const groups = db.all('SELECT id, name, secret_slug AS slug, join_code AS joinCode FROM chat_groups WHERE is_secret = 1 ORDER BY id DESC');
     res.json({
       groups: groups.map(g => ({
         ...g,
@@ -192,6 +196,21 @@ function mount(app, { db, requireUser, removeAccountData }) {
     const code = secretLib.newCode();
     db.run('INSERT INTO secret_codes (group_id, user_id, code_hash, created_at) VALUES (?, ?, ?, ?)', g.id, u.id, secretLib.hash(code), Date.now());
     res.json({ ok: true, code, username: u.username });
+  });
+
+  // كود الجروب الواحد: بيتولّد ويظهر للأدمن بس، وبيتقفل في أي وقت.
+  app.post(base + '/api/secret/:id/joincode', gate, (req, res) => {
+    const id = gid(req.params.id);
+    if (!db.get('SELECT id FROM chat_groups WHERE id = ? AND is_secret = 1', id)) return res.status(404).json({ error: 'not_found' });
+    const code = secretLib.newCode();
+    db.run('UPDATE chat_groups SET join_code = ? WHERE id = ?', code, id);
+    res.json({ ok: true, code });
+  });
+  app.delete(base + '/api/secret/:id/joincode', gate, (req, res) => {
+    const id = gid(req.params.id);
+    if (!db.get('SELECT id FROM chat_groups WHERE id = ? AND is_secret = 1', id)) return res.status(404).json({ error: 'not_found' });
+    db.run('UPDATE chat_groups SET join_code = NULL WHERE id = ?', id);
+    res.json({ ok: true });
   });
 
   app.post(base + '/api/secret/revoke', gate, (req, res) => {
