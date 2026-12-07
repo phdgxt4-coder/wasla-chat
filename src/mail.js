@@ -2,7 +2,7 @@
 // Sends the 6-digit codes. Four ways, first one that is configured wins:
 //   1. HTTPS APIs (work on hosts that block SMTP such as Railway), first configured wins:
 //      Brevo: BREVO_API_KEY + MAIL_FROM | SendGrid: SENDGRID_API_KEY + MAIL_FROM
-//      SMTP2GO: SMTP2GO_API_KEY + MAIL_FROM | Mailjet: MAILJET_API_KEY + MAILJET_SECRET_KEY + MAIL_FROM
+//      SMTP2GO: SMTP2GO_API_KEY + MAIL_FROM | Mailjet: MAILJET_CREDENTIALS (API_KEY:SECRET_KEY) أو MAILJET_API_KEY + MAILJET_SECRET_KEY، مع MAIL_FROM
 //   2. Any SMTP server: SMTP_HOST + SMTP_USER + SMTP_PASS (SMTP_PORT default 587, MAIL_FROM optional)
 //   3. Gmail SMTP with an app password: GMAIL_USER + GMAIL_APP_PASSWORD (older setting, kept working)
 //   4. Console: the code is written to the server log (local testing only)
@@ -31,8 +31,19 @@ function sendgridConfigured() {
 function smtp2goConfigured() {
   return !!(process.env.SMTP2GO_API_KEY && process.env.MAIL_FROM);
 }
+// Mailjet: إما متغيرين منفصلين، أو متغير واحد بالشكل API_KEY:SECRET_KEY — عشان السر يتخزن ويتملى
+// كقيمة واحدة من الڤولت من غير ما حد يقراه.
+function mjCreds() {
+  const both = String(process.env.MAILJET_CREDENTIALS || '').trim();
+  if (both.includes(':')) {
+    const i = both.indexOf(':');
+    return { key: both.slice(0, i).trim(), secret: both.slice(i + 1).trim() };
+  }
+  return { key: String(process.env.MAILJET_API_KEY || '').trim(), secret: String(process.env.MAILJET_SECRET_KEY || '').trim() };
+}
 function mailjetConfigured() {
-  return !!(process.env.MAILJET_API_KEY && process.env.MAILJET_SECRET_KEY && process.env.MAIL_FROM);
+  const c = mjCreds();
+  return !!(c.key && c.secret && process.env.MAIL_FROM);
 }
 function smtpConfigured() {
   return !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
@@ -149,7 +160,8 @@ async function sendSendgrid({ to, subject, text, html }) {
   }, 'sendgrid');
 }
 async function sendMailjet({ to, subject, text, html }) {
-  const auth = Buffer.from(process.env.MAILJET_API_KEY + ':' + process.env.MAILJET_SECRET_KEY).toString('base64');
+  const mjc = mjCreds();
+  const auth = Buffer.from(mjc.key + ':' + mjc.secret).toString('base64');
   return postJson(MAILJET_URL, { authorization: 'Basic ' + auth }, {
     Messages: [{
       From: { Email: process.env.MAIL_FROM, Name: 'وصلة' },
