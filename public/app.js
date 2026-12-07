@@ -27,9 +27,9 @@ const ERR = {
   too_large: 'الملف كبير أوي',
   empty_file: 'الملف فاضي',
   not_image: 'لازم تختار صورة (JPG أو PNG أو GIF أو WEBP)',
-  bad_email: 'الإيميل مش صح',
-  email_taken: 'الإيميل ده متربط بحساب تاني',
-  mail_failed: 'مقدرناش نبعت الكود دلوقتي، جرب بعد شوية',
+  bad_email: 'الإيميل مش مكتوب صح. اكتبه كامل زي name@gmail.com',
+  email_taken: 'الإيميل ده متربط بحساب تاني. لو هو حسابك القديم، ادخل بيه وامسحه من هناك أو اربط إيميل تاني.',
+  mail_failed: 'الإيميل مش راضي يتبعت من عندنا دلوقتي (المشكلة عندنا مش في عنوانك). جرّب تاني بعد دقيقة.',
   bad_code: 'الكود مش صح',
   code_expired: 'الكود خلص، اطلب كود جديد',
   server_error: 'حصلت مشكلة في السيرفر، جرب تاني',
@@ -38,8 +38,24 @@ const ERR = {
   bad_target: 'مينفعش تعمل كده على حسابك',
   user_not_found: 'الحساب ده مش موجود',
 };
-const errText = e => (e && e.data && e.data.error === 'greeting_required') ? ''
-  : (e && e.network) ? 'مفيش اتصال بالإنترنت' : (ERR[e && e.data && e.data.error] || ERR.server_error);
+const errText = e => (e && e.data && e.data.error === 'greeting_required') ? ''  : (e && e.network) ? 'مفيش اتصال بالإنترنت' : (ERR[e && e.data && e.data.error] || ERR.server_error);
+// أخطاء الإيميل محتاجة تفصيل أكتر: عنوان غلط ≠ إرسال واقع ≠ محاولات كتير.
+// أشهر غلطات الدومين بتتصلح قبل ما نطلب من السيرفر يبعت أصلًا.
+const MAIL_TYPOS = { 'gmial.com':'gmail.com','gmai.com':'gmail.com','gamil.com':'gmail.com','gmaill.com':'gmail.com','gmail.con':'gmail.com','gmail.co':'gmail.com','gmail.cm':'gmail.com','hotmial.com':'hotmail.com','hotmai.com':'hotmail.com','outlok.com':'outlook.com','outlook.con':'outlook.com','yaho.com':'yahoo.com','yahoo.con':'yahoo.com','iclod.com':'icloud.com','iclould.com':'icloud.com' };
+function mailTypo(email) {
+  const m = String(email || '').trim().toLowerCase().match(/^[^@\s]+@([^@\s]+)$/);
+  if (!m) return '';
+  const fix = MAIL_TYPOS[m[1]];
+  return fix ? String(email).trim().replace(/@[^@\s]+$/, '@' + fix) : '';
+}
+function mailErrText(e) {
+  const d = (e && e.data) || {};
+  if (d.error === 'too_many') {
+    const sec = Number(d.retryAfterSec || d.retry_after || 60) || 60, min = Math.max(1, Math.ceil(sec / 60));
+    return 'حاولت كتير. استنى ' + min + ' دقيقة وجرب تاني.';
+  }
+  return errText(e);
+}
 
 // ---------- helpers ----------
 /* @username بيتعرض كوحدة LTR جوه أي سطر عربي، فال@ مكانه ما يتلخبطش */
@@ -426,7 +442,10 @@ async function mailResend() {
   try {
     await api('POST', '/api/account/email/start', { email: S.mailEmail });
     toast('الكود اتبعت تاني');
-  } catch (e) { $('#mailErr').textContent = errText(e); }
+  } catch (e) {
+    const fix = mailTypo(S.mailEmail);
+    $('#mailErr').textContent = mailErrText(e) + (fix ? ' (هو العنوان مكتوب صح؟ تقصد ' + fix + '؟)' : '');
+  }
 }
 async function mailConfirm() {
   if (window.WaslaGate) window.WaslaGate.prime();
@@ -780,7 +799,10 @@ async function submitAuth(ev) {
       showRecoveryStep(recKey, () => {
         if (email) {
           showMailStep(email);
-          api('POST', '/api/account/email/start', { email }).then(() => toast('الكود اتبعت على الإيميل')).catch(e => { $('#mailErr').textContent = errText(e); });
+          api('POST', '/api/account/email/start', { email }).then(() => toast('الكود اتبعت على الإيميل')).catch(e => {
+            const fix = mailTypo(email);
+            $('#mailErr').textContent = mailErrText(e) + (fix ? ' (هو العنوان مكتوب صح؟ تقصد ' + fix + '؟)' : '');
+          });
           return;
         }
         enterApp();
@@ -3013,11 +3035,18 @@ async function openSettings() {
 }
 async function linkStart() {
   const email = $('#linkMail').value.trim();
+  const errEl = $('#linkErr');
+  if (errEl) errEl.textContent = '';
+  const fix = mailTypo(email);
+  if (fix && errEl) { errEl.textContent = 'الإيميل فيه غلطة؟ تقصد ' + fix + '؟'; return; }
   try {
     await api('POST', '/api/account/email/start', { email });
     $('#linkStep2').classList.remove('hidden');
     toast('الكود اتبعت على الإيميل');
-  } catch (e) { toast(errText(e)); }
+  } catch (e) {
+    const msg = mailErrText(e);
+    if (errEl) errEl.textContent = msg; else toast(msg);
+  }
 }
 async function linkConfirm() {
   try {

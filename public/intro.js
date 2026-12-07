@@ -1,6 +1,12 @@
 (function(){
   var s=document.getElementById('splash');
   if(!s)return;
+  // الدخولية في الفتح البارد بس: لو التطبيق كان مفتوح ورجع من قائمة التطبيقات (أو الصفحة اتعملها refresh)
+  // مش بتتعاد. sessionStorage بتفضل مع الجلسة المفتوحة وبتمسح لما التطبيق يتقفل ويتفتح من جديد.
+  var SEEN='wasla_intro_seen', force=/[?&]intro=1(&|$)/.test(location.search), seen=false;
+  try{seen=sessionStorage.getItem(SEEN)==='1'}catch(_){}
+  var skip=seen&&!force;
+  try{if(!skip)sessionStorage.setItem(SEEN,'1')}catch(_){}
   var inn=document.getElementById('inner'),i,e;
   for(i=0;i<14;i++){e=document.createElement('i');e.className='star';
     e.style.cssText='left:'+(5+Math.random()*90)+'%;top:'+(3+Math.random()*30)+'%;animation-delay:'+(-Math.random()*3)+'s';inn.appendChild(e)}
@@ -33,7 +39,10 @@
       $('fa').setAttribute('opacity',f);$('fb').setAttribute('opacity',f);
       lightUp()}
     if(t<T0+D1+D2+280)requestAnimationFrame(frame);else svg.classList.add('done')}
-  if(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches){setP(1);$('pl').setAttribute('opacity',1);hd.setAttribute('opacity',0);svg.classList.add('done')}
+  if(skip){/* رجوع للتطبيق: من غير حركة، والشاشة تتشال أول ما شاشة حقيقية تبان */
+    try{setP(1);$('pl').setAttribute('opacity',1);$('pd').setAttribute('opacity',0);$('dr').setAttribute('opacity',0);$('fa').setAttribute('opacity',0);$('fb').setAttribute('opacity',0);hd.setAttribute('opacity',0);svg.classList.add('done','lit')}catch(_){}
+  }
+  else if(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches){setP(1);$('pl').setAttribute('opacity',1);hd.setAttribute('opacity',0);svg.classList.add('done')}
   else requestAnimationFrame(frame);
   var done=false, ready=false, born=Date.now();
   function vis(id){var n=document.getElementById(id);return !!n&&!n.classList.contains('hidden')&&n.offsetParent!==null}
@@ -50,7 +59,8 @@
     close();
   }
   setInterval(check,250);
-  document.querySelector('.sw').addEventListener('animationend',function(){setTimeout(function(){ready=true;check()},240)});
-  setTimeout(function(){ready=true},2400);
+  if(skip){ready=true;check()}
+  else document.querySelector('.sw').addEventListener('animationend',function(){setTimeout(function(){ready=true;check()},240)});
+  setTimeout(function(){ready=true},skip?600:2400);
   s.addEventListener('click',function(){ready=true;check()});
 })();
