@@ -119,17 +119,26 @@ function mount(app, { db, requireUser, removeAccountData, sendTo }) {
   // ---------- التحية: قايمة المستخدمين، معاينة العدد، الإرسال، ومتابعة مين سمع ----------
   // A real member is any account that is not the bot, not the deleted placeholder, and not flagged as a bot.
   // COALESCE keeps rows whose is_bot is NULL (databases older than the column) in the list instead of dropping them.
-  const REAL_USER = "COALESCE(is_bot, 0) = 0 AND username <> 'deleted-account' AND username <> 'wasla_bot'";
+  // مستخدم حقيقي = أي حساب مش البوت ومش المحذوف ومش معلّم كبوت.
+  // الفلترة بتحصل في JS على صفوف القاعدة نفسها، مش بشرط SQL تاني: كده قايمة المستلمين والإجمالي
+  // والفايمة اللي في اللوحة كلهم بيقروا من نفس المصدر ومستحيل يتناقضوا.
+  const isRealUser = (u) => !!u && Number(u.is_bot || 0) === 0
+    && !!u.username && u.username !== 'deleted-account' && u.username !== 'wasla_bot';
+  const allUsers = () => db.all('SELECT id, username, is_bot FROM users ORDER BY id');
   const greetUsers = (mode, names) => {
-    if (mode === 'all') return db.all(`SELECT id, username FROM users WHERE ${REAL_USER} ORDER BY username`);
-    const list = (Array.isArray(names) ? names : []).map((n) => String(n || '').replace(/^@/, '').trim()).filter(Boolean);
-    const uniq = [...new Set(list)];
-    return uniq.map((n) => db.get(`SELECT id, username FROM users WHERE username = ? AND ${REAL_USER}`, n)).filter(Boolean);
+    const rows = allUsers().filter(isRealUser);
+    if (mode === 'all') return rows;
+    const list = (Array.isArray(names) ? names : []).map((n) => String(n || '').replace(/^@/, '').trim().toLowerCase()).filter(Boolean);
+    const uniq = new Set(list);
+    return rows.filter((u) => uniq.has(String(u.username).toLowerCase()));
   };
-  const greetTotals = () => ({
-    users: db.get('SELECT COUNT(*) AS n FROM users').n,
-    real: db.get(`SELECT COUNT(*) AS n FROM users WHERE ${REAL_USER}`).n,
-  });
+  const greetTotals = () => {
+    const rows = allUsers();
+    const real = rows.filter(isRealUser);
+    // عيّنة من أول صفوف القاعدة زي ما هي، عشان لو العدد صفر يبان سبب فوري (is_bot=1؟ username فاضي؟).
+    const sample = rows.slice(0, 4).map((u) => ({ id: u.id, username: u.username === null ? null : String(u.username), is_bot: u.is_bot }));
+    return { users: rows.length, real: real.length, sample };
+  };
 
   app.get(base + '/api/greeting/users', gate, (req, res) => {
     const users = db.all("SELECT u.id, u.username, u.name, (SELECT COUNT(*) FROM greetings g WHERE g.user_id = u.id AND g.played_at IS NULL) AS pending FROM users u WHERE u.is_bot = 0 ORDER BY u.username");

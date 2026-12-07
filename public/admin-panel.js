@@ -334,6 +334,8 @@
       if (!d.count) $('gMsg').textContent += ' — القاعدة فيها ' + (tot.users == null ? '؟' : tot.users) + ' حساب، منهم ' + (tot.real == null ? '؟' : tot.real) + ' مستخدم حقيقي';
       // الرد الخام من السيرفر، عشان أي رقم غريب يبان على الشاشة من غير تخمين.
       $('gMsg').title = JSON.stringify(d);
+      // لو العدد صفر: عيّنة الصفوف الخام على الشاشة (بدون أي أسرار) عشان السبب يبان من غير تخمين.
+      if (!d.count && tot.sample) $('gMsg').textContent += ' · عيّنة: ' + JSON.stringify(tot.sample);
     });
   };
   $('gSend').onclick = function () {
