@@ -519,6 +519,12 @@
 - amr9probe was held by the greeting gate (`403 greeting_required` on delete) until the greeting was actually played through the server: start, wait past the 21s clip, complete.
 - Left alone: greetprobe1, gateprobe2, gateprobe3, amr6probe, amr7probe - no password on file, the owner needs to decide.
 
+## A real >6MB video through the composer, end to end
+- Closed the gap left by the chunked-upload work: a real 7.2MB (7,578,899 byte) webm was recorded in the page, put into the publish composer through its own file input, and published. It went over the 6MB line, so it took the chunked path, and the post came back with a Cloudinary link (`.../f_mp4,vc_h264,q_auto/v1796608522/uygf2tnwr14uirofdvwb.webm`).
+- Seen playing in the app, not just created: the post renders on the profile with its poster frame and plays (`/downloads/cloud-browser-20261207-015704.png` at 390, playing 0:10/0:20; `-015707.png` at 768, playing at 0:14).
+- The publish page is reached as `/publish?embed=1&type=reel`; from inside the app shell it loads in an iframe (`#publishFrame`) and the type switch closes the overlay, so driving it top-level is the reliable way.
+- Test posts and the probe account were removed right after: both posts deleted, profile at 0, account deleted, login now 401.
+
 ## Next
 - The app shows "بنعيد الاتصال…" right after the gate closes on a brand-new account (seen on one run, not on the last).
 - Session persistence, then the four errors (reels playback, read receipts, dead first tap on signup, crop/gallery round-trip), watermark frames, reels admin panel at 390, resumable chunked upload, docs audit.
