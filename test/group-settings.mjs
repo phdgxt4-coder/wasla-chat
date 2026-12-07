@@ -90,10 +90,10 @@ async function main() {
   r = await call('GET', '/api/groups/' + G, undefined, uann);
   ok(r.data.muted === false, 'and does not mute the admin');
   r = await call('DELETE', `/api/groups/${G}/admins/uann`, undefined, uann);
-  ok(r.status === 400, 'the only admin cannot be demoted');
+  ok(r.status === 403, 'the group owner admin cannot be demoted');
   await call('POST', `/api/groups/${G}/admins/uben`, undefined, uann);
   r = await call('DELETE', `/api/groups/${G}/admins/uben`, undefined, uann);
-  ok(r.status === 200, 'an admin can be demoted when another admin remains');
+  ok(r.status === 200, 'an admin can demote a moderator');
   r = await call('DELETE', `/api/groups/${G}/admins/uann`, undefined, uben);
   ok(r.status === 403, 'a plain member cannot demote');
   const mr = await call('POST', `/api/groups/${G}/messages`, { text: W('m'), epoch: 1, cid: 'c1' }, uann);

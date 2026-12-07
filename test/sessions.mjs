@@ -61,7 +61,7 @@ async function call(method, path, body, cookie, origin) {
 try {
   await start();
   const signup = await call('POST', '/api/signup', { username: 'remember_test', name: 'اسم تجريبي', password: PASS });
-  check(signup.status === 201 && signup.cookie && !/max-age=/i.test(signup.setCookie), 'sign-up sets a browser-session cookie without Max-Age');
+  check(signup.status === 201 && signup.cookie && /Max-Age=2592000/i.test(signup.setCookie), 'sign-up uses the default 30-day remembered session');
   check(/HttpOnly/i.test(signup.setCookie) && /SameSite=Lax/i.test(signup.setCookie) && /Secure/i.test(signup.setCookie), 'session cookie has HttpOnly, SameSite=Lax and Secure in production');
 
   const remembered = await call('POST', '/api/login', { username: 'remember_test', password: PASS, remember: true });

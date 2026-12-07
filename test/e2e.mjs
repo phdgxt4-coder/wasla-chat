@@ -40,6 +40,13 @@ function ok(cond, label) {
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+// Close each local request explicitly so repeated child-server restarts do not reuse sockets.
+function localFetch(url, options = {}) {
+  const headers = new Headers(options.headers || {});
+  headers.set('connection', 'close');
+  return fetch(url, { ...options, headers });
+}
+
 function startServer() {
   return new Promise((resolve, reject) => {
     // Use a fresh port on each restart so undici cannot reuse a keep-alive socket
@@ -59,23 +66,25 @@ function startServer() {
 }
 function stopServer() {
   return new Promise(resolve => {
-    if (!server) return resolve();
-    server.once('exit', () => resolve());
-    server.kill('SIGTERM');
-    setTimeout(() => { try { server.kill('SIGKILL'); } catch (e) { /* gone */ } }, 3000);
+    const child = server;
     server = null;
+    if (!child || child.exitCode !== null || child.signalCode !== null) return resolve();
+    child.once('exit', () => resolve());
+    child.kill('SIGTERM');
+    setTimeout(() => {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    }, 3000).unref();
   });
 }
 
 // Small HTTP helper that returns status, JSON body and the session cookie if one is set.
 async function call(method, path, body, cookie) {
   const headers = {};
-  headers.connection = 'close';
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (cookie) headers.Cookie = cookie;
   let r;
   try {
-    r = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    r = await localFetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch (e) {
     console.error(`request failed: ${method} ${path}`, e.cause || e);
     throw e;
@@ -214,13 +223,14 @@ async function main() {
   ok(legacy.status === 200 && legacyLogin.status === 200, 'the old deleteUnlinked flag no longer deletes anything');
 
   // Security headers
-  const page = await fetch(BASE + '/');
+  const page = await localFetch(BASE + '/');
   ok((page.headers.get('content-security-policy') || '').includes("script-src 'self'"), 'page sends a Content-Security-Policy');
   ok(page.headers.get('x-frame-options') === 'DENY', 'page sends X-Frame-Options DENY');
+  await page.arrayBuffer();
 
   // Raw image upload helper (body is the file itself, type from Content-Type)
   const raw = async (path, buf, type, cookie) => {
-    const r = await fetch(BASE + path, { method: 'POST', headers: { 'Content-Type': type, Cookie: cookie }, body: buf });
+    const r = await localFetch(BASE + path, { method: 'POST', headers: { 'Content-Type': type, Cookie: cookie }, body: buf });
     let data = null;
     try { data = await r.json(); } catch (e) { /* no body */ }
     return { status: r.status, data };
@@ -240,10 +250,12 @@ async function main() {
   const pp = await raw('/api/posts/photo?caption=' + encodeURIComponent('صورة من الموبايل'), PNG, 'image/png', AC);
   ok(pp.status === 201 && pp.data.post.kind === 'photo' && /^\/uploads\/[a-f0-9]{32}\.png$/.test(pp.data.post.photo), 'alice posts a photo; the file gets a random safe name');
   const photoId = pp.data.post.id;
-  const img = await fetch(BASE + pp.data.post.photo, { headers: { Cookie: AC } });
+  const img = await localFetch(BASE + pp.data.post.photo, { headers: { Cookie: AC } });
   ok(img.status === 200 && img.headers.get('content-type') === 'image/png', 'a signed-in member can open the uploaded photo');
-  const imgAnon = await fetch(BASE + pp.data.post.photo);
+  await img.arrayBuffer();
+  const imgAnon = await localFetch(BASE + pp.data.post.photo);
   ok(imgAnon.status === 401, 'an uploaded photo is not public without signing in');
+  await imgAnon.arrayBuffer();
   const vid = await raw('/api/posts/photo', MP4, 'video/mp4', AC);
   ok(vid.status === 415 && vid.data.error === 'not_image', 'an MP4 video is rejected with 415');
   const fakeVideo = await raw('/api/posts/video', Buffer.alloc(2048, 0x61), 'application/octet-stream', AC);
@@ -283,8 +295,9 @@ async function main() {
   const stories = await call('GET', '/api/stories', undefined, b.cookie);
   const lay = stories.data.stories.find(s => s.username === 'layla_e2e');
   ok(lay && lay.items.length === 1 && lay.items[0].url === st.data.story.url, 'bob sees alice story in the stories bar');
-  const stImg = await fetch(BASE + st.data.story.url, { headers: { Cookie: b.cookie } });
+  const stImg = await localFetch(BASE + st.data.story.url, { headers: { Cookie: b.cookie } });
   ok(stImg.status === 200, 'bob can open the story photo');
+  await stImg.arrayBuffer();
 
   // Profile photos: cover and avatar for every user
   const cv = await raw('/api/me/cover', PNG, 'image/png', AC);
@@ -380,21 +393,23 @@ async function extraChecks(linkedCookie) {
   ok(lx.status === 404, 'someone outside the chat cannot like the message');
 
   const blob = randomBytes(3000);
-  const vUp = await fetch(BASE + '/api/voice', { method: 'POST', headers: { Cookie: m.cookie, 'Content-Type': 'application/octet-stream' }, body: blob });
+  const vUp = await localFetch(BASE + '/api/voice', { method: 'POST', headers: { Cookie: m.cookie, 'Content-Type': 'application/octet-stream' }, body: blob });
   const vName = (await vUp.json()).name;
   ok(vUp.status === 201 && /^[a-f0-9]{32}\.bin$/.test(vName), 'an encrypted voice note uploads under a random name');
   M.send({ type: 'message', to: 'nour_e2e', text: 'QUJDREVG', enc: 1, kind: 'voice', file: vName, cid: 'v-1' });
   const vAck = await M.next(e => e.type === 'ack' && e.cid === 'v-1');
   ok(vAck.msg.kind === 'voice' && vAck.msg.voice === '/api/voice/' + vName, 'a voice note is sent as a message');
-  const vGet = await fetch(BASE + '/api/voice/' + vName, { headers: { Cookie: n.cookie } });
+  const vGet = await localFetch(BASE + '/api/voice/' + vName, { headers: { Cookie: n.cookie } });
   ok(vGet.status === 200 && Buffer.compare(Buffer.from(await vGet.arrayBuffer()), blob) === 0, 'the recipient gets the same bytes back');
-  const vStranger = await fetch(BASE + '/api/voice/' + vName, { headers: { Cookie: kareem.cookie } });
+  const vStranger = await localFetch(BASE + '/api/voice/' + vName, { headers: { Cookie: kareem.cookie } });
   ok(vStranger.status === 404, 'a voice note is not open to someone outside the chat');
+  await vStranger.arrayBuffer();
   M.send({ type: 'message', to: 'nour_e2e', text: 'QUJDREVG', enc: 1, kind: 'voice', file: vName, cid: 'v-2' });
   const vReuse = await M.next(e => e.type === 'error' && e.cid === 'v-2');
   ok(vReuse.code === 'bad_voice', 'the same voice file cannot be attached twice');
-  const vBig = await fetch(BASE + '/api/voice', { method: 'POST', headers: { Cookie: m.cookie, 'Content-Type': 'application/octet-stream' }, body: randomBytes(500 * 1024) });
+  const vBig = await localFetch(BASE + '/api/voice', { method: 'POST', headers: { Cookie: m.cookie, 'Content-Type': 'application/octet-stream' }, body: randomBytes(500 * 1024) });
   ok(vBig.status === 413, 'a voice note over the size limit is refused');
+  await vBig.arrayBuffer();
 
   const post = await call('POST', '/api/posts', { body: 'مرحبا يا جماعة' }, m.cookie);
   const pid = post.data.post.id;
@@ -494,7 +509,7 @@ async function socialChecks(mc, nc, M, N) {
   const back = await call('GET', '/api/users?q=mona_e2e', undefined, nc);
   ok(back.data.users.some(u => u.username === 'mona_e2e'), 'an unblocked member shows in search again');
 
-  const privacy = await fetch(BASE + '/privacy.html');
+  const privacy = await localFetch(BASE + '/privacy.html');
   const ptxt = await privacy.text();
   ok(privacy.status === 200 && ptxt.includes('الخصوصية'), 'the privacy policy page is served');
   const feedNow = await call('GET', '/api/feed', undefined, nc);
