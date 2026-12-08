@@ -1704,7 +1704,8 @@ function voicePlayer(m) {
   const barBox = el('div', { class: 'v-bars', role: 'slider', tabindex: '0', 'aria-label': 'مكان التشغيل', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' }, bars);
   const dur = el('span', { class: 'v-dur', text: fmtDur(a.d) });
   const playBtn = el('button', { class: 'v-play', type: 'button', 'aria-label': 'تشغيل الرسالة الصوتية' }, [el('span', { class: 'tri', 'aria-hidden': 'true' })]);
-  const skip = d => async () => { try { const au = await load(); if (isFinite(au.duration)) au.currentTime = Math.max(0, Math.min(au.duration - 0.1, au.currentTime + d)); } catch (e) {} };
+  const total = () => (a.d > 0 ? a.d : (isFinite(audio && audio.duration) && audio.duration > 0 ? audio.duration : 0));
+  const skip = d => async () => { try { const au = await load(); const t = total() || au.duration; if (isFinite(t)) au.currentTime = Math.max(0, Math.min(t - 0.1, au.currentTime + d)); } catch (e) {} };
   const vb = el('button', { class: 'v-sk', type: 'button', 'aria-label': 'رجوع ١٠ ثواني', text: '-10', onclick: skip(-10) });
   const vf = el('button', { class: 'v-sk', type: 'button', 'aria-label': 'تقديم ١٠ ثواني', text: '+10', onclick: skip(10) });
   const wrap = el('div', { class: 'voice' }, [playBtn, vb, barBox, vf, dur]);
@@ -1726,7 +1727,9 @@ function voicePlayer(m) {
       audio = new Audio(url);
       audio.preload = 'auto';
       audio.addEventListener('timeupdate', () => {
-        const d = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : a.d;
+        // مدة التسجيل اللي اتبعتت مع الرسالة هي الصح. الملف نفسه (WebM من المتصفح) مابيعلنش مدته،
+        // فـaudio.duration بيرجع رقم غريب (زي 8:42:32 لرسالة 4 ثواني)، وعشان كده بنقدّم a.d عليه.
+        const d = total();
         paintBars(d ? audio.currentTime / d : 0);
         dur.textContent = fmtDur(audio.currentTime) + ' / ' + fmtDur(d);
       });
@@ -1751,7 +1754,8 @@ function voicePlayer(m) {
     if (rtl) f = 1 - f;
     f = Math.min(1, Math.max(0, f));
     paintBars(f);
-    if (audio && isFinite(audio.duration)) audio.currentTime = f * audio.duration;
+    const t = total();
+    if (audio && t) audio.currentTime = f * t;
   };
   barBox.addEventListener('pointerdown', async ev => {
     barBox.setPointerCapture(ev.pointerId);
