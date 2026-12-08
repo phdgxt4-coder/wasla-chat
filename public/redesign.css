@@ -1373,3 +1373,13 @@ html[data-theme="dark"] {
 /* شرايط المنشور الصوتي: لون النص نفسه بشفافية، عشان تبان على كل الوضعين (فاتح وداكن) مش رمادي غامق على كارت غامق. */
 .post-audio .v-bars i { background: currentColor; opacity: .3; }
 .post-audio .v-bars i.on { background: currentColor; opacity: 1; }
+
+/* تباين: قياس على الشاشة الحقيقية في الست أوضاع.
+   - النصوص الصغيرة (تواريخ، سطر النهاية) كانت 3.1–4.1 على الأسطح الفاتحة، فاتغمقت شوية.
+   - أفاتار الحكايات كان أبيض على أخضر فاتح = 2.28، فبقى أخضر غامق.
+   - حرف الأفاتار الملون: لو الأفاتار له لون خلفية غامق، الحرف أبيض مهما كان الوضع. */
+html[data-theme="light"] { --muted: #5B6B62; --faint: #4E5F57; }
+html[data-theme="emerald"] { --muted: #41584C; --faint: #3C5145; }
+html[data-theme="rose"] { --muted: #6B474B; --faint: #5E3E42; --gold: #BE2F46; --accent: #C03349; }
+.ws-av, .stories-shell .ws-av { background-color: #15803D; }
+.avatar[style*="background"] { color: #fff; }
