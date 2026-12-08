@@ -787,7 +787,7 @@ async function submitAuth(ev) {
       // Recovery key: generated here, shown once, stored wrapped on the server. Old messages stay readable after a password reset.
       const recKey = WaslaWrap.generateRecoveryKey();
       const recBlob = await WaslaWrap.rewrap(password, recKey, k.wrapped);
-      const r = await api('POST', '/api/signup', { username, name, password, publicKey: JSON.stringify(k.pubJwk), wrappedKey: JSON.stringify(k.wrapped), recovery: JSON.stringify(recBlob) });
+      const r = await api('POST', '/api/signup', { username, name, password, remember: $('#rememberMe').checked, publicKey: JSON.stringify(k.pubJwk), wrappedKey: JSON.stringify(k.wrapped), recovery: JSON.stringify(recBlob) });
       S.meId = r.user.id;
       S.me = r.user.username;
       S.meName = r.user.name || name;

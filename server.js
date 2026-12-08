@@ -734,7 +734,8 @@ app.post('/api/signup', async (req, res) => {
     const sid = Number(db.run("INSERT INTO greeting_sends (created_by, kind, mode, recipients, created_at) VALUES (NULL, 'first_open', 'auto', 1, ?)", Date.now()).lastInsertRowid);
     db.run("INSERT INTO greetings (user_id, send_id, kind, created_by, created_at) VALUES (?, ?, 'first_open', NULL, ?)", id, sid, Date.now());
   } catch (e) { log('greeting row failed: ' + (e && e.message)); }
-  setSessionCookie(res, createSession(id, req.headers['user-agent']), true);
+  // Remember Me on sign-up: the checkbox value decides the cookie length (missing = remembered, as before).
+  setSessionCookie(res, createSession(id, req.headers['user-agent']), req.body.remember !== false);
   res.status(201).json({ user: meView(id) });
 });
 
