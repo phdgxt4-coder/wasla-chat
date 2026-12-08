@@ -1370,3 +1370,6 @@ html[data-theme="dark"] {
 
 /* منشور صوتي: المشغّل بيقعد جوه الكارت بمسافة زي أي ميديا. */
 .post-audio { margin-top: 10px; }
+/* شرايط المنشور الصوتي: لون النص نفسه بشفافية، عشان تبان على كل الوضعين (فاتح وداكن) مش رمادي غامق على كارت غامق. */
+.post-audio .v-bars i { background: currentColor; opacity: .3; }
+.post-audio .v-bars i.on { background: currentColor; opacity: 1; }
