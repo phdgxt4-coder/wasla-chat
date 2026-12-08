@@ -129,3 +129,13 @@
     min-height: 44px !important;
   }
 }
+
+/* خانة الكتابة في المحادثة 16px على الموبايل: iOS بيكبّر الصفحة لما الخانة أصغر من كده، وده كان بيقص زرار الإرسال */
+@media (max-width: 1279px) {
+  #chatCol #msgInput { font-size: 16px !important; }
+}
+/* لما الكيبورد يفتح في الموبايل: الشريط اللي تحت يتخفي، والشاشة تتحرك مع الكيبورد (--vvt بتتحدث من app.js) */
+@media (max-width: 900px) {
+  html.kb-open #app { position: relative; top: var(--vvt, 0px); }
+  html.kb-open #app > .tabbar { display: none !important; }
+}

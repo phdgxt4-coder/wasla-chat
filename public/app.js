@@ -147,7 +147,9 @@ function authErr(msg) {
   return msg;
 }
 function setVh() {
-  document.documentElement.style.setProperty('--vh', (window.visualViewport ? window.visualViewport.height : innerHeight) + 'px');
+  const vv = window.visualViewport;
+  document.documentElement.style.setProperty('--vh', (vv ? vv.height : innerHeight) + 'px');
+  document.documentElement.style.setProperty('--vvt', (vv ? Math.round(vv.offsetTop) : 0) + 'px');
 }
 
 const THEME_STORAGE_KEY = 'wasla-theme';
@@ -3985,7 +3987,20 @@ function wire() {
   $('#pwGo').addEventListener('click', changePassword);
 
   addEventListener('resize', setVh);
-  if (window.visualViewport) visualViewport.addEventListener('resize', setVh);
+  if (window.visualViewport) {
+    visualViewport.addEventListener('resize', setVh);
+    visualViewport.addEventListener('scroll', setVh);
+  }
+  // الكيبورد فاتح: الشاشة تتظبط مع الخانة، والرسايل تفضل آخر واحدة ظاهرة فوق خانة الكتابة
+  const msgInputEl = document.getElementById('msgInput');
+  if (msgInputEl) {
+    // a real tap on the box opens the keyboard (the box can already be focused by the app, so focus alone is not enough)
+    msgInputEl.addEventListener('pointerdown', () => {
+      document.documentElement.classList.add('kb-open');
+      setTimeout(() => { const m = document.getElementById('msgs'); if (m) m.scrollTop = m.scrollHeight; }, 350);
+    });
+    msgInputEl.addEventListener('blur', () => document.documentElement.classList.remove('kb-open'));
+  }
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible' || !S.me) return;
     connect();
