@@ -414,7 +414,7 @@ html[data-theme="gold"] #auth,html[data-theme="gold"] #unlock{background:#0D0B07
 html[data-theme="gold"] #auth::before,html[data-theme="gold"] #unlock::before{background:#0D0B07 url(/intro/bg.min.webp) center bottom / cover no-repeat}
 html[data-theme="gold"] #auth::after,html[data-theme="gold"] #unlock::after{background:radial-gradient(55% 35% at 12% 18%, #D4AF37, transparent 70%), radial-gradient(60% 38% at 92% 26%, #D4AF37, transparent 70%), radial-gradient(80% 40% at 50% 45%, #B9962C, transparent 75%), linear-gradient(#241E14, #241E14 38%, transparent 68%, #0D0B07)}
 html[data-theme="gold"] #auth .auth-hero-sub{color:#F6EBD0}
-html[data-theme="gold"] #auth .auth-card,html[data-theme="gold"] #unlock .auth-card{color:#F6EBD0;background:linear-gradient(155deg, #1A1610, #D4AF37 55%, #1A1610);border:1px solid #1A1610;box-shadow:0 22px 60px #3A3120, 0 0 50px #D4AF37, inset 0 1px 0 #1A1405, inset 0 0 40px #D4AF37}
+html[data-theme="gold"] #auth .auth-card,html[data-theme="gold"] #unlock .auth-card{color:#F6EBD0;background:linear-gradient(155deg, #1A1610, #6B5518 55%, #1A1610);border:1px solid #1A1610;box-shadow:0 22px 60px #3A3120, 0 0 50px #D4AF37, inset 0 1px 0 #1A1405, inset 0 0 40px #D4AF37}
 html[data-theme="gold"] #auth .auth-card::before,html[data-theme="gold"] #unlock .auth-card::before{background:linear-gradient(90deg, transparent, #D4AF37, #D4AF37, transparent)}
 html[data-theme="gold"] #auth .auth-title,html[data-theme="gold"] #unlock .brand{color:#1A1405}
 html[data-theme="gold"] #auth .field > label,html[data-theme="gold"] #unlock .field > label{color:#F6EBD0}
@@ -867,7 +867,7 @@ html[data-theme="ocean"] #auth,html[data-theme="ocean"] #unlock{background:#0A1A
 html[data-theme="ocean"] #auth::before,html[data-theme="ocean"] #unlock::before{background:#0A1A2F url(/intro/bg.min.webp) center bottom / cover no-repeat}
 html[data-theme="ocean"] #auth::after,html[data-theme="ocean"] #unlock::after{background:radial-gradient(55% 35% at 12% 18%, #38BDF8, transparent 70%), radial-gradient(60% 38% at 92% 26%, #38BDF8, transparent 70%), radial-gradient(80% 40% at 50% 45%, #0EA5E9, transparent 75%), linear-gradient(#16345C, #16345C 38%, transparent 68%, #0A1A2F)}
 html[data-theme="ocean"] #auth .auth-hero-sub{color:#EAF3FF}
-html[data-theme="ocean"] #auth .auth-card,html[data-theme="ocean"] #unlock .auth-card{color:#EAF3FF;background:linear-gradient(155deg, #12294A, #38BDF8 55%, #12294A);border:1px solid #12294A;box-shadow:0 22px 60px #1F3C66, 0 0 50px #38BDF8, inset 0 1px 0 #04202F, inset 0 0 40px #38BDF8}
+html[data-theme="ocean"] #auth .auth-card,html[data-theme="ocean"] #unlock .auth-card{color:#EAF3FF;background:linear-gradient(155deg, #12294A, #0E4C6B 55%, #12294A);border:1px solid #12294A;box-shadow:0 22px 60px #1F3C66, 0 0 50px #38BDF8, inset 0 1px 0 #04202F, inset 0 0 40px #38BDF8}
 html[data-theme="ocean"] #auth .auth-card::before,html[data-theme="ocean"] #unlock .auth-card::before{background:linear-gradient(90deg, transparent, #38BDF8, #38BDF8, transparent)}
 html[data-theme="ocean"] #auth .auth-title,html[data-theme="ocean"] #unlock .brand{color:#04202F}
 html[data-theme="ocean"] #auth .field > label,html[data-theme="ocean"] #unlock .field > label{color:#EAF3FF}
@@ -1281,7 +1281,7 @@ html[data-theme="emerald"] #auth,html[data-theme="emerald"] #unlock{background:#
 html[data-theme="emerald"] #auth::before,html[data-theme="emerald"] #unlock::before{background:#F1F7F3 url(/intro/bg.min.webp) center bottom / cover no-repeat}
 html[data-theme="emerald"] #auth::after,html[data-theme="emerald"] #unlock::after{background:radial-gradient(55% 35% at 12% 18%, #0F7B4F, transparent 70%), radial-gradient(60% 38% at 92% 26%, #0F7B4F, transparent 70%), radial-gradient(80% 40% at 50% 45%, #0B6540, transparent 75%), linear-gradient(#DCEAE2, #DCEAE2 38%, transparent 68%, #F1F7F3)}
 html[data-theme="emerald"] #auth .auth-hero-sub{color:#10231A}
-html[data-theme="emerald"] #auth .auth-card,html[data-theme="emerald"] #unlock .auth-card{color:#10231A;background:linear-gradient(155deg, #FFFFFF, #0F7B4F 55%, #FFFFFF);border:1px solid #FFFFFF;box-shadow:0 22px 60px #D3E4DA, 0 0 50px #0F7B4F, inset 0 1px 0 #FFFFFF, inset 0 0 40px #0F7B4F}
+html[data-theme="emerald"] #auth .auth-card,html[data-theme="emerald"] #unlock .auth-card{color:#10231A;background:linear-gradient(155deg, #F7FBF9, #CFE9DC 55%, #F7FBF9);border:1px solid #FFFFFF;box-shadow:0 22px 60px #D3E4DA, 0 0 50px #0F7B4F, inset 0 1px 0 #FFFFFF, inset 0 0 40px #0F7B4F}
 html[data-theme="emerald"] #auth .auth-card::before,html[data-theme="emerald"] #unlock .auth-card::before{background:linear-gradient(90deg, transparent, #0F7B4F, #0F7B4F, transparent)}
 html[data-theme="emerald"] #auth .auth-title,html[data-theme="emerald"] #unlock .brand{color:#FFFFFF}
 html[data-theme="emerald"] #auth .field > label,html[data-theme="emerald"] #unlock .field > label{color:#10231A}
@@ -1695,7 +1695,7 @@ html[data-theme="rose"] #auth,html[data-theme="rose"] #unlock{background:#FFF4F2
 html[data-theme="rose"] #auth::before,html[data-theme="rose"] #unlock::before{background:#FFF4F2 url(/intro/bg.min.webp) center bottom / cover no-repeat}
 html[data-theme="rose"] #auth::after,html[data-theme="rose"] #unlock::after{background:radial-gradient(55% 35% at 12% 18%, #B0243C, transparent 70%), radial-gradient(60% 38% at 92% 26%, #B0243C, transparent 70%), radial-gradient(80% 40% at 50% 45%, #B93A4F, transparent 75%), linear-gradient(#F7E3E1, #F7E3E1 38%, transparent 68%, #FFF4F2)}
 html[data-theme="rose"] #auth .auth-hero-sub{color:#2B1618}
-html[data-theme="rose"] #auth .auth-card,html[data-theme="rose"] #unlock .auth-card{color:#2B1618;background:linear-gradient(155deg, #FFFFFF, #B0243C 55%, #FFFFFF);border:1px solid #FFFFFF;box-shadow:0 22px 60px #F2D6D6, 0 0 50px #B0243C, inset 0 1px 0 #FFFFFF, inset 0 0 40px #B0243C}
+html[data-theme="rose"] #auth .auth-card,html[data-theme="rose"] #unlock .auth-card{color:#2B1618;background:linear-gradient(155deg, #FFF8F7, #F3CDD4 55%, #FFF8F7);border:1px solid #FFFFFF;box-shadow:0 22px 60px #F2D6D6, 0 0 50px #B0243C, inset 0 1px 0 #FFFFFF, inset 0 0 40px #B0243C}
 html[data-theme="rose"] #auth .auth-card::before,html[data-theme="rose"] #unlock .auth-card::before{background:linear-gradient(90deg, transparent, #B0243C, #B0243C, transparent)}
 html[data-theme="rose"] #auth .auth-title,html[data-theme="rose"] #unlock .brand{color:#FFFFFF}
 html[data-theme="rose"] #auth .field > label,html[data-theme="rose"] #unlock .field > label{color:#2B1618}
