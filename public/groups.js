@@ -331,7 +331,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       if (mine) {
         row = el('div', { class: 'row mine' }, [col]);
       } else {
-        const av = el('span', { class: 'msg-av', text: String(m.fromName || m.from || '?').trim().charAt(0) || '?' }, [el('i', { text: '✦' })]);
+        const av = el('span', { class: 'msg-av', text: initial(String(m.fromName || m.from || '?').trim()) }, [el('i', { text: '✦' })]);
         if (m.fromAvatar) av.style.background = "url('" + String(m.fromAvatar).replace(/'/g, '%27') + "') center/cover";
         row = el('div', { class: 'row theirs' }, [av, col]);
       }
