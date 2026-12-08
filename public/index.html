@@ -230,7 +230,7 @@ img.avatar{display:block;object-fit:cover}
 .mic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .mic.rec{background:var(--danger);color:#1a0206}
 .mic:disabled{opacity:.35}
-#photoBtn{width:44px;height:44px;min-width:44px;min-height:44px;background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:none}
+#attachBtn{width:44px;height:44px;min-width:44px;min-height:44px;background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:none}
 .rec-bar{position:absolute;inset:0;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--bg2);z-index:3}
 .rec-dot{width:10px;height:10px;border-radius:50%;background:var(--danger);animation:recp 1s infinite;flex:none}
 @keyframes recp{50%{opacity:.2}}
@@ -806,7 +806,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
             <button id="recCancel" class="rec-x" type="button">إلغاء</button>
             <button id="recSend" class="rec-send" type="button">ابعت</button>
           </div>
-          <button id="photoBtn" class="mic" type="button" aria-label="صورة" title="ابعت صورة"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 11.5 12 20a5 5 0 0 1-7-7l8-8a3.4 3.4 0 0 1 4.8 4.8l-8 8a1.8 1.8 0 0 1-2.5-2.5l7.3-7.3"/></svg></button>
+          <button id="attachBtn" class="attach" type="button" aria-label="مرفقات" title="مرفقات"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
           <input id="chatPhoto" type="file" accept="image/*" class="hidden">
           <input id="audioFile" type="file" accept="audio/*" capture class="hidden">
           <div class="input">
@@ -1261,6 +1261,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 <link rel="stylesheet" href="/gate.css">
 <script src="/gate.js" defer></script>
 <script src="/read-cursors.js" defer></script>
+<script src="/chat-recovery.js" defer></script>
 <script src="/chat-rows.js" defer></script>
 <script src="/app.js" defer></script>
 <script src="/perf.js" defer></script>

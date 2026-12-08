@@ -224,9 +224,14 @@ async function main() {
   A.send({ type: 'message', to: 'ben_f', text: B64, enc: 0, kind: 'photo', file: photoName, cid: 'ph-0' });
   const plainPhoto = await A.next(e => e.type === 'error' && e.cid === 'ph-0');
   ok(plainPhoto.code === 'bad_text', 'a photo must be sent encrypted');
-  A.send({ type: 'message', to: 'ben_f', text: B64, enc: 1, kind: 'photo', file: photoName, cid: 'ph-1' });
+  A.send({ type: 'message', to: 'ben_f', text: B64, enc: 1, kind: 'photo', file: photoName, cid: 'ph-1', replyTo: m1.msg.id });
   const photoAck = await A.next(e => e.type === 'ack' && e.cid === 'ph-1');
   ok(photoAck.msg.kind === 'photo' && photoAck.msg.voice === '/api/voice/' + photoName, 'the photo message is stored as a photo');
+  const deleteQuoted = await call('DELETE', `/api/messages/${m1.msg.id}`, undefined, ann.cookie);
+  ok(deleteQuoted.status === 200, 'the original quoted message may be deleted after the photo was saved');
+  A.send({ type: 'message', to: 'ben_f', text: B64, enc: 1, kind: 'photo', file: photoName, cid: 'ph-1', replyTo: m1.msg.id });
+  const photoRetry = await A.next(e => e.type === 'ack' && e.cid === 'ph-1');
+  ok(photoRetry.msg.id === photoAck.msg.id, 'retrying a saved photo after its quoted message is deleted returns the same ack without a second message');
   const fetched = await fetch(BASE + '/api/voice/' + photoName, { headers: { Cookie: ben.cookie } });
   ok(fetched.status === 200 && Buffer.from(await fetched.arrayBuffer()).equals(photoBytes), 'the other member can download the photo bytes once it is sent');
   const stranger = await fetch(BASE + '/api/voice/' + photoName, { headers: { Cookie: cara.cookie } });

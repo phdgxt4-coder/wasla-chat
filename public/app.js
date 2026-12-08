@@ -324,12 +324,13 @@ const idb = {
 };
 
 const readCursors = window.WaslaReadCursors.create();
+const chatRecovery = window.WaslaChatRecovery;
 const S = {
   me: null, meKeys: null, timers: new Map(), ctx: null, priv: null, contacts: [], contactInfo: new Map(),
   chat: null, readUpTo: 0, readCursors, msgs: new Map(), win: new Map(), loaded: new Set(), byId: new Map(), peerPub: new Map(), shared: new Map(),
   pinnedByPeer: new Map(), pinnedMsgByPeer: new Map(),
-  typingUntil: 0, typingFrom: null, typingActive: false, typingStopTimer: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], online: new Set(), connection: 'offline', historyBusy: new Set(), noMore: new Set(), chatOpenedAt: 0,
-  feed: [], feedMore: true, feedBusy: false, feedScope: 'all', feedSeq: 0, chatFilter: 'all', openComments: new Set(), profileUser: null,
+  typingUntil: 0, typingFrom: null, typingActive: false, typingStopTimer: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], online: new Set(), connection: 'offline', historyBusy: new Set(), readBusy: new Set(), readAgain: new Set(), noMore: new Set(), chatOpenedAt: 0,
+  feed: [], feedMore: true, feedBusy: false, feedScope: 'all', feedSeq: 0, chatFilter: 'all', openComments: new Set(), profileUser: null, tab: 'chat',
   storyGroups: [], storyTimer: null, storyUi: null, mode: 'login', resetStep: 1, recording: false, pendingDelete: false,
 };
 
@@ -912,7 +913,11 @@ function connect() {
     S.wsRetry = 0;
     S.wasOnline = true;
     setConn('online');
-    while (S.queue.length && ws.readyState === 1) ws.send(S.queue.shift());
+    chatRecovery.queuePending(S.queue, Array.from(S.msgs.values()).flat());
+    while (S.queue.length && ws.readyState === 1) {
+      try { ws.send(S.queue[0]); S.queue.shift(); }
+      catch (e) { break; }
+    }
     clearInterval(S.wsTimer);
     S.wsTimer = setInterval(() => wsSend({ type: 'ping' }), 25000);
     // اللي اتبعت والسوكت مقفول مش بيوصل، وأي رسالة جات في نفس الوقت ضاعت: بنسحب الفرق لما الاتصال يرجع.
@@ -920,6 +925,7 @@ function connect() {
       if (S.chat && S.loaded.has(S.chat)) loadHistory(S.chat);
       if (window.WaslaGroups && window.WaslaGroups.refresh) window.WaslaGroups.refresh();
     } catch (e) { /* الاتصال قايم على أي حال */ }
+    loadContacts();
   };
   ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch (err) { return; } onEvent(d); };
   ws.onclose = () => {
@@ -1053,17 +1059,21 @@ async function onIncoming(msg) {
   await ensureDec(m);
   addMsg(peer, m);
   const info = S.contactInfo.get(peer);
+  setLast(peer, m);
   if (S.chat === peer && document.visibilityState === 'visible') {
-    markChatViewed(peer);
     // Only follow the new message when the reader is already at the bottom; far up in history, keep their place.
     renderMessages(false);
+    if (chatCanMarkRead(peer)) markChatViewed(peer);
+    else {
+      if (info) info.unread = (info.unread || 0) + 1;
+      renderContacts();
+    }
   } else {
     if (info) info.unread = (info.unread || 0) + 1;
     renderContacts();
     if (!S.chat && !info) loadContacts();
     toast('رسالة جديدة من @' + peer);
   }
-  setLast(peer, m);
 }
 
 function onAck(d) {
@@ -1076,14 +1086,17 @@ function onAck(d) {
   m.from = d.msg.from; m.to = d.msg.to;
   m.voice = d.msg.voice || m.voice;
   m.failed = false;
+  m.wire = null;
   S.byId.set(m.id, m);
+  setLast(peerOf(m), m);
+  renderContacts();
   if (list.includes(m)) renderMessages(false);
 }
 function onSendError(d) {
   if (!d.cid) return;
   for (const arr of S.msgs.values()) {
     const m = arr.find(x => x.cid === d.cid);
-    if (m) { m.failed = true; m.failReason = d.code; renderMessages(false); }
+    if (m) { m.failed = true; m.wire = null; m.failReason = d.code; renderMessages(false); }
   }
   toast(d.code === 'not_contact' ? 'الشخص ده مش في جهات اتصالك' : d.code === 'blocked' ? 'الحظر مانع الرسالة دي' : 'الرسالة ما اتبعتتش، جرب تاني');
 }
@@ -1178,7 +1191,6 @@ function openChat(peer) {
   S.win.delete(peer);
   S.typingUntil = 0;
   const info = S.contactInfo.get(peer);
-  if (info) info.unread = 0;
   $('#chatCol').classList.add('open');
   $('#peerName').textContent = atUser(peer);
   $('#peerName').onclick = () => openProfile(peer);
@@ -1196,8 +1208,7 @@ function openChat(peer) {
   renderChatHead();
   setTimerUi();
   if (!S.loaded.has(peer)) loadHistory(peer);
-  else renderMessages(true);
-  markChatViewed(peer);
+  else { renderMessages(true); markChatViewed(peer); }
   renderContacts();
   setTimeout(() => $('#msgInput').focus({ preventScroll: true }), 60);
 }
@@ -1213,6 +1224,7 @@ function closeChat() {
 async function loadHistory(peer) {
   if (S.historyBusy.has(peer)) return;
   S.historyBusy.add(peer);
+  const idsAtStart = new Set((S.msgs.get(peer) || []).filter(x => x && x.id != null && Number.isFinite(Number(x.id))).map(x => Number(x.id)));
   try {
     const r = await api('GET', '/api/messages?with=' + encodeURIComponent(peer) + '&limit=50');
     const list = [];
@@ -1221,8 +1233,8 @@ async function loadHistory(peer) {
       await ensureDec(x);
       list.push(x);
     }
-    const local = (S.msgs.get(peer) || []).filter(x => !x.id);
-    S.msgs.set(peer, list.concat(local));
+    const merged = chatRecovery.mergeHistory(list, S.msgs.get(peer) || [], idsAtStart);
+    S.msgs.set(peer, merged);
     S.loaded.add(peer);
     if (r.timer !== undefined) S.timers.set(peer, r.timer);
     if (r.readUpTo !== undefined) {
@@ -1232,10 +1244,13 @@ async function loadHistory(peer) {
     S.pinnedByPeer.set(peer, r.pinned && r.pinned.id ? r.pinned.id : null);
     S.pinnedMsgByPeer.set(peer, r.pinned || null);
     if (S.chat === peer) setTimerUi();
-    for (const x of list) S.byId.set(x.id, x);
+    for (const x of merged) if (x.id) S.byId.set(x.id, x);
     if (S.chat === peer) { renderMessages(true); renderPinBar(); }
   } catch (e) { toast(errText(e)); }
-  finally { S.historyBusy.delete(peer); }
+  finally {
+    S.historyBusy.delete(peer);
+    if (S.chat === peer && S.loaded.has(peer)) markChatViewed(peer);
+  }
 }
 
 /* الرسايل الأقدم: الشات كان بيقف عند آخر 50 رسالة ومفيش طريقة تقرا اللي قبلهم.
@@ -1281,14 +1296,30 @@ async function loadOlder(peer) {
   finally { S.historyBusy.delete(peer); showOlderLoading(false); }
 }
 
+function chatCanMarkRead(peer) {
+  const box = $('#msgs');
+  const pane = $('#paneChat');
+  const chat = $('#chatCol');
+  return chatRecovery.canMarkRead({
+    selected: !!(peer && S.chat === peer && pane && pane.classList.contains('on')),
+    tab: S.tab,
+    pageVisible: document.visibilityState === 'visible',
+    chatOpen: !!(chat && chat.classList.contains('open')),
+    atBottom: !!(box && box.scrollHeight - box.scrollTop - box.clientHeight <= 32),
+    gateOpen: !!document.querySelector('.greet-gate'),
+  });
+}
+
 function onMsgsScroll() {
   const box = $('#msgs');
   if (!box || !S.chat) return;
   if (Date.now() - S.chatOpenedAt < 800) return;
-  if (box.scrollTop > 80) return;
-  const all = S.msgs.get(S.chat) || [];
-  if ((S.win.get(S.chat) || WaslaChatRows.WINDOW) < all.length) { revealOlderRows(); return; }
-  loadOlder(S.chat);
+  if (box.scrollTop <= 80) {
+    const all = S.msgs.get(S.chat) || [];
+    if ((S.win.get(S.chat) || WaslaChatRows.WINDOW) < all.length) revealOlderRows();
+    else loadOlder(S.chat);
+  }
+  if (chatCanMarkRead(S.chat)) markChatViewed(S.chat);
 }
 
 // Draws a few more of the rows we already have, before asking the server for older ones.
@@ -1314,12 +1345,19 @@ function rowForMsg(id) {
 }
 
 async function markChatViewed(peer) {
+  if (!S.loaded.has(peer) || S.historyBusy.has(peer) || !chatCanMarkRead(peer)) return;
+  if (S.readBusy.has(peer)) { S.readAgain.add(peer); return; }
+  S.readBusy.add(peer);
   try {
     const r = await api('POST', '/api/chats/' + encodeURIComponent(peer) + '/read', {});
     const info = S.contactInfo.get(peer);
     if (info) info.unread = r.unread;
     renderContacts();
   } catch (e) { /* keep the existing badge when offline */ }
+  finally {
+    S.readBusy.delete(peer);
+    if (S.readAgain.delete(peer)) queueMicrotask(() => markChatViewed(peer));
+  }
 }
 
 function renderChatHead() {
@@ -1476,9 +1514,10 @@ async function queueMessage(peer, text, replyTo = null) {
   setLast(peer, m);
   renderMessages(true);
   try {
-    if (!m.enc) { wsSend({ type: 'message', to: peer, text, cid, replyTo }); return; }
+    if (!m.enc) { m.wire = { type: 'message', to: peer, text, cid, replyTo }; wsSend(m.wire); return; }
     m.text = await seal(peer, { t: text });
-    wsSend({ type: 'message', to: peer, text: m.text, enc: 1, cid, replyTo });
+    m.wire = { type: 'message', to: peer, text: m.text, enc: 1, cid, replyTo };
+    wsSend(m.wire);
   } catch (e) {
     m.failed = true;
     renderMessages(false);
@@ -1610,7 +1649,8 @@ async function sendVoice(blob, dur) {
     local.dec = { t: '', a };
     local.text = await seal(peer, { t: '', a });
     local.voice = '/api/voice/' + up.name;
-    wsSend({ type: 'message', to: peer, text: local.text, enc: 1, kind: 'voice', file: up.name, cid });
+    local.wire = { type: 'message', to: peer, text: local.text, enc: 1, kind: 'voice', file: up.name, cid };
+    wsSend(local.wire);
   } catch (e) {
     local.failed = true;
     renderMessages(false);
@@ -2756,10 +2796,11 @@ async function doForward(m, peer) {
   S.msgs.set(peer, list.concat([local]));
   if (S.chat === peer) renderMessages(true);
   try {
-    if (!local.enc) { wsSend({ type: 'message', to: peer, text: m.dec.t, cid, fwd: m.id }); return; }
+    if (!local.enc) { local.wire = { type: 'message', to: peer, text: m.dec.t, cid, fwd: m.id }; wsSend(local.wire); return; }
     const sealed = await seal(peer, { t: m.dec.t });
     local.text = sealed;
-    wsSend({ type: 'message', to: peer, text: sealed, enc: 1, cid, fwd: m.id });
+    local.wire = { type: 'message', to: peer, text: sealed, enc: 1, cid, fwd: m.id };
+    wsSend(local.wire);
     if (S.chat === peer) renderMessages(true);
   } catch (e) {
     local.failed = true;
@@ -2884,7 +2925,8 @@ async function sendReel(peer, postId) {
   renderMessages(true);
   try {
     local.text = await seal(peer, { t: '', r: String(id) });
-    wsSend({ type: 'message', to: peer, text: local.text, enc: 1, kind: 'reel', cid, replyTo, postId: id });
+    local.wire = { type: 'message', to: peer, text: local.text, enc: 1, kind: 'reel', cid, replyTo, postId: id };
+    wsSend(local.wire);
     toast('اتبعت');
   } catch (e) {
     local.failed = true;
@@ -2994,7 +3036,8 @@ async function sendPhoto(file) {
     local.dec = { t: '', p };
     local.text = await seal(peer, { t: '', p });
     local.voice = '/api/voice/' + up.name;
-    wsSend({ type: 'message', to: peer, text: local.text, enc: 1, kind: 'photo', file: up.name, cid, replyTo });
+    local.wire = { type: 'message', to: peer, text: local.text, enc: 1, kind: 'photo', file: up.name, cid, replyTo };
+    wsSend(local.wire);
   } catch (e) {
     local.failed = true;
     renderMessages(false);
@@ -3300,6 +3343,7 @@ function showTab(name) {
   if (nextSc && scrollMem[name] != null) requestAnimationFrame(() => { try { nextSc.scrollTop = scrollMem[name]; } catch (e) {} });
   if (name === 'explore') { renderFeed(); if (!S.feed.length) loadFeed(true); }
   if (name === 'me' && !S.profileUser) openProfile(S.me);
+  if (name === 'chat' && S.chat) requestAnimationFrame(() => markChatViewed(S.chat));
 }
 
 // ---------- خلفية الشات (خلفية للشاشة، محلية أو للطرفين) ----------
@@ -3492,7 +3536,8 @@ async function pushWallpaper(peer, w, blob) {
   if (file) local.voice = '/api/voice/' + file;
   addMsg(peer, local);
   local.text = await seal(peer, { t: '', w });
-  wsSend({ type: 'message', to: peer, text: local.text, enc: 1, kind: 'wallpaper', file: file || undefined, cid });
+  local.wire = { type: 'message', to: peer, text: local.text, enc: 1, kind: 'wallpaper', file: file || undefined, cid };
+  wsSend(local.wire);
   S._wpSig = null;
   renderMessages(true);
 }
@@ -3933,10 +3978,7 @@ function wire() {
   for (const it of $$('#timerMenu [data-sec]')) it.addEventListener('click', () => changeTimer(it.dataset.sec));
   document.addEventListener('click', e => { if (!e.target.closest('.timer-wrap')) toggleTimerMenu(false); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleTimerMenu(false); });
-  const attachBtn = el('button', { id: 'attachBtn', class: 'attach', type: 'button', 'aria-label': 'مرفقات', title: 'مرفقات', onclick: () => openAttachSheet() }, [svgIcon(ICO.plus)]);
-  const photoBtn = $('#photoBtn');
-  if (photoBtn && photoBtn.parentElement) photoBtn.parentElement.insertBefore(attachBtn, photoBtn);
-  $('#photoBtn').addEventListener('click', () => openAttachSheet());
+  $('#attachBtn').addEventListener('click', openAttachSheet);
   $('#chatPhoto').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) sendPhoto(f); });
   $('#ctxX').addEventListener('click', clearCtx);
   $('#privBtn').addEventListener('click', togglePrivacy);

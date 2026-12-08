@@ -297,3 +297,10 @@ picture is actually drawn at, and whether the whole source width is visible. Not
 and nothing is cut off at the edges if the drawn size equals source x scale and both drawn
 dimensions fit inside the box. The leftover shows up as backdrop, and the screenshots have to
 show it that way too.
+
+## 13. حدود الداونلودر (ديسمبر ٢٠٢٦)
+
+- الحد الأدنى لحجم الملف بقى ٢٠ كيلوبايت بدل ٢٠٠. الفيديوهات القصيرة HEVC بتنزل تحت ٢٠٠ كيلوبايت وكانت بتترمي غلط؛ دلوقتي اللي بيحدد هو وجود مسار فيديو مش حجم الملف.
+- أي كوديك غير h264 بيتحول لـ h264 قبل النشر، لأن كروم مابيشغلش HEVC. الفايل اللي مش محتاج قص كان بيتنقل زي ما هو، فكان ممكن يطلع أسود.
+- `batch.sh` بيستبعد اللي فشل فشل دائم (مفيش فيديو، داونلود ناقص، إنكود) من الباتشات الجاية. قبل كده كان بيعيد نفس الفايلات في كل باتش والطابور مايتحركش.
+- الباتش بيشتغل ١٢ ملف و٥ في نفس الوقت. الأرقام الأكبر بتتقتل قبل ما تخلص والنزليت بتبدأ من الصفر كل مرة.

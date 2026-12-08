@@ -299,12 +299,16 @@ var WA=(function(){
     pillN++;p.classList.add("show");
     clearTimeout(pillT);pillT=setTimeout(function(){p.classList.remove("show")},2400);
   }
+  // الخلفية المموّهة نفس فيديو الريل، فلو اتفتح صوتها بيسمع الصوت مرتين ورا بعضه.
+  // لازم تفضل مكتومة دايمًا: muted + volume 0، ومش بنلمس الاتنين في أي مسار تاني.
+  function isBg(e){return !!(e&&e.tagName==="VIDEO"&&e.classList&&e.classList.contains("bgv"))}
+  function muteBg(e){if(!isBg(e))return;try{e.muted=true;e.defaultMuted=true;e.volume=0}catch(x){}}
   function stop(){var c=cur;if(!c)return;c.els.forEach(function(e){try{e.pause()}catch(x){}});cur=null;want=false}
   function claim(o,list){epoch++;stop();if(EMBED){try{window.parent.postMessage({wasla:"audio"},location.origin)}catch(x){}}cur={o:o,els:list.filter(Boolean)};want=true;uP=false;return epoch}
   function play(){
     var my=epoch,c=cur;if(!c)return;
     c.els.forEach(function(e){
-      e.muted=muted;var p=e.play();
+      muteBg(e);e.muted=isBg(e)?true:muted;var p=e.play();
       if(p&&p.then)p.then(function(){if(my!==epoch)e.pause();else pill(false)},function(err){
         if(my!==epoch)return;
         if(err&&err.name==="NotAllowedError"){blocked=true;pill(true);e.muted=true;e.play().catch(function(){})}
@@ -312,7 +316,7 @@ var WA=(function(){
     });
   }
   function toggle(){if(!cur)return false;uP=!uP;if(uP)cur.els.forEach(function(e){try{e.pause()}catch(x){}});else play();return uP}
-  function setMuted(v){muted=v;if(cur)cur.els.forEach(function(e){e.muted=v})}
+  function setMuted(v){muted=v;if(cur)cur.els.forEach(function(e){muteBg(e);e.muted=isBg(e)?true:v})}
   function gesture(){if(blocked){blocked=false;unAt=Date.now();pill(false);if(cur&&want&&!uP)play()}}
   ["pointerdown","touchend","keydown"].forEach(function(t){document.addEventListener(t,gesture,{passive:true,capture:true})});
   document.addEventListener("play",function(ev){var t=ev.target;if(!t||t.tagName!=="VIDEO")return;if(!cur||cur.els.indexOf(t)<0)t.pause()},true);

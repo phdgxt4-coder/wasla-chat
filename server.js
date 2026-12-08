@@ -2977,20 +2977,15 @@ wss.on('connection', (ws, req, me) => {
       // خلفية الشات: زي الصوت والصورة، بايتات مشفرة على السيرفر ومفتاحها جوه الرسالة المشفرة.
       const wallpaper = data.kind === 'wallpaper';
       const blobKind = voice || photo || wallpaper;
+      const messageKind = reel ? 'reel' : photo ? 'photo' : voice ? 'voice' : wallpaper ? 'wallpaper' : 'text';
       if (blobKind && (isBot || !enc)) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
       const text = enc ? cleanCipher(data.text) : cleanText(data.text);
       if (!text) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
-      let file = null;
-      if (blobKind) {
-        file = typeof data.file === 'string' && VOICE_RE.test(data.file) ? data.file : null;
-        const blob = file ? db.get('SELECT attached FROM blobs WHERE name = ? AND user_id = ?', file, me.id) : null;
-        if (!blob || blob.attached) return ws.send(JSON.stringify({ type: 'error', code: 'bad_voice', cid }));
-      }
+      let file = blobKind && typeof data.file === 'string' && VOICE_RE.test(data.file) ? data.file : null;
       let replyTo = null;
       if (data.replyTo != null) {
         replyTo = validId(data.replyTo);
-        const parent = replyTo ? db.get('SELECT id FROM messages WHERE id = ? AND deleted_at IS NULL AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?))', replyTo, me.id, target.id, target.id, me.id) : null;
-        if (!parent) return ws.send(JSON.stringify({ type: 'error', code: 'bad_reply', cid }));
+        if (!replyTo) return ws.send(JSON.stringify({ type: 'error', code: 'bad_reply', cid }));
       }
       const timerSec = timerFor(me.id, target.id);
       const expiresAt = timerSec ? Date.now() + timerSec * 1000 : null;
@@ -3002,7 +2997,23 @@ wss.on('connection', (ws, req, me) => {
         if (src && !src.deleted_at && src.kind === 'text' && (src.from_id === me.id || src.to_id === me.id)) fwdFrom = src.from_id;
       }
       const reelPostId = reel ? validId(data.postId) : null;
-      const { row, dup } = storeMessage(me.id, target.id, text, cid, reel ? 'reel' : photo ? 'photo' : voice ? 'voice' : wallpaper ? 'wallpaper' : 'text', file, enc, { replyTo, expiresAt, fwdFrom, reelPostId });
+      const existing = cid && db.get('SELECT id, to_id, text, kind, file, enc, reply_to, reel_post_id FROM messages WHERE from_id = ? AND cid = ?', me.id, cid);
+      if (existing) {
+        const same = existing.to_id === target.id && existing.text === text && existing.kind === messageKind && existing.file === file && existing.enc === (enc ? 1 : 0) && existing.reply_to === replyTo && existing.reel_post_id === reelPostId;
+        if (!same) return ws.send(JSON.stringify({ type: 'error', code: 'bad_request', cid }));
+        const saved = db.get(`${MSG_SQL} WHERE m.id = ?`, existing.id);
+        sendTo(me.id, { type: 'ack', cid, msg: viewFor(saved, me.id) });
+        return;
+      }
+      if (replyTo) {
+        const parent = db.get('SELECT id FROM messages WHERE id = ? AND deleted_at IS NULL AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?))', replyTo, me.id, target.id, target.id, me.id);
+        if (!parent) return ws.send(JSON.stringify({ type: 'error', code: 'bad_reply', cid }));
+      }
+      if (blobKind) {
+        const blob = file ? db.get('SELECT attached FROM blobs WHERE name = ? AND user_id = ?', file, me.id) : null;
+        if (!blob || blob.attached) return ws.send(JSON.stringify({ type: 'error', code: 'bad_voice', cid }));
+      }
+      const { row, dup } = storeMessage(me.id, target.id, text, cid, messageKind, file, enc, { replyTo, expiresAt, fwdFrom, reelPostId });
       if (reelPostId && !dup && postExists(reelPostId)) db.run('UPDATE posts SET shares = COALESCE(shares, 0) + 1 WHERE id = ?', reelPostId);
       if (blobKind && !dup) db.run('UPDATE blobs SET attached = 1 WHERE name = ?', file);
       sendTo(me.id, { type: 'ack', cid, msg: viewFor(row, me.id) });
