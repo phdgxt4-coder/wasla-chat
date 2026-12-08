@@ -136,6 +136,6 @@
 }
 /* لما الكيبورد يفتح في الموبايل: الشريط اللي تحت يتخفي، والشاشة تتحرك مع الكيبورد (--vvt بتتحدث من app.js) */
 @media (max-width: 900px) {
-  html.kb-open #app { position: relative; top: var(--vvt, 0px); }
+  html.kb-open #app { position: fixed; top: var(--vvt, 0px); left: 0; right: 0; width: auto; max-width: none; }
   html.kb-open #app > .tabbar { display: none !important; }
 }
