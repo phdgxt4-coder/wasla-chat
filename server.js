@@ -1962,6 +1962,47 @@ app.get('/api/posts/:id', requireUser, (req, res) => {
   res.json({ post: viewPost(row, req.me.id) });
 });
 
+// صفحة منشور قابلة للمشاركة: عرض للقراءة فقط للأعضاء، وبتدعم فتح اللينك من برة التطبيق.
+app.get('/p/:id', (req, res) => {
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const page = (title, inner, status) => res.status(status || 200).type('html').send(
+    '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<meta name="robots" content="noindex">' +
+    '<title>' + esc(title) + ' - وصلة</title><style>' +
+    'body{margin:0;background:#0B1220;color:#F1F5F9;font-family:system-ui,Tahoma,sans-serif;line-height:1.85}' +
+    'main{max-width:640px;margin:0 auto;padding:28px 18px 60px}' +
+    'h1{color:#2DD4BF;font-size:22px;margin:0 0 14px}' +
+    '.card{background:#0F172A;border:1px solid #334155;border-radius:16px;padding:16px;margin:14px 0}' +
+    '.who{color:#E9C46A;font-weight:700;margin:0 0 6px}' +
+    '.txt{color:#E2E8F0;font-size:16px;white-space:pre-wrap;word-wrap:break-word;margin:0}' +
+    '.ts{color:#94A3B8;font-size:12.5px;margin:10px 0 0}' +
+    'img,video{max-width:100%;border-radius:12px;margin:12px 0 0;display:block}' +
+    'audio{width:100%;margin:12px 0 0}' +
+    '.meta{color:#94A3B8;font-size:13px;margin:8px 0 0}' +
+    'a{color:#2DD4BF}' +
+    '</style></head><body><main><h1>وصلة</h1>' + inner +
+    '<p class="meta"><a href="/">افتح وصلة</a></p></main></body></html>'
+  );
+  const me = currentUser(req);
+  if (!me) return page('تسجيل الدخول', '<div class="card"><p class="txt">المنشور ده متاح لأعضاء وصلة. سجّل دخولك وشوفه.</p></div>', 401);
+  const id = validId(req.params.id);
+  const row = id && db.get(`${FEED_SQL} WHERE p.id = ?`, me.id, id);
+  if (!row || !canViewPost(id, me.id)) return page('غير موجود', '<div class="card"><p class="txt">المنشور ده مش موجود أو مش متاح لك.</p></div>', 404);
+  const p = viewPost(row, me.id);
+  let media = '';
+  if (p.photo) media += '<img src="' + esc(p.photo) + '" alt="">';
+  if (p.video) media += '<video controls preload="metadata" src="' + esc(p.video) + '"></video>';
+  if (p.audio) media += '<audio controls preload="metadata" src="' + esc(p.audio.url) + '"></audio>';
+  const who = (p.author && (p.author.name || p.author.username)) || 'مستخدم';
+  const handle = p.author && p.author.username ? '@' + p.author.username : '';
+  const when = p.ts ? new Date(p.ts).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' }) : '';
+  const inner = '<div class="card"><p class="who">' + esc(who) + (handle ? ' · ' + esc(handle) : '') + '</p>' +
+    (p.body ? '<p class="txt">' + esc(p.body) + '</p>' : '') + media +
+    '<p class="ts">' + esc(when) + ' · ' + Number(p.likes || 0) + ' إعجاب · ' + Number(p.comments || 0) + ' تعليق</p></div>';
+  page('منشور', inner, 200);
+});
+
 app.get('/api/posts/:id/comments', requireUser, (req, res) => {
   const id = validId(req.params.id);
   if (!id || !postExists(id) || !canViewPost(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
