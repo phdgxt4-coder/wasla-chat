@@ -625,7 +625,7 @@ app.get('/healthz', async (req, res) => {
       const e = mail.lastError() || {};
       // lastDetail = كلام المزوّد نفسه بعد التنقية (من غير عنوان ولا مفتاح)، مقطوع عند 160 حرف.
       // بيفرق بين «الحساب مش مفعّل» و«المرسل مش متوثّق» و«المفتاح غلط» من غير ما حد يفتح لوحة الأدمن.
-      mailState = { mode: mail.mode(), lastCode: e.code || null, lastAt: e.at || null, lastDetail: e.detail ? String(e.detail).slice(0, 160) : null };
+      mailState = { mode: mail.mode(), lastOk: e.ok ? 1 : 0, lastCode: e.code || null, lastAt: e.at || null, lastDetail: e.detail ? String(e.detail).slice(0, 160) : null };
     } catch (_) {}
     // حالة النسخ الاحتياطي: أسماء ملفات وأحجام بس — مفيش أي مسار داخلي ولا سر.
     let bkState = null;

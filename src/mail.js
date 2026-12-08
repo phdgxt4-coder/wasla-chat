@@ -117,6 +117,7 @@ function getTransport(kind) {
 }
 
 // آخر نتيجة إرسال، عشان لوحة التشخيص تقدر تقول سبب الفشل من غير ما تسرب أي مفتاح.
+let lastAccepted = '';
 const last = { code: null, at: null, ok: null };
 function lastError() { return { code: last.code, at: last.at, ok: last.ok, detail: last.detail || null }; }
 
@@ -152,7 +153,10 @@ async function postJson(url, headers, body, tag) {
     last.detail = detail;
     throw mailError(tag + '_http_' + res.status);
   }
-  return true;
+  // المزوّد ردّ 2xx: بناخد كلامه هو (الحالة ورقم الرسالة) عشان يبان في التشخيص إن الإرسال قبل.
+  let reply = null;
+  try { reply = await res.json(); } catch (_) {}
+  return reply || true;
 }
 async function sendSendgrid({ to, subject, text, html }) {
   return postJson(SENDGRID_URL, { authorization: 'Bearer ' + process.env.SENDGRID_API_KEY }, {
@@ -165,7 +169,7 @@ async function sendSendgrid({ to, subject, text, html }) {
 async function sendMailjet({ to, subject, text, html }) {
   const mjc = mjCreds();
   const auth = Buffer.from(mjc.key + ':' + mjc.secret).toString('base64');
-  return postJson(MAILJET_URL, { authorization: 'Basic ' + auth }, {
+  const r = await postJson(MAILJET_URL, { authorization: 'Basic ' + auth }, {
     Messages: [{
       From: { Email: process.env.MAIL_FROM, Name: 'وصلة' },
       To: [{ Email: to }],
@@ -174,6 +178,10 @@ async function sendMailjet({ to, subject, text, html }) {
       HTMLPart: html || undefined,
     }],
   }, 'mailjet');
+  const msg = (r && r.Messages && r.Messages[0]) || {};
+  const id = msg.To && msg.To[0] && msg.To[0].MessageID;
+  lastAccepted = 'mailjet ' + (msg.Status || 'accepted') + (id ? ' id=' + id : '');
+  return r;
 }
 async function sendSmtp2go({ to, subject, text, html }) {
   return postJson(SMTP2GO_URL, {}, {
@@ -274,8 +282,10 @@ async function deliverInner({ to, subject, text, html, onConsole }) {
 // One place that remembers how the last send went, so the diagnostics page can name the failure.
 async function deliver(opts) {
   try {
+    lastAccepted = '';
     const used = await deliverInner(opts);
-    last.ok = Date.now(); last.code = null;
+    // النجاح بيتسجل بالوقت والتفاصيل كمان، مش الفشل بس: عشان التشخيص يبان فيه إن آخر إرسال عدّى.
+    last.ok = Date.now(); last.at = Date.now(); last.code = null; last.detail = lastAccepted || ('ok:' + used);
     return used;
   } catch (e) {
     last.code = (e && e.code) || 'unknown'; last.at = Date.now(); last.ok = null;
