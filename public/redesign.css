@@ -1056,7 +1056,7 @@ html[data-theme="light"] .stories-shell .ws-c { box-shadow: 0 15px 32px rgba(23,
 .grp-bar{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
 .grp-titles{flex:1;display:grid;min-width:0}
 .grp-titles small{color:var(--muted)}
-.grp-view .msgs{flex:1;overflow:auto}
+.grp-view .msgs{flex:1;overflow-y:auto;overflow-x:hidden}
 .grp-composer{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}
 .grp-composer .input{flex:1;min-width:0}
 .grp-from{display:block;color:var(--gold);font-weight:700;margin-bottom:2px}
