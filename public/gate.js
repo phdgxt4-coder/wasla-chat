@@ -395,7 +395,7 @@
     stage.appendChild(orb); stage.appendChild(wave);
     card.appendChild(stage);
 
-    els.hint = mk('div', 'greet-hint', 'بتشتغل لوحدها…');
+    els.hint = mk('div', 'greet-hint', '');
     card.appendChild(els.hint);
     els.time = mk('div', 'greet-time', '0:00 / ' + fmt((g.durMs || 21000) / 1000));
     els.time.setAttribute('dir', 'ltr');
@@ -468,11 +468,10 @@
       try { p = a2.play(); } catch (e) { p = null; }
       if (p && p.catch) {
         p.catch(function () {
-          if (els.hint) { els.hint.textContent = 'هتشتغل أول ما تلمس الشاشة'; els.hint.style.display = 'block'; }
         });
       } else {
         // متصفح قديم مش بيرجّع Promise: بنشوف النتيجة بنفسنا.
-        setTimeout(function () { if (!okNow() && !done) { if (els.hint) { els.hint.textContent = 'هتشتغل أول ما تلمس الشاشة'; els.hint.style.display = 'block'; } } }, 400);
+        setTimeout(function () { if (!okNow() && !done) { /* أول لمسة بتشغّلها من غير أي نص */ } }, 400);
       }
     }
     // لمسة في أي مكان: توقف لو شغالة، وتكمّل لو واقفة. بنتجاهل اللمسة اللي شغّلتها للتو
