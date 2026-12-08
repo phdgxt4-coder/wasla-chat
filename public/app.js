@@ -1645,6 +1645,57 @@ function voicePlayer(m) {
 
 // ---------- feed ----------
 function postSig() { return 'x'; }
+// طول ملف صوتي بالثواني، من غير ما نرفعه الأول.
+function audioDuration(file) {
+  return new Promise(res => {
+    const u = URL.createObjectURL(file);
+    const a = new Audio();
+    a.preload = 'metadata';
+    a.onloadedmetadata = () => { const d = isFinite(a.duration) ? a.duration : 0; URL.revokeObjectURL(u); res(Math.round(d)); };
+    a.onerror = () => { URL.revokeObjectURL(u); res(0); };
+    a.src = u;
+  });
+}
+// منشور صوتي: نفس شكل مشغّل الرسالة الصوتية (تشغيل، -10/+10، شرايط، مدة) على رابط مباشر.
+function postAudioPlayer(a, p) {
+  const N = 30;
+  const seed = [...String(p.id || 'a')].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const bars = [];
+  for (let i = 0; i < N; i++) {
+    const h = 22 + (((seed >>> (i % 16)) + i * 37) % 70);
+    bars.push(el('i', { style: `height:${h}%` }));
+  }
+  const barBox = el('div', { class: 'v-bars', role: 'slider', tabindex: '0', 'aria-label': 'مكان التشغيل', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' }, bars);
+  const total = Number(a.dur) || 0;
+  const dur = el('span', { class: 'v-dur', text: fmtDur(total) });
+  const playBtn = el('button', { class: 'v-play', type: 'button', 'aria-label': 'تشغيل المنشور الصوتي' }, [el('span', { class: 'tri', 'aria-hidden': 'true' })]);
+  const audio = new Audio(a.url);
+  audio.preload = 'metadata';
+  const paint = frac => { const n = Math.round(frac * N); bars.forEach((b, i) => b.classList.toggle('on', i < n)); barBox.setAttribute('aria-valuenow', String(Math.round(frac * 100))); };
+  const len = () => (isFinite(audio.duration) && audio.duration > 0 ? audio.duration : total);
+  const skip = d => () => { const L = len(); audio.currentTime = Math.max(0, Math.min(Math.max(0, L - 0.1), audio.currentTime + d)); };
+  const vb = el('button', { class: 'v-sk', type: 'button', 'aria-label': 'رجوع ١٠ ثواني', text: '-10', onclick: skip(-10) });
+  const vf = el('button', { class: 'v-sk', type: 'button', 'aria-label': 'تقديم ١٠ ثواني', text: '+10', onclick: skip(10) });
+  const wrap = el('div', { class: 'voice post-audio' }, [playBtn, vb, barBox, vf, dur]);
+  audio.addEventListener('timeupdate', () => { const L = len(); paint(L ? audio.currentTime / L : 0); dur.textContent = fmtDur(audio.currentTime) + ' / ' + fmtDur(L); });
+  audio.addEventListener('ended', () => { playBtn.classList.remove('playing'); audio.currentTime = 0; paint(0); dur.textContent = fmtDur(total); });
+  audio.addEventListener('loadedmetadata', () => { if (!total && isFinite(audio.duration)) dur.textContent = fmtDur(audio.duration); });
+  playBtn.addEventListener('click', async () => {
+    try {
+      if (audio.paused) { if (window.WaslaAudio) window.WaslaAudio.own(audio); await audio.play(); playBtn.classList.add('playing'); markWatched(p.id); }
+      else { audio.pause(); playBtn.classList.remove('playing'); }
+    } catch (e) { toast('الصوت مش بيتفتح دلوقتي'); }
+  });
+  const scrub = ev => {
+    const r = barBox.getBoundingClientRect();
+    const x = (ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left;
+    const L = len();
+    if (L) { audio.currentTime = Math.max(0, Math.min(L - 0.05, (x / r.width) * L)); paint(x / r.width); }
+  };
+  barBox.addEventListener('click', scrub);
+  barBox.addEventListener('keydown', ev => { if (ev.key === 'ArrowLeft') { ev.preventDefault(); skip(-10)(); } else if (ev.key === 'ArrowRight') { ev.preventDefault(); skip(10)(); } });
+  return wrap;
+}
 function buildPost(p) {
   const card = el('article', { class: 'glass card post' });
   card._p = p;  // handlers read the current post object, so a re-render never leaves them with stale counts
@@ -1682,6 +1733,7 @@ function buildPost(p) {
     wrap.append(v);
     card.append(wrap);
   }
+  if (p.audio && p.audio.url) card.append(postAudioPlayer(p.audio, p));
   card.append(el('div', { class: 'actions' }, [
     el('button', { class: 'act like-post', type: 'button', onclick: () => togglePostLike(card) }, [el('span', { text: '♥ ' }), el('span', { class: 'n', text: fmtCount(p.likes) })]),
     el('button', { class: 'act cmt', type: 'button', onclick: () => toggleComments(card) }, [el('span', { text: 'تعليق ' }), el('span', { class: 'n', text: fmtCount(p.comments) })]),
@@ -2056,14 +2108,15 @@ async function publishPost() {
   const body = ta.value.trim();
   const file = $('#postPhoto').files[0];
   const vfile = $('#postVideo') && $('#postVideo').files[0];
-  if (!file && !vfile && !body && !cpTrack) return toast('اكتب حاجة الأول');
+  const afile = $('#postAudio') && $('#postAudio').files[0];
+  if (!file && !vfile && !afile && !body && !cpTrack) return toast('اكتب حاجة الأول');
   const btn = $('#postGo');
   const cancel = $('#cpCancel');
   const originalText = btn.textContent;
   publishAbort = new AbortController();
   btn.disabled = true;
   if (cancel) cancel.classList.remove('hidden');
-  cpSetStatus(vfile || file ? 'تحضير الرفع…' : 'بننشر…');
+  cpSetStatus(vfile || file || afile ? 'تحضير الرفع…' : 'بننشر…');
   try {
     if (vfile) {
       const prepared = window.WaslaMedia ? await window.WaslaMedia.prepareVideo(vfile, { onProgress: p => cpSetStatus('ضغط الفيديو ' + p + '%') }) : vfile;
@@ -2075,6 +2128,14 @@ async function publishPost() {
       const prepared = window.WaslaMedia ? await window.WaslaMedia.prepareImage(file) : file;
       const r = await uploadRaw('/api/posts/photo?caption=' + encodeURIComponent(body) + (cpTrack ? '&music_id=' + encodeURIComponent(cpTrack.id) + '&music_start=' + cpStart + '&music_len=' + cpLen : ''), prepared, p => { btn.textContent = p + '%'; cpSetStatus('رفع الصورة ' + p + '%'); }, publishAbort.signal);
       S.feed.unshift(r.post);
+    } else if (afile) {
+      // منشور صوتي: نفس فكرة الصورة، بس الملف بيروح لراوت الصوت (١٠ ميجا / ٥ دقايق).
+      // السيرفر لازم يعرف الطول، فبنقراه من الملف نفسه قبل الرفع.
+      cpSetStatus('بنقرا الصوت…');
+      const durSec = await audioDuration(afile);
+      if (!durSec) { cpSetStatus(''); toast('الملف الصوتي مش مقروء'); btn.disabled = false; if (cancel) cancel.classList.add('hidden'); return; }
+      const r = await uploadRaw('/api/posts/audio?caption=' + encodeURIComponent(body) + '&dur=' + durSec + (cpTrack ? '&music_id=' + encodeURIComponent(cpTrack.id) : ''), afile, p => { btn.textContent = p + '%'; cpSetStatus('رفع الصوت ' + p + '%'); }, publishAbort.signal);
+      S.feed.unshift(r.post);
     } else {
       const r = await api('POST', '/api/posts', cpTrack ? { body, music_id: cpTrack.id, music_start: cpStart, music_len: cpLen } : { body });
       S.feed.unshift(r.post);
@@ -2082,6 +2143,7 @@ async function publishPost() {
     ta.value = '';
     $('#postPhoto').value = '';
     if ($('#postVideo')) $('#postVideo').value = '';
+    if ($('#postAudio')) $('#postAudio').value = '';
     $('#postPhotoName').textContent = '';
     cpTrack = null;
     cpSync();
