@@ -10,7 +10,7 @@
     ['أبيض وأسود', 'grayscale(1)'], ['فينتاج', 'sepia(.6) contrast(.9) brightness(1.1)'], ['حيوي', 'saturate(1.8) contrast(1.1)']];
   var AUD = [['all', '👥 الكل'], ['followers', '🤝 المتابعين']];
   var EMO = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
-  var COL = ['#ff6a3d', '#a855f7', '#14b8a6', '#ec4899', '#f59e0b', '#6366f1', '#2f80ff', '#22c55e'];
+  var COL = ['#ff6a3d', '#a855f7', '#14b8a6', '#ec4899', '#f59e0b', '#6366f1', '#2f80ff', '#15803D'];
   var D = 6000, MUSIC_WINDOW = 30;
 
   var GL = 'background:rgba(255,255,255,.1);backdrop-filter:blur(20px) saturate(1.7);-webkit-backdrop-filter:blur(20px) saturate(1.7);border:1px solid rgba(255,255,255,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 10px 30px rgba(0,0,0,.35)';
