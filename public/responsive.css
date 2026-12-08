@@ -107,3 +107,25 @@
 /* سطر «معندكش حساب؟ سجّل دلوقتي»: كان اللينك لازق في النص من غير مسافة */
 #forgot .switch-txt{display:inline-flex;align-items:center;gap:.45rem;flex-wrap:wrap;justify-content:center}
 #forgot .switch-txt button.link{margin-inline-start:0}
+
+/* أهداف لمس موحّدة في الشات والجروبات حتى لا تتغلب عليها قواعد إعادة التصميم القديمة. */
+@media (max-width: 1279px) {
+  html[data-theme] body #chatCol .chat-head .icon-btn,
+  html[data-theme] body .grp-bar .icon-btn,
+  html[data-theme] body #chatCol .chat-head .back,
+  html[data-theme] body .grp-bar .back {
+    width: 44px !important;
+    height: 44px !important;
+    min-width: 44px !important;
+    min-height: 44px !important;
+  }
+
+  html[data-theme] body .composer .mic:not(.rec),
+  html[data-theme] body #chatCol .composer .mic:not(.rec),
+  html[data-theme] body #grpComposer .mic:not(.rec) {
+    width: 44px !important;
+    height: 44px !important;
+    min-width: 44px !important;
+    min-height: 44px !important;
+  }
+}

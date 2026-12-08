@@ -8,6 +8,7 @@ const recovery = require('../public/chat-recovery.js');
 const root = new URL('../public/', import.meta.url);
 const html = readFileSync(new URL('index.html', root), 'utf8');
 const sw = readFileSync(new URL('sw.js', root), 'utf8');
+const responsive = readFileSync(new URL('responsive.css', root), 'utf8');
 
 const readable = {
   selected: true, tab: 'chat', pageVisible: true, chatOpen: true,
@@ -52,5 +53,11 @@ assert.doesNotMatch(html, /id="photoBtn"/, 'the old duplicate photo button is ab
 assert.match(html, /<script src="\/chat-recovery\.js" defer><\/script>\s*<script src="\/app\.js" defer><\/script>/, 'the recovery helper loads before the chat app');
 assert.match(sw, /wasla-v45/, 'the service worker cache version is bumped');
 assert.match(sw, /'\/chat-recovery\.js'/, 'the recovery helper is included in the offline shell');
+
+const touchRules = responsive.slice(responsive.indexOf('/* أهداف لمس موحّدة'));
+assert.match(touchRules, /@media \(max-width: 1279px\)/, 'chat touch target rules cover phones and tablets');
+assert.match(touchRules, /#chatCol \.chat-head \.icon-btn[\s\S]*?width: 44px !important;[\s\S]*?min-height: 44px !important;/, 'private chat header controls meet the 44px touch target despite the stronger legacy selector');
+assert.match(touchRules, /\.grp-bar \.icon-btn[\s\S]*?width: 44px !important;[\s\S]*?min-height: 44px !important;/, 'group chat header controls meet the 44px touch target');
+assert.match(touchRules, /\.composer \.mic:not\(\.rec\)[\s\S]*?width: 44px !important;[\s\S]*?min-height: 44px !important;/, 'voice recording controls meet the 44px touch target');
 
 console.log('all chat recovery checks passed');
