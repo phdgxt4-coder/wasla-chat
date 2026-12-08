@@ -1516,7 +1516,7 @@ app.get('/api/feed', requireUser, (req, res) => {
   const args = [req.me.id, before, req.me.id, req.me.id, req.me.id, session, req.me.id, req.me.id];
   if (following) args.push(req.me.id, req.me.id);
   args.push(limit);
-  const rows = db.all(`${FEED_SQL} WHERE p.id < ? AND ${PLAYABLE_VIDEO} AND u.is_bot = 0 AND COALESCE(p.surface, 'feed') <> 'reels' AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) AND NOT EXISTS (SELECT 1 FROM watched_videos w WHERE w.user_id = ? AND w.post_id = p.id AND w.session <> ?) AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))${scopeSql} ORDER BY p.id DESC LIMIT ?`, ...args);
+  const rows = db.all(`${FEED_SQL} WHERE p.id < ? AND ${PLAYABLE_VIDEO} AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) AND NOT EXISTS (SELECT 1 FROM watched_videos w WHERE w.user_id = ? AND w.post_id = p.id AND w.session <> ?) AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))${scopeSql} ORDER BY p.id DESC LIMIT ?`, ...args);
   res.json({ posts: rows.map(r => viewPost(r, req.me.id)), watched: watchedCount(req.me.id) });
 });
 
@@ -1985,14 +1985,20 @@ app.get('/p/:id', (req, res) => {
     'audio{width:100%;margin:12px 0 0}' +
     '.meta{color:#94A3B8;font-size:13px;margin:8px 0 0}' +
     'a{color:#2DD4BF}' +
+    '.card-act{margin:14px 0 0}' +
+    '.btn{display:inline-block;background:#2DD4BF;color:#062B27;font-weight:700;text-decoration:none;padding:10px 18px;border-radius:999px}' +
     '</style></head><body><main><h1>وصلة</h1>' + inner +
     '<p class="meta"><a href="/">افتح وصلة</a></p></main></body></html>'
   );
-  const me = currentUser(req);
-  if (!me) return page('تسجيل الدخول', '<div class="card"><p class="txt">المنشور ده متاح لأعضاء وصلة. سجّل دخولك وشوفه.</p></div>', 401);
   const id = validId(req.params.id);
-  const row = id && db.get(`${FEED_SQL} WHERE p.id = ?`, me.id, id);
-  if (!row || !canViewPost(id, me.id)) return page('غير موجود', '<div class="card"><p class="txt">المنشور ده مش موجود أو مش متاح لك.</p></div>', 404);
+  const exists = id && db.get('SELECT 1 AS x FROM posts WHERE id = ?', id);
+  const me = currentUser(req);
+  // اللينك اللي مش منشور أصلاً بيقول كده لأي حد، بدل ما يقول "لأعضاء" لواحد و"مش موجود" لواحد تاني.
+  if (!exists) return page('غير موجود', '<div class="card"><p class="txt">المنشور ده مش موجود.</p></div>', 404);
+  if (!me) return page('تسجيل الدخول', '<div class="card"><p class="txt">المنشور ده متاح لأعضاء وصلة. سجّل دخولك وشوفه.</p>' +
+    '<p class="card-act"><a class="btn" href="/?next=' + encodeURIComponent('/p/' + id) + '">سجّل دخولك</a></p></div>', 401);
+  const row = db.get(`${FEED_SQL} WHERE p.id = ?`, me.id, id);
+  if (!row || !canViewPost(id, me.id)) return page('غير متاح', '<div class="card"><p class="txt">المنشور ده مش موجود أو مش متاح لك.</p></div>', 404);
   const p = viewPost(row, me.id);
   let media = '';
   if (p.photo) media += '<img src="' + esc(p.photo) + '" alt="">';

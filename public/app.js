@@ -107,7 +107,19 @@ const b64 = bytes => { const u = new Uint8Array(bytes); let s = ''; for (let i =
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const concat = (a, b) => { const r = new Uint8Array(a.length + b.length); r.set(a); r.set(b, a.length); return r; };
 const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('') + Date.now().toString(36);
-const initial = name => (name || '?').trim().charAt(0).toUpperCase() || '?';
+const initial = name => {
+  const s = String(name || '').trim();
+  if (!s) return '?';
+  // الحرف الأول بالمعنى اللي بيشوفه المستخدم: الإيموجي حرف واحد، مش نص رمز منه.
+  let first = s.charAt(0);
+  try {
+    if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+      const seg = new Intl.Segmenter('ar', { granularity: 'grapheme' }).segment(s);
+      first = seg[Symbol.iterator]().next().value.segment;
+    } else { first = Array.from(s)[0]; }
+  } catch (e) { first = Array.from(s)[0]; }
+  return first.toUpperCase() || '?';
+};
 const fmtTime = ts => new Date(ts).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
 const fmtDay = ts => new Date(ts).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
 // فاصل اليوم زي الشاشات: النهاردة / امبارح / اسم اليوم / التاريخ.
@@ -332,7 +344,7 @@ const S = {
   chat: null, readUpTo: 0, readCursors, msgs: new Map(), win: new Map(), loaded: new Set(), byId: new Map(), peerPub: new Map(), shared: new Map(),
   pinnedByPeer: new Map(), pinnedMsgByPeer: new Map(),
   typingUntil: 0, typingFrom: null, typingActive: false, typingStopTimer: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], online: new Set(), connection: 'offline', historyBusy: new Set(), readBusy: new Set(), readAgain: new Set(), noMore: new Set(), chatOpenedAt: 0,
-  feed: [], feedMore: true, feedBusy: false, feedScope: 'all', feedSeq: 0, chatFilter: 'all', openComments: new Set(), profileUser: null, tab: 'chat',
+  feed: [], feedMore: true, feedBusy: false, feedLoaded: false, feedScope: 'all', feedSeq: 0, chatFilter: 'all', openComments: new Set(), profileUser: null, tab: 'chat',
   storyGroups: [], storyTimer: null, storyUi: null, mode: 'login', resetStep: 1, recording: false, pendingDelete: false,
 };
 
@@ -511,6 +523,9 @@ async function afterSignIn(user, password) {
     else return showUnlock('unlock');
   }
   await enterApp();
+  // لينك منشور اتفتح من برة: بعد الدخول نرجعله على طول بدل ما نسيبه في الفيد.
+  const nx = new URLSearchParams(location.search).get('next') || '';
+  if (/^\/p\/[0-9]+$/.test(nx)) { location.href = nx; return; }
   shareReelFlow();
 }
 /* ---------- بوابة التحية: أول فتح للحساب، أو تحية من الإدارة ---------- */
@@ -1871,8 +1886,9 @@ function renderFeed() {
   const box = $('#feed');
   if (!box) return;
   const view = feedView();
-  // أول تحميل: هيكل بحجم البطاقة بدل شاشة فاضية أو رسالة "مفيش منشورات" بتروح وتيجي.
-  if (!view.length && S.feedBusy && window.WaslaSkeleton) {
+  // الهيكل لأول تحميل بس. بعد أول رد، الفاضي بيبان برسالته مهما كان: الهيكل مابيفضلش على الشاشة.
+  const skeleton = !view.length && S.feedBusy && !S.feedLoaded && window.WaslaSkeleton;
+  if (skeleton) {
     box.innerHTML = window.WaslaSkeleton(3);
     $('#feedEmpty').classList.add('hidden');
     $('#feedMore').classList.add('hidden');
@@ -1888,19 +1904,15 @@ function renderFeed() {
   $('#feedMore').classList.toggle('hidden', !S.feedMore || view.length === 0);
   const end = $('#feedEnd');
   const empty = view.length === 0;
-  // خلص الجديد اللي لسه ماتفرجش عليه: رسالة النهاية بتقول كده، والفيد مابيبانش فاضي.
-  const allWatched = !S.feedMore && (S.watchedCount || 0) > 0;
   if (end) {
     // رسالة "خلصت الفيديوهات" مكانها الريلز بس، مش الاستكشاف.
     end.textContent = 'وصلت لآخر المنشورات هنا.';
     end.classList.toggle('hidden', S.feedMore || empty);
   }
-  $('#feedEmpty').classList.toggle('hidden', view.length > 0 || S.feedBusy);
+  $('#feedEmpty').classList.toggle('hidden', view.length > 0 || (S.feedBusy && !S.feedLoaded));
   $('#feedEmpty').textContent = S.feed.length && !view.length
     ? 'مفيش منشورات بالفلتر ده.'
     : (S.feedScope === 'following' ? 'لسه مفيش منشورات من الناس اللي بتتابعهم.' : 'لسه مفيش منشورات. كن أول واحد.');
-  // لما كل حاجة تكون اتفرجت عليها، الرسالة الفاضية مالهاش لازمة: صندوق "شوف اللي اتفرجت عليه" هو اللي بيظهر.
-  if (empty && allWatched) $('#feedEmpty').classList.add('hidden');
 }
 async function loadFeed(first) {
   if (S.feedBusy && !first) return;
@@ -1916,11 +1928,12 @@ async function loadFeed(first) {
     if (scope === 'following') q.push('scope=following');
     const r = await api('GET', '/api/feed' + (q.length ? '?' + q.join('&') : ''));
     if (seq !== S.feedSeq) return;  // the tab changed while this was loading
+    S.feedLoaded = true;
     if (first) S.feed = r.posts; else S.feed = S.feed.concat(r.posts);
     S.feedMore = r.posts.length === 15;
     if (typeof r.watched === 'number') S.watchedCount = r.watched;
     renderFeed();
-  } catch (e) { if (seq === S.feedSeq) toast(errText(e)); }
+  } catch (e) { if (seq === S.feedSeq) { S.feedLoaded = true; renderFeed(); toast(errText(e)); } }
   finally {
     if (seq === S.feedSeq) S.feedBusy = false;
     if (more) { more.disabled = false; more.textContent = 'منشورات أكتر'; }

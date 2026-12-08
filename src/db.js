@@ -417,6 +417,10 @@ function openDatabase(file) {
   // كود دخول الجروب السري: الأدمن بيشوفه وينسخه، وبيتغيّر أو يتقفل وقت ما يحب.
   if (!gcols.includes('join_code')) db.exec('ALTER TABLE chat_groups ADD COLUMN join_code TEXT');
   if (!gcols.includes('wallpaper_crop')) db.exec('ALTER TABLE chat_groups ADD COLUMN wallpaper_crop TEXT');
+  // صلاحيات المشرفين قابلة للإدارة؛ الافتراضيات تحفظ صلاحيات الإصدارات السابقة.
+  if (!gcols.includes('mod_add_members')) db.exec('ALTER TABLE chat_groups ADD COLUMN mod_add_members INTEGER NOT NULL DEFAULT 1');
+  if (!gcols.includes('mod_pin_messages')) db.exec('ALTER TABLE chat_groups ADD COLUMN mod_pin_messages INTEGER NOT NULL DEFAULT 1');
+  if (!gcols.includes('mod_delete_messages')) db.exec('ALTER TABLE chat_groups ADD COLUMN mod_delete_messages INTEGER NOT NULL DEFAULT 1');
   const gmcols = db.prepare('PRAGMA table_info(group_members)').all().map(c => c.name);
   if (!gmcols.includes('muted')) db.exec('ALTER TABLE group_members ADD COLUMN muted INTEGER NOT NULL DEFAULT 0');
   // الجروب السري: جروب عادي + كود دخول لمرة واحدة + منع رجوع. ومش بيتشمسح ابدا.
