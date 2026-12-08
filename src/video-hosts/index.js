@@ -88,8 +88,32 @@ async function upload(buffer, meta) {
   throw e;
 }
 
+// ملخص حصة الفيديو: أرقام مجمّعة بس (من غير أسماء حسابات ولا مفاتيح) عشان نعرف كام فيديو لسه بيسع.
+function usage() {
+  const list = rows();
+  const now = Date.now();
+  let used = 0, blocked = 0;
+  for (const r of list) {
+    used += Number(r.used_bytes) || 0;
+    if (Number(r.blocked_until) > now) blocked++;
+  }
+  const per = cap();
+  const memberLimit = limitFor(true);
+  const n = list.length;
+  return {
+    accounts: n,
+    usedBytes: used,
+    perAccountCapBytes: per,
+    totalCapBytes: per * n,
+    membersCapBytes: memberLimit * n,
+    blockedAccounts: blocked,
+    freeForMembersBytes: Math.max(0, memberLimit * n - used),
+  };
+}
+
 module.exports = {
   init,
+  usage,
   sync,
   upload,
   cap,

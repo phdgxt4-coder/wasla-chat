@@ -641,7 +641,10 @@ app.get('/healthz', async (req, res) => {
         bkState = { at: b.at, files: b.files.map(f => f.file), uploaded: b.uploaded.map(u => u.name), skipped: b.skipped || null, error: b.error || null, dbBytes, uploadsTarBytes: upBytes, uploadsRawBytes: b.uploadsRawBytes ?? null };
       }
     } catch (_) {}
-    return res.json({ ok: true, build: BUILD, mail: mailState, backup: bkState });
+    // حصة الفيديو (كلاوديناري): أرقام مجمّعة بس — كام حساب، وكام مستخدم، وكام بايت لسه فاضي.
+    let vidState = null;
+    try { vidState = videoHosts.usage(); } catch (_) {}
+    return res.json({ ok: true, build: BUILD, mail: mailState, backup: bkState, video: vidState });
   }
   const me = currentUser(req);
   if (!me) return res.status(401).json({ error: 'not_signed_in' });
