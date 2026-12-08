@@ -21,14 +21,20 @@
     var POLL = 60000, startedAt = Date.now();
     var seen = null, reloadedFor = null, count = 0, pending = null;
     try { reloadedFor = sessionStorage.getItem('wasla-reloaded-for'); count = Number(sessionStorage.getItem('wasla-reload-count')) || 0; } catch (e) {}
+    // "مشغول" يعني فيه حاجة بتضيع لو الصفحة اتحدّثت: نص مكتوب مش مبعوت، أو ريل شغال، أو رفع جارٍ.
+    // مجرد إن المؤشر واقف في خانة فاضية مش سبب كفاية، وإلا الصفحة ما بتتحدّثش أبدًا.
     function busy() {
       try {
-        var a = document.activeElement;
-        if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable)) return true;
-        if (document.querySelector('textarea:focus,input:focus,[contenteditable="true"]:focus')) return true;
+        var a = document.activeElement, typing = false;
+        if (a) {
+          if (a.isContentEditable) typing = !!(a.textContent || '').trim();
+          else if (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|search|url|email|tel|password)$/i.test(a.type || 'text'))) typing = !!(a.value || '').trim();
+        }
+        if (typing) return true;
         var vids = document.getElementsByTagName('video');
         for (var i = 0; i < vids.length; i++) { var v = vids[i]; if (!v.paused && !v.ended && v.currentTime > 0.5) return true; }
-        if (document.querySelector('.recording,.uploading,.cp-uploading')) return true;
+        var ups = document.querySelectorAll('.recording,.uploading,.cp-uploading');
+        for (var k = 0; k < ups.length; k++) { var e2 = ups[k]; if (e2.offsetParent !== null || e2.getClientRects().length) return true; }
       } catch (e) {}
       return false;
     }
