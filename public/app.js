@@ -511,6 +511,9 @@ async function afterSignIn(user, password) {
     else return showUnlock('unlock');
   }
   await enterApp();
+  // لينك منشور اتفتح من برة: بعد الدخول نرجعله على طول بدل ما نسيبه في الفيد.
+  const nx = new URLSearchParams(location.search).get('next') || '';
+  if (/^\/p\/[0-9]+$/.test(nx)) { location.href = nx; return; }
   shareReelFlow();
 }
 /* ---------- بوابة التحية: أول فتح للحساب، أو تحية من الإدارة ---------- */
