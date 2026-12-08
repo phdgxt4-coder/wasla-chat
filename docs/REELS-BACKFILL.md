@@ -224,3 +224,38 @@ The resolver is a third-party service used for a **one-time backfill only**. It 
 the product: no page, no endpoint, no cron job may call it, and nothing in the app depends on it
 being up. If it disappears tomorrow, the site keeps working exactly as it does now; the only
 thing lost is the ability to import old TikTok links, which is a one-time job by definition.
+
+---
+
+## 12. How one reel looks right on a phone and on a tablet
+
+There is one file per reel. There is no phone version and no tablet version, and there does not
+need to be. Two things do the work: the crop takes TikTok's padding out before upload, and the
+player fits the whole picture at its true shape wherever it is shown.
+
+**The crop.** Some of these videos come padded: the real picture sits inside a taller or wider
+canvas with black bands around it. The bands are pixels, so no player can remove them. Steps 4
+and 5 find them and cut them off, and the file that gets uploaded holds only the picture, at the
+picture's own shape. Everything after that can trust the file's dimensions to be the shape of
+the video itself.
+
+**The player.** Every reel is drawn with `object-fit: contain`, so the whole frame is always
+inside the screen, at its true shape, never blown up to fill the screen and never trimmed at the
+edges. Whatever space is left over is filled with a blurred, muted, looping copy of the same
+video placed behind it, so the leftover reads as part of the picture instead of two dead black
+bands. A vertical clip on a wide screen gets the backdrop at its sides; a landscape clip on a
+tall phone gets it above and below; a clip whose shape already matches the screen gets no
+backdrop at all and fills it edge to edge.
+
+**Why one file and not two.** A second encode per screen size would double the storage, drift
+apart from the first copy as soon as either is touched, and still be wrong on the next device
+that shows up. Fitting the whole picture and filling the rest is one rule that holds on every
+screen from a phone to a tablet, with no per-device work and nothing to keep in sync.
+
+**The check.** Every reel is checked at two sizes, 390x844 for a phone and 768x1024 for a
+tablet, once with a vertical clip and once with a landscape one. For each, the numbers that have
+to be recorded are the source dimensions, the rendered box, the computed scale, the size the
+picture is actually drawn at, and whether the whole source width is visible. Nothing is cropped
+and nothing is cut off at the edges if the drawn size equals source x scale and both drawn
+dimensions fit inside the box. The leftover shows up as backdrop, and the screenshots have to
+show it that way too.
