@@ -1383,3 +1383,6 @@ html[data-theme="emerald"] { --muted: #41584C; --faint: #3C5145; }
 html[data-theme="rose"] { --muted: #6B474B; --faint: #5E3E42; --gold: #B0243C; --accent: #B0243C; }
 .ws-av, .stories-shell .ws-av { background-color: #15803D; }
 .avatar[style*="background"] { color: #fff; }
+
+/* «إنشاء قصة» كان أبيض على مربع فاتح في الأوضاع الفاتحة؛ لون النص بيتبع الوضع. */
+.ws-add b { color: var(--ink); }
