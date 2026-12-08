@@ -3269,8 +3269,19 @@ async function openSettings() {
   showTab('settings');
   $('#warn').classList.add('hidden');
   resetWarn();
-  $('#acctName').textContent = atUser(S.me);
-  $('#setAv').textContent = (S.me || '?').slice(0, 1).toUpperCase();
+  const setAvEl = $('#setAv');
+  $('#acctName').textContent = S.meName || atUser(S.me);
+  if (setAvEl) setAvEl.textContent = (S.meName || S.me || '?').slice(0, 1).toUpperCase();
+  // الاسم والصورة من البروفايل نفسه، عشان الكارت مايفضلش فاضي لو /api/account اتأخر.
+  try {
+    const pf = await api('GET', '/api/profile/' + encodeURIComponent(S.me));
+    const pr = (pf && pf.profile) || {};
+    if (pr.name) { S.meName = pr.name; $('#acctName').textContent = pr.name; }
+    if (pr.avatar && setAvEl) {
+      setAvEl.textContent = '';
+      setAvEl.style.background = "url('" + String(pr.avatar).replace(/'/g, '%27') + "') center/cover";
+    }
+  } catch (e) { /* الاسم من الجلسة كفاية */ }
   try {
     const a = await api('GET', '/api/account');
     S.meEmail = a.emailLinked;
@@ -3805,7 +3816,7 @@ function wire() {
   });
   const savedOpenBtn = $('#savedOpen'); if (savedOpenBtn) savedOpenBtn.onclick = openSaved;
   // الإعدادات (ومعاها تسجيل الخروج وحذف الحساب) كانت موجودة في الصفحة بس مفيش طريق ليها.
-  const openSetBtn = $('#openSettings'); if (openSetBtn) openSetBtn.onclick = () => showTab('settings');
+  const openSetBtn = $('#openSettings'); if (openSetBtn) openSetBtn.onclick = () => openSettings();
   const savedBackBtn = $('#savedBack'); if (savedBackBtn) savedBackBtn.onclick = () => $('#savedScreen').classList.add('hidden');
   const ngBtn = $('#ngGo'); if (ngBtn) ngBtn.onclick = submitNameGate;
   $('#authForm').addEventListener('submit', submitAuth);
