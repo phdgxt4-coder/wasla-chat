@@ -1977,21 +1977,6 @@ const POST_PLAYER_CSS = '.plr{position:relative;margin:12px 0 0;border-radius:12
   '.plr-seek{flex:1;height:4px;border-radius:99px;background:rgba(255,255,255,.26);position:relative;cursor:pointer}' +
   '.plr-seek i{position:absolute;top:0;bottom:0;left:0;width:0;background:#2dd4bf;border-radius:99px}' +
   '.plr-seek::after{content:"";position:absolute;top:-8px;bottom:-8px;left:0;right:0}';
-const POST_PLAYER_JS = '(function(){' +
-  'function fmt(s){s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}' +
-  'var all=document.querySelectorAll(".plr");' +
-  'for(var i=0;i<all.length;i++){(function(w){' +
-  'var v=w.querySelector("video"),big=w.querySelector(".plr-big"),play=w.querySelector(".plr-play"),tm=w.querySelector(".plr-time"),sk=w.querySelector(".plr-seek"),fi=sk.querySelector("i"),mu=w.querySelector(".plr-mute"),fs=w.querySelector(".plr-fs");' +
-  'function sync(){var d=v.duration||0;fi.style.width=(d?(v.currentTime/d*100):0)+"%";tm.textContent=fmt(v.currentTime)+" / "+fmt(d);w.classList.toggle("playing",!v.paused);play.textContent=v.paused?"\\u25B6":"\\u275A\\u275A";}' +
-  'function toggle(){if(v.paused){var q=v.play();if(q&&q.catch)q.catch(function(){});}else{v.pause();}}' +
-  'big.onclick=toggle;play.onclick=toggle;v.onclick=toggle;' +
-  'v.addEventListener("timeupdate",sync);v.addEventListener("loadedmetadata",sync);v.addEventListener("play",sync);v.addEventListener("pause",sync);' +
-  'sk.onclick=function(e){var r=sk.getBoundingClientRect();var x=(e.clientX-r.left)/r.width;if(v.duration)v.currentTime=Math.min(v.duration,Math.max(0,x*v.duration));};' +
-  'mu.onclick=function(){v.muted=!v.muted;mu.textContent=v.muted?"\\uD83D\\uDD07":"\\uD83D\\uDD0A";};' +
-  'fs.onclick=function(){if(document.fullscreenElement){document.exitFullscreen();}else if(w.requestFullscreen){w.requestFullscreen();}};' +
-  'sync();})(all[i]);}' +
-  '})();';
-
 // صفحة منشور قابلة للمشاركة: عرض للقراءة فقط للأعضاء، وبتدعم فتح اللينك من برة التطبيق.
 app.get('/p/:id', (req, res) => {
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2015,7 +2000,7 @@ app.get('/p/:id', (req, res) => {
     POST_PLAYER_CSS +
     '.btn{display:inline-block;background:#2DD4BF;color:#062B27;font-weight:700;text-decoration:none;padding:10px 18px;border-radius:999px}' +
     '</style></head><body><main><h1>وصلة</h1>' + inner +
-    '<p class="meta"><a href="/">افتح وصلة</a></p></main><script>' + POST_PLAYER_JS + '</script></body></html>'
+    '<p class="meta"><a href="/">افتح وصلة</a></p></main><script src="/post-player.js" defer></script></body></html>'
   );
   const id = validId(req.params.id);
   const exists = id && db.get('SELECT 1 AS x FROM posts WHERE id = ?', id);
