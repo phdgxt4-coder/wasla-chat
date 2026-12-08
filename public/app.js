@@ -1128,12 +1128,28 @@ async function loadContacts() {
   } catch (e) { /* offline: the list stays as it was */ }
 }
 
+const PREVIEW_LABEL = { photo: 'صورة', voice: 'رسالة صوتية', reel: 'فيديو' };
+// رسالة صورة بتيجي من السيرفر نصها معرّف ملف طويل (hex). ده مش كلام يظهر في القايمة.
+function isBareId(s) { return /^[0-9a-f]{16,}$/i.test(String(s || '').replace(/^\.\.\./, '').trim()); }
+// لينك لوحده مش معاينة: بدل ما القايمة توري عنوان طويل أو توكن، نكتب نوعه.
+function linkLabel(t) {
+  let u;
+  try { u = new URL(t); } catch (e) { return null; }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+  if (u.host === location.host && /^\/p\//.test(u.pathname)) return 'منشور';
+  if (u.host === location.host && /^\/reels?\/?/.test(u.pathname)) return 'ريل';
+  return 'رابط';
+}
 function previewOf(c) {
   if (!c.last) return 'ابدأ أول رسالة';
-  if (c.last.kind === 'voice') return 'رسالة صوتية';
-  if (c.last.kind === 'reel') return 'فيديو';
-  if (c.last.enc) return c.lastDec || 'رسالة مشفرة';
-  return c.last.text;
+  const label = PREVIEW_LABEL[c.last.kind];
+  if (label) return label;
+  const t = c.last.enc ? c.lastDec : c.last.text;
+  if (!t) return c.last.enc ? 'رسالة مشفرة' : 'رسالة';
+  const link = linkLabel(t);
+  if (link) return link;
+  if (isBareId(t)) return 'رسالة';
+  return t;
 }
 // Keeps the contact preview in step with the newest message (decrypted text when encrypted).
 function setLast(peer, m) {
