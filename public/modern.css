@@ -406,3 +406,6 @@ html[data-theme] body #app .tabbar .plus-btn:active svg{transform:scale(.9)}
   html[data-theme] body .sheet-card{max-height:96vh}
   html[data-theme] body .cp-body{padding-block:8px}
 }
+
+/* صف فلاتر الاستكشاف: خمس شيب مش بيسدوا عرض الموبايل، فبدل ما آخر واحدة تتقطع عند حرف الشاشة بيلتفوا على سطر تاني. */
+html[data-theme] body .ex-filters{flex-wrap:wrap;overflow:visible}
