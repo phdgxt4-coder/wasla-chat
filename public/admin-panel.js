@@ -3,7 +3,13 @@
   // التوكن ممكن يكون فيه شرطة أو underscore: لو شيلناه من غير ما نرمّزه، طلبات اللوحة كلها بتروح 404.
   var TOK = decodeURIComponent(location.pathname.split('/')[2] || '').replace(/[^a-zA-Z0-9_-]/g, '');
   var api = function (p, opt) {
-    return fetch('/a/' + TOK + '/api' + p, Object.assign({ credentials: 'same-origin' }, opt || {}))
+    var o = Object.assign({ credentials: 'same-origin' }, opt || {});
+    // أي طلب فيه جسم لازم يعلن إنه JSON، وإلا السيرفر مبيفسّرهوش وبيشوف جسم فاضي
+    // (ده اللي كان بيخلي «ابعت التحية» يرجع 400 من غير ما يوصل النص ولا التأكيد).
+    if (typeof o.body === 'string' && o.body) {
+      o.headers = Object.assign({ 'content-type': 'application/json' }, o.headers || {});
+    }
+    return fetch('/a/' + TOK + '/api' + p, o)
       .then(function (r) { return r.json().then(function (d) { return { s: r.status, d: d }; }); });
   };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -349,7 +355,11 @@
       if (!confirm('ابعت التحية لـ ' + who + '؟' + String.fromCharCode(10, 10) + 'كل واحد فيهم مش هيقدر يدخل التطبيق غير لما يسمع المقطع كامل.')) return;
       $('gMsg').textContent = 'بنبعت…';
       api('/greeting/send', { method: 'POST', body: JSON.stringify(Object.assign({ confirm: true }, body)) }).then(function (y) {
-        if (y.s !== 200) { $('gMsg').textContent = 'مش اتبعت (' + y.s + ')'; return; }
+        if (y.s !== 200) {
+          var why = { not_confirmed: 'الطلب وصل من غير تأكيد — اعمل تحديث للصفحة وجرب تاني', no_recipients: 'مفيش مستلمين مطابقين للاختيار' }[y.d && y.d.error] || '';
+          $('gMsg').textContent = 'مش اتبعت (' + y.s + ')' + (why ? ' — ' + why : '');
+          return;
+        }
         $('gMsg').textContent = 'اتبعتت لـ ' + y.d.sent + ' حساب. الإرسال رقم ' + y.d.sendId;
         greetSends(); greetList();
       });
