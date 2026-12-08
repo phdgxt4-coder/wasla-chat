@@ -1386,3 +1386,14 @@ html[data-theme="rose"] { --muted: #6B474B; --faint: #5E3E42; --gold: #B0243C; -
 
 /* «إنشاء قصة» كان أبيض على مربع فاتح في الأوضاع الفاتحة؛ لون النص بيتبع الوضع. */
 .ws-add b { color: var(--ink); }
+
+/* شريط التبويب السفلي كان لونه كحلي ثابت في كل الأوضاع، فبيبان غامق على الأوضاع الفاتحة. */
+html[data-theme="light"] .tabbar,
+html[data-theme="emerald"] .tabbar,
+html[data-theme="rose"] .tabbar { background: var(--card); border-color: var(--line); }
+html[data-theme="light"] .tabbar button,
+html[data-theme="emerald"] .tabbar button,
+html[data-theme="rose"] .tabbar button { color: var(--muted); }
+html[data-theme="light"] .tabbar button.on,
+html[data-theme="emerald"] .tabbar button.on,
+html[data-theme="rose"] .tabbar button.on { color: var(--accent); }
