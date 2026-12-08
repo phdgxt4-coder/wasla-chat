@@ -176,7 +176,7 @@ button { touch-action: manipulation; }
 .composer .input:focus-within { border-color: var(--accent); }
 .mic, .send { width: 48px; height: 48px; min-width: 48px; min-height: 48px; box-shadow: none; transition: transform .15s,filter .15s; }
 .mic:hover, .send:hover { filter: brightness(1.08); }
-#photoBtn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+#attachBtn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
 
 /* Feed, stories, profile and account settings. */
 .post-wrap { width: min(100%, 820px); margin-inline: auto; padding: 14px clamp(12px,2vw,22px) calc(22px + env(safe-area-inset-bottom)); gap: 15px; }
@@ -229,7 +229,7 @@ button { touch-action: manipulation; }
   .composer { min-height: 64px; gap: 6px; padding-inline: 8px; }
   .composer .input { min-height: 46px; padding-inline: 11px; }
   .mic, .send { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
-  #photoBtn { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
+  #attachBtn { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
   .post-wrap { padding-inline: 10px; }
   .prof-head { padding-inline: 13px; gap: 10px; }
   .prof-av { width: 86px; height: 86px; }
@@ -246,7 +246,7 @@ button { touch-action: manipulation; }
   .topbar { gap: 7px; }
   .icon-btn { width: 42px; height: 42px; min-width: 42px; min-height: 42px; }
   .composer { gap: 5px; }
-  #photoBtn { width: 38px; height: 38px; min-width: 38px; min-height: 38px; }
+  #attachBtn { width: 38px; height: 38px; min-width: 38px; min-height: 38px; }
   .mic, .send { width: 42px; height: 42px; min-width: 42px; min-height: 42px; }
   .prof-actions { gap: 6px; }
   .prof-actions .mini, .prof-actions label { padding-inline: 10px; font-size: .84rem; }
@@ -467,7 +467,7 @@ body {
 #chatCol .composer .input:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(23,111,99,.09); }
 #chatCol .mic, #chatCol .send { width: 46px; height: 46px; min-width: 46px; min-height: 46px; box-shadow: none; }
 #chatCol .mic { background: #e8efea; color: #315c50; }
-#chatCol #photoBtn { background: #f5f3ee; color: #466055; }
+#chatCol #attachBtn { background: #f5f3ee; color: #466055; }
 #chatCol .send { background: var(--accent); color: #fff; }
 #chatCol .typing-dots { border-color: var(--line); background: #fffdf9; }
 #chatCol .typing-dots span { background: #8da299; }
@@ -602,7 +602,7 @@ body {
   #chatCol .composer { min-height: 62px; gap: 6px; padding: 7px 8px calc(7px + env(safe-area-inset-bottom)); }
   #chatCol .composer .input { min-height: 44px; padding-inline: 10px; }
   #chatCol .mic, #chatCol .send { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
-  #chatCol #photoBtn { width: 38px; height: 38px; min-width: 38px; min-height: 38px; }
+  #chatCol #attachBtn { width: 38px; height: 38px; min-width: 38px; min-height: 38px; }
   #paneFeed .feed-tabs { justify-content: stretch; gap: 7px; padding: 9px 12px; }
   #paneFeed .feed-tabs button { flex: 1; min-width: 0; min-height: 38px; padding-inline: 9px; font-size: .84rem; }
   #paneFeed .post-wrap { gap: 13px; padding: 6px 12px calc(18px + env(safe-area-inset-bottom)); }
@@ -792,7 +792,7 @@ html[data-theme="dark"] #chatCol .h-text b { color: var(--ink); }
 html[data-theme="dark"] #chatCol #peerState { color: var(--accent); }
 html[data-theme="dark"] #chatCol .back,
 html[data-theme="dark"] #chatCol .timer-btn,
-html[data-theme="dark"] #chatCol #photoBtn { border-color: var(--line); background: var(--surface-raised); color: var(--accent); }
+html[data-theme="dark"] #chatCol #attachBtn { border-color: var(--line); background: var(--surface-raised); color: var(--accent); }
 html[data-theme="dark"] #chatCol .timer-menu { border-color: var(--line); background: var(--card); box-shadow: var(--shadow-card); }
 html[data-theme="dark"] #chatCol .timer-menu button { color: var(--ink); }
 html[data-theme="dark"] #chatCol .timer-menu button[aria-checked="true"] { background: var(--surface-selected); color: var(--accent); }

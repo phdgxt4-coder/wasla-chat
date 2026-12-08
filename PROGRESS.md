@@ -1,6 +1,6 @@
 # حالة الشغل على وصلة (Wasla)
 
-آخر تحديث: 2026-12-07 23:41 (توقيت القاهرة)
+آخر تحديث: 2026-12-08 22:42 (توقيت القاهرة)
 البناء اللايف المُتحقّق عند بدء دفعة الإصلاح: `d8ff185a4e30` (تم التحقق منه عبر `/healthz`)
 الاختبارات الحالية: `node test/e2e.mjs` ينجح بالكامل، و`node test/security-fixes.mjs && npm test` انتهى برمز خروج 0. تغييرات الجولة محصورة في الاختبارات والتوثيق، بلا تعديل لمنطق الإنتاج. تم جلب أحدث `origin/main` وإعادة تأسيس `main` عليه بنجاح.
 
@@ -706,3 +706,12 @@
 - 2026-12-08: reels player never crops. Every clip is object-fit:contain at its true shape with a blurred muted copy of itself behind the bands; the aspect threshold is gone. Verified with numbers at 390 and 768 on a 576x1024 and a 1024x576 clip. Commit b70be2b.
 - 2026-12-08: bulk reel backfill started. 11 published as amr (posts 278-288) from the first 12 prepared files; one 18 MB file failed with 502 video_upload_failed and stays in the list. Entries are removed from public/tiktok-reels.json as each post verifies.
 - 2026-12-08: CI green again. The reels progress-bar test now asserts the relationship (bar bottom equals nav height, caption above it) instead of a hardcoded px, and the video-host quota is off the public /healthz response and only in the owner diag. Suite: all security checks passed.
+
+
+### 2026-12-08 22:42 Cairo: إصلاحات استعادة الشات قبل النشر
+- دمج سجل المحادثة يحافظ على الصفحات الأقدم، والرسائل الواردة أثناء جلب التاريخ، والرسائل التي لم يصل تأكيدها، مع اعتماد نسخة الخادم عند تكرار المعرّف أو `cid`.
+- علامة القراءة لا تتقدم إلا للمحادثة المفتوحة والمرئية وعند آخر الرسائل؛ إذا وصلت رسالة أخرى أثناء طلب القراءة، يعاد الطلب بعد انتهائه.
+- بعد عودة WebSocket، تعاد محاولة الرسائل غير المؤكدة مرة واحدة من دون تكرار عناصر طابور الإرسال. إعادة إرسال صورة محفوظة بالـ`cid` نفسه تعيد التأكيد المحفوظ حتى لو كان ملفها مرتبطًا بالفعل، وحتى لو حُذفت الرسالة التي اقتبستها لاحقًا.
+- أزيل زر الصورة المكرر وبقي زر مرفقات واحد، مع قواعد لمس متجاوبة للهاتف والتابلت وتحديث كاش Service Worker إلى `wasla-v43`.
+- التحقق بعد إعادة تأسيس `main` على `origin/main` عند `25dc368`: اختبارات الشات المستهدفة نجحت، وفحوص صياغة JavaScript و`git diff --check` نجحت، ثم انتهت مجموعة `npm test` كاملة برمز خروج 0. يتضمن اختبار الخادم إعادة إرسال صورة بعد حذف الرسالة المقتبسة.
+- حالة النشر ستُسجل بعد التحقق من نسخة الإنتاج.

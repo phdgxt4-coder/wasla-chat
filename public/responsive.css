@@ -9,7 +9,7 @@
 @media (max-width: 1279px) {
   .icon-btn,
   #app .icon-btn,
-  #photoBtn,
+  #attachBtn,
   .mic,
   .send {
     min-width: var(--touch, 44px) !important;
