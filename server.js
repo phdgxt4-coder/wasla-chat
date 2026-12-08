@@ -1996,8 +1996,8 @@ app.get('/p/:id', (req, res) => {
   if (p.audio) media += '<audio controls preload="metadata" src="' + esc(p.audio.url) + '"></audio>';
   const who = (p.author && (p.author.name || p.author.username)) || 'مستخدم';
   const handle = p.author && p.author.username ? '@' + p.author.username : '';
-  const when = p.ts ? new Date(p.ts).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' }) : '';
-  const inner = '<div class="card"><p class="who">' + esc(who) + (handle ? ' · ' + esc(handle) : '') + '</p>' +
+  const when = p.ts ? new Date(p.ts).toLocaleString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' }) : '';
+  const inner = '<div class="card"><p class="who">' + esc(who) + (handle ? ' · <span dir="ltr">' + esc(handle) + '</span>' : '') + '</p>' +
     (p.body ? '<p class="txt">' + esc(p.body) + '</p>' : '') + media +
     '<p class="ts">' + esc(when) + ' · ' + Number(p.likes || 0) + ' إعجاب · ' + Number(p.comments || 0) + ' تعليق</p></div>';
   page('منشور', inner, 200);
