@@ -326,7 +326,7 @@ const idb = {
 const readCursors = window.WaslaReadCursors.create();
 const S = {
   me: null, meKeys: null, timers: new Map(), ctx: null, priv: null, contacts: [], contactInfo: new Map(),
-  chat: null, readUpTo: 0, readCursors, msgs: new Map(), loaded: new Set(), byId: new Map(), peerPub: new Map(), shared: new Map(),
+  chat: null, readUpTo: 0, readCursors, msgs: new Map(), win: new Map(), loaded: new Set(), byId: new Map(), peerPub: new Map(), shared: new Map(),
   pinnedByPeer: new Map(), pinnedMsgByPeer: new Map(),
   typingUntil: 0, typingFrom: null, typingActive: false, typingStopTimer: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], online: new Set(), connection: 'offline', historyBusy: new Set(), noMore: new Set(), chatOpenedAt: 0,
   feed: [], feedMore: true, feedBusy: false, feedScope: 'all', feedSeq: 0, chatFilter: 'all', openComments: new Set(), profileUser: null,
@@ -1175,6 +1175,7 @@ function openChat(peer) {
   S.chat = peer;
   S.readUpTo = S.readCursors.get(peer);
   S.chatOpenedAt = Date.now();
+  S.win.delete(peer);
   S.typingUntil = 0;
   const info = S.contactInfo.get(peer);
   if (info) info.unread = 0;
@@ -1271,6 +1272,7 @@ async function loadOlder(peer) {
     const now = S.msgs.get(peer) || [];
     S.msgs.set(peer, got.concat(now));
     for (const x of got) S.byId.set(x.id, x);
+    S.win.set(peer, (S.win.get(peer) || WaslaChatRows.WINDOW) + got.length);
     if (S.chat === peer) {
       renderMessages(false);
       box.scrollTop = box.scrollHeight - prevH + prevTop;
@@ -1284,7 +1286,31 @@ function onMsgsScroll() {
   if (!box || !S.chat) return;
   if (Date.now() - S.chatOpenedAt < 800) return;
   if (box.scrollTop > 80) return;
+  const all = S.msgs.get(S.chat) || [];
+  if ((S.win.get(S.chat) || WaslaChatRows.WINDOW) < all.length) { revealOlderRows(); return; }
   loadOlder(S.chat);
+}
+
+// Draws a few more of the rows we already have, before asking the server for older ones.
+function revealOlderRows() {
+  const box = $('#msgs');
+  const all = S.msgs.get(S.chat) || [];
+  const prevH = box.scrollHeight, prevTop = box.scrollTop;
+  S.win.set(S.chat, Math.min(all.length, (S.win.get(S.chat) || WaslaChatRows.WINDOW) + WaslaChatRows.STEP));
+  renderMessages(false);
+  box.scrollTop = box.scrollHeight - prevH + prevTop;
+}
+
+// The row for a message, drawn first if it is older than the rows currently shown.
+function rowForMsg(id) {
+  const found = document.querySelector('[data-mid="' + id + '"]');
+  if (found || !S.chat) return found;
+  const all = S.msgs.get(S.chat) || [];
+  const idx = all.findIndex(m => m.id === id);
+  if (idx < 0) return null;
+  S.win.set(S.chat, Math.max(S.win.get(S.chat) || 0, all.length - idx));
+  renderMessages(false);
+  return document.querySelector('[data-mid="' + id + '"]');
 }
 
 async function markChatViewed(peer) {
@@ -1401,9 +1427,11 @@ function patchMsgById(id) {
 function renderMessages(scrollEnd) {
   const box = $('#msgs');
   if (!S.chat) return;
-  const list = S.msgs.get(S.chat) || [];
+  const all = S.msgs.get(S.chat) || [];
+  const list = all.slice(WaslaChatRows.windowStart(all.length, S.win.get(S.chat) || WaslaChatRows.WINDOW));
   S.daySep = new Set();
-  let prevDay = null;
+  // The day before the first drawn row decides whether that row gets a day label.
+  let prevDay = list.length < all.length ? new Date(all[all.length - list.length - 1].ts).toDateString() : null;
   for (const m of list) {
     const d = new Date(m.ts).toDateString();
     if (d !== prevDay) S.daySep.add(m.key || ('m' + m.id));
@@ -2693,7 +2721,7 @@ function renderPinBar() {
     el('button', { type: 'button', class: 'pin-x', text: '✕', 'aria-label': 'اخفاء شريط التثبيت', onclick: e => { e.stopPropagation(); bar.classList.add('hidden'); } }),
   );
   bar.onclick = () => {
-    const node = document.querySelector('[data-mid="' + id + '"]');
+    const node = rowForMsg(id);
     if (node) node.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 }
