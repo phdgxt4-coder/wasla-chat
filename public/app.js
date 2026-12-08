@@ -1677,7 +1677,8 @@ function postAudioPlayer(a, p) {
   const vb = el('button', { class: 'v-sk', type: 'button', 'aria-label': 'رجوع ١٠ ثواني', text: '-10', onclick: skip(-10) });
   const vf = el('button', { class: 'v-sk', type: 'button', 'aria-label': 'تقديم ١٠ ثواني', text: '+10', onclick: skip(10) });
   const wrap = el('div', { class: 'voice post-audio' }, [playBtn, vb, barBox, vf, dur]);
-  audio.addEventListener('timeupdate', () => { const L = len(); paint(L ? audio.currentTime / L : 0); dur.textContent = fmtDur(audio.currentTime) + ' / ' + fmtDur(L); });
+  // المدة اللي بنعرضها هي مدة السيرفر: المتصفح بيبلّغ مدة ناقصة أول ما الملف لسه بيحمّل، فالشريط كان بيوري 0:06 بدل 0:21.
+  audio.addEventListener('timeupdate', () => { const L = total || len(); paint(L ? audio.currentTime / L : 0); dur.textContent = fmtDur(audio.currentTime) + ' / ' + fmtDur(L); });
   audio.addEventListener('ended', () => { playBtn.classList.remove('playing'); audio.currentTime = 0; paint(0); dur.textContent = fmtDur(total); });
   audio.addEventListener('loadedmetadata', () => { if (!total && isFinite(audio.duration)) dur.textContent = fmtDur(audio.duration); });
   playBtn.addEventListener('click', async () => {
