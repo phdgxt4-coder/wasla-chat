@@ -1466,14 +1466,16 @@ app.delete('/api/stories/:id', requireUser, (req, res) => {
 // بوست الفيديو اللي لينكه مش فيديو (ملف صوت اتحمّل بالغلط وقت الاستيراد) مايظهرش في أي قايمة.
 // مفيش حاجة بتتمسح: الصف بيفضل مكانه وبيظهر تاني أول ما اللينك يتصلح.
 const PLAYABLE_VIDEO = "(p.kind <> 'video' OR p.video_url LIKE '%.mp4' OR p.video_url LIKE '%.m4v' OR p.video_url LIKE '%.mov' OR p.video_url LIKE '%.webm')";
-const FEED_SQL = `SELECT p.id, p.user_id, p.kind, p.body, p.file, p.photo_w AS pw, p.photo_h AS ph, p.video_url, p.video_host, p.shares, p.created_at, u.username, u.name, u.avatar, p.music_start AS mstart, p.music_len AS mlen,
+const FEED_SQL = `SELECT p.id, p.user_id, p.kind, p.body, p.file, p.photo_w AS pw, p.photo_h AS ph, p.video_url, p.video_host, p.audio_dur AS adur, p.shares, p.created_at, u.username, u.name, u.avatar, p.music_start AS mstart, p.music_len AS mlen,
   m.id AS mid, m.title AS mtitle, m.artist AS martist, m.lyrics AS mlyrics,
   (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id) AS likes,
   (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id AND l.user_id = ?) AS liked,
   (SELECT COUNT(*) FROM post_comments c WHERE c.post_id = p.id) AS comments
   FROM posts p JOIN users u ON u.id = p.user_id LEFT JOIN music_tracks m ON m.id = p.music_track_id AND m.active = 1`;
 const viewPost = (r, meId) => ({
-  video: r.video_url || null,
+  // المنشور الصوتي بيستخدم نفس عمود رابط الميديا، والمدة في audio_dur.
+  audio: r.kind === 'audio' && r.video_url ? { url: r.video_url, dur: Number(r.adur) || 0 } : null,
+  video: r.kind === 'video' ? (r.video_url || null) : null,
   videoHost: r.video_host || null,
   id: r.id, kind: r.kind, body: r.body, photo: photoUrl(r.file), photoW: r.pw || null, photoH: r.ph || null, ts: r.created_at,
   author: { ...userBrief(r), following: isFollowing(meId, r.user_id) },
@@ -1778,6 +1780,35 @@ app.post('/api/posts/video', requireUser, rawVideo, async (req, res) => {
   const info = db.run("INSERT INTO posts (user_id, kind, body, file, video_url, video_host, surface, created_at, music_track_id, music_start, music_len, source_handle, source_video_id, source_batch) VALUES (?, 'video', ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", req.me.id, caption || '', up.url, up.provider, surface, Date.now(), musicId, clip.start, clip.len, srcHandle || null, srcId || null, srcBatch || null);
   postTags.saveTags(db, Number(info.lastInsertRowid), caption || '');
   if (chunkIdParam) chunkDrop(chunkIdParam);
+  res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
+});
+
+// ---------- منشور صوتي: تسجيل أو ملف صوتي بيظهر لكل الناس في الفيد والبروفايل ----------
+// نفس مستضيف الفيديو (Cloudinary) بيشيل الصوت، والحد 10 ميجا / 5 دقايق.
+const rawAudio = express.raw({ type: ['audio/mp4', 'audio/mpeg', 'audio/webm', 'audio/ogg', 'application/octet-stream'], limit: '12mb' });
+app.post('/api/posts/audio', requireUser, rawAudio, async (req, res) => {
+  const key = 'aud:' + req.me.id;
+  if (postLimiterFor(req.me).blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const buf = req.body;
+  if (!Buffer.isBuffer(buf) || buf.length < 1024) return res.status(400).json({ error: 'bad_audio' });
+  if (buf.length > 10 * 1024 * 1024) return res.status(413).json({ error: 'too_large' });
+  const dur = Math.round(Number(req.query.dur) || 0);
+  if (!dur || dur < 1 || dur > 300) return res.status(400).json({ error: 'bad_duration' });
+  const caption = cleanBody(typeof req.query.caption === 'string' ? req.query.caption : '', 200);
+  if (caption === null) return res.status(400).json({ error: 'bad_text' });
+  const ct = String(req.get('content-type') || '').toLowerCase();
+  const mime = ct.includes('mpeg') ? 'audio/mpeg' : ct.includes('webm') ? 'audio/webm' : ct.includes('ogg') ? 'audio/ogg' : 'audio/mp4';
+  let up;
+  try {
+    up = await videoHosts.upload(buf, { mimetype: mime, filename: 'audio-' + Date.now() + (mime === 'audio/mpeg' ? '.mp3' : '.m4a') });
+  } catch (e) {
+    if (e && e.code === 'no_video_host') return res.status(503).json({ error: 'video_host_missing' });
+    log('audio upload failed: ' + ((e && (e.detail || e.message)) || 'unknown'));
+    return res.status(502).json({ error: 'audio_upload_failed' });
+  }
+  postLimiterFor(req.me).hit(key);
+  const info = db.run("INSERT INTO posts (user_id, kind, body, file, video_url, video_host, surface, created_at, audio_dur) VALUES (?, 'audio', ?, NULL, ?, ?, 'feed', ?, ?)", req.me.id, caption || '', up.url, up.provider, Date.now(), dur);
+  postTags.saveTags(db, Number(info.lastInsertRowid), caption || '');
   res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
 });
 
