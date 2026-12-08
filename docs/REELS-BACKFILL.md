@@ -135,9 +135,33 @@ Content-Type: video/mp4
   body over 50 MB (`413 too_large`) and takes at most one post per second per account, so pace
   the loop.
 
-### 7a. Files up to 25 MB: one request
+### 7a. One request, up to 50 MB: what the run actually uses
 
-The browser form path is capped at 25 MB, so small files can be posted in one body:
+The server takes the whole mp4 in one body and refuses anything over 50 MB (`413 too_large`).
+The 25 MB figure is the composer's own file-input cap, not the API's: a fetch from the page is
+not subject to it, so a 24.8 MB reel goes up in one request. That is how every reel in the
+backfill went up.
+
+The session cookie is HttpOnly, so `curl --cookie` is not available in practice. The publish is
+done from inside the signed-in page instead: the page carries a hidden `<input type="file">`,
+the file is put on it, and the page posts it to the same route with the cookie the browser
+already holds.
+
+```js
+// in the page, on any page of the site while signed in
+const f = document.getElementById('agentpick').files[0];
+const q = '?surface=reels'
+  + '&caption=' + encodeURIComponent(CAPTION)
+  + '&src_handle=' + encodeURIComponent(HANDLE)
+  + '&src_id=' + ID
+  + '&src_batch=' + BATCH;
+const r = await fetch('/api/posts/video' + q, {
+  method: 'POST', headers: { 'Content-Type': 'video/mp4' }, body: f
+});
+const j = await r.json();   // 201 + { post: { id, video, ... } }
+```
+
+If a script does have a usable cookie, the same thing is one curl call:
 
 ```bash
 curl -sS -X POST \
@@ -147,10 +171,10 @@ curl -sS -X POST \
   "https://<host>/api/posts/video?surface=reels&caption=<url-encoded>&src_handle=${H}&src_id=${ID}&src_batch=backfill-$(date +%F)"
 ```
 
-### 7b. Files over 25 MB: chunked upload, 50 MB ceiling
+### 7b. Chunked upload: for anything over 50 MB, or a link that keeps dropping
 
-Anything the browser would refuse goes up in 2 MB parts, and the post is created from the
-assembled upload. The server keeps the parts on disk for 6 hours and lets the same user resume
+Not needed for a normal reel, but it exists and it resumes. The file goes up in 2 MB parts and
+the post is created from the assembled upload. The server keeps the parts on disk for 6 hours and lets the same user resume
 the same size instead of starting over:
 
 ```bash
@@ -201,6 +225,9 @@ that one file. That is the safe direction: an entry is never removed before its 
   verify, upload, publish, verify, remove, commit) so a stop at any point leaves at most one
   entry half-done, and that entry is still in the list.
 - Keep a plain-text run log: one line per entry, `<id> <handle> <status> <post id or reason>`.
+- Keep a separate `skipped.tsv` of the ids that can never be published (no video stream, see
+  §10) and filter the queue by it. Otherwise every run spends resolver calls on the same photo
+  posts again and again.
   Skipped entries are listed by handle and id so they can be retried by hand later.
 - Never delete a post to fix a mistake. If a wrong post lands, report its id; the owner removes
   it from the panel himself.
@@ -213,6 +240,10 @@ that one file. That is the safe direction: an entry is never removed before its 
 | Resolver answers, download is 403 or a few KB | the resolved URL expired or is an error page | resolve again once, then skip |
 | `cropdetect` returns a box smaller than the picture | a genuinely dark scene edge | re-run with `cropdetect=16:2:0`; if it still eats the picture, publish uncropped and log it |
 | `cropdetect` still finds bars after the crop | wrong crop box, or bars on two axes | run `cropdetect` twice in a row (`cropdetect` then `cropdetect` again on the output) and use the second answer |
+| The server answers `502 video_upload_failed` | the bytes are not a playable mp4, even if the download looked complete | check with `ffprobe`: `moov atom not found` means a truncated download. Delete it and fetch again |
+| The server answers `502` with "Application failed to respond" | the app was restarting, usually because a push triggered a Railway redeploy | wait for the deploy to settle and retry. It has published on retry every time |
+| The same file 502s twice while its neighbours publish fine | something in that encode the host refuses | re-encode with `-an` (no audio track) and retry |
+| `ffprobe` shows only an audio stream, no video | the source is a photo or audio-only post | skip it, log it, and add the id to `skipped.tsv`. There is no video to publish |
 | `413 too_large` | file over 50 MB after the crop | lower `-crf` to 23 and re-encode; if still over, split is not an option, skip and log |
 | `415 bad_video` | the bytes are not a video the server accepts | check ffprobe; re-encode to `yuv420p` h264 mp4 |
 | `429 too_many` | posting faster than the account allows | back off 30 s and continue, do not parallelise |
@@ -251,6 +282,13 @@ backdrop at all and fills it edge to edge.
 apart from the first copy as soon as either is touched, and still be wrong on the next device
 that shows up. Fitting the whole picture and filling the rest is one rule that holds on every
 screen from a phone to a tablet, with no per-device work and nothing to keep in sync.
+
+**The progress bar.** It sits at exactly the nav's height from the bottom of the screen, which
+puts it on the nav's top edge: below the caption, the sound line and عرض المزيد, and above the
+nav rather than behind it. The test does not hardcode that number. It reads the nav's height and
+the bar's offset out of the CSS and asserts that they are equal and that the caption block sits
+above the bar, so moving the nav later cannot leave the bar drawing through the text or hiding
+underneath the tabbar.
 
 **The check.** Every reel is checked at two sizes, 390x844 for a phone and 768x1024 for a
 tablet, once with a vertical clip and once with a landscape one. For each, the numbers that have
