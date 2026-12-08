@@ -1966,6 +1966,32 @@ app.get('/api/posts/:id', requireUser, (req, res) => {
   res.json({ post: viewPost(row, req.me.id) });
 });
 
+// مشغّل صفحة المنشور: نفس شكل مشغّل الريلز (زر دايرة، شريط تقدم رفيع، وقت، كتم، تكبير) بدل أدوات المتصفح.
+const POST_PLAYER_CSS = '.plr{position:relative;margin:12px 0 0;border-radius:12px;overflow:hidden;background:#000}' +
+  '.plr video{display:block;width:100%;max-height:70vh;background:#000}' +
+  '.plr-big{position:absolute;inset:0;margin:auto;width:64px;height:64px;border-radius:50%;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.14);color:#fff;font-size:22px;display:grid;place-items:center;cursor:pointer}' +
+  '.plr.playing .plr-big{display:none}' +
+  '.plr-bar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:10px;padding:8px 10px;background:linear-gradient(transparent,rgba(0,0,0,.62))}' +
+  '.plr-bar button{width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.12);color:#fff;font-size:13px;display:grid;place-items:center;cursor:pointer;padding:0}' +
+  '.plr-time{color:#e9eef2;font-size:12px;font-variant-numeric:tabular-nums;min-width:38px;text-align:center}' +
+  '.plr-seek{flex:1;height:4px;border-radius:99px;background:rgba(255,255,255,.26);position:relative;cursor:pointer}' +
+  '.plr-seek i{position:absolute;top:0;bottom:0;left:0;width:0;background:#2dd4bf;border-radius:99px}' +
+  '.plr-seek::after{content:"";position:absolute;top:-8px;bottom:-8px;left:0;right:0}';
+const POST_PLAYER_JS = '(function(){' +
+  'function fmt(s){s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}' +
+  'var all=document.querySelectorAll(".plr");' +
+  'for(var i=0;i<all.length;i++){(function(w){' +
+  'var v=w.querySelector("video"),big=w.querySelector(".plr-big"),play=w.querySelector(".plr-play"),tm=w.querySelector(".plr-time"),sk=w.querySelector(".plr-seek"),fi=sk.querySelector("i"),mu=w.querySelector(".plr-mute"),fs=w.querySelector(".plr-fs");' +
+  'function sync(){var d=v.duration||0;fi.style.width=(d?(v.currentTime/d*100):0)+"%";tm.textContent=fmt(v.currentTime)+" / "+fmt(d);w.classList.toggle("playing",!v.paused);play.textContent=v.paused?"\\u25B6":"\\u275A\\u275A";}' +
+  'function toggle(){if(v.paused){var q=v.play();if(q&&q.catch)q.catch(function(){});}else{v.pause();}}' +
+  'big.onclick=toggle;play.onclick=toggle;v.onclick=toggle;' +
+  'v.addEventListener("timeupdate",sync);v.addEventListener("loadedmetadata",sync);v.addEventListener("play",sync);v.addEventListener("pause",sync);' +
+  'sk.onclick=function(e){var r=sk.getBoundingClientRect();var x=(e.clientX-r.left)/r.width;if(v.duration)v.currentTime=Math.min(v.duration,Math.max(0,x*v.duration));};' +
+  'mu.onclick=function(){v.muted=!v.muted;mu.textContent=v.muted?"\\uD83D\\uDD07":"\\uD83D\\uDD0A";};' +
+  'fs.onclick=function(){if(document.fullscreenElement){document.exitFullscreen();}else if(w.requestFullscreen){w.requestFullscreen();}};' +
+  'sync();})(all[i]);}' +
+  '})();';
+
 // صفحة منشور قابلة للمشاركة: عرض للقراءة فقط للأعضاء، وبتدعم فتح اللينك من برة التطبيق.
 app.get('/p/:id', (req, res) => {
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1986,9 +2012,10 @@ app.get('/p/:id', (req, res) => {
     '.meta{color:#94A3B8;font-size:13px;margin:8px 0 0}' +
     'a{color:#2DD4BF}' +
     '.card-act{margin:14px 0 0}' +
+    POST_PLAYER_CSS +
     '.btn{display:inline-block;background:#2DD4BF;color:#062B27;font-weight:700;text-decoration:none;padding:10px 18px;border-radius:999px}' +
     '</style></head><body><main><h1>وصلة</h1>' + inner +
-    '<p class="meta"><a href="/">افتح وصلة</a></p></main></body></html>'
+    '<p class="meta"><a href="/">افتح وصلة</a></p></main><script>' + POST_PLAYER_JS + '</script></body></html>'
   );
   const id = validId(req.params.id);
   const exists = id && db.get('SELECT 1 AS x FROM posts WHERE id = ?', id);
@@ -2002,7 +2029,13 @@ app.get('/p/:id', (req, res) => {
   const p = viewPost(row, me.id);
   let media = '';
   if (p.photo) media += '<img src="' + esc(p.photo) + '" alt="">';
-  if (p.video) media += '<video controls preload="metadata" src="' + esc(p.video) + '"></video>';
+  if (p.video) media += '<div class="plr"><video playsinline preload="metadata" src="' + esc(p.video) + '"' +
+    ' poster="/api/poster/' + Number(p.id) + '"' + '></video>' +
+    '<button class="plr-big" type="button" aria-label="تشغيل الفيديو">\u25B6</button>' +
+    '<div class="plr-bar"><button class="plr-play" type="button" aria-label="تشغيل">\u25B6</button>' +
+    '<span class="plr-time">0:00 / 0:00</span><div class="plr-seek"><i></i></div>' +
+    '<button class="plr-mute" type="button" aria-label="كتم الصوت">\uD83D\uDD0A</button>' +
+    '<button class="plr-fs" type="button" aria-label="تكبير">\u26F6</button></div></div>';
   if (p.audio) media += '<audio controls preload="metadata" src="' + esc(p.audio.url) + '"></audio>';
   const who = (p.author && (p.author.name || p.author.username)) || 'مستخدم';
   const handle = p.author && p.author.username ? '@' + p.author.username : '';
