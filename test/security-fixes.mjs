@@ -68,7 +68,7 @@ async function main() {
     ok(anon.status === 200 && anon.data && anon.data.ok === true, 'healthz without diag answers ok');
     const publicKeys = Object.keys(anon.data || {}).sort().join(',');
     const mailKeys = Object.keys(anon.data && anon.data.mail || {}).sort().join(',');
-    ok(publicKeys === 'backup,build,mail,ok' && (anon.data.build === null || (typeof anon.data.build === 'string' && anon.data.build.length <= 12)) && mailKeys === 'lastAt,lastCode,lastDetail,mode' && !anon.text.includes(DATA_DIR), 'healthz exposes only the build id, sanitized mail status and backup file names publicly');
+    ok(publicKeys === 'backup,build,mail,ok' && (anon.data.build === null || (typeof anon.data.build === 'string' && anon.data.build.length <= 12)) && mailKeys === 'lastAt,lastCode,lastDetail,lastOk,mode' && !anon.text.includes(DATA_DIR), 'healthz exposes only the build id, sanitized mail status and backup file names publicly');
     const anonDiag = await call('GET', '/healthz?diag=1');
     ok(anonDiag.status === 401, 'healthz diag without a session is refused with 401');
     ok(!/"db"|"files"|"counts"|"mail"|"brevoAccount"|"uploads"|"rail"|"mounts_all"|"cmd"/.test(anonDiag.text), 'anonymous diag request returns no sensitive fields');
