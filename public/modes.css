@@ -416,7 +416,7 @@ html[data-theme="gold"] #auth::after,html[data-theme="gold"] #unlock::after{back
 html[data-theme="gold"] #auth .auth-hero-sub{color:#F6EBD0}
 html[data-theme="gold"] #auth .auth-card,html[data-theme="gold"] #unlock .auth-card{color:#F6EBD0;background:linear-gradient(155deg, #1A1610, #2E2517 55%, #1A1610);border:1px solid #1A1610;box-shadow:0 22px 60px #3A3120, 0 0 50px #D4AF37, inset 0 1px 0 #1A1405, inset 0 0 40px #D4AF37}
 html[data-theme="gold"] #auth .auth-card::before,html[data-theme="gold"] #unlock .auth-card::before{background:linear-gradient(90deg, transparent, #D4AF37, #D4AF37, transparent)}
-html[data-theme="gold"] #auth .auth-title,html[data-theme="gold"] #unlock .brand{color:#1A1405}
+html[data-theme="gold"] #auth .auth-title,html[data-theme="gold"] #unlock .brand{color:#F6EBD0}
 html[data-theme="gold"] #auth .field > label,html[data-theme="gold"] #unlock .field > label{color:#F6EBD0}
 html[data-theme="gold"] #auth .input,html[data-theme="gold"] #unlock .input{border:1px solid #1A1610;background:#2A2318}
 html[data-theme="gold"] #auth .input:focus-within,html[data-theme="gold"] #unlock .input:focus-within{border-color:#D4AF37;background:#2A2318;box-shadow:0 0 0 4px #D4AF37, 0 0 24px #D4AF37}
@@ -869,7 +869,7 @@ html[data-theme="ocean"] #auth::after,html[data-theme="ocean"] #unlock::after{ba
 html[data-theme="ocean"] #auth .auth-hero-sub{color:#EAF3FF}
 html[data-theme="ocean"] #auth .auth-card,html[data-theme="ocean"] #unlock .auth-card{color:#EAF3FF;background:linear-gradient(155deg, #12294A, #16385A 55%, #12294A);border:1px solid #12294A;box-shadow:0 22px 60px #1F3C66, 0 0 50px #38BDF8, inset 0 1px 0 #04202F, inset 0 0 40px #38BDF8}
 html[data-theme="ocean"] #auth .auth-card::before,html[data-theme="ocean"] #unlock .auth-card::before{background:linear-gradient(90deg, transparent, #38BDF8, #38BDF8, transparent)}
-html[data-theme="ocean"] #auth .auth-title,html[data-theme="ocean"] #unlock .brand{color:#04202F}
+html[data-theme="ocean"] #auth .auth-title,html[data-theme="ocean"] #unlock .brand{color:#EAF3FF}
 html[data-theme="ocean"] #auth .field > label,html[data-theme="ocean"] #unlock .field > label{color:#EAF3FF}
 html[data-theme="ocean"] #auth .input,html[data-theme="ocean"] #unlock .input{border:1px solid #12294A;background:#183255}
 html[data-theme="ocean"] #auth .input:focus-within,html[data-theme="ocean"] #unlock .input:focus-within{border-color:#38BDF8;background:#183255;box-shadow:0 0 0 4px #38BDF8, 0 0 24px #38BDF8}
@@ -1283,7 +1283,7 @@ html[data-theme="emerald"] #auth::after,html[data-theme="emerald"] #unlock::afte
 html[data-theme="emerald"] #auth .auth-hero-sub{color:#10231A}
 html[data-theme="emerald"] #auth .auth-card,html[data-theme="emerald"] #unlock .auth-card{color:#10231A;background:linear-gradient(155deg, #F7FBF9, #E4F1EA 55%, #F7FBF9);border:1px solid #FFFFFF;box-shadow:0 22px 60px #D3E4DA, 0 0 50px #0F7B4F, inset 0 1px 0 #FFFFFF, inset 0 0 40px #0F7B4F}
 html[data-theme="emerald"] #auth .auth-card::before,html[data-theme="emerald"] #unlock .auth-card::before{background:linear-gradient(90deg, transparent, #0F7B4F, #0F7B4F, transparent)}
-html[data-theme="emerald"] #auth .auth-title,html[data-theme="emerald"] #unlock .brand{color:#FFFFFF}
+html[data-theme="emerald"] #auth .auth-title,html[data-theme="emerald"] #unlock .brand{color:#10231A}
 html[data-theme="emerald"] #auth .field > label,html[data-theme="emerald"] #unlock .field > label{color:#10231A}
 html[data-theme="emerald"] #auth .input,html[data-theme="emerald"] #unlock .input{border:1px solid #FFFFFF;background:#E6F0EA}
 html[data-theme="emerald"] #auth .input:focus-within,html[data-theme="emerald"] #unlock .input:focus-within{border-color:#0F7B4F;background:#E6F0EA;box-shadow:0 0 0 4px #0F7B4F, 0 0 24px #0F7B4F}
@@ -1697,7 +1697,7 @@ html[data-theme="rose"] #auth::after,html[data-theme="rose"] #unlock::after{back
 html[data-theme="rose"] #auth .auth-hero-sub{color:#2B1618}
 html[data-theme="rose"] #auth .auth-card,html[data-theme="rose"] #unlock .auth-card{color:#2B1618;background:linear-gradient(155deg, #FFF8F7, #FBE7EA 55%, #FFF8F7);border:1px solid #FFFFFF;box-shadow:0 22px 60px #F2D6D6, 0 0 50px #B0243C, inset 0 1px 0 #FFFFFF, inset 0 0 40px #B0243C}
 html[data-theme="rose"] #auth .auth-card::before,html[data-theme="rose"] #unlock .auth-card::before{background:linear-gradient(90deg, transparent, #B0243C, #B0243C, transparent)}
-html[data-theme="rose"] #auth .auth-title,html[data-theme="rose"] #unlock .brand{color:#FFFFFF}
+html[data-theme="rose"] #auth .auth-title,html[data-theme="rose"] #unlock .brand{color:#2B1618}
 html[data-theme="rose"] #auth .field > label,html[data-theme="rose"] #unlock .field > label{color:#2B1618}
 html[data-theme="rose"] #auth .input,html[data-theme="rose"] #unlock .input{border:1px solid #FFFFFF;background:#FBE9E7}
 html[data-theme="rose"] #auth .input:focus-within,html[data-theme="rose"] #unlock .input:focus-within{border-color:#B0243C;background:#FBE9E7;box-shadow:0 0 0 4px #B0243C, 0 0 24px #B0243C}
