@@ -19,7 +19,7 @@
   (function autoUpdate() {
     if (window.top !== window) return;                 // إطارات النشر مش بتحدّث نفسها
     var POLL = 60000, startedAt = Date.now();
-    var seen = null, reloadedFor = null, count = 0;
+    var seen = null, reloadedFor = null, count = 0, pending = null;
     try { reloadedFor = sessionStorage.getItem('wasla-reloaded-for'); count = Number(sessionStorage.getItem('wasla-reload-count')) || 0; } catch (e) {}
     function busy() {
       try {
@@ -31,6 +31,13 @@
         if (document.querySelector('.recording,.uploading,.cp-uploading')) return true;
       } catch (e) {}
       return false;
+    }
+    // التحديث بيحصل في أقرب لحظة آمنة: الشاشة مخفية (مفيش حد شايف)، أو مفيش حاجة بتشتغل.
+    function apply() {
+      if (!pending || pending === reloadedFor || count >= 3) return;
+      if (!document.hidden && busy()) { setTimeout(check, 15000); return; }
+      try { sessionStorage.setItem('wasla-reloaded-for', pending); sessionStorage.setItem('wasla-reload-count', String(count + 1)); } catch (e) {}
+      location.reload();
     }
     function check() {
       if (document.hidden) return;
@@ -45,15 +52,16 @@
           if (b === reloadedFor) return;                    // اتحدّثنا خلاص للبناء ده
           if (count >= 3) return;                           // حماية من اللوب
           if (Date.now() - startedAt < 20000) return;        // الصفحة لسه بتفتح
-          if (busy()) { setTimeout(check, 15000); return; }
-          try { sessionStorage.setItem('wasla-reloaded-for', b); sessionStorage.setItem('wasla-reload-count', String(count + 1)); } catch (e) {}
-          location.reload();
+          pending = b;                       // مستنيين لحظة آمنة
+          apply();
         })
         .catch(function () {});
     }
     setTimeout(check, 8000);
     setInterval(check, POLL);
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) { if (pending) apply(); } else check();
+    });
   })();
 
   function runningAsApp() {
