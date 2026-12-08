@@ -102,6 +102,11 @@ html[data-theme] body .post-wrap{gap:14px}
 
 /* الأزرار الصغيرة (.mini): كبسولة بتدرّج للأساسي، وزجاج للـ ghost */
 html[data-theme] body .mini{border-radius:999px;font-weight:700}
+/* الأزرار الذهبية: الكلمة تبان في نص الكبسولة بصريًا. السطر النظري متوسّط بالفعل،
+   بس حبر الخط العربي بيقعد في أعلى السطر، فبنزّله 4px لكبسولة بحرف واحد أو بكلمة قصيرة. */
+html[data-theme] body #paneSettings .mini,
+html[data-theme] body #paneMe .prof-actions .mini,
+html[data-theme] body #profHost .prof-actions .mini{display:inline-flex;align-items:center;justify-content:center;line-height:1.2;padding-top:4px}
 html[data-theme] body .mini:not(.ghost){background:linear-gradient(135deg,#63e3cf,#2cc0ad);color:var(--accent-ink);border:0;box-shadow:0 6px 16px rgba(82,217,196,.18)}
 html[data-theme] body .mini.ghost{background:var(--m-track);border:1px solid var(--m-line);color:var(--ink);box-shadow:none}
 
