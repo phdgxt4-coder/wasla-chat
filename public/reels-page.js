@@ -187,7 +187,7 @@ function startReel(i){
     var bp=bgv.play();if(bp&&bp.catch)bp.catch(function(){});
   }
   var au=musicFor(state[i]);
-  WA.claim("reel:"+i,[v,au]);WA.play();
+  WA.claim("reel:"+i,[v,au,bgv]);WA.play();
   var pid=+r.dataset.pid;
   if(pid&&!watched[pid]){
     clearTimeout(watchT);
