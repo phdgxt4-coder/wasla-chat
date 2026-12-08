@@ -641,10 +641,7 @@ app.get('/healthz', async (req, res) => {
         bkState = { at: b.at, files: b.files.map(f => f.file), uploaded: b.uploaded.map(u => u.name), skipped: b.skipped || null, error: b.error || null, dbBytes, uploadsTarBytes: upBytes, uploadsRawBytes: b.uploadsRawBytes ?? null };
       }
     } catch (_) {}
-    // حصة الفيديو (كلاوديناري): أرقام مجمّعة بس — كام حساب، وكام مستخدم، وكام بايت لسه فاضي.
-    let vidState = null;
-    try { vidState = videoHosts.usage(); } catch (_) {}
-    return res.json({ ok: true, build: BUILD, mail: mailState, backup: bkState, video: vidState });
+    return res.json({ ok: true, build: BUILD, mail: mailState, backup: bkState });
   }
   const me = currentUser(req);
   if (!me) return res.status(401).json({ error: 'not_signed_in' });
@@ -662,6 +659,8 @@ app.get('/healthz', async (req, res) => {
         groups: db.get('SELECT COUNT(*) AS n FROM chat_groups').n,
         groupsEmpty: db.get('SELECT COUNT(*) AS n FROM chat_groups g WHERE NOT EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.pending = 0)').n };
       try { out.mail = { mode: mail.mode(), last: mail.lastError() }; } catch (_) {}
+      // حصة الفيديو: للمالك بس جوه diag، مش على الرد العام.
+      try { out.video = videoHosts.usage(); } catch (_) {}
       // Upload volume totals by extension: counts and bytes only, no file names.
       try {
         const by = {}; let files = 0, bytes = 0;
