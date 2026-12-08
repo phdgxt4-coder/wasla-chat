@@ -57,6 +57,7 @@ function reelHtml(p,idx){
   var music=p.music&&p.music.name?(p.music.name+(p.music.artist?" · "+p.music.artist:"")):("الصوت الأصلي · "+nm);
   var av=a.avatar?'<img src="'+esc(a.avatar)+'" alt="">':esc(nm.charAt(0));
   return '<section class="reel" data-i="'+idx+'" data-f="'+(fol?1:0)+'" data-pid="'+p.id+'">'+
+    '<video class="bgv" data-src="'+esc(p.video)+'" muted playsinline loop preload="none" aria-hidden="true"></video>'+
     '<video data-src="'+esc(p.video)+'" loop playsinline preload="none"></video>'+
     '<div class="player-state" role="status" aria-live="polite" aria-atomic="true"><span class="player-spinner"></span><span class="player-message">جارٍ تحميل الفيديو…</span><button type="button" data-a="retry" aria-label="إعادة محاولة تشغيل الفيديو">إعادة المحاولة</button></div>'+
     '<div class="player-time" aria-hidden="true"></div>'+
@@ -90,7 +91,15 @@ var io=new IntersectionObserver(function(es){
   es.forEach(function(e){if(e.isIntersecting&&e.intersectionRatio>=.6)setActive(+e.target.dataset.i)});
 },{root:feed,threshold:[.6]});
 function reel(i){return feed.querySelector('.reel[data-i="'+i+'"]')}
-function vid(i){var r=reel(i);return r&&r.querySelector("video")}
+function vid(i){var r=reel(i);return r&&r.querySelector("video:not(.bgv)")}
+function isMainVideo(t){return !!(t&&t.tagName==='VIDEO'&&!t.classList.contains('bgv'))}
+// الفيديو بيتعرض كامل جوه الشاشة: الطولي بيملا زي ما هو، والمربع/العرضي بيتحط كامل ورا خلفية مموّهة منه.
+function fitReel(v){
+  var r=v&&v.closest('.reel');if(!r||!v.videoWidth)return;
+  var sa=feed.clientWidth/Math.max(1,feed.clientHeight),va=v.videoWidth/v.videoHeight;
+  r.classList.toggle('fitbg',va>sa*1.25);
+}
+window.addEventListener('resize',function(){feed.querySelectorAll('video:not(.bgv)').forEach(function(v){if(v.videoWidth)fitReel(v)})});
 function ttFrame(i){var r=reel(i);return r&&r.querySelector("iframe")}
 // مشغّل تيك توك الرسمي: الفيديو بيتعرض من رابطه، مش من ملف عندنا. الإطار بيملا الشاشة زي أي ريل.
 function ttSrc(id){
@@ -127,25 +136,26 @@ function updateProgress(v){
   if(bar){bar.setAttribute('aria-valuenow',String(Math.round(ratio*100)));bar.setAttribute('aria-valuetext',timeText(current)+' / '+timeText(duration))}
   var label=r.querySelector('.player-time');if(label){label.textContent=timeText(current)+' / '+timeText(duration);label.classList.toggle('show',Number.isFinite(duration)&&duration>0)}
 }
-['loadstart','waiting','stalled'].forEach(function(name){feed.addEventListener(name,function(e){if(e.target&&e.target.tagName==='VIDEO')playerState(e.target,'loading')},true)});
-['loadeddata','canplay','playing'].forEach(function(name){feed.addEventListener(name,function(e){if(e.target&&e.target.tagName==='VIDEO')playerState(e.target,'ready')},true)});
-feed.addEventListener('error',function(e){if(e.target&&e.target.tagName==='VIDEO')playerState(e.target,'error')},true);
-feed.addEventListener('timeupdate',function(e){if(e.target&&e.target.tagName==='VIDEO')updateProgress(e.target)},true);
+['loadstart','waiting','stalled'].forEach(function(name){feed.addEventListener(name,function(e){if(isMainVideo(e.target))playerState(e.target,'loading')},true)});
+['loadeddata','canplay','playing'].forEach(function(name){feed.addEventListener(name,function(e){if(isMainVideo(e.target))playerState(e.target,'ready')},true)});
+feed.addEventListener('error',function(e){if(isMainVideo(e.target))playerState(e.target,'error')},true);
+feed.addEventListener('timeupdate',function(e){if(!isMainVideo(e.target))return;updateProgress(e.target);var rr=e.target.closest('.reel'),bb=rr&&rr.querySelector('video.bgv');if(bb&&rr.classList.contains('fitbg')&&Math.abs((bb.currentTime||0)-(e.target.currentTime||0))>0.6){try{bb.currentTime=e.target.currentTime}catch(x){}}},true);
 function prime(i){
   // بنطلب الفيديو اللي بيتفرج عليه واللي جنبه بس. قبل كده الـ30 كلهم كانوا بيطلبوا مع بعض،
   // وعلى نت ضعيف (3G) الطلبات كانت بتزحم بعضها والفيديو الظاهر نفسه ماكانش بيوصل.
   var rs=feed.querySelectorAll(".reel");
   for(var k=0;k<rs.length;k++){
-    var j=+rs[k].dataset.i,v=rs[k].querySelector("video"),fr=rs[k].querySelector("iframe");
+    var j=+rs[k].dataset.i,v=rs[k].querySelector("video:not(.bgv)"),fr=rs[k].querySelector("iframe");
     if(fr){if(Math.abs(j-i)<=1)ttLoad(j,j===i);else fr.removeAttribute("src");continue}
     if(!v)continue;
-    if(Math.abs(j-i)<=1){if(!v.getAttribute("src")&&v.dataset.src){playerState(v,'loading');v.preload="auto";v.setAttribute("src",v.dataset.src)}}
+    if(Math.abs(j-i)<=1){if(!v.getAttribute("src")&&v.dataset.src){playerState(v,'loading');v.preload="auto";v.setAttribute("src",v.dataset.src)}
+      var bg=rs[k].querySelector("video.bgv");if(bg&&j===i&&!bg.getAttribute("src")&&bg.dataset.src)bg.setAttribute("src",bg.dataset.src)}
     else if(v.getAttribute("src")){try{v.pause()}catch(e){}v.dataset.resumeTime=String(v.currentTime||0);v.removeAttribute('src');v.preload='none';try{v.load()}catch(e){}}
   }
 }
 function setActive(i){
   if(i===active)return;
-  var pv=vid(active);if(pv){pv.pause()}
+  var pv=vid(active);if(pv){pv.pause();var pb=pv.closest('.reel').querySelector('video.bgv');if(pb){try{pb.pause()}catch(e){}}}
   active=i;paused=false;prime(i);
   feed.querySelectorAll(".bar i").forEach(function(b){b.style.transform="scaleX(0)"});
   var nv=vid(i);if(nv)updateProgress(nv);
@@ -168,7 +178,14 @@ function musicFor(p){
 function startReel(i){
   var r=reel(i);if(!r)return;
   if(state[i]&&state[i].tt){WA.claim("reel:"+i,[]);ttLoad(i,true);return}
-  var v=r.querySelector("video");
+  var v=r.querySelector("video:not(.bgv)");
+  if(v)fitReel(v);
+  var bgv=r.querySelector("video.bgv");
+  if(bgv&&r.classList.contains("fitbg")&&v){
+    if(!bgv.getAttribute("src")&&bgv.dataset.src)bgv.setAttribute("src",bgv.dataset.src);
+    try{bgv.currentTime=Number(v.currentTime)||0}catch(e){}
+    var bp=bgv.play();if(bp&&bp.catch)bp.catch(function(){});
+  }
   var au=musicFor(state[i]);
   WA.claim("reel:"+i,[v,au]);WA.play();
   var pid=+r.dataset.pid;
@@ -381,7 +398,7 @@ api('/api/me').then(function(d){
 /* فيديو طولي (9:16) يملا الشاشة، والمربع/العرضي يتعرض كامل بخلفية متدرجة */
 // كل ريل بيملا الشل بالكامل مهما كانت نسبة الفيديو: مفيش أي شريط فاضي فوق أو تحت.
 feed.addEventListener("loadedmetadata",function(e){var v=e.target;if(v&&v.tagName==="VIDEO"){
-  if(v.videoWidth)v.style.objectFit="cover";
+  if(v.videoWidth&&!v.classList.contains("bgv"))fitReel(v);
   var saved=Number(v.dataset.resumeTime),duration=Number(v.duration);
   if(Number.isFinite(saved)&&saved>0&&Number.isFinite(duration)&&duration>0){try{v.currentTime=Math.min(saved,Math.max(0,duration-.1))}catch(x){}delete v.dataset.resumeTime}
   updateProgress(v);
