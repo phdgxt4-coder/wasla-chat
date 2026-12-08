@@ -2361,8 +2361,10 @@ function paintProfile(p, items) {
     $('#stPosts').textContent = fmtCount(p.posts);
     $('#stFollowers').textContent = fmtCount(p.followers);
     $('#stFollowing').textContent = fmtCount(p.following);
-    $('#stFollowers').parentElement.onclick = () => openPeopleList('followers', p.username);
-    $('#stFollowing').parentElement.onclick = () => openPeopleList('following', p.username);
+    // قوايم المتابعين لصاحب الحساب بس: مش باب للوصول لحساب حد من غير ما تبحث عنه.
+    const ownLists = () => p.username === S.me;
+    $('#stFollowers').parentElement.onclick = () => { if (ownLists()) openPeopleList('followers', p.username); else toast('قوايم المتابعين بتظهر لصاحب الحساب بس'); };
+    $('#stFollowing').parentElement.onclick = () => { if (ownLists()) openPeopleList('following', p.username); else toast('قوايم المتابعين بتظهر لصاحب الحساب بس'); };
     $('#profFollow').textContent = p.followed ? 'شيل المتابعة' : 'تابع';
     $('#profFollow').classList.toggle('on', !!p.followed);
     $('#profBlock').textContent = p.blocked ? 'فك الحظر' : 'احظره';

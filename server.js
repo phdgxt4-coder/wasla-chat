@@ -841,6 +841,8 @@ function peopleList(req, res, kind) {
   const u = db.get("SELECT id, is_private FROM users WHERE username = ? AND is_bot = 0 AND username <> 'deleted-account'", cleanUsername(req.params.username));
   if (!u) return res.status(404).json({ error: 'user_not_found' });
   if (u.is_private && u.id !== req.me.id && !isFollowing(req.me.id, u.id)) return res.status(403).json({ error: 'locked' });
+  // قوايم المتابعين بتفتح باب الوصول لحسابات مش المستخدم بيدور عليها، فبقت لصاحب الحساب بس.
+  if (u.id !== req.me.id) return res.status(403).json({ error: 'own_list_only' });
   const rows = kind === 'followers'
     ? db.all("SELECT u.username, u.name, u.avatar FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND u.is_bot = 0 AND u.username <> 'deleted-account' ORDER BY f.created_at DESC LIMIT 200", u.id)
     : db.all("SELECT u.username, u.name, u.avatar FROM follows f JOIN users u ON u.id = f.followee_id WHERE f.follower_id = ? AND u.is_bot = 0 AND u.username <> 'deleted-account' ORDER BY f.created_at DESC LIMIT 200", u.id);
@@ -2607,7 +2609,7 @@ app.get('/api/explore/search', requireUser, (req, res) => {
   const wantPosts = tab === 'all' || tab === 'posts';
   const wantGroups = tab === 'all' || tab === 'groups';
 
-  const people = wantPeople ? db.all(
+  const people = (wantPeople && q.length >= 2) ? db.all(
     `SELECT u.id, u.username, u.name, u.avatar, u.is_private,
        (SELECT COUNT(*) FROM follows f WHERE f.followee_id = u.id) AS followers,
        (SELECT COUNT(*) FROM follows f2 WHERE f2.follower_id = ? AND f2.followee_id = u.id) AS followed
@@ -2661,31 +2663,11 @@ function exploreGroupView(g) {
   return { id: g.id, name: g.name, username: g.username || null, description: g.description || '', members: g.members, joined: !!g.joined, pending: !!g.pending, created: g.created_at };
 }
 
+// أشخاص مقترحين: اتشال بقرار المالك (ديسمبر 2026) — مفيش أي حساب بيوصل لحساب تاني
+// غير لما المستخدم يبحث عنه بنفسه في «استكشف». السكة فاضلة وبترجّع قايمة فاضية عشان
+// أي نسخة قديمة من التطبيق على موبايل حد متكسرش، ومفيش أي استعلام على جدول المستخدمين هنا.
 app.get('/api/explore/people', requireUser, (req, res) => {
-  const limit = Math.min(20, Math.max(1, Number(req.query.limit) || 8));
-  const prof = exploreProfile(req.me.id);
-  const hidden = exploreHidden(req.me.id);
-  const rows = db.all(
-    `SELECT u.id, u.username, u.name, u.avatar, u.is_private, u.created_at,
-       (SELECT COUNT(*) FROM follows f WHERE f.followee_id = u.id) AS followers,
-       (SELECT COUNT(*) FROM follows f2 WHERE f2.follower_id = u.id) AS following,
-       (SELECT COUNT(*) FROM follows f3 WHERE f3.followee_id = u.id AND f3.follower_id IN (SELECT followee_id FROM follows WHERE follower_id = ?)) AS mutual,
-       (SELECT group_concat(body, ' ') FROM (SELECT body FROM posts WHERE user_id = u.id ORDER BY id DESC LIMIT 8)) AS sample
-     FROM users u
-     WHERE u.is_bot = 0 AND u.username <> 'deleted-account' AND u.id != ?
-       AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
-       AND NOT EXISTS (SELECT 1 FROM follows f4 WHERE f4.follower_id = ? AND f4.followee_id = u.id)
-     ORDER BY u.id DESC LIMIT 200`, req.me.id, req.me.id, req.me.id, req.me.id, req.me.id
-  ).filter(r => !hidden.users.has(r.id));
-  const now = Date.now();
-  const scored = rows.map(r => {
-    const interest = exploreMatch(r.sample || '', prof, hidden.topics);
-    const activity = Math.min(1, Math.log10(1 + r.followers + r.following) / 1.5);
-    const mutual = Math.min(1, r.mutual / 3);
-    const fresh = Math.max(0, 1 - (now - r.created_at) / (1000 * 60 * 60 * 24 * 60));
-    return { r, s: 0.45 * interest + 0.25 * activity + 0.2 * mutual + 0.1 * fresh };
-  }).sort((a, b) => b.s - a.s);
-  res.json({ people: scored.slice(0, limit).map(({ r }) => ({ username: r.username, name: r.name, avatar: photoUrl(r.avatar), followers: r.followers, following: false, private: !!r.is_private })) });
+  res.json({ people: [], disabled: 'people_suggestions_off' });
 });
 
 app.get('/api/explore/groups', requireUser, (req, res) => {

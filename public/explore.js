@@ -96,19 +96,6 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   }
 
   /* ---------------- home: people, groups, posts ---------------- */
-  async function loadPeople(more) {
-    const box = $('#exPeople');
-    const limit = more ? 12 : 6;
-    try {
-      const r = await api('GET', '/api/explore/people?limit=' + limit);
-      if (more) box.replaceChildren(); else box.replaceChildren();
-      if (!r.people.length) { $('#exPeopleBlock').classList.add('hidden'); return; }
-      $('#exPeopleBlock').classList.remove('hidden');
-      box.append(...r.people.map(personCard));
-      $('#exPeopleMore').classList.toggle('hidden', r.people.length < limit);
-    } catch (e) { /* the section stays hidden */ }
-  }
-
   async function loadGroups(more) {
     const box = $('#exGroups');
     const limit = more ? 12 : 6;
@@ -238,10 +225,8 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     };
     const exMoreBtn = $('#exMore');
     if (exMoreBtn) exMoreBtn.onclick = () => loadPosts(false);
-    $('#exPeopleMore').onclick = () => loadPeople(true);
     $('#exGroupsMore').onclick = () => loadGroups(true);
 
-    loadPeople(false);
     loadGroups(false);
     loadHistory();
   }
