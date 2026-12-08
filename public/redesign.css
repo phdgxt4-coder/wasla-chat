@@ -1408,3 +1408,7 @@ html[data-theme="rose"] body .chat-head,
 html[data-theme="light"] body .composer,
 html[data-theme="emerald"] body .composer,
 html[data-theme="rose"] body .composer { background: var(--card) !important; }
+
+/* زرار تسجيل صوت للمنشور: شكل واضح وهو شغال */
+#cpRecBtn.rec{background:#7f1d1d;color:#fff;border-color:#7f1d1d}
+#cpRecState{cursor:pointer}

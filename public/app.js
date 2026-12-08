@@ -2122,13 +2122,72 @@ function cpSetStatus(text, kind = '') {
   n.className = 'cp-status' + (kind ? ' ' + kind : '');
 }
 
+// ---------- تسجيل صوت للمنشور ----------
+let cpRec = null, cpChunks = [], cpRecStart = 0, cpRecTick = null, cpRecAuto = null, cpRecFile = null, cpRecDur = 0;
+const CP_REC_MAX = 300;
+function cpRecState(text, show) {
+  const n = $('#cpRecState');
+  if (!n) return;
+  n.textContent = text || '';
+  n.classList.toggle('hidden', !show);
+}
+function cpRecReset(keepFile) {
+  if (!keepFile) { cpRecFile = null; cpRecDur = 0; cpRecState('', false); }
+  const b = $('#cpRecBtn');
+  if (b) { b.classList.remove('rec'); b.textContent = '🎙️ سجّل صوتك'; }
+}
+function cpRecStop() {
+  if (!cpRec) return;
+  try { cpRec.stop(); } catch (e) { cpRec = null; cpRecReset(false); }
+}
+async function cpRecToggle() {
+  if (cpRec) return cpRecStop();
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder)) {
+    toast('التسجيل مش متاح هنا، اختار ملف صوت');
+    const f = $('#postAudio');
+    if (f) f.click();
+    return;
+  }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) { return toast('محتاجين إذن المايك عشان نسجّل'); }
+  const mime = pickMime();
+  const opts = Object.assign({ audioBitsPerSecond: 32000 }, mime ? { mimeType: mime } : {});
+  cpRec = new MediaRecorder(stream, opts);
+  cpChunks = [];
+  cpRec.ondataavailable = e => { if (e.data && e.data.size) cpChunks.push(e.data); };
+  cpRec.onstop = () => {
+    stream.getTracks().forEach(t => t.stop());
+    const dur = Math.round((Date.now() - cpRecStart) / 1000);
+    const type = (cpRec && cpRec.mimeType) || mime || 'audio/webm';
+    cpRec = null;
+    clearInterval(cpRecTick);
+    clearTimeout(cpRecAuto);
+    const b = $('#cpRecBtn');
+    if (b) { b.classList.remove('rec'); b.textContent = '🎙️ سجّل صوتك'; }
+    if (!cpChunks.length) return cpRecState('', false);
+    const blob = new Blob(cpChunks, { type });
+    const ext = /mp4/.test(type) ? 'm4a' : /ogg/.test(type) ? 'ogg' : 'webm';
+    cpRecFile = new File([blob], 'voice-' + Date.now() + '.' + ext, { type });
+    cpRecDur = dur;
+    cpRecState('اتسجل ' + fmtDur(dur) + ' · اضغط هنا للمسح', true);
+  };
+  cpRecStart = Date.now();
+  cpRec.start();
+  const b = $('#cpRecBtn');
+  if (b) { b.classList.add('rec'); b.textContent = '⏹ وقّف التسجيل'; }
+  cpRecState('بنسجل 0:00', true);
+  cpRecTick = setInterval(() => cpRecState('بنسجل ' + fmtDur((Date.now() - cpRecStart) / 1000), true), 250);
+  cpRecAuto = setTimeout(() => { if (cpRec) cpRecStop(); }, CP_REC_MAX * 1000);
+}
+
 // Post composer: text post, or a photo/video post with the text as its caption.
 async function publishPost() {
   const ta = $('#postText');
   const body = ta.value.trim();
   const file = $('#postPhoto').files[0];
   const vfile = $('#postVideo') && $('#postVideo').files[0];
-  const afile = $('#postAudio') && $('#postAudio').files[0];
+  const afile = ($('#postAudio') && $('#postAudio').files[0]) || cpRecFile;
   if (!file && !vfile && !afile && !body && !cpTrack) return toast('اكتب حاجة الأول');
   const btn = $('#postGo');
   const cancel = $('#cpCancel');
@@ -2164,6 +2223,7 @@ async function publishPost() {
     $('#postPhoto').value = '';
     if ($('#postVideo')) $('#postVideo').value = '';
     if ($('#postAudio')) $('#postAudio').value = '';
+    cpRecReset(false);
     $('#postPhotoName').textContent = '';
     cpTrack = null;
     cpSync();
@@ -2245,6 +2305,7 @@ function closeProfile() {
   profReturnTab = null;
 }
 async function openProfile(username) {
+  if (window.WaslaAudio) window.WaslaAudio.stopAll();
   S.profileUser = username;
   const chatCol = $('#chatCol');
   if (chatCol) chatCol.classList.remove('open');
@@ -3194,6 +3255,8 @@ function showTab(name) {
   // شريط التابات بيفضل ظاهر فوق الريلز، فأي تاب بيقفل الريل ويرجع للتطبيق.
   const prevName = S.tab;
   if (prevName && prevName !== name) {
+    // صوت واحد بس، وميتنقلش معاك: أي صوت أو فيديو بيقف أول ما تسيب الصفحة اللي شغال فيها.
+    if (window.WaslaAudio) window.WaslaAudio.stopAll();
     const prevSc = paneScroller(prevName);
     if (prevSc) scrollMem[prevName] = prevSc.scrollTop;
   }
@@ -3785,6 +3848,10 @@ function wire() {
   });
 
   $('#postGo').onclick = publishPost;
+  const cpRecBtn = $('#cpRecBtn');
+  if (cpRecBtn) cpRecBtn.onclick = () => cpRecToggle();
+  const cpRecChip = $('#cpRecState');
+  if (cpRecChip) cpRecChip.onclick = () => cpRecReset(false);
   $('#postPhoto').addEventListener('change', cpSync);
   $('#postVideo').addEventListener('change', cpSync);
   $('#feedMore').onclick = () => loadFeed(false);
