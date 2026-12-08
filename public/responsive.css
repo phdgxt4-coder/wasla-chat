@@ -103,3 +103,7 @@
     padding-inline: max(12px, calc((100% - 960px) / 2));
   }
 }
+
+/* سطر «معندكش حساب؟ سجّل دلوقتي»: كان اللينك لازق في النص من غير مسافة */
+#forgot .switch-txt{display:inline-flex;align-items:center;gap:.45rem;flex-wrap:wrap;justify-content:center}
+#forgot .switch-txt button.link{margin-inline-start:0}
