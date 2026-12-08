@@ -30,7 +30,7 @@
 .row.theirs .bubble{border-radius:18px 18px 18px 6px;border:1px solid #22304a}
 .row.mine .bubble{border-radius:18px 18px 6px 18px}
 .row .bubble .txt{font-size:.95rem;line-height:1.65}
-.row .bubble .meta{margin-top:3px;gap:6px;font-size:.68rem;justify-content:flex-end;color:#9fb0c4}
+.row .bubble .meta{margin-top:3px;gap:6px;font-size:.68rem;justify-content:flex-end;color:#9fb0c4;white-space:nowrap}
 .row.mine .bubble .meta{color:rgba(6,37,31,.62)}
 
 /* ---------- الكمبوزر ---------- */
