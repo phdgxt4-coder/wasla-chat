@@ -1397,3 +1397,14 @@ html[data-theme="rose"] .tabbar button { color: var(--muted); }
 html[data-theme="light"] .tabbar button.on,
 html[data-theme="emerald"] .tabbar button.on,
 html[data-theme="rose"] .tabbar button.on { color: var(--accent); }
+
+/* modern.css بيثبّت خلفية كحلية للشريط السفلي ورأس الشات والكومبوزر بكل الأوضاع؛ في الأوضاع الفاتحة بتبان غامقة. */
+html[data-theme="light"] body #app > .tabbar,
+html[data-theme="emerald"] body #app > .tabbar,
+html[data-theme="rose"] body #app > .tabbar { background: var(--card) !important; }
+html[data-theme="light"] body .chat-head,
+html[data-theme="emerald"] body .chat-head,
+html[data-theme="rose"] body .chat-head,
+html[data-theme="light"] body .composer,
+html[data-theme="emerald"] body .composer,
+html[data-theme="rose"] body .composer { background: var(--card) !important; }
