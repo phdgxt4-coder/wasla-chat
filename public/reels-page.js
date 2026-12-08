@@ -94,10 +94,10 @@ function reel(i){return feed.querySelector('.reel[data-i="'+i+'"]')}
 function vid(i){var r=reel(i);return r&&r.querySelector("video:not(.bgv)")}
 function isMainVideo(t){return !!(t&&t.tagName==='VIDEO'&&!t.classList.contains('bgv'))}
 // الفيديو بيتعرض كامل جوه الشاشة: الطولي بيملا زي ما هو، والمربع/العرضي بيتحط كامل ورا خلفية مموّهة منه.
+// مفيش قص خالص: كل ريل بيتعرض كامل بشكله الحقيقي، والخلفية المموّهة بتملا اللي فاضل.
 function fitReel(v){
-  var r=v&&v.closest('.reel');if(!r||!v.videoWidth)return;
-  var sa=feed.clientWidth/Math.max(1,feed.clientHeight),va=v.videoWidth/v.videoHeight;
-  r.classList.toggle('fitbg',va>sa*1.25);
+  var r=v&&v.closest('.reel');if(!r)return;
+  r.classList.add('fitbg');
 }
 window.addEventListener('resize',function(){feed.querySelectorAll('video:not(.bgv)').forEach(function(v){if(v.videoWidth)fitReel(v)})});
 function ttFrame(i){var r=reel(i);return r&&r.querySelector("iframe")}
