@@ -254,6 +254,8 @@ html[data-theme] body .row.mine .bubble .gi-quote b{color:#5a4112!important}
 
 /* اسم المرسل ولقبه فوق الفقاعة، وصورته جنبها من تحت */
 html[data-theme] body #grpMsgs .row .mcol{display:flex!important;flex-direction:column!important;gap:5px!important;min-width:0!important;max-width:84%!important}
+/* فقاعة الجروب بتاخد عرض كلامها لحد 84% من الصف، مش 80% من عمود اسم مرسلها */
+#grpMsgs .row .bubble{max-width:min(100%,520px)}
 html[data-theme] body #grpMsgs .row.theirs{display:flex!important;align-items:flex-end!important;gap:8px!important}
 html[data-theme] body #grpMsgs .row .who{display:flex!important;align-items:center!important;gap:7px!important;padding-inline-start:6px!important}
 html[data-theme] body #grpMsgs .row .who .who-name{font-size:.8rem!important;font-weight:700!important;line-height:1.2!important;cursor:pointer!important}
