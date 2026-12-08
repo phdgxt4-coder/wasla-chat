@@ -3,7 +3,8 @@
 (function () {
   var $ = function (s) { return document.querySelector(s); };
   var embed = /(^|&)embed=1(&|$)/.test(location.search.slice(1));
-  var state = { type: 'post', img: null, vid: null, bg: 0, track: null, start: 0, len: 30, dur: 0, busy: false, abort: null, cancelled: false, token: '' };
+  var state = {
+    audio: null, audioDur: 0, rec: null, recChunks: [], recStart: 0, recTick: null, recAuto: null, type: 'post', img: null, vid: null, bg: 0, track: null, start: 0, len: 30, dur: 0, busy: false, abort: null, cancelled: false, token: '' };
   var audio = null;
   var HINT = {
     post: 'منشور نصي، أو صورة مع كلامك.',
@@ -261,6 +262,73 @@
     location.replace('/');
   }
 
+  // ---------- تسجيل صوت للمنشور ----------
+  var REC_MAX = 300;
+  function recState(text, show) {
+    var n = $('#pubRecState');
+    if (!n) return;
+    n.textContent = text || '';
+    n.classList.toggle('hidden', !show);
+  }
+  function recReset() {
+    state.audio = null; state.audioDur = 0;
+    recState('', false);
+    var b = $('#pubRecBtn');
+    if (b) { b.classList.remove('rec'); b.textContent = '🎙️ سجّل صوتك'; }
+  }
+  function recStop() {
+    if (!state.rec) return;
+    try { state.rec.stop(); } catch (e) { state.rec = null; recReset(); }
+  }
+  function recMime() {
+    var opts = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+    for (var i = 0; i < opts.length; i++) if (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(opts[i])) return opts[i];
+    return '';
+  }
+  async function recToggle() {
+    if (state.rec) return recStop();
+    if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder)) {
+      var f = $('#pubAudioFile');
+      if (f) f.click();
+      return;
+    }
+    var stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (e) { return status('محتاجين إذن المايك عشان نسجّل', 'bad'); }
+    var mime = recMime();
+    var opts = Object.assign({ audioBitsPerSecond: 32000 }, mime ? { mimeType: mime } : {});
+    state.rec = new MediaRecorder(stream, opts);
+    state.recChunks = [];
+    state.rec.ondataavailable = function (e) { if (e.data && e.data.size) state.recChunks.push(e.data); };
+    state.rec.onstop = function () {
+      stream.getTracks().forEach(function (t) { t.stop(); });
+      var dur = Math.round((Date.now() - state.recStart) / 1000);
+      var type = (state.rec && state.rec.mimeType) || mime || 'audio/webm';
+      state.rec = null;
+      clearInterval(state.recTick); clearTimeout(state.recAuto);
+      var b = $('#pubRecBtn');
+      if (b) { b.classList.remove('rec'); b.textContent = '🎙️ سجّل صوتك'; }
+      if (!state.recChunks.length) return recState('', false);
+      var blob = new Blob(state.recChunks, { type: type });
+      var ext = /mp4/.test(type) ? 'm4a' : /ogg/.test(type) ? 'ogg' : 'webm';
+      state.audio = new File([blob], 'voice-' + Date.now() + '.' + ext, { type: type });
+      state.audioDur = dur;
+      recState('اتسجل ' + fmt(dur) + ' · اضغط هنا للمسح', true);
+    };
+    state.recStart = Date.now();
+    state.rec.start();
+    var btn = $('#pubRecBtn');
+    if (btn) { btn.classList.add('rec'); btn.textContent = '⏹ وقّف التسجيل'; }
+    recState('بنسجل 0:00', true);
+    state.recTick = setInterval(function () { recState('بنسجل ' + fmt((Date.now() - state.recStart) / 1000), true); }, 250);
+    state.recAuto = setTimeout(function () { if (state.rec) recStop(); }, REC_MAX * 1000);
+  }
+  function fmt(sec) {
+    sec = Math.max(0, Math.round(sec));
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }
+
   async function publish() {
     if (state.busy) return;
     var text = $('#pubText').value.trim();
@@ -293,6 +361,11 @@
           await undoIfCancelled('story', rst);
         }
         toast('القصة اتنشرت');
+      } else if (state.audio) {
+        status('بنرفع التسجيل…');
+        var ra = await upload('/api/posts/audio?caption=' + encodeURIComponent(text) + '&dur=' + state.audioDur + musicQuery(), state.audio, state.audio.type || 'audio/webm', function (p) { btn.textContent = p + '%'; status('رفع الصوت ' + p + '%'); });
+        await undoIfCancelled('post', ra);
+        toast('التسجيل اتنشر');
       } else if (state.img) {
         status('بنرفع الصورة…');
         var img = window.WaslaMedia ? await window.WaslaMedia.prepareImage(state.img) : state.img;
@@ -345,6 +418,20 @@
     $('#pubVidRm').onclick = function () { state.vid = null; $('#pubVidFile').value = ''; $('#pubFile').textContent = ''; paintVid(); };
     $('#pubText').addEventListener('input', function () { $('#pubCount').textContent = $('#pubText').value.length + '/500'; });
     $('#pubGo').onclick = publish;
+    var recBtn = $('#pubRecBtn');
+    if (recBtn) recBtn.onclick = function () { recToggle(); };
+    var recChip = $('#pubRecState');
+    if (recChip) recChip.onclick = function () { recReset(); };
+    var audioPick = $('#pubAudioFile');
+    if (audioPick) audioPick.onchange = function () {
+      var f = audioPick.files && audioPick.files[0];
+      if (!f) return;
+      state.audio = f; state.audioDur = 0;
+      var probe = document.createElement('audio');
+      probe.preload = 'metadata';
+      probe.onloadedmetadata = function () { state.audioDur = Math.round(probe.duration || 0); recState('الملف: ' + f.name + ' · ' + fmt(state.audioDur) + ' · اضغط هنا للمسح', true); };
+      probe.src = URL.createObjectURL(f);
+    };
     $('#pubCancel').onclick = function () {
       state.cancelled = true;
       // بنبلّغ السيرفر بالتوكن عشان لو الرفع كان خلص مايعملش البوست أصلًا.
