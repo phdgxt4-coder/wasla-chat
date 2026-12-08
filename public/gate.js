@@ -391,9 +391,12 @@
     els.play = playBtn; els.icon = ico;
     icon();
 
-    stage.appendChild(orb); stage.appendChild(wave); stage.appendChild(playBtn);
+    // الزرار اللي كان شكله ميكروفون اتشال: التحية بتشتغل لوحدها، والدوايرة والموجة هما المؤشر.
+    stage.appendChild(orb); stage.appendChild(wave);
     card.appendChild(stage);
 
+    els.hint = mk('div', 'greet-hint', 'بتشتغل لوحدها…');
+    card.appendChild(els.hint);
     els.time = mk('div', 'greet-time', '0:00 / ' + fmt((g.durMs || 21000) / 1000));
     els.time.setAttribute('dir', 'ltr');
     card.appendChild(els.time);
@@ -426,6 +429,7 @@
       if (els.play) { els.play.classList.add('on'); els.play.classList.add('locked'); }
       icon();
       if (els.err) els.err.style.display = 'none';
+      if (els.hint) els.hint.style.display = 'none';
       markStarted();
       paint();
     });
@@ -433,6 +437,7 @@
     a.addEventListener('pause', function () {
       if (els.play) els.play.classList.remove('on');
       if (!done && !a.ended) { markPaused(); }
+      if (!done && !a.ended && els.hint) { els.hint.textContent = 'المس الشاشة عشان تكمّل'; els.hint.style.display = 'block'; }
     });
     a.addEventListener('timeupdate', function () { paint(); finish(); });
     a.addEventListener('loadedmetadata', paint);
@@ -447,7 +452,7 @@
       if (!done) setTimeout(function () { if (!done && !okNow()) tryPlay(); }, 1200);
     });
 
-    // الدوسة الأولى بس هي اللي بتشغّل. بعد كده الدايرة عرض تقدّم مش زرار.
+    // الزرار مش على الشاشة، بس لو حد لمسه برمجيًا يبقى نفس أول تشغيل.
     playBtn.addEventListener('click', function (e) {
       e.preventDefault();
       e.stopPropagation();
@@ -455,6 +460,31 @@
       ensureAnalyser();
       tryPlay();
     });
+    // التشغيل التلقائي: محاولة فورًا عند الفتح. لو المتصفح رفض (سياسة التشغيل التلقائي في
+    // سفاري/كروم)، بنشغّلها على أول لمسة في أي مكان في الشاشة — من غير زرار ولا ميكروفون.
+    function autoStart() {
+      var a2 = audio();
+      var p = null;
+      try { p = a2.play(); } catch (e) { p = null; }
+      if (p && p.catch) {
+        p.catch(function () {
+          if (els.hint) { els.hint.textContent = 'هتشتغل أول ما تلمس الشاشة'; els.hint.style.display = 'block'; }
+        });
+      } else {
+        // متصفح قديم مش بيرجّع Promise: بنشوف النتيجة بنفسنا.
+        setTimeout(function () { if (!okNow() && !done) { if (els.hint) { els.hint.textContent = 'هتشتغل أول ما تلمس الشاشة'; els.hint.style.display = 'block'; } } }, 400);
+      }
+    }
+    // لمسة في أي مكان: توقف لو شغالة، وتكمّل لو واقفة. بنتجاهل اللمسة اللي شغّلتها للتو
+    // (نفس اللمسة بتوصل هنا كـclick بعد ما الصوت بدأ، وماينفعش توقفه فورًا).
+    root.addEventListener('click', function () {
+      if (done) return;
+      var a2 = audio();
+      if (!a2.paused) { if (a2.currentTime < 0.7) return; a2.pause(); return; }
+      ensureAnalyser();
+      tryPlay();
+    });
+    autoStart();
     window.addEventListener('pagehide', function () { if (started && !done) markPaused(); });
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) { if (started && !done) markPaused(); return; }
