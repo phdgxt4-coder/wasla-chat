@@ -101,6 +101,9 @@ const likeMsgByUser = makeLimiter({ limit: 300, windowMs: 10 * 60 * 1000 });
 const voiceByUser = makeLimiter({ limit: 60, windowMs: 60 * 60 * 1000 });
 const PHOTO_MAX = 1536 * 1024;      // encrypted chat photo (the phone shrinks it to about 1 MB first)
 const photoByUser = makeLimiter({ limit: 40, windowMs: 60 * 60 * 1000 });
+// حدود السبام: رسايل الشات لكل حساب (مش لكل اتصال) والمتابعة/إلغاء المتابعة.
+const dmByUser = makeLimiter({ limit: 60, windowMs: 60 * 1000 });
+const followByUser = makeLimiter({ limit: 60, windowMs: 60 * 60 * 1000 });
 const pwChangeByUser = makeLimiter({ limit: 5, windowMs: 15 * 60 * 1000 });
 const REACTIONS = ['\u{1F44D}', '\u2764\uFE0F', '\u{1F602}', '\u{1F62E}', '\u{1F622}', '\u{1F64F}'];
 const TIMERS = new Set([0, 86400, 604800]);   // disappearing messages: off, 24 h, 7 days
@@ -2308,6 +2311,10 @@ function targetUser(req) {
 }
 
 app.post('/api/follow/:username', requireUser, (req, res) => {
+  // متابعة/إلغاء متابعة بسرعة = سبام؛ ٦٠ حركة في الساعة كفاية لأي استخدام حقيقي.
+  const folKey = 'fol:' + req.me.id;
+  if (followByUser.blocked(folKey)) return res.status(429).json({ error: 'too_many' });
+  followByUser.hit(folKey);
   const u = targetUser(req);
   if (!u || u.is_bot) return res.status(404).json({ error: 'user_not_found' });
   if (u.id === req.me.id) return res.status(400).json({ error: 'bad_target' });
@@ -2928,6 +2935,10 @@ wss.on('connection', (ws, req, me) => {
     if (data.type === 'message') {
       const toU = cleanUsername(data.to);
       const cid = typeof data.cid === 'string' && data.cid.length <= 64 ? data.cid : null;
+      // حد الرسايل لكل حساب في الدقيقة: الاتصال الواحد ليه حده، وده بيمنع فتح اتصالات كتير للتحايل.
+      const dmKey = 'dm:' + me.id;
+      if (dmByUser.blocked(dmKey)) return ws.send(JSON.stringify({ type: 'error', code: 'rate_limited', cid }));
+      dmByUser.hit(dmKey);
       const target = db.get('SELECT id FROM users WHERE username = ?', toU);
       if (!target || !isContact(me.id, target.id)) return ws.send(JSON.stringify({ type: 'error', code: 'not_contact', cid }));
       if (isBlockedEither(me.id, target.id)) return ws.send(JSON.stringify({ type: 'error', code: 'blocked', cid }));
