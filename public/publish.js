@@ -4,7 +4,7 @@
   var $ = function (s) { return document.querySelector(s); };
   var embed = /(^|&)embed=1(&|$)/.test(location.search.slice(1));
   var state = {
-    audio: null, audioDur: 0, rec: null, recChunks: [], recStart: 0, recTick: null, recAuto: null, type: 'post', img: null, vid: null, bg: 0, track: null, start: 0, len: 30, dur: 0, busy: false, abort: null, cancelled: false, token: '' };
+    preview: null, previewUrl: null, audio: null, audioDur: 0, rec: null, recChunks: [], recStart: 0, recTick: null, recAuto: null, type: 'post', img: null, vid: null, bg: 0, track: null, start: 0, len: 30, dur: 0, busy: false, abort: null, cancelled: false, token: '' };
   var audio = null;
   var HINT = {
     post: 'منشور نصي، أو صورة مع كلامك.',
@@ -270,7 +270,34 @@
     n.textContent = text || '';
     n.classList.toggle('hidden', !show);
   }
+  function previewStop() {
+    if (state.preview) { try { state.preview.pause(); } catch (e) {} }
+    var pb = $('#pubRecPlay');
+    if (pb) pb.textContent = '▶ اسمع التسجيل';
+  }
+  function previewSet(src) {
+    previewStop();
+    if (state.previewUrl) { try { URL.revokeObjectURL(state.previewUrl); } catch (e) {} state.previewUrl = null; }
+    if (state.preview) { try { state.preview.src = ''; } catch (e) {} state.preview = null; }
+    if (!src) return;
+    state.previewUrl = src;
+    state.preview = new Audio(src);
+    state.preview.preload = 'metadata';
+    state.preview.addEventListener('ended', function () { var pb = $('#pubRecPlay'); if (pb) pb.textContent = '▶ اسمع التسجيل'; });
+    var pb = $('#pubRecPlay');
+    if (pb) pb.classList.remove('hidden');
+  }
+  async function previewToggle() {
+    if (!state.preview) return;
+    var pb = $('#pubRecPlay');
+    if (!state.preview.paused) { previewStop(); return; }
+    // صوت واحد بس: أي معاينة أغنية شغالة بتقف قبل التسجيل
+    stopAudio();
+    try { await state.preview.play(); if (pb) pb.textContent = '⏸ وقّف المعاينة'; }
+    catch (e) { status('التسجيل مش بيتفتح دلوقتي', 'bad'); }
+  }
   function recReset() {
+    previewSet(null);
     state.audio = null; state.audioDur = 0;
     recState('', false);
     var b = $('#pubRecBtn');
@@ -313,6 +340,7 @@
       var ext = /mp4/.test(type) ? 'm4a' : /ogg/.test(type) ? 'ogg' : 'webm';
       state.audio = new File([blob], 'voice-' + Date.now() + '.' + ext, { type: type });
       state.audioDur = dur;
+      previewSet(URL.createObjectURL(state.audio));
       recState('اتسجل ' + fmt(dur) + ' · اضغط هنا للمسح', true);
     };
     state.recStart = Date.now();
@@ -333,6 +361,7 @@
     if (state.busy) return;
     var text = $('#pubText').value.trim();
     var btn = $('#pubGo'), cancel = $('#pubCancel');
+    previewStop();
     state.busy = true; state.cancelled = false; btn.disabled = true; btn.textContent = '…';
     state.token = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
     cancel.classList.remove('hidden');
@@ -420,6 +449,8 @@
     $('#pubGo').onclick = publish;
     var recBtn = $('#pubRecBtn');
     if (recBtn) recBtn.onclick = function () { recToggle(); };
+    var playBtn = $('#pubRecPlay');
+    if (playBtn) playBtn.onclick = function () { previewToggle(); };
     var recChip = $('#pubRecState');
     if (recChip) recChip.onclick = function () { recReset(); };
     var audioPick = $('#pubAudioFile');
@@ -429,6 +460,7 @@
       state.audio = f; state.audioDur = 0;
       var probe = document.createElement('audio');
       probe.preload = 'metadata';
+      previewSet(URL.createObjectURL(f));
       probe.onloadedmetadata = function () { state.audioDur = Math.round(probe.duration || 0); recState('الملف: ' + f.name + ' · ' + fmt(state.audioDur) + ' · اضغط هنا للمسح', true); };
       probe.src = URL.createObjectURL(f);
     };
