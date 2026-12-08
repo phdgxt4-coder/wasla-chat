@@ -332,7 +332,7 @@ const S = {
   chat: null, readUpTo: 0, readCursors, msgs: new Map(), win: new Map(), loaded: new Set(), byId: new Map(), peerPub: new Map(), shared: new Map(),
   pinnedByPeer: new Map(), pinnedMsgByPeer: new Map(),
   typingUntil: 0, typingFrom: null, typingActive: false, typingStopTimer: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], online: new Set(), connection: 'offline', historyBusy: new Set(), readBusy: new Set(), readAgain: new Set(), noMore: new Set(), chatOpenedAt: 0,
-  feed: [], feedMore: true, feedBusy: false, feedScope: 'all', feedSeq: 0, chatFilter: 'all', openComments: new Set(), profileUser: null, tab: 'chat',
+  feed: [], feedMore: true, feedBusy: false, feedLoaded: false, feedScope: 'all', feedSeq: 0, chatFilter: 'all', openComments: new Set(), profileUser: null, tab: 'chat',
   storyGroups: [], storyTimer: null, storyUi: null, mode: 'login', resetStep: 1, recording: false, pendingDelete: false,
 };
 
@@ -1871,8 +1871,9 @@ function renderFeed() {
   const box = $('#feed');
   if (!box) return;
   const view = feedView();
-  // أول تحميل: هيكل بحجم البطاقة بدل شاشة فاضية أو رسالة "مفيش منشورات" بتروح وتيجي.
-  if (!view.length && S.feedBusy && window.WaslaSkeleton) {
+  // الهيكل لأول تحميل بس. بعد أول رد، الفاضي بيبان برسالته مهما كان: الهيكل مابيفضلش على الشاشة.
+  const skeleton = !view.length && S.feedBusy && !S.feedLoaded && window.WaslaSkeleton;
+  if (skeleton) {
     box.innerHTML = window.WaslaSkeleton(3);
     $('#feedEmpty').classList.add('hidden');
     $('#feedMore').classList.add('hidden');
@@ -1895,7 +1896,7 @@ function renderFeed() {
     end.textContent = 'وصلت لآخر المنشورات هنا.';
     end.classList.toggle('hidden', S.feedMore || empty);
   }
-  $('#feedEmpty').classList.toggle('hidden', view.length > 0 || S.feedBusy);
+  $('#feedEmpty').classList.toggle('hidden', view.length > 0 || (S.feedBusy && !S.feedLoaded));
   $('#feedEmpty').textContent = S.feed.length && !view.length
     ? 'مفيش منشورات بالفلتر ده.'
     : (S.feedScope === 'following' ? 'لسه مفيش منشورات من الناس اللي بتتابعهم.' : 'لسه مفيش منشورات. كن أول واحد.');
@@ -1916,11 +1917,12 @@ async function loadFeed(first) {
     if (scope === 'following') q.push('scope=following');
     const r = await api('GET', '/api/feed' + (q.length ? '?' + q.join('&') : ''));
     if (seq !== S.feedSeq) return;  // the tab changed while this was loading
+    S.feedLoaded = true;
     if (first) S.feed = r.posts; else S.feed = S.feed.concat(r.posts);
     S.feedMore = r.posts.length === 15;
     if (typeof r.watched === 'number') S.watchedCount = r.watched;
     renderFeed();
-  } catch (e) { if (seq === S.feedSeq) toast(errText(e)); }
+  } catch (e) { if (seq === S.feedSeq) { S.feedLoaded = true; renderFeed(); toast(errText(e)); } }
   finally {
     if (seq === S.feedSeq) S.feedBusy = false;
     if (more) { more.disabled = false; more.textContent = 'منشورات أكتر'; }
