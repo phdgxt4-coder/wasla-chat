@@ -1973,7 +1973,7 @@ const POST_PLAYER_CSS = '.plr{position:relative;margin:12px 0 0;border-radius:12
   '.plr.playing .plr-big{display:none}' +
   '.plr-bar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:10px;padding:8px 10px;background:linear-gradient(transparent,rgba(0,0,0,.62))}' +
   '.plr-bar button{width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.12);color:#fff;font-size:13px;display:grid;place-items:center;cursor:pointer;padding:0}' +
-  '.plr-time{color:#e9eef2;font-size:12px;font-variant-numeric:tabular-nums;min-width:38px;text-align:center}' +
+  '.plr-time{color:#e9eef2;font-size:12px;font-variant-numeric:tabular-nums;min-width:38px;text-align:center;direction:ltr;unicode-bidi:isolate}' +
   '.plr-seek{flex:1;height:4px;border-radius:99px;background:rgba(255,255,255,.26);position:relative;cursor:pointer}' +
   '.plr-seek i{position:absolute;top:0;bottom:0;left:0;width:0;background:#2dd4bf;border-radius:99px}' +
   '.plr-seek::after{content:"";position:absolute;top:-8px;bottom:-8px;left:0;right:0}';
