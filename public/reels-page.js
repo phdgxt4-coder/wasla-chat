@@ -139,7 +139,7 @@ function updateProgress(v){
 ['loadstart','waiting','stalled'].forEach(function(name){feed.addEventListener(name,function(e){if(isMainVideo(e.target))playerState(e.target,'loading')},true)});
 ['loadeddata','canplay','playing'].forEach(function(name){feed.addEventListener(name,function(e){if(isMainVideo(e.target))playerState(e.target,'ready')},true)});
 feed.addEventListener('error',function(e){if(isMainVideo(e.target))playerState(e.target,'error')},true);
-feed.addEventListener('timeupdate',function(e){if(!isMainVideo(e.target))return;updateProgress(e.target);var rr=e.target.closest('.reel'),bb=rr&&rr.querySelector('video.bgv');if(bb&&rr.classList.contains('fitbg')&&Math.abs((bb.currentTime||0)-(e.target.currentTime||0))>0.6){try{bb.currentTime=e.target.currentTime}catch(x){}}},true);
+feed.addEventListener('timeupdate',function(e){if(!isMainVideo(e.target))return;updateProgress(e.target);var rr=e.target.closest('.reel'),bb=rr&&rr.querySelector('video.bgv');if(bb&&rr.classList.contains('fitbg')){if(Math.abs((bb.currentTime||0)-(e.target.currentTime||0))>0.6){try{bb.currentTime=e.target.currentTime}catch(x){}}if(bb.paused&&!e.target.paused){var bp2=bb.play();if(bp2&&bp2.catch)bp2.catch(function(){})}}},true);
 function prime(i){
   // بنطلب الفيديو اللي بيتفرج عليه واللي جنبه بس. قبل كده الـ30 كلهم كانوا بيطلبوا مع بعض،
   // وعلى نت ضعيف (3G) الطلبات كانت بتزحم بعضها والفيديو الظاهر نفسه ماكانش بيوصل.
