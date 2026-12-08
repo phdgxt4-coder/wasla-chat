@@ -342,6 +342,7 @@ function openDatabase(file) {
   if (!grHave.has('title')) db.exec('ALTER TABLE greetings ADD COLUMN title TEXT');
   if (!grHave.has('scene')) db.exec('ALTER TABLE greetings ADD COLUMN scene INTEGER');
   if (!grHave.has('started_at')) db.exec('ALTER TABLE greetings ADD COLUMN started_at INTEGER');
+  if (!grHave.has('heard_ms')) db.exec('ALTER TABLE greetings ADD COLUMN heard_ms INTEGER');
 
   // Moderation: reports get a handled flag for the owner dashboard.
   const repHave = new Set(all0(db, 'PRAGMA table_info(reports)').map(r => r.name));
@@ -412,6 +413,8 @@ function openDatabase(file) {
   if (!gcols.includes('ttl')) db.exec('ALTER TABLE chat_groups ADD COLUMN ttl INTEGER NOT NULL DEFAULT 0');
   if (!gcols.includes('pinned_id')) db.exec('ALTER TABLE chat_groups ADD COLUMN pinned_id INTEGER');
   if (!gcols.includes('wallpaper')) db.exec('ALTER TABLE chat_groups ADD COLUMN wallpaper TEXT');
+  // كود دخول الجروب السري: الأدمن بيشوفه وينسخه، وبيتغيّر أو يتقفل وقت ما يحب.
+  if (!gcols.includes('join_code')) db.exec('ALTER TABLE chat_groups ADD COLUMN join_code TEXT');
   if (!gcols.includes('wallpaper_crop')) db.exec('ALTER TABLE chat_groups ADD COLUMN wallpaper_crop TEXT');
   const gmcols = db.prepare('PRAGMA table_info(group_members)').all().map(c => c.name);
   if (!gmcols.includes('muted')) db.exec('ALTER TABLE group_members ADD COLUMN muted INTEGER NOT NULL DEFAULT 0');

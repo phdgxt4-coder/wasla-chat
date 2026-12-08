@@ -52,6 +52,62 @@
     });
   }
 
+  // فيديو كبير: أجزاء 2 ميجا، وكل جزء بيتعاد لوحده لو النت قطع، والسيرفر بيكمّل من آخر جزء وصل.
+  function uploadChunked(path, blob, mime, onProgress) {
+    function put(url, part) {
+      return new Promise(function (resolve, reject) {
+        var xhr = new XMLHttpRequest();
+        state.abort = xhr;
+        xhr.open('PUT', url, true);
+        xhr.withCredentials = true;
+        xhr.setRequestHeader('content-type', mime || 'application/octet-stream');
+        xhr.onload = function () { state.abort = null; if (xhr.status >= 200 && xhr.status < 300) return resolve(); reject(new Error('part ' + xhr.status)); };
+        xhr.onerror = function () { state.abort = null; reject(new Error('الشبكة قطعت في نص الرفع.')); };
+        xhr.onabort = function () { state.abort = null; var e = new Error('aborted'); e.aborted = true; reject(e); };
+        xhr.send(part);
+      });
+    }
+    return fetch('/api/uploads/init', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ size: blob.size, mime: mime || blob.type || 'video/mp4' }) })
+      .then(function (r) { return r.json(); })
+      .then(function (init) {
+        var chunk = init.chunk || 2 * 1024 * 1024, have = init.have || [], total = Math.ceil(blob.size / chunk), sent = 0;
+        have.forEach(function (n) { sent += Math.min(chunk, blob.size - n * chunk); });
+        var chain = Promise.resolve();
+        for (var n = 0; n < total; n++) {
+          (function (i) {
+            if (have.indexOf(i) >= 0) return;
+            chain = chain.then(function () {
+              if (state.cancelled) throw Object.assign(new Error('aborted'), { aborted: true });
+              var part = blob.slice(i * chunk, Math.min(blob.size, (i + 1) * chunk));
+              var tries = 0;
+              function go() {
+                return put('/api/uploads/' + init.id + '/' + i, part).catch(function (e) {
+                  if (e.aborted) throw e;
+                  if (++tries >= 4) throw e;
+                  return new Promise(function (r2) { setTimeout(r2, 500 * tries); }).then(go);
+                });
+              }
+              return go().then(function () { sent += part.size; if (onProgress) onProgress(Math.min(99, Math.round((sent / blob.size) * 100))); });
+            });
+          })(n);
+        }
+        return chain.then(function () {
+          var url = path + (path.indexOf('?') >= 0 ? '&' : '?') + 'upload=' + encodeURIComponent(init.id);
+          var headers = state.token ? { 'x-upload-token': state.token } : {};
+          return fetch(url, { method: 'POST', credentials: 'same-origin', headers: headers }).then(function (r) {
+            return r.json().catch(function () { return null; }).then(function (d) {
+              if (r.status === 401) { if (embed) { location.replace('/'); throw new Error('auth'); } throw new Error('auth'); }
+              if (r.ok) { if (onProgress) onProgress(100); return d; }
+              throw new Error((d && d.error) || 'err');
+            });
+          });
+        });
+      });
+  }
+  function uploadSmart(path, blob, mime, onProgress) {
+    return blob.size > 6 * 1024 * 1024 ? uploadChunked(path, blob, mime, onProgress) : upload(path, blob, mime, onProgress);
+  }
+
   // الإلغاء بيشتغل في كل مرحلة: لو الرفع بدأ بنلغي الـ xhr، ولو لسه بنجهّز الفيديو
   // بنعلّم cancelled وبنسيب التحضير يخلص وبعدها منرفعش حاجة.
   // بنبلّغ الشل بحالة الرفع الحقيقية (نسبة البايتات اللي اتبعتت فعلًا) عشان الدايرة تفضل ظاهرة برا صفحة النشر.
@@ -220,7 +276,7 @@
         var prepared = window.WaslaMedia ? await window.WaslaMedia.prepareVideo(state.vid, { onProgress: function (p) { if (!state.cancelled) { status('ضغط الفيديو ' + p + '%'); report('prep', p); } } }) : state.vid;
         checkCancelled();
         status('بنرفع الفيديو…');
-        var rv = await upload('/api/posts/video?surface=reels&caption=' + encodeURIComponent(text) + musicQuery(), prepared, prepared.type || 'video/mp4', function (p) { btn.textContent = p + '%'; status('رفع الفيديو ' + p + '%'); report('upload', p); });
+        var rv = await uploadSmart('/api/posts/video?surface=reels&caption=' + encodeURIComponent(text) + musicQuery(), prepared, prepared.type || 'video/mp4', function (p) { btn.textContent = p + '%'; status('رفع الفيديو ' + p + '%'); report('upload', p); });
         await undoIfCancelled('post', rv);
         toast('الريل اتنشر');
       } else if (state.type === 'story') {

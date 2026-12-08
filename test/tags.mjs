@@ -1,3 +1,4 @@
+import { completeTestGreetings } from './greeting-fixture.mjs';
 // Checks for hashtags: reading them out of a post, the trending list, the tag page, and that deleting
 // a post removes its tags. Part 1 runs the tag helpers on a temp database; part 2 runs a real server.
 // Run: node test/tags.mjs (also part of npm test).
@@ -78,6 +79,7 @@ async function call(method, path, body, cookie) {
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (cookie) headers.Cookie = cookie;
   const r = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (method === 'POST' && path === '/api/signup' && r.status === 201) completeTestGreetings(DATA_DIR);
   let data = null;
   try { data = await r.json(); } catch (e) { /* no body */ }
   const sc = r.headers.get('set-cookie') || '';

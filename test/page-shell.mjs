@@ -7,6 +7,6 @@ for(const name of ['redesign','modern','perf','entry','intro']){
  if(html.includes('<link rel="stylesheet" href="/'+name+'.css">'))throw Error('duplicate '+name);
 }
 let pos=-1;for(const name of ['redesign','modern','perf','entry','intro']){const next=html.indexOf('data-source="/'+name+'.css"');if(next<=pos)throw Error('cascade order');pos=next;}
-if(html.includes('src="/theme.js"'))throw Error('blocking theme request');
-if(!html.includes(readFileSync(new URL('../public/theme.js',import.meta.url),'utf8')))throw Error('theme changed');
-console.log('PASS exact design bytes and cascade order preserved, six blocking requests removed');
+if(!html.includes('<script src="/theme.js"></script>'))throw Error('same-origin theme bootstrap missing');
+if(html.indexOf('<script src="/theme.js"></script>')>html.indexOf('data-source="/redesign.css"'))throw Error('theme bootstrap moved after design styles');
+console.log('PASS exact design bytes and cascade order preserved; five CSS requests removed and theme stays external for CSP');

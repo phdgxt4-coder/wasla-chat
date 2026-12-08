@@ -1,3 +1,4 @@
+import { completeTestGreetings } from './greeting-fixture.mjs';
 // Checks for the newer features: replies, edit, delete, photos, reactions, disappearing messages,
 // private accounts with follow requests, and password change with the private key re-wrapped.
 // Runs a real server on a temp data folder with a short sweep interval. Run: npm test
@@ -59,6 +60,7 @@ async function call(method, path, body, cookie) {
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (cookie) headers.Cookie = cookie;
   const r = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (method === 'POST' && path === '/api/signup' && r.status === 201) completeTestGreetings(DATA_DIR);
   let data = null;
   try { data = await r.json(); } catch (e) { /* no body */ }
   const sc = r.headers.get('set-cookie') || '';

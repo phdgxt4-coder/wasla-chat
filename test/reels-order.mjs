@@ -1,3 +1,4 @@
+import { completeTestGreetings } from './greeting-fixture.mjs';
 // Reels order: different per account, stable inside one session.
 process.env.NO_PROXY = '127.0.0.1,localhost';
 process.env.no_proxy = '127.0.0.1,localhost';
@@ -22,6 +23,7 @@ await new Promise((res, rej) => { let o = ''; server.stdout.on('data', d => { o 
 
 async function signup(username) {
   const r = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username, name: username, password: PASS }) });
+  if (r.status === 201) completeTestGreetings(DATA_DIR);
   const cookie = (r.headers.getSetCookie()[0] || '').split(';')[0];
   return cookie;
 }

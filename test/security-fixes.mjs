@@ -1,3 +1,4 @@
+import { completeTestGreetings } from './greeting-fixture.mjs';
 // Checks for the security review fixes: diagnostics page, reserved usernames, delete-for-everyone rules, secret group names.
 // Each part runs a real server on 127.0.0.1 with a temp data folder. No outside requests.
 // Run: npm test (or node test/security-fixes.mjs).
@@ -48,6 +49,7 @@ async function call(method, path, body, cookie) {
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (cookie) headers.Cookie = cookie;
   const r = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (method === 'POST' && path === '/api/signup' && r.status === 201) completeTestGreetings(DATA_DIR);
   const text = await r.text();
   let data = null; try { data = JSON.parse(text); } catch (e) { /* not json */ }
   const m = (r.headers.get('set-cookie') || '').match(/wasla_sid=[^;]+/);
@@ -64,7 +66,9 @@ async function main() {
   {
     const anon = await call('GET', '/healthz');
     ok(anon.status === 200 && anon.data && anon.data.ok === true, 'healthz without diag answers ok');
-    ok(anon.data && Object.keys(anon.data).sort().join(',') === 'ok', 'healthz without diag returns only the ok flag');
+    const publicKeys = Object.keys(anon.data || {}).sort().join(',');
+    const mailKeys = Object.keys(anon.data && anon.data.mail || {}).sort().join(',');
+    ok(publicKeys === 'backup,build,mail,ok' && (anon.data.build === null || (typeof anon.data.build === 'string' && anon.data.build.length <= 12)) && mailKeys === 'lastAt,lastCode,lastDetail,mode' && !anon.text.includes(DATA_DIR), 'healthz exposes only the build id, sanitized mail status and backup file names publicly');
     const anonDiag = await call('GET', '/healthz?diag=1');
     ok(anonDiag.status === 401, 'healthz diag without a session is refused with 401');
     ok(!/"db"|"files"|"counts"|"mail"|"brevoAccount"|"uploads"|"rail"|"mounts_all"|"cmd"/.test(anonDiag.text), 'anonymous diag request returns no sensitive fields');

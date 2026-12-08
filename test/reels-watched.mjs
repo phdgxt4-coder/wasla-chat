@@ -1,3 +1,4 @@
+import { completeTestGreetings } from './greeting-fixture.mjs';
 // A video watched in reels must not come back in a later session of the same account.
 process.env.NO_PROXY = '127.0.0.1,localhost';
 process.env.no_proxy = '127.0.0.1,localhost';
@@ -22,6 +23,7 @@ await new Promise((res, rej) => { let o = ''; server.stdout.on('data', d => { o 
 async function login(username, signup) {
   const body = JSON.stringify({ username, name: username, password: PASS });
   const r = await fetch(BASE + (signup ? '/api/signup' : '/api/login'), { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+  if (signup && r.status === 201) completeTestGreetings(DATA_DIR);
   return (r.headers.getSetCookie()[0] || '').split(';')[0];
 }
 const ids = async (cookie) => (await (await fetch(BASE + '/api/videos?limit=30', { headers: { cookie } })).json()).videos.map(v => v.id);

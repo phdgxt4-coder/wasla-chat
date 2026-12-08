@@ -1,3 +1,4 @@
+import { completeTestGreetings } from './greeting-fixture.mjs';
 // Watched videos: inside one session a video stays in the feed, in a later session it is gone,
 // and the watched list still offers it again. Runs a real server on a temp data folder.
 process.env.NO_PROXY = '127.0.0.1,localhost';
@@ -47,6 +48,7 @@ async function call(method, path, body, cookie) {
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (cookie) headers.Cookie = cookie;
   const r = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (method === 'POST' && path === '/api/signup' && r.status === 201) completeTestGreetings(DATA_DIR);
   let data = null;
   try { data = await r.json(); } catch (e) { /* no body */ }
   const sc = r.headers.get('set-cookie') || '';

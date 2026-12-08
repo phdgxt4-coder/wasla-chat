@@ -1,8 +1,8 @@
 # حالة الشغل على وصلة (Wasla)
 
-آخر تحديث: 2026-12-06 13:12 (توقيت القاهرة)
-الكوميت اللايف: `a971898` (بيتأكد من `GET /healthz?diag=1` → `rail.RAIL_GIT_COMMIT_SHA`)
-الاختبارات: `npm test` = ALL PASS / 0 FAIL (آخر تشغيل 2026-12-05 22:49). اتضاف 22 تأكيد في الجولة دي: 13 بوستر + 3 إلغاء الرفع + 6 متابعة الريلز
+آخر تحديث: 2026-12-07 23:41 (توقيت القاهرة)
+البناء اللايف المُتحقّق عند بدء دفعة الإصلاح: `d8ff185a4e30` (تم التحقق منه عبر `/healthz`)
+الاختبارات الحالية: `node test/e2e.mjs` ينجح بالكامل، و`node test/security-fixes.mjs && npm test` انتهى برمز خروج 0. تغييرات الجولة محصورة في الاختبارات والتوثيق، بلا تعديل لمنطق الإنتاج. تم جلب أحدث `origin/main` وإعادة تأسيس `main` عليه بنجاح.
 
 ## قواعد الشغل
 
@@ -459,3 +459,207 @@
 - The frame is the chat area's own aspect ratio, and the render uses the same geometry function (`WaslaCrop.geom`) as the preview, so what is framed is what lands.
 - Chat stores the crop in the encrypted wallpaper payload (`w.c` + `w.ar`); groups store it in a new `chat_groups.wallpaper_crop` column, validated server-side (z 1-3, x/y 0-1, ar 0.05-20), cleared whenever the wallpaper is a preset or removed.
 - Verified at 390: the sheet renders the crop section and the geometry paints a real frame at 160% zoom and an offset centre (`/downloads/cloud-browser-20261206-234813.png`). Not yet exercised: picking a photo through the gallery input, saving, and seeing the crop on the peer's side; and the group crop save round-trip.
+
+## Gate back to the card design (c8363ff, bd56f73, c3cdab2, f770b70)
+- Owner changed his mind on his own gate file: the card design from 01:38 is the only gate now. Dark glass card over the de-watermarked fire clip (`public/gate/fire.mp4`, 480w, 3.85 MB, encoded from `gate-fire.mp4`), muted and looping behind the veil. His scene cycler, the audio-reactive layers, the particles, the waveform panel and the scene randomness are out; his HTML file and the clip stay in the repo, unwired.
+- Live at 390 (`/downloads/cloud-browser-20261207-002050.png`) and 360 (`-001653.png`). Server lock, the signup-tap audio start, the standalone page and the timer-from-playback are unchanged.
+- Bug fixed: when the audio began on the signup tap, the gate never got a start stamp, so every completion returned `not_started` and the gate stayed up after the song ended. The mount now stamps when the audio is already playing.
+- Bug fixed: the sign-up form could submit natively before `app.js` was wired, which put the password in the URL. `onsubmit="return false"` on `#authForm` closes that.
+- No pause control: after the first tap the ring is progress only (`pointer-events:none`, static speaker glyph). The server counts listened time (`greetings.heard_ms` plus `started_at`), with a new `/pause` that banks the heard time and a `/start` that resumes it, so an interruption outside the user's control stops the clock too. Verified live: start, 3s, pause, complete -> `not_finished`; resume, 19s, complete -> `ok`.
+- Full playthrough re-verified on production after the change: 21s, gate closes by itself, app opens.
+
+## Reels play from their links (7596f2e)
+- The TikTok player was never going to render: our own CSP had no `frame-src`, so it fell back to `default-src 'self'` and Chrome refused to frame `www.tiktok.com` (grey error box). Added `frame-src 'self' https://www.tiktok.com`. Verified live at 390 and 768: the first tiktok reel loads its `player/v1` iframe and the video plays inside `/reels` (`/downloads/cloud-browser-20261207-005511.png`, `-005525.png`).
+- The player brings TikTok's own header, follow button, like/comment/share rail and bottom nav; that chrome is TikTok's, not ours. The overlay I had added stays removed - the reels look is the owner's.
+- Still owed on reels: `/api/reels/tiktok` reads `src/tiktok-reels.json`, which moved to `public/`; the endpoint now returns total 0. Nothing on the client uses it, so it is dead weight to delete, not a bug in the feed.
+
+## Gate is the neon frame card (3bf61b2, 428b292)
+- Built from the owner's own reference (`/downloads/image-1be22d62.jpg`): gradient neon frame with the top notch and gold corner brackets, `وصلة` wordmark, gold title, concentric teal/gold rings with gold ticks, a waveform band across the middle, the speaker disc, the time and a progress bar. The fire clip still plays muted behind the card; a still background would stay still.
+- The sub line "اسمعها للآخر عشان تدخل" is gone for good, not hidden.
+- The speaker is decoration: the first tap starts the song, after that the disc takes no taps at all (`pointer-events:none`), so nothing the owner taps can mute or stop the audio. There is no seek and no pause control - the lock is still heard time on the server.
+- Rings and waveform are driven by the real audio: `AudioContext` + `AnalyserNode` on `/greeting.mp3`, opened inside the signup tap (`prime()`) or the first tap on the disc. Ring pulse, halo and the 56 bars all move with the level. If a browser refuses the audio graph, the gate falls back to the idle line and still works.
+- The title is `greetings.title`, i.e. whatever the owner types in the admin greeting box when he sends a greeting (server already stored it, `src/admin.js` `/greeting/send`); the fallback is `دي تحية لعمك مورا`. Nothing to set on the client.
+- Verified live: 390 idle (`/downloads/cloud-browser-20261207-010610.png`), 390 playing with the waveform and ring moving (`-010621.png`), 768 playing (`-010628.png`), and the full 21s playthrough still closes the gate and opens the app on its own.
+- Test account created for this check: `gateprobe4` (221) - no posts, delete at cleanup.
+
+## Session persistence and the false reconnect banner
+- Session persistence was already real: the session cookie is 30 days and the chat key lives in IndexedDB, so a new tab (what a phone does when it reopens the app) lands straight inside the app - no password, no unlock screen. Verified live as `amr14probe`.
+- What was wrong was the login screen: "تذكرني على هذا الجهاز لمدة 30 يومًا" was unticked by default while the server always issued a 30-day cookie. It is ticked by default now, and the server honours an explicit untick with a session-only cookie (`req.body.remember !== false`), so a shared device still behaves the way the hint says. Verified by response header: unticked has no `Max-Age`, absent or ticked has `Max-Age=2592000`.
+- The reconnect banner after the gate was our own doing: `enterApp()` opened the socket while the greeting was still pending, the server refuses `/ws` until it is heard, so the socket kept failing behind the gate, the backoff climbed to 15s and the app showed "بنعيد الاتصال…" as soon as the gate closed. The socket now waits for the gate (`WaslaGate.show({onDone})`, with a 32s fallback), and the banner only says "بنعيد الاتصال…" if a connection had actually been established once - before that it says "بنتصل…".
+- Verified live on a brand-new account (`gateprobe5`, signed up through the UI at 390): the gate mounts with the song already playing from the signup tap, no banner while it is up, and after the 21s the app opens on استكشاف with the socket connected and no banner (`/downloads/cloud-browser-20261207-011414.png`).
+- Login screen with the tick, at 390: `/downloads/cloud-browser-20261207-011303.png`.
+
+## Read receipts
+- The sender now sees a second tick when the other side opens the chat. One tick means it reached the server, two teal ticks mean the reader's cursor passed it.
+- Server: `advanceReadCursor` returns how far the reader got and `/api/chats/:username/read` pushes `{type:'read', by, upTo}` to the other side's sockets; the history response carries `readUpTo` so already-read messages show both ticks after a reload. The unread badge uses the same `chat_reads` row, so nothing new was stored.
+- Client: `ticksFor` renders ✓ / ✓✓ / ◷ / !, `msgSig` includes the read state so a re-render keeps it, a `read` socket event paints the open chat in place, and `patchMsg` now stamps the server id on the row (without that the just-sent message never matched).
+- Verified live at 390 with two accounts: `gateprobe5` sends, `amr14probe` opens the chat, the sender's own message flips from ✓ to ✓✓ without a reload (`/downloads/cloud-browser-20261207-012017.png`).
+- Still to do on this: group chats use `groups.js` and have their own tick code (`!`/`◷` only), so group read receipts are not covered yet.
+
+## Docs pass, first tap on signup
+- README corrected where it had gone stale: it still said the chat has no read receipts (it does now), it said posts take no video (they do), and the sessions section now says «تذكرني» is on by default and that unticking gives a session cookie, which is what the server actually does.
+- Added the greeting gate and the reels feed to the feature list, with where the reel ids live and the note that the reels look is a front-end job.
+- The first tap on signup is not dead: on a brand-new account created through the UI, the gate comes up with the song already at 0:05, i.e. the same tap that created the account started the audio. Seen twice tonight (gateprobe4 and gateprobe5 flows).
+
+## Resumable chunked upload for large videos
+- Server: `POST /api/uploads/init` (size, mime) gives an id and a 2MB part size; `PUT /api/uploads/:id/:n` writes one part under `DATA_DIR/chunks/<id>/`; `GET /api/uploads/:id` reports which parts landed; `POST /api/posts/video?...&upload=<id>` assembles the parts in order and runs the same publishing path as before. Asking to publish with a part missing is refused (`incomplete`), and a second `init` with the same size returns the same id with the parts it already has, which is what makes it resume. Parts are dropped after the post is created, and anything untouched is swept after 6 hours.
+- Client: `uploadSmart` sends files over 6MB through `uploadChunked` (2MB slices, each retried up to 4 times with backoff, real progress), everything smaller stays one request. Wired in both the in-app composer and the standalone publish page.
+- Verified: with a real 5.3MB mp4 over the API - init, two parts, re-init returned the same id with `have:[0,1]`, publishing without the last part gave 400 `incomplete`, after the third part the post was created with a Cloudinary link (201). In the live page, the client uploader pushed a 7MB blob as four parts with progress 0 -> 29 -> 57 -> 86 -> 99 and only the final publish was refused (415, the blob was not a real video).
+- Not yet done: a full publish of a real >6MB video through the composer UI. The wiring is in place and the chunk path is proven on both sides, but I have not driven that exact flow end to end.
+- Test post from the API check (id 262, gateprobe5) was deleted; the account shows 0 posts again.
+
+## Chat wallpaper round-trip
+- Pick from the gallery in the wallpaper sheet paints the preview, the zoom slider changes the fitted size (792 -> 951px on a 390-wide screen), «رجّع الصورة كاملة» clears it back to empty, and «تطبيق» sends it as a message.
+- Both sides get it: the sender's own bubble turns into a system row «@user غيّر خلفية الشات», and the other account opening the same chat sees the photo as the chat background (`/downloads/cloud-browser-20261207-014809.png` sender after reload, `-014854.png` receiver).
+- It survives a reload because the wallpaper rides in the encrypted message, not in localStorage (there is no `wasla:wp:` key on either account).
+- Group wallpaper not checked yet: it needs an admin to promote the second account inside the group.
+
+## Test accounts removed
+- Deleted six accounts I created: gateprobe4, gateprobe5, amr9probe, amr11probe, amr13probe, amr14probe. Posts were deleted first (all were at 0) and each login now answers 401.
+- amr9probe was held by the greeting gate (`403 greeting_required` on delete) until the greeting was actually played through the server: start, wait past the 21s clip, complete.
+- Left alone: greetprobe1, gateprobe2, gateprobe3, amr6probe, amr7probe - no password on file, the owner needs to decide.
+
+## A real >6MB video through the composer, end to end
+- Closed the gap left by the chunked-upload work: a real 7.2MB (7,578,899 byte) webm was recorded in the page, put into the publish composer through its own file input, and published. It went over the 6MB line, so it took the chunked path, and the post came back with a Cloudinary link (`.../f_mp4,vc_h264,q_auto/v1796608522/uygf2tnwr14uirofdvwb.webm`).
+- Seen playing in the app, not just created: the post renders on the profile with its poster frame and plays (`/downloads/cloud-browser-20261207-015704.png` at 390, playing 0:10/0:20; `-015707.png` at 768, playing at 0:14).
+- The publish page is reached as `/publish?embed=1&type=reel`; from inside the app shell it loads in an iframe (`#publishFrame`) and the type switch closes the overlay, so driving it top-level is the reliable way.
+- Test posts and the probe account were removed right after: both posts deleted, profile at 0, account deleted, login now 401.
+
+## Gate rebuilt to match his picture (card by card)
+- He said the live gate was not like his reference, and he was right: the first pass had a thin cyan hairline, flat gold text, thin rings, a bar-spectrum waveform, a teal speaker and a still background.
+- Rebuilt in `public/gate.js` + `public/gate.css` against `/downloads/image-1be22d62.jpg`: double neon outline (3px gradient cyan to gold with layered glow) plus a thin gold inner line, gold filigree in all four corners, bracket ears on both sides, glowing top notch, a bigger gold title in Lalezar (self-hosted at `/fonts/lalezar-arabic-400.woff2`, because the CSP is font-src 'self' and the old build only ever fell back to Cairo), nine concentric rings with gold ticks, sparkles and light rays, a smooth gold/cyan wave line instead of vertical bars, a dark disc with a gold 3D speaker, gold time, and a progress bar with a knob. The background is the fire clip with a canvas ember/spark layer over it, and the veil is lighter so the flames read through the card.
+- Rules he set still hold: no instruction line, the speaker is decorative and never mutes, rings and the wave are driven by a real AudioContext on `/greeting.mp3`, the title is the server text (`greetings.title`, fallback «دي تحية لعمك مورا»), and there is no pause or skip - the gate still only opens at 95% of the clip, confirmed by playing it through to the end on a fresh account.
+- Screenshot at 390 against his image: `/downloads/cloud-browser-20261207-090603.png` (gate playing, 0:07) and the side-by-side `/downloads/gate-compare-final.png`.
+- Still not identical: his ring cluster is tighter and more teal, his title has a heavier 3D extrusion, his card is a little taller (his picture also has the transport row we deliberately leave out), and his fire is warmer than the clip we have.
+
+## The red «حصلت مشكلة في السيرفر» toast behind the gate
+- Cause: the app booted and called contacts/groups/stories/feed/bell while the greeting was still pending, and the server refuses every API in that state (`403 greeting_required`). The client had no message for that code, so it fell back to the generic server error.
+- Fix: those loads now wait for the gate (`startAppData` runs on the gate's onDone, or on the 32s fallback), `greeting_required` maps to no message, and `toast('')` does nothing. Seen on two fresh accounts afterwards: no red toast behind the gate, and the app is populated as soon as it opens.
+
+## كود دخول الجروب السري بقى ظاهر للأدمن (طلب المالك)
+- عمود `join_code` على `chat_groups` (migration في `src/db.js`). اللوحة بتعرض لكل جروب سري سطر «كود دخول الجروب» مع الكود وزرار «انسخ الكود» و«غيّر الكود» و«اقفل الكود»، ولما يكون مقفول بتعرض «مقفول» وزرار «ولّد كود للجروب».
+- الـAPI: `POST /a/<token>/api/secret/:id/joincode` بيولّد كود جديد ويخزنه، و`DELETE` بيقفله، و`GET /a/<token>/api/secret` بيرجّع `joinCode`. مفيش أي رد بيوصل للعضو فيه الكود: `/api/secret/info` لسه بيرجّع الاسم بس.
+- الدخول بقى يقبل كود الجروب زي الكود الشخصي بالظبط: `/api/secret/join` بيقارن الكود بالكود الشخصي الأول (زي ما هو)، ولو مفيش تطابق بيقارنه بكود الجروب ويضيف العضو. الكود الشخصي (مرة واحدة) لسه شغال.
+- إثبات على نسخة محلية من نفس الكوميت المرفوع، في Chrome على 390 و768 (`/downloads/panel-390.png`، `/downloads/panel-768.png`): الكود ظاهر، والزرارات اتدوست فعلاً — «ولّد كود» على جروب مقفول طلّع كود، «غيّر الكود» غيّره، «اقفل الكود» رجّعه «مقفول» والرسالة «الكود اتقفل». واختبار API: الدخول بكود الجروب ضاف العضو (200 والجروب ظهر في `/api/groups`)، وبعد القفل نفس الكود رد `400 bad_code`.
+- اللي مش متأكد منه: شاشة اللوحة على الإنتاج. `ADMIN_PATH` في متغيرات Railway ومش معايا، ومش بدخل على حساب المالك، فالشكل النهائي على الإنتاج لازم يتشاف من جلسة الأدمن بتاعته.
+
+## التحية بتوصل على السوكت في نفس اللحظة
+- السيرفر بيبعت `{type:'greeting'}` لكل مستقبل بعد ما يحفظ التحية على طول (`src/admin.js`). الكلاينت عنده `case 'greeting'` في `onEvent` بينده `showGreetingNow()`: بيقفل السوكت، بيطلّع البوابة، وبعد ما تخلص بيرجع يوصّل ويعيد تحميل الكونتاكتس والقصص والفيد والبيل. لو مش فاتح التطبيق، التحية بتفضل مستنية وبتطلع أول فتحة (السيرفر بيرفض كل API بـ`403 greeting_required`).
+- إثبات محلي end-to-end بسيرفر حقيقي وعميل ws حقيقي: الأدمن بعت تحية والمستقبل فاتح → السوكت استلم `hello,greeting` في أقل من ثانية، والتحية فضلت مستنية لأول فتحة (200 فيها الـid والعنوان)، وكل API تاني رد 403 لحد ما تتسمع.
+- إثبات لايف: حساب جديد `probe3912` على 390 طلعتله البوابة أول فتحة (`/downloads/cloud-browser-20261207-100005.png`)، مفيش توست أحمر، وبعد ما سمعها التطبيق فتح عادي (`-100035.png`)، و768 (`-100042.png`). الحساب اتحذف والباسورد بقى 401.
+- النص التاني (تحية تطلع على شاشة واحد فاتح التطبيق) محتاج إرسال من لوحة الأدمن، يعني جلسة المالك.
+
+## حاجتين اتصلحوا في السكة
+- توكن اللوحة لو فيه شرطة أو `_` كان بيكسر اللوحة كلها: الصفحة كانت بتبني لينك `panel.js` من التوكن بعد شيل كل حاجة مش حرف/رقم، و`panel.js` كان بيشيلها تاني، فكل طلبات اللوحة كانت بتروح 404 والصفحة تطلع فاضية. بقى التوكن متعمول له `encodeURIComponent` في الـsrc ومحتفظ بيه زي ما هو في `panel.js`.
+- زرار النسخ في اللوحة بقى فيه fallback بـtextarea مخفي و`execCommand` لما الـclipboard API يترفض، عشان «انسخ الكود» يشتغل على الموبايل.
+
+## الشات بشكل صورة المالك (d91efd8)
+- طبقة جديدة آخر `public/chat-ui.css` (كلها `!important` لأن redesign/modern بيستخدموا `html[data-theme]` و`#chatCol`): خلفية #050505، فقاعة الوارد #141416 بحد رفيع، فقاعة الصادر ذهبي #C6A15B بكتابة غامقة، الوقت جوه الفقاعة، الزاوية اللي ناحية الصورة أقل استدارة.
+- الهيدر: صورة دائرية بالحروف + الاسم عريض + سطر رمادي تحته (عدد الأعضاء في الجروب / بيكتب في الفردي)، وأيقونتين دايرين على الطرف. في الجروبات اتضاف `#grpAv` و`#grpInviteBtn` (بيفتح إعدادات الدعوة في بانل الجروب)، وزرار «الأعضاء» النص بقى أيقونة معلومات.
+- اسم المرسل فوق الفقاعة بلون من بالِت حسب اليوزر + حبة لقب (أدمن/مشرف) من `G.detail.members`، وصورة دائرية جنب الفقاعة من تحت بشارة صغيرة — في `groups.js` (نفس الشكل للجروبات السرية).
+- الاقتباس: خط ذهبي على الجنب + اسم بالذهبي (`.gi-quote` و`.quote`).
+- الكمبوزر: حبة غامقة، المشبك بقى أيقونة مشبك، وزرار الإرسال دايرة ذهبية بسهم — نفس الزرارين ونفس الوظائف.
+- مفيش سلوك اتغيّر: القراية، الخلفية، الاقتباس، المرفقات، بانل الجروب، التفاعلات.
+- الدليل: جروب حقيقي محليًا على 390 (3 حسابات + اقتباس) `/downloads/group-390.png`؛ ولايف على الإنتاج بعد الدبلوي: جروب 390 `/downloads/cloud-browser-20261207-110520.png`، جروب 768 `-110526.png`، فردي 768 `-110540.png`، وفردي 390 `-110154.png`.
+- لسه مفتوح: الزرار العايم «+» — اللي في الشات فعلًا هو `#attachBtn` (مدخل المرفقات) مش زرار نشر، فالسؤال راح للمالك قبل ما يتخفي.
+- التنظيف: حسابات الإنتاج (look31979, grpa911, grpb911) اتحذفت، وكل واحد ريلوجينه 401.
+
+## علامات القراية في الجروبات (aee5e33)
+- نفس منطق الفردي بالظبط على نفس الجدول المخزّن: `group_reads(user_id, group_id, last_message_id)`. اتضاف `readUpToFor(groupId,userId)` = أقل مؤشر قراية بين باقي الأعضاء، وبيتبعت مع `GET /api/groups/:id/messages` زي `readUpTo` في الفردي.
+- `POST /api/groups/:id/read` بقى يبعت `{type:'group_read', groupId, by, upTo}` لباقي الأعضاء على السوكت، فعلامة اللي بعت بتتغيّر في نفس اللحظة.
+- الكلاينت (`groups.js`): ساعة ◷ وهي بتتبعت، ✓ اتبعتت، ✓✓ لما كل الأعضاء يقرروا (نفس `.tick` المستخدم في الفردي ونفس الألوان، و`✓✓` بلون غامق يبان على الفقاعة الذهبية). مفيش أي لمس للستايل المعتمد.
+- إثبات محلي بـ3 حسابات: بعد الإرسال ✓، وبعد ما B فتح بس فضلت ✓ (لأن C لسه)، وبعد ما C فتح كمان بقت ✓✓.
+- إثبات لايف على الإنتاج بحسابين (rra921/rrb921): 390 قبل القراية ✓ (`cloud-browser-20261207-111152.png`)، وبعد ما الطرف التاني فتح الجروب ✓✓ على 390 (`-111228.png`) و768 (`-111236.png`).
+- التنظيف: الحسابين اتحذفوا وريلوجينهم 401.
+
+## معاينة اللينك (Open Graph) — `2f2c723`
+- صورة `public/og-wasla.png` 1200×630 بهوية الذهبي وخط القاهرة، على مسار ثابت، و17 ميتا (og + twitter) بعد `<title>` في `index.html` بروابط مطلقة.
+- لايف: الصورة `200` و`content-type: image/png` و`259688` بايت، والـCSP بتسمح بـ`img-src 'self'`، والصفحة بترجّع الميتا كاملة لـuser-agent بتاع بوت (`WhatsApp/2.23`).
+
+## لوحة التحية: «0 حساب» — `71b5379` + `2b6a4fc`
+- **السبب:** مش استعلام ولا جلسة. الـ`<select id="gMode">` الافتراضي كان «مستخدم واحد»، وخانة الاسم فاضية، فاللوحة كانت بتبعت `usernames: []` وترجع `count: 0` — يعني «0 حساب» و«مفيش مستلمين» على أي حساب أدمن، مش على حساب المالك.
+- الإصلاح: الافتراضي بقى «كل الموجودين على المنصة»، و«مستخدم واحد» من غير اسم بقى يقول «اكتب اسم المستخدم» و«أكتر من مستخدم» من غير اختيار يقول «اختار مستخدم واحد على الأقل». الاستعلام كمان بقى `COALESCE(is_bot,0)=0` مع استثناء `deleted-account` و`wasla_bot` صراحة، ورد المعاينة بقى فيه `totals` فاللوحة تقول «0 من N» لو العدد صفر فعلًا.
+- `/healthz?diag=1` بقى يقبل أي حد في `ADMIN_USERS` (كان `MUSIC_ADMIN_USERNAME` بس، فالمالك كان بياخد `admin_only` وهو أدمن اللوحة).
+- دليل محلي بنفس الكود: `preview all` → `count: 3` و`totals {users:4, real:3}`، `one` + اسم → `count: 1`، وإرسال لـ`sara` → `sent: 1` وصف `greetings` اتعمل بـ`played_at: null` (يعني هتشوف جيت التحية أول فتحة).
+- `/healthz` بقى بيرجّع `build` (أول 12 حرف من كوميت Railway) عشان أي حد يتأكد إن اللايف على الكوميت الصح.
+
+## الأوضاع الستة: إصلاح مولّد الـCSS + رفع نسخة الـSW
+- **باج في المولّد:** أي سيلكتور يبدأ بـ`html` كان بيتحول لـ`html[data-theme="gold"] html body …` — سيلكتور ميّت (مستحيل `html` جوه `html`)، فقواعد `modern.css` اللي بتبدأ بـ`html body` كانت بتفضل بألوان البالِتة القديمة. الدليل: تاب الريلز في الوضع الذهبي كان لونه تركواز `rgba(75,215,196,.13)` (بكسل 25,41,33) بدل الذهبي. اتصلح في `scope_sel()` وبقى يستبدل `html` بدل ما يضيف قبله، ويتعامل مع كل سيلكتور في القايمة لوحده. `modes.css` بقى 191044 بايت و0 سيلكتور ميّت و**0 قاعدة** بتلمس `light`/`dark`.
+- الـ`sw.js` ات bumped لـ`wasla-v11` (كان v10 على main)، وإلا المتصفح اللي زار قبل كده كان هيفضل يخدم `index.html` و`modes.css` القديمين من الكاش.
+- بعد الإصلاح: تاب الريلز في الذهبي بقى `rgba(212,175,55,.13)` (بكسل 42,36,15) بدل التركواز.
+
+## أرقام وتباين ومولّد الأوضاع (جولة 14:0x)
+- **الأرقام كانت بتطلع نقط:** `fmtCount` كان بيحوّل الأرقام لأرقام عربية-هندية (`arNum`)، والصفر العربي (٠) بيبان كنقطة صغيرة في كروت البروفايل. بقى يطلع أرقام لاتينية في كل الأوضاع.
+- **تباين مقاس مش بالعين:** سكربت `/tmp/wl-scripts/contrast.mjs` بيمشي على الشاشات في كل وضع ويحسب نسبة تباين WCAG لكل نص (4.5 للعادي، 3 للكبير) ويطلع الفاشل. اللي طلع واتصلح:
+  - أزرار البروفايل (`#paneMe .prof-actions .mini`) كانت نص أكسنت على خلفية الصفحة — **1.07:1** في الذهبي (زر «تابع»/«المحفوظات»). بقت خلفية أكسنت + نص `accent-ink` (≥7:1).
+  - زر «أضف قصة» في الاستكشاف كان **1:1** (أبيض على أبيض) — بقى بلون النص الأساسي.
+  - النص الثانوي في الزمرد والورد كان **3.69/3.83:1** — `faint` اتغمّق لـ`#546A5F` و`#856063` (بقى 4.7-6.0:1 على الخلفية والكروت).
+- **لوحة التحية:** الرد بقى فيه `mode` اللي السيرفر فهمه، واللوحة بتكتبه على الشاشة («كل الموجودين»/«مستخدم واحد»)، والوضع بيتبعت في الكويري كمان (`?mode=all`) فلو جسم الطلب ماوصلش منقعش على «مستخدم واحد» بصفر. وفوتر اللوحة بقى يعرض نسخة الكوميت.
+- **البريد:** `MAIL_PROVIDER=brevo|smtp|gmail` بيختار المزوّد صراحةً من غير حذف مفاتيح قديمة (Brevo بيرجع 403 permission_denied: حساب SMTP مش مفعّل).
+
+## لافتة ربط الإيميل + سطر الـSpam
+- لافتة في شاشة المحادثات بتظهر لأي حساب مش رابط إيميل: «اربط إيميلك عشان تقدر ترجع حسابك لو نسيت كلمة السر» + زر «اربط دلوقتي» (بيفتح الإعدادات → الحساب ويفوكس خانة الإيميل) + «بعدين» (بتخفيها على الجهاز ده، محفوظة في `localStorage` لكل حساب).
+- سطر «لو ملقيتش الرسالة، بص في مجلد الـSpam وعلّم عليها Not spam» اتضاف في شاشة كود الربط وفي قسم الحساب في الإعدادات.
+- تحقق محلي 390: اللافتة ظاهرة (rect 364×62 فوق القايمة)، «بعدين» بتخفيها، وبعد ريفريش فضلت مخفية.
+
+## رسايل الإيميل الواضحة + الدخولية في الفتح البارد — `c00ddba`
+- **سبب فشل كود ربط الإيميل على الإنتاج:** `POST /api/account/email/start` بيرجّع `{"error":"mail_failed"}` 502 لكل عنوان — الوهمي `gggchjckfj@gmail.com` والعنوان السليم زي بعض — و`bad_email` 400 للشكل الغلط و`email_taken` 409 للمتربط بحساب تاني. يعني العنوان مش السبب: الإرسال نفسه واقع. `GET /api/account` بيرجّع `mailReady: true` (مزوّد متظبط) فالرفض من المزوّد. السبب الدقيق في `/healthz?diag=1` → `mail.mode` + `mail.last.code` (بريفو 403 / جيميل EAUTH / not_configured).
+- **تصحيح للي قلته قبل كده:** رد `{"sent":true}` من `/api/password/reset/start` مش دليل إن الإيميل بيتبعت — المسار ده مش بيستنى الإرسال أصلًا، فبيرد «اتبعت» في كل الحالات.
+- **رسايل تحت الخانة** بدل التوست اللي بيختفي: غلطة دومين قبل الإرسال («الإيميل فيه غلطة؟ تقصد name@gmail.com؟» — gmial/gmail.con/hotmial/outlok/yaho/iclod…)، شكل غلط، «متربط بحساب تاني»، «حاولت كتير استنى N دقيقة» (المدة من `retryAfterSec`)، وإرسال واقع «المشكلة عندنا مش في عنوانك». وعنوان وهمي بشكل سليم مفيش خدمة بريد بتعرف تكشفه وقت الإرسال (جيميل بيقبل وبعدين يعمل bounce)، فالسطر الصادق + تلميح الـSpam + «اتخطى دلوقتي» هو أقصى اللي ينفع.
+- **`phdgxt4@gmail.com` بترجع `email_taken` على الإنتاج** — الإيميل مربوط بحساب تاني حي، فالمالك مش قادر يربطه من حسابه لحد ما الحساب التاني يتشال من لوحة الإدارة (مش حساب عملته أنا، فمش بلمسه).
+- **الدخولية في الفتح البارد بس:** `sessionStorage: wasla_intro_seen` (و`?intro=1` بيفرضها للاختبار). قياس على الإنتاج 390: فتح بارد → الحركة بتشتغل والشاشة تتقفل عند 3.75s؛ إعادة فتح نفس التاب (زي الرجوع من قايمة التطبيقات) → تتقفل عند 1.7s من غير حركة.
+- **`«Not spam»`** كانت الأقواس معكوسة في السطرين (bidi)؛ بقت `<bdi dir="ltr">Not spam</bdi>`.
+- **تحقق لايف 390 و768** بحساب حقيقي اتعمل من الواجهة على الإنتاج: رسالة «متربط بحساب تاني» ظاهرة في الإعدادات، ورسالة «الإرسال واقع» ظاهرة في 768. الحسابات التجريبية (mailp213344, linkp18832, linkvis4169) اتشالت وكلها بترجع 401.
+
+## حالة البريد بقت مقروءة من برّه — `1c5c513`
+- `/healthz` (الرد العام، من غير توكن) بقى فيه `mail: {mode, lastCode, lastAt}` — اسم المزوّد وكود آخر خطأ ووقته بس. مفيش مفتاح ولا نص رسالة بريفو ولا عنوان بريد. `/healthz?diag=1` لسه محتاج أدمن (401 من غير جلسة).
+- **النتيجة على الإنتاج:** `{"mode":"brevo","lastCode":"brevo_http_403"}` — يعني الإرسال لسه رايح لبريفو (مش جيميل)، وبريفو رافض بـ403 permission_denied: المرسل/الدومين مش متوثّق. ده سبب فشل كود الإيميل لكل العناوين، ومالوش علاقة بعنوان المستخدم.
+- الحل من ناحية السيرفر: `MAIL_PROVIDER=gmail` + وجود `GMAIL_USER` و`GMAIL_APP_PASSWORD` (app password من غير مسافات). لو المفاتيح مش موجودة، الفرض على gmail بيرجع لبريفو تاني.
+- تحقق محلي بنفس الكود: سيرفر بـSMTP على بورت مقفول → `{"mode":"smtp","lastCode":"smtp_ESOCKET"}` بعد محاولة إرسال فاشلة.
+
+## البريد: gmail على Railway = ETIMEDOUT (الشبكة قافلة SMTP) — `4f6d0da`
+- بعد ما اتسجل `MAIL_PROVIDER=gmail`: `/healthz` بقى `{"mode":"gmail","lastCode":null}`، وأول إرسال حقيقي رجع `mail_failed` بعد **10.3s** و`lastCode: gmail_ETIMEDOUT`، والتاني في **0.24s** بـ`gmail_unreachable`.
+- **مفيش EAUTH خالص:** الاتصال بـsmtp.gmail.com على 465 و587 بيتعلق لحد المهلة، فالباسورد عمره ما اتجرب. نفس الكود من شبكة مفتوحة رجّع `gmail_EAUTH` في 224ms بباسورد غلط — يعني الكود سليم والمشكلة في شبكة Railway.
+- **الخلاصة: جيميل SMTP مش ممكن على Railway.** المسار الشغال الوحيد هو HTTPS (بريفو) بعد توثيق الدومين/المرسل، أو خدمة بريد بالـAPI.
+- اتصلح كمان: الطلب كان بيقعد معلق **دقيقتين** من غير رد (مفيش مهل على ترانسپورت جيميل). بقى: مهل 5s، محاولة 587 لو 465 مسدود، وقفل 5 دقايق بعد فشل شبكة (`gmail_unreachable`) عشان المحاولات اللي بعدها تفشل فورًا.
+
+## مزوّدات بريد بالـAPI على HTTPS: SMTP2GO و Mailjet جاهزين — `ded825b` + `3a72a43`
+- بريفو وقّف الإرسال نهائيًا (مراجعة امتثال: «Your sending is paused because a compliance review found that our Terms of use are not met»)، وجيميل مستحيل على Railway (ETIMEDOUT). فالمسار الشغال لازم يكون HTTPS.
+- اتضاف في `src/mail.js` (كلهم بمهلة 12s وكود خطأ قصير + `lastDetail` من كلام المزوّد بعد التنقية):
+  - **SMTP2GO**: `MAIL_PROVIDER=smtp2go` + `SMTP2GO_API_KEY` + `MAIL_FROM` → `POST https://api.smtp2go.com/v3/email/send`. الخطة المجانية دايمة: 1,000/شهر و200/يوم، من غير كارت، وبتقبل توثيق مرسل واحد من غير دومين (سقف 25/ساعة لو مفيش دومين).
+  - **Mailjet**: `MAIL_PROVIDER=mailjet` + `MAILJET_API_KEY` + `MAILJET_SECRET_KEY` + `MAIL_FROM` → `POST https://api.mailjet.com/v3.1/send` (Basic auth). مجاني 6,000/شهر وبيقبل Validate a Sender Address.
+  - **SendGrid**: مسار موجود بس الخطة المجانية اتلغت لحسابات جديدة (تجربة 60 يوم من 25 مارس 2025) — مش خيار دايم.
+- تحقق محلي بمفاتيح وهمية: `smtp2go_http_403` في 326ms (رسالتهم عن صيغة المفتاح `api-[A-Za-z0-9]{32}`)، `mailjet_http_401` في 460ms، `sendgrid_http_401` في 126ms — الطلبات بتخرج وترجع على HTTPS تمام.
+- wake كل 5 دقايق على `/healthz`: أول ما `mode` يبقى مزوّد شغال، اختبار إرسال حقيقي بحساب فحص + تنظيفه.
+
+## Next
+- The app shows "بنعيد الاتصال…" right after the gate closes on a brand-new account (seen on one run, not on the last).
+- Session persistence, then the four errors (reels playback, read receipts, dead first tap on signup, crop/gallery round-trip), watermark frames, reels admin panel at 390, resumable chunked upload, docs audit.
+- Cleanup: greetprobe1, gateprobe2 (211), gateprobe3, amr6probe (213), amr7probe (214), amr9probe, amr11probe, amr13probe, amr14probe. amr10probe never got created.
+
+
+### 2026-12-07 23:04 Cairo: مؤشرات قراءة مستقلة لكل محادثة — نشر بطلب المالك رغم فشل الاختبارات
+- السبب: قيمة `readUpTo` المفردة في واجهة الشات كانت تُستخدم بين المحادثات، ما قد يعرض علامة قراءة من محادثة أخرى بعد التبديل إليها.
+- التغيير: أضيف `public/read-cursors.js` بمخزن مستقل لكل peer وتحديث رتيب لا يرجع مع الأحداث المتأخرة؛ رُبط بـ`public/app.js` عند وصول الحدث وفتح المحادثة وتحميل التاريخ، وأضيف للأصول المحفوظة في Service Worker (`wasla-v16`).
+- التحقق: `node test/read-cursors.mjs` ينجح. اختبار E2E ينجح حتى فحص حدث القراءة الحقيقي، ويثبت أن الحدث يحتوي `by,type,upTo` فقط بلا محتوى رسالة.
+- النشر: دُفع commit الميزة `eda113e2986c` إلى `main` بطلب المالك رغم فشل الاختبار الكامل. تحقق `/healthz` من `build=eda113e2986c` و`ok=true`، والصفحة الرئيسية و`/read-cursors.js` و`/sw.js` ترجع HTTP 200؛ ملف الواجهة يشير إلى الوحدة وService Worker يحمل `wasla-v16`.
+- الحاجز وقت كتابة هذا السجل: `npm test` كان يتوقف في `test/e2e.mjs` عند إعادة تسجيل الدخول بعد logout القديم (`POST /api/login` → `UND_ERR_SOCKET: other side closed`). تم تحديد سببه وإصلاحه لاحقًا، وأُعيد تشغيل المجموعة كاملة بنجاح؛ راجع سجل 23:41 أدناه. نجاح الاختبارات لا يعني تحققًا شاملًا لكل ميزات المنتج.
+- أزيلت سجلات `LOGIN-TRACE` المؤقتة من `server.js`، ولم يتبق تغيير إنتاجي في الخادم لهذه الميزة.
+
+### 2026-12-07 23:41 Cairo: إصلاح استقرار اختبارات E2E
+- السبب: مؤقّت `SIGKILL` في `stopServer()` كان يقرأ المتغير العام `server` بعد إعادة تشغيله، فيمكن أن يقتل الخادم الجديد بدل العملية القديمة.
+- الإصلاح: حفظ مرجع العملية القديمة قبل تصفير `server` واستهدافها وحدها بإنهاء الطوارئ؛ أضيف helper لطلبات HTTP المحلية يفرض `Connection: close` ويُستهلك محتوى الاستجابات المباشرة اللازمة لتفادي إعادة استخدام sockets قديمة.
+- تصحيح اختبارات قديمة لتوافق السلوك الموثّق دون تغيير الإنتاج: جلسة التسجيل الافتراضية 30 يومًا، منع تخفيض دور مالك المجموعة بـ403، إبقاء `theme.js` خارجيًا same-origin وفق CSP، وحقول `/healthz` العامة المنقّحة.
+- التحقق: `node test/e2e.mjs` نجح كاملًا، ثم `npm test` بعد rebase على `e1c2909` انتهى برمز خروج 0. لا يوجد تغيير في منطق الإنتاج أو سجلات `LOGIN_DEBUG`.
+
+### 2026-12-08 — حدود الرسايل في الجروبات (`حد السبام`)
+- راوت `/api/groups/:id/messages` (HTTP) ماكانش عليه أي حد، بعكس الشات الفردي (السوكيت محدود 40 إطار/10 ثواني) والبوستات (20/10 دقايق) والتعليقات والفويس.
+- اتضاف `makeLimiter` جوه `mount` في `src/groups.js`: **60 رسالة في الدقيقة للحساب**، والرد `429 too_many`.
+- `npm test`: 0 FAIL.
+
+### 2026-12-08 — نسخة احتياطية تلقائية (`src/backup.js`)
+- لقطة متسقة من `wasla.db` بـ`VACUUM INTO` (ومعاها أرشيف `tar.gz` للـuploads)، محفوظة في `DATA_DIR/backups` بآخر 7 نسخ.
+- رفع على Firebase Storage لما `FIREBASE_SA_JSON` موجود (JWT موقّع RS256 → OAuth → `upload/storage/v1`)، وبيدوّر على الباكِت `*.firebasestorage.app` وبعده `*.appspot.com`.
+- بيتشغل تلقائي كل 24 ساعة بعد أول دقيقة، وكمان زرار من لوحة الأدمن: `POST /a/<token>/backup` و`GET /a/<token>/backup/status`.
+- `/healthz` بقى يوري أسماء ملفات آخر نسخة وأحجامها بس (مفيش مسارات داخلية).
+- الاختبار المحلي: لقطة 409,600 بايت اتعملت بنجاح، والرفع اتخطى (`no_firebase_key`) لحد ما المفتاح يوصل.

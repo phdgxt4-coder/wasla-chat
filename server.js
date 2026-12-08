@@ -258,9 +258,15 @@ function unreadCount(userId, peerId) {
 }
 function advanceReadCursor(userId, peerId) {
   const row = db.get('SELECT MAX(id) AS id FROM messages WHERE from_id = ? AND to_id = ?', peerId, userId);
-  if (!row || !row.id) return;
+  if (!row || !row.id) return 0;
   db.run(`INSERT INTO chat_reads (user_id, peer_id, last_message_id) VALUES (?, ?, ?)
     ON CONFLICT(user_id, peer_id) DO UPDATE SET last_message_id = MAX(chat_reads.last_message_id, excluded.last_message_id)`, userId, peerId, row.id);
+  return row.id;
+}
+// آخر رسالة مني الطرف التاني قَراها. البادج بيعتمد على نفس الجدول، وده بيقراه السيرفر للعلامة التانية.
+function readCursorOf(userId, peerId) {
+  const row = db.get('SELECT last_message_id AS id FROM chat_reads WHERE user_id = ? AND peer_id = ?', userId, peerId);
+  return row && row.id ? row.id : 0;
 }
 function removeBlob(name) {
   if (!name || !VOICE_RE.test(name)) return;
@@ -347,6 +353,7 @@ app.use((req, res, next) => {
     "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
     "font-src 'self' data:", "img-src 'self' data: blob: https://res.cloudinary.com", "media-src 'self' blob: https://res.cloudinary.com", "connect-src 'self'",
     "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'self'",
+    "frame-src 'self' https://www.tiktok.com",
     "worker-src 'self'", "manifest-src 'self'",
   ].join('; '));
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -539,13 +546,25 @@ app.get('/api/greeting', requireUser, (req, res) => {
 });
 
 // بداية التشغيل الحقيقية: السيرفر بيبدأ العدّاد هنا، مش وقت فتح الصفحة، عشان النت الضعيف ما يظلمش حد.
+// ولو التشغيل اتوقف لأي سبب (مكالمة، الشاشة اتقفلت)، العدّاد بيقف معاه ويكمّل من نفس المكان.
 app.post('/api/greeting/:id/start', requireUser, (req, res) => {
   const id = Number(req.params.id);
-  const row = Number.isSafeInteger(id) && id > 0 ? db.get('SELECT id, played_at FROM greetings WHERE id = ? AND user_id = ?', id, req.me.id) : null;
+  const row = Number.isSafeInteger(id) && id > 0 ? db.get('SELECT id, played_at, started_at FROM greetings WHERE id = ? AND user_id = ?', id, req.me.id) : null;
   if (!row) return res.status(404).json({ error: 'not_found' });
   if (row.played_at) return res.json({ ok: true, already: true });
-  db.run('UPDATE greetings SET started_at = ? WHERE id = ?', Date.now(), id);
+  if (!row.started_at) db.run('UPDATE greetings SET started_at = ? WHERE id = ?', Date.now(), id);
   res.json({ ok: true, durMs: GREETING_MS });
+});
+
+// إيقاف مؤقت (من غير إيد المستخدم): بنحسب اللي اتسمع فعلًا وبنوقف الساعة.
+app.post('/api/greeting/:id/pause', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  const row = Number.isSafeInteger(id) && id > 0 ? db.get('SELECT id, played_at, started_at, heard_ms FROM greetings WHERE id = ? AND user_id = ?', id, req.me.id) : null;
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  if (row.played_at || !row.started_at) return res.json({ ok: true });
+  const heard = (Number(row.heard_ms) || 0) + Math.max(0, Date.now() - Number(row.started_at));
+  db.run('UPDATE greetings SET heard_ms = ?, started_at = NULL WHERE id = ?', Math.min(heard, GREETING_MS * 4), id);
+  res.json({ ok: true });
 });
 
 app.post('/api/greeting/:id/complete', requireUser, (req, res) => {
@@ -558,9 +577,11 @@ app.post('/api/greeting/:id/complete', requireUser, (req, res) => {
   // لازم التشغيل يوصل 95% من المقطع: دوسة تشغيل ووقف فورًا مش بتعدّي.
   if (!(dur > 1000) || !(pos >= dur * 0.95)) return res.status(400).json({ error: 'not_finished' });
   // والسيرفر بيحسب بنفسه: لازم يكون عدّى وقت المقطع من لحظة ما التشغيل بدأ فعلًا.
-  const st = db.get('SELECT started_at FROM greetings WHERE id = ?', id).started_at;
-  if (!st) return res.status(400).json({ error: 'not_started' });
-  if (Date.now() - st < GREETING_MS * 0.97) return res.status(400).json({ error: 'not_finished' });
+  const st = db.get('SELECT started_at, heard_ms FROM greetings WHERE id = ?', id);
+  const heard = (Number(st.heard_ms) || 0) + (st.started_at ? Math.max(0, Date.now() - Number(st.started_at)) : 0);
+  if (!st.started_at && !(Number(st.heard_ms) > 0)) return res.status(400).json({ error: 'not_started' });
+  // السيرفر بيجمع الثواني اللي اتسمعت فعلًا، مش الوقت اللي عدّى من أول دوسة.
+  if (heard < GREETING_MS * 0.97) return res.status(400).json({ error: 'not_finished' });
   db.run('UPDATE greetings SET played_at = ?, played_ms = ? WHERE id = ?', Date.now(), Math.round(pos), id);
   res.json({ ok: true });
 });
@@ -593,10 +614,39 @@ app.get('/api/stats/totals', (req, res) => {
 
 app.get('/healthz', async (req, res) => {
   // Public answer: only that the server is up. Diagnostics (paths, counts, mail and upload details) are for the owner only.
-  if (req.query.diag !== '1') return res.json({ ok: true });
+  // The build id is public on purpose: the repo is public anyway, and it lets anyone confirm which
+  // commit is actually serving. Railway sets RAILWAY_GIT_COMMIT_SHA on every deploy.
+  const BUILD = String(process.env.RAILWAY_GIT_COMMIT_SHA || '').slice(0, 12) || null;
+  if (req.query.diag !== '1') {
+    // حالة البريد العامة: اسم المزوّد وكود آخر خطأ ووقته — من غير أي مفتاح ولا نص الرسالة ولا عنوان.
+    // محتاجة تبان من غير تسجيل دخول أدمن عشان أي حد يقدر يقول ليه الكود مش بيوصل.
+    let mailState = null;
+    try {
+      const e = mail.lastError() || {};
+      // lastDetail = كلام المزوّد نفسه بعد التنقية (من غير عنوان ولا مفتاح)، مقطوع عند 160 حرف.
+      // بيفرق بين «الحساب مش مفعّل» و«المرسل مش متوثّق» و«المفتاح غلط» من غير ما حد يفتح لوحة الأدمن.
+      mailState = { mode: mail.mode(), lastCode: e.code || null, lastAt: e.at || null, lastDetail: e.detail ? String(e.detail).slice(0, 160) : null };
+    } catch (_) {}
+    // حالة النسخ الاحتياطي: أسماء ملفات وأحجام بس — مفيش أي مسار داخلي ولا سر.
+    let bkState = null;
+    try {
+      const b = require('./src/backup').status();
+      if (b) {
+        // أحجام بأرقام بس (بايت) — مفيش أي مسار داخلي على صفحة عامة.
+        const dbBytes = (b.files.find(f => /\.db$/.test(f.file)) || {}).size || 0;
+        const upBytes = (b.files.find(f => /uploads/.test(f.file)) || {}).size || 0;
+        bkState = { at: b.at, files: b.files.map(f => f.file), uploaded: b.uploaded.map(u => u.name), skipped: b.skipped || null, error: b.error || null, dbBytes, uploadsTarBytes: upBytes, uploadsRawBytes: b.uploadsRawBytes ?? null };
+      }
+    } catch (_) {}
+    return res.json({ ok: true, build: BUILD, mail: mailState, backup: bkState });
+  }
   const me = currentUser(req);
   if (!me) return res.status(401).json({ error: 'not_signed_in' });
-  if (me.username !== MUSIC_ADMIN_USERNAME) return res.status(403).json({ error: 'admin_only' });
+  // The panel authorises ADMIN_USERS; diagnostics must accept the same people, or the owner
+  // gets admin_only on /healthz?diag=1 while the panel itself works for him.
+  const diagAdmins = String(process.env.ADMIN_USERS || 'phdgxt4').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+  const isDiagAdmin = me.username === MUSIC_ADMIN_USERNAME || diagAdmins.includes(String(me.username || '').toLowerCase());
+  if (!isDiagAdmin) return res.status(403).json({ error: 'admin_only' });
   const out = { ok: true, host: require('os').hostname(), started: BOOT_AT, pid: process.pid };
   if (req.query.diag === '1') {
     try {
@@ -699,7 +749,8 @@ app.post('/api/login', async (req, res) => {
   // A correct password always gets in: الحظر بيمنع التخمين، مش بيمنع صاحب الحساب اللي فاكر باسورده.
   if (row && ok) {
     loginByUser.reset(userKey);
-    setSessionCookie(res, createSession(row.id, req.headers['user-agent']), true);
+    // تفضيل الجهاز: لو المستخدم شال علامة "تذكرني" بنعمل كوكي للجلسة بس، وغير كده (ومنها تطبيق الموبايل اللي مش بيبعت الحقل) بيفضل داخل 30 يوم.
+    setSessionCookie(res, createSession(row.id, req.headers['user-agent']), req.body.remember !== false);
     return res.json({ user: meView(row.id) });
   }
   const waitSec = Math.max(loginByUser.retryAfterSec(userKey), loginByIp.retryAfterSec(ipKey));
@@ -874,16 +925,18 @@ app.get('/api/messages', requireUser, (req, res) => {
   const pinMsg = pinRow ? db.get(`${MSG_SQL} WHERE m.id = ?`, pinRow.id) : null;
   res.json({
     messages: rows.reverse().map(r => ({ ...viewFor(r, req.me.id), liked: liked.has(r.id) })),
+    readUpTo: readCursorOf(other.id, req.me.id),
     timer: timerFor(req.me.id, other.id),
     pinned: pinMsg && !pinMsg.deleted_at ? { id: pinMsg.id, text: pinMsg.text, kind: pinMsg.kind || 'text', enc: !!pinMsg.enc } : null,
   });
 });
 
-// Advances only the recipient's unread badge cursor; no read receipt is emitted or exposed.
+// Advances the reader's unread cursor and tells the sender how far it got, so the sender's own messages show a second tick.
 app.post('/api/chats/:username/read', requireUser, (req, res) => {
   const other = db.get('SELECT id FROM users WHERE username = ?', cleanUsername(req.params.username));
   if (!other || other.id === req.me.id || !isContact(req.me.id, other.id) || isBlockedEither(req.me.id, other.id)) return res.status(404).json({ error: 'not_found' });
-  advanceReadCursor(req.me.id, other.id);
+  const upTo = advanceReadCursor(req.me.id, other.id);
+  if (upTo) sendTo(other.id, { type: 'read', by: req.me.username, upTo });
   res.json({ ok: true, unread: unreadCount(req.me.id, other.id) });
 });
 
@@ -1497,6 +1550,27 @@ app.get('/api/videos', requireUser, (req, res) => {
   res.json({ videos: rows.map(r => viewPost(r, req.me.id)) });
 });
 
+// ريلز تيك توك: بتتعرض من مشغّل تيك توك الرسمي برابط كل فيديو، مش من ملف عندنا.
+// مفيش تحميل ولا تخزين ولا إعادة استضافة: القايمة أرقام فيديوهات بس (data/tiktok-reels.json).
+let tiktokReels = null;
+let tiktokReelsErr = '';
+function loadTiktokReels() {
+  if (tiktokReels) return tiktokReels;
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(__dirname, 'src', 'tiktok-reels.json'), 'utf8'));
+    tiktokReels = Array.isArray(raw) ? raw.filter((x) => x && /^\d{6,25}$/.test(String(x.id))) : [];
+  } catch (e) { tiktokReels = []; tiktokReelsErr = String((e && e.message) || e).slice(0, 120); }
+  return tiktokReels;
+}
+app.get('/api/reels/tiktok', requireUser, (req, res) => {
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  const items = loadTiktokReels();
+  const limit = Math.min(60, Math.max(1, Number(req.query.limit) || 30));
+  // ترتيب مختلف لكل حساب، وثابت في نفس الجلسة — نفس فكرة ترتيب الريلز عندنا.
+  const order = reelsShuffle(items.map((_, i) => i), reelsSeed(req.me)).slice(0, limit);
+  res.json({ total: items.length, items: order.map((i) => items[i]), note: items.length ? undefined : tiktokReelsErr });
+});
+
 // الوسوم: الترند من آخر ٧ أيام، وصفحة الوسم بمنشوراته.
 const TAG_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -1579,11 +1653,101 @@ app.post('/api/posts/photo', requireUser, rawImage, (req, res) => {
 });
 
 // فيديو: السيرفر بياخده من المتصفح ويرفعه لمستضيف خارجي (Cloudinary...)، والبوست بيحفظ اللينك بس.
+// ---------- رفع بالقطع: الملفات الكبيرة بتتبعت أجزاء، ولو النت قطع بيكمّل من آخر جزء وصل ----------
+// الأجزاء بتتكتب على الديسك تحت DATA_DIR/chunks، وبتتجمع في الآخر في بافر واحد وبعدها نفس مسار النشر القديم.
+const CHUNK_SIZE = 2 * 1024 * 1024;
+const CHUNK_MAX_PARTS = 200;
+const CHUNK_TTL = 6 * 60 * 60 * 1000;
+const CHUNK_DIR = path.join(DATA_DIR, 'chunks');
+const chunked = new Map(); // id -> { userId, size, mime, parts: Map<index, bytes>, created }
+function chunkId() { return crypto.randomBytes(16).toString('hex'); }
+function chunkPath(id, n) { return path.join(CHUNK_DIR, id, String(n) + '.part'); }
+function chunkOwned(req) {
+  const id = String(req.params.id || '');
+  const up = chunked.get(id);
+  if (!up || up.userId !== req.me.id) return null;
+  return { id, up };
+}
+function chunkDrop(id) {
+  chunked.delete(id);
+  try { fs.rmSync(path.join(CHUNK_DIR, id), { recursive: true, force: true }); } catch (e) { /* already gone */ }
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, up] of chunked) if (now - up.created > CHUNK_TTL) chunkDrop(id);
+}, 30 * 60 * 1000).unref();
+
+app.post('/api/uploads/init', requireUser, (req, res) => {
+  const size = Number(req.body && req.body.size);
+  if (!Number.isSafeInteger(size) || size <= 0) return res.status(400).json({ error: 'bad_size' });
+  if (size > 50 * 1024 * 1024) return res.status(413).json({ error: 'too_large' });
+  const key = 'chunk:' + req.me.id;
+  if (uploadByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  // نفس المقاس لنفس المستخدم؟ نكمّل عليه بدل ما نبدأ من الأول.
+  for (const [id, up] of chunked) {
+    if (up.userId === req.me.id && up.size === size && Date.now() - up.created < CHUNK_TTL) {
+      return res.json({ id, chunk: CHUNK_SIZE, size, have: [...up.parts.keys()] });
+    }
+  }
+  const id = chunkId();
+  fs.mkdirSync(path.join(CHUNK_DIR, id), { recursive: true });
+  chunked.set(id, { userId: req.me.id, size, mime: String((req.body && req.body.mime) || '').slice(0, 60), parts: new Map(), created: Date.now() });
+  uploadByUser.hit(key);
+  res.json({ id, chunk: CHUNK_SIZE, size, have: [] });
+});
+
+app.get('/api/uploads/:id', requireUser, (req, res) => {
+  const got = chunkOwned(req);
+  if (!got) return res.status(404).json({ error: 'not_found' });
+  res.json({ id: got.id, size: got.up.size, chunk: CHUNK_SIZE, have: [...got.up.parts.keys()] });
+});
+
+const rawChunk = express.raw({ type: () => true, limit: CHUNK_SIZE + 1024 * 1024 });
+app.put('/api/uploads/:id/:n', requireUser, rawChunk, (req, res) => {
+  const got = chunkOwned(req);
+  if (!got) return res.status(404).json({ error: 'not_found' });
+  const n = Number(req.params.n);
+  if (!Number.isSafeInteger(n) || n < 0 || n >= CHUNK_MAX_PARTS) return res.status(400).json({ error: 'bad_part' });
+  const buf = req.body;
+  if (!Buffer.isBuffer(buf) || !buf.length) return res.status(400).json({ error: 'empty_part' });
+  if (got.up.parts.size * CHUNK_SIZE + buf.length > 50 * 1024 * 1024 + CHUNK_SIZE) return res.status(413).json({ error: 'too_large' });
+  try {
+    fs.mkdirSync(path.join(CHUNK_DIR, got.id), { recursive: true });
+    fs.writeFileSync(chunkPath(got.id, n), buf, { mode: 0o640 });
+  } catch (e) { return res.status(500).json({ error: 'chunk_write_failed' }); }
+  got.up.parts.set(n, buf.length);
+  res.json({ ok: true, got: [...got.up.parts.keys()].sort((a, b) => a - b) });
+});
+
+// بيجمع الأجزاء في بافر واحد بالترتيب، ويتأكد إن كل الأجزاء موجودة والمقاس مضبوط.
+function assembleChunks(id) {
+  const up = chunked.get(id);
+  if (!up) throw Object.assign(new Error('gone'), { code: 'upload_gone' });
+  const need = Math.ceil(up.size / CHUNK_SIZE);
+  const out = Buffer.allocUnsafe(up.size);
+  let at = 0;
+  for (let n = 0; n < need; n++) {
+    if (!up.parts.has(n)) throw Object.assign(new Error('missing part ' + n), { code: 'incomplete' });
+    const part = fs.readFileSync(chunkPath(id, n));
+    part.copy(out, at);
+    at += part.length;
+  }
+  if (at !== up.size) throw Object.assign(new Error('size mismatch'), { code: 'incomplete' });
+  return out;
+}
+
 const rawVideo = express.raw({ type: ['video/mp4', 'video/webm', 'video/quicktime', 'application/octet-stream'], limit: '60mb' });
 app.post('/api/posts/video', requireUser, rawVideo, async (req, res) => {
   const key = 'vid:' + req.me.id;
   if (postLimiterFor(req.me).blocked(key)) return res.status(429).json({ error: 'too_many' });
-  const buf = req.body;
+  // مسارين لنفس النشر: جسم واحد زي الأول، أو أجزاء اترفعت قبل كده (رفع قابل للاستكمال).
+  let buf = req.body;
+  const chunkIdParam = String(req.query.upload || '');
+  if (chunkIdParam) {
+    const up = chunked.get(chunkIdParam);
+    if (!up || up.userId !== req.me.id) return res.status(404).json({ error: 'upload_not_found' });
+    try { buf = assembleChunks(chunkIdParam); } catch (e) { return res.status(400).json({ error: e.code || 'incomplete' }); }
+  }
   if (!Buffer.isBuffer(buf) || buf.length < 2048) return res.status(400).json({ error: 'bad_video' });
   if (buf.length > 50 * 1024 * 1024) return res.status(413).json({ error: 'too_large' });
   const videoMime = videoFormat.sniffVideo(buf);
@@ -1612,6 +1776,7 @@ app.post('/api/posts/video', requireUser, rawVideo, async (req, res) => {
   const srcBatch = String(req.query.src_batch || '').slice(0, 40);
   const info = db.run("INSERT INTO posts (user_id, kind, body, file, video_url, video_host, surface, created_at, music_track_id, music_start, music_len, source_handle, source_video_id, source_batch) VALUES (?, 'video', ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", req.me.id, caption || '', up.url, up.provider, surface, Date.now(), musicId, clip.start, clip.len, srcHandle || null, srcId || null, srcBatch || null);
   postTags.saveTags(db, Number(info.lastInsertRowid), caption || '');
+  if (chunkIdParam) chunkDrop(chunkIdParam);
   res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
 });
 
@@ -2223,7 +2388,7 @@ app.delete('/api/comments/:id', requireUser, (req, res) => {
 
 // Encrypted groups (routes under /api/groups).
 const groupsMod = require('./src/groups');
-groupsMod.mount(app, { db, requireUser, sendTo, isContact, isBlockedEither, removeBlob, fileInUse });
+groupsMod.mount(app, { db, requireUser, sendTo, isContact, isBlockedEither, removeBlob, fileInUse, makeLimiter });
 // مفيش مسح تلقائي للجروبات الفاضية وقت التشغيل: بنمسح بس جروبات الحساب اللي اتمسح (تحت).
 
 // Static client. Unknown API paths get JSON, not the page.
@@ -2665,7 +2830,15 @@ app.use(express.static(path.join(__dirname, 'public'), {
   },
 }));
 // لوحة الإدارة المخفية: بتتركب قبل 404، وأي طلب مش مطابق بيرجع نفس رد 404 بالظبط.
-try { require('./src/admin').mount(app, { db, requireUser, removeAccountData }); } catch (e) { log('admin panel: ' + e.message); }
+try { require('./src/admin').mount(app, { db, requireUser, removeAccountData, sendTo }); } catch (e) { log('admin panel: ' + e.message); }
+
+// نسخة احتياطية تلقائية كل 24 ساعة على Firebase (لو المفاتيح موجودة)، ولقطة محلية دايمًا.
+try {
+  const bk = require('./src/backup');
+  // تنظيف نسخ قديمة عند التشغيل: الفوليوم صغير وأي نسخة قديمة بتقفل باب الكتابة على التطبيق.
+  try { fs.rmSync(path.join(DATA_DIR, 'backups'), { recursive: true, force: true }); } catch (e) { /* مش موجودة */ }
+  bk.start({ db, dataDir: DATA_DIR, uploadDir: UPLOAD_DIR, log });
+} catch (e) { log('backup start: ' + e.message); }
 app.use((req, res) => res.status(404).type('text/plain; charset=utf-8').send('غير موجود'));
 app.use((err, req, res, next) => {
   if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'bad_json' });

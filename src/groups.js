@@ -82,7 +82,9 @@ const SCHEMA = `
 `;
 
 function mount(app, deps) {
-  const { db, requireUser, sendTo, isContact, isBlockedEither, removeBlob, fileInUse } = deps;
+  const { db, requireUser, sendTo, isContact, isBlockedEither, removeBlob, fileInUse, makeLimiter } = deps;
+  // حد للرسايل في الجروبات (راوت HTTP، مش السوكيت): 60 رسالة في الدقيقة للحساب.
+  const groupMsgByUser = typeof makeLimiter === 'function' ? makeLimiter({ limit: 60, windowMs: 60 * 1000 }) : null;
 
   const GNAME = /^[a-z][a-z0-9_]{4,31}$/;
   const cleanGroupName = v => (typeof v === 'string' ? v.trim().replace(/^@/, '').toLowerCase() : '');
@@ -107,6 +109,16 @@ function mount(app, deps) {
     const c = db.get('SELECT last_message_id FROM group_reads WHERE user_id = ? AND group_id = ?', userId, groupId);
     return db.get('SELECT COUNT(*) AS n FROM group_messages WHERE group_id = ? AND from_id != ? AND id > ? AND deleted_at IS NULL', groupId, userId, c ? c.last_message_id : 0).n;
   }
+  // علامة القراية في الجروب: أقل مؤشر قراية بين باقي الأعضاء، زي مؤشر الطرف التاني في الفردي.
+  function readUpToFor(groupId, userId) {
+    const rows = db.all(`SELECT COALESCE(gr.last_message_id, 0) AS m
+      FROM group_members gm
+      LEFT JOIN group_reads gr ON gr.user_id = gm.user_id AND gr.group_id = gm.group_id
+      WHERE gm.group_id = ? AND gm.pending = 0 AND gm.user_id != ?`, groupId, userId);
+    if (!rows.length) return 0;
+    return rows.reduce((a, r) => Math.min(a, Number(r.m) || 0), Number.MAX_SAFE_INTEGER);
+  }
+
   const msgView = r => ({
     id: r.id, groupId: r.group_id, from: r.from_u, fromName: r.from_n || r.from_u, fromAvatar: r.from_av || null,
     text: r.deleted_at ? '' : r.text, epoch: r.epoch,
@@ -253,7 +265,7 @@ function mount(app, deps) {
     const hidden = new Set(db.all("SELECT message_id FROM hidden_messages WHERE user_id = ? AND kind = 'g'", req.me.id).map(r => r.message_id));
     const list = rows.reverse().filter(r => !hidden.has(r.id));
     const rx = reactionsFor(list.map(r => r.id), req.me.id);
-    res.json({ messages: list.map(r => ({ ...msgView(r), reactions: r.deleted_at ? [] : rx.get(r.id) })) });
+    res.json({ messages: list.map(r => ({ ...msgView(r), reactions: r.deleted_at ? [] : rx.get(r.id) })), readUpTo: readUpToFor(id, req.me.id) });
   });
 
   app.post('/api/groups/:id/messages', requireUser, (req, res) => {
@@ -261,6 +273,8 @@ function mount(app, deps) {
     if (!id || !activeMember(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
     const g = db.get('SELECT key_epoch, needs_rotation FROM chat_groups WHERE id = ?', id);
     if (g.needs_rotation) return res.status(409).json({ error: 'needs_rotation' });
+    const gkey = 'gmsg:' + req.me.id;
+    if (groupMsgByUser && groupMsgByUser.blocked(gkey)) return res.status(429).json({ error: 'too_many' });
     const text = cleanCipher(req.body && req.body.text);
     const epoch = Number(req.body && req.body.epoch);
     const cid = typeof (req.body && req.body.cid) === 'string' && req.body.cid.length <= 64 ? req.body.cid : null;
@@ -279,6 +293,7 @@ function mount(app, deps) {
       if (dup) return res.json({ message: msgView(dup), dup: true });
     }
     const r = db.run('INSERT INTO group_messages (group_id, from_id, text, epoch, cid, ts, kind, file, enc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', id, req.me.id, text, epoch, cid, Date.now(), kind, file, kind === 'text' ? 0 : 1);
+    if (groupMsgByUser) groupMsgByUser.hit(gkey);
     const row = db.get(`${MSG_SQL} WHERE m.id = ?`, Number(r.lastInsertRowid));
     wsAll(id, { type: 'group_message', msg: msgView(row) }, req.me.id);
     res.json({ message: msgView(row) });
@@ -333,6 +348,8 @@ function mount(app, deps) {
       db.run(`INSERT INTO group_reads (user_id, group_id, last_message_id) VALUES (?, ?, ?)
         ON CONFLICT(user_id, group_id) DO UPDATE SET last_message_id = MAX(group_reads.last_message_id, excluded.last_message_id)`, req.me.id, id, row.id);
     }
+    // اللي بعت لازم يشوف العلامة بتتغيّر في نفس اللحظة، زي الفردي.
+    if (row && row.id) wsAll(id, { type: 'group_read', groupId: id, by: req.me.id, upTo: row.id }, req.me.id);
     res.json({ ok: true, unread: unread(req.me.id, id) });
   });
 

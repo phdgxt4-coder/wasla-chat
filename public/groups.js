@@ -7,7 +7,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
 (function () {
   const G = {
     list: [], detail: new Map(), raw: new Map(), aes: new Map(), msgs: new Map(), last: new Map(),
-    open: null, busy: new Set(), ready: false, typing: new Map(), typingStopTimer: null,
+    open: null, busy: new Set(), ready: false, typing: new Map(), typingStopTimer: null, readUpTo: new Map(),
   };
   const GERR = {
     bad_name: 'اكتب اسم للجروب', bad_members: 'اختار أعضاء من جهات الاتصال بس', bad_keys: 'حصلت مشكلة في المفاتيح، جرب تاني',
@@ -130,6 +130,15 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   // الغرفة السرية ليها شكلها: علامة قفل وعنوان صغير فوق الاسم، وخط دهبي تحت الهيدر. مفيش لون جديد.
   // السطر الأبيض تحت اللابل هو اسم الغرفة اللي اتكتب وقت إنشائها. لو الغرفة نفسها اسمها هو اللابل،
   // بنعرضه مرة واحدة بس (الذهبي) عشان الهيدر ميكررش نفس الكلمتين.
+  const NAME_COLORS = ['#E4C07A', '#9AD0C2', '#C7B9E8', '#E8A87C', '#8FB8E8', '#D9A7C7'];
+  function nameIdx(u) {
+    const t = String(u || ''); let h = 0;
+    for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0;
+    return h;
+  }
+  // لون الاسم بييجي من متغيرات الوضع (--grp-name-0..5) اللي المولّد بيعملها من أكسنت الوضع،
+  // واللون الثابت هنا fallback للفاتح/الداكن بس.
+  function nameColor(u) { return NAME_COLORS[nameIdx(u) % NAME_COLORS.length]; }
   function paintSecret(d) {
     const on = !!(d && d.secret);
     const bar = document.querySelector('.grp-bar');
@@ -147,6 +156,11 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     if (G.open !== id || !d) return;
     const base = d.pending ? 'في انتظار موافقة الأدمن' : d.members.filter(m => !m.pending).length + ' عضو';
     const names = [...(G.typing.get(id) || [])];
+    const av = $g('grpAv');
+    if (av) {
+      av.textContent = d.avatar ? '' : initial(d.name);
+      av.style.background = d.avatar ? "url('" + String(d.avatar).replace(/'/g, '%27') + "') center/cover" : '';
+    }
     $g('grpSub').textContent = names.length ? 'بيكتب: ' + names.slice(0, 2).map(atUser).join(' و') : base;
     $g('grpSub').classList.toggle('typing', names.length > 0);
   }
@@ -229,6 +243,8 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     renderGroupSub(id, d);
     $g('grpComposer').classList.toggle('hidden', !!d.pending);
     $g('grpInfoBtn').classList.toggle('hidden', !!d.pending);
+    const inv2 = $g('grpInviteBtn');
+    if (inv2) inv2.classList.toggle('hidden', !!d.pending);
     if (d.pending) { $g('grpMsgs').replaceChildren(el('p', { class: 'muted', text: 'طلبك اتبعت. أول ما الأدمن يوافق هتشوف الرسايل.' })); return; }
     await loadMessages(id);
     markRead(id);
@@ -244,6 +260,8 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   }
   async function loadMessages(id) {
     const r = await api('GET', `/api/groups/${id}/messages?limit=100`);
+    // مؤشر قراية الجروب جاي مع الرسايل، زي الفردي بالظبط.
+    if (r && r.readUpTo !== undefined) G.readUpTo.set(id, Number(r.readUpTo) || 0);
     const out = [];
     for (const m of r.messages) { const dec = await openText(id, m); out.push({ ...m, dec }); }
     // اللي لسه بيتبعت (من غير رقم) مابيتشالش بالسحب من السيرفر.
@@ -274,11 +292,16 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     box.replaceChildren(...[startCard].filter(Boolean), ...list.map(m => {
       const mine = m.from === S.me;
       const bubble = el('div', { class: 'bubble' });
+      // زي المرجع: اسم المرسل (بلونه) وحبة اللقب فوق الفقاعة، والصورة جنب الفقاعة من تحت.
+      const col = el('div', { class: 'mcol' });
       if (!mine) {
-        // زي واتساب في الجروبات: صورة الشخص واسمه فوق الرسالة.
-        const av = el('span', { class: 'grp-av', text: String(m.fromName || m.from || '?').trim().charAt(0) || '?' });
-        if (m.fromAvatar) av.style.background = "url('" + String(m.fromAvatar).replace(/'/g, '%27') + "') center/cover";
-        bubble.append(el('div', { class: 'grp-who' }, [av, el('small', { class: 'grp-from', text: m.fromName || atUser(m.from), onclick: () => openProfile(m.from) })]));
+        const d0 = G.detail.get(id);
+        const mm = d0 && d0.members && d0.members.find(x => x.username === m.from);
+        const role = mm && mm.role;
+        const badge = role === 'admin' ? 'أدمن' : role === 'mod' ? 'مشرف' : '';
+        const nameEl = el('b', { class: 'who-name', text: m.fromName || atUser(m.from), style: 'color:var(--grp-name-' + (nameIdx(m.from) % 6) + ',' + nameColor(m.from) + ')' });
+        nameEl.addEventListener('click', () => openProfile(m.from));
+        col.append(el('div', { class: 'who' }, [nameEl, badge ? el('span', { class: 'role', text: badge }) : null]));
       }
       if (!m.deleted && m.q && m.q.t) bubble.append(el('div', { class: 'gi-quote' }, [el('b', { text: m.q.f }), el('span', { text: m.q.t })]));
       const isReel = !m.deleted && m.kind === 'reel';
@@ -293,11 +316,24 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
         bubble.append(el('p', { class: 'txt' + (m.deleted ? ' gone-txt' : ''), rich: text }));
       }
       if (!m.deleted && (m.reactions || []).length) bubble.append(el('div', { class: 'rx' }, m.reactions.filter(r => r.count > 0).map(r => el('span', { class: 'rx-chip' + (r.mine ? ' on' : ''), text: r.emoji + (r.count > 1 ? ' ' + r.count : '') }))));
+      // نفس علامات الفردي: ساعة وهي بتتبعت، ✓ اتبعتت، ✓✓ اتقريت (لما كل الأعضاء يوصلوا ليها).
+      const upTo = Number(G.readUpTo.get(id) || 0);
+      const tk = m.failed ? { t: '!', c: 'fail' }
+        : !m.id ? { t: '◷', c: 'pending' }
+        : (upTo && m.id <= upTo ? { t: '✓✓', c: 'read' } : { t: '✓', c: 'sent' });
       bubble.append(el('div', { class: 'meta' }, [
         el('span', { class: 'time', text: fmtTime(m.ts) }),
-        mine && !m.id ? el('span', { class: 'tick ' + (m.failed ? 'fail' : 'pending'), text: m.failed ? '!' : '◷' }) : null,
+        mine ? el('span', { class: 'tick ' + tk.c, text: tk.t, 'aria-label': tk.c === 'read' ? 'اتقريت' : tk.c === 'sent' ? 'اتبعتت' : 'بتتبعت' }) : null,
       ]));
-      const row = el('div', { class: 'row ' + (mine ? 'mine' : 'theirs') }, [bubble]);
+      col.append(bubble);
+      let row;
+      if (mine) {
+        row = el('div', { class: 'row mine' }, [col]);
+      } else {
+        const av = el('span', { class: 'msg-av', text: String(m.fromName || m.from || '?').trim().charAt(0) || '?' }, [el('i', { text: '✦' })]);
+        if (m.fromAvatar) av.style.background = "url('" + String(m.fromAvatar).replace(/'/g, '%27') + "') center/cover";
+        row = el('div', { class: 'row theirs' }, [av, col]);
+      }
       if (m.id) {
         const d = G.detail.get(id);
         const isAdmin = d && (d.role === 'admin' || d.role === 'mod');
@@ -1009,6 +1045,13 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
           if (live) { live.delete(d.from); if (!live.size) G.typing.delete(d.groupId); renderGroupSub(d.groupId, detail); }
         }, 3200);
       }
+    } else if (d.type === 'group_read') {
+      // عضو فتح الجروب وقرا: بنحرّك العلامة عند اللي بعت في نفس اللحظة.
+      const cur = Number(G.readUpTo.get(d.groupId) || 0);
+      if (Number(d.upTo) > cur) {
+        G.readUpTo.set(d.groupId, Number(d.upTo));
+        if (G.open === d.groupId) renderMessages();
+      }
     } else if (d.type === 'group_reaction') {
       const m = (G.msgs.get(d.groupId) || []).find(x => x.id === d.id);
       if (m) { m.reactions = d.reactions || []; if (G.open === d.groupId) renderMessages(); }
@@ -1033,6 +1076,8 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     $g('grpCreateGo').addEventListener('click', doCreate);
     $g('grpBack').addEventListener('click', closeGroup);
     $g('grpInfoBtn').addEventListener('click', openMembers);
+    const inv = $g('grpInviteBtn');
+    if (inv) inv.addEventListener('click', () => { G.tab = 'settings'; openMembers(); });
     $g('grpInput').addEventListener('input', () => {
       let box = $g('grpMention');
       if (!box) { box = el('div', { id: 'grpMention', class: 'gi-mention hidden' }); $g('grpComposer').before(box); }

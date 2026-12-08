@@ -1,3 +1,4 @@
+import { completeTestGreetings } from './greeting-fixture.mjs';
 // A single publish page at /publish: it serves the page for post, reel and story, and the
 // reel entry point never lands on the reels feed.
 process.env.NO_PROXY = '127.0.0.1,localhost';
@@ -21,6 +22,7 @@ const server = spawn(process.execPath, [join(ROOT, 'server.js')], { env: { ...pr
 await new Promise((res, rej) => { let o = ''; server.stdout.on('data', d => { o += d; if (o.includes('شغالة')) res(); }); server.stderr.on('data', d => { o += d; }); setTimeout(() => rej(new Error('no start\n' + o)), 12000); });
 
 const r = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'pp_a', name: 'تجربة نشر', password: PASS }) });
+if (r.status === 201) completeTestGreetings(DATA_DIR);
 const cookie = ((r.headers.getSetCookie ? r.headers.getSetCookie() : [])[0] || '').split(';')[0];
 
 // اللينك الدايركت مابقاش صفحة: بيروح للتطبيق وأوفرلاي النشر جواه.

@@ -1,6 +1,8 @@
 'use strict';
 // Sends the 6-digit codes. Four ways, first one that is configured wins:
-//   1. Brevo (HTTPS API, works on hosts that block SMTP such as Railway): BREVO_API_KEY + MAIL_FROM
+//   1. HTTPS APIs (work on hosts that block SMTP such as Railway), first configured wins:
+//      Brevo: BREVO_API_KEY + MAIL_FROM | SendGrid: SENDGRID_API_KEY + MAIL_FROM
+//      SMTP2GO: SMTP2GO_API_KEY + MAIL_FROM | Mailjet: MAILJET_CREDENTIALS (API_KEY:SECRET_KEY) أو MAILJET_API_KEY + MAILJET_SECRET_KEY، مع MAIL_FROM
 //   2. Any SMTP server: SMTP_HOST + SMTP_USER + SMTP_PASS (SMTP_PORT default 587, MAIL_FROM optional)
 //   3. Gmail SMTP with an app password: GMAIL_USER + GMAIL_APP_PASSWORD (older setting, kept working)
 //   4. Console: the code is written to the server log (local testing only)
@@ -10,10 +12,38 @@ const template = require('./mail-template');
 
 const BREVO_URL = 'https://api.brevo.com/v3/smtp/email';
 const BREVO_TIMEOUT_MS = 12000;
+// مزوّدان بديلان بالـAPI على HTTPS: بيقبلوا مرسل واحد موثّق من غير دومين، ومحتاجين مفتاح واحد بس.
+const SENDGRID_URL = 'https://api.sendgrid.com/v3/mail/send';
+const SMTP2GO_URL = 'https://api.smtp2go.com/v3/email/send';
+const MAILJET_URL = 'https://api.mailjet.com/v3.1/send';
+const API_TIMEOUT_MS = 12000;
 
 const transports = {};
+// آخر مرة فشلت فيها الشبكة على SMTP: بنمنع المحاولات لمدة قصيرة عشان الواجهة ما تستناش 10 ثواني كل مرة.
+const NET_DOWN_MS = 5 * 60 * 1000;
+const netDown = { until: 0 };
 function brevoConfigured() {
   return !!(process.env.BREVO_API_KEY && process.env.MAIL_FROM);
+}
+function sendgridConfigured() {
+  return !!(process.env.SENDGRID_API_KEY && process.env.MAIL_FROM);
+}
+function smtp2goConfigured() {
+  return !!(process.env.SMTP2GO_API_KEY && process.env.MAIL_FROM);
+}
+// Mailjet: إما متغيرين منفصلين، أو متغير واحد بالشكل API_KEY:SECRET_KEY — عشان السر يتخزن ويتملى
+// كقيمة واحدة من الڤولت من غير ما حد يقراه.
+function mjCreds() {
+  const both = String(process.env.MAILJET_CREDENTIALS || '').trim();
+  if (both.includes(':')) {
+    const i = both.indexOf(':');
+    return { key: both.slice(0, i).trim(), secret: both.slice(i + 1).trim() };
+  }
+  return { key: String(process.env.MAILJET_API_KEY || '').trim(), secret: String(process.env.MAILJET_SECRET_KEY || '').trim() };
+}
+function mailjetConfigured() {
+  const c = mjCreds();
+  return !!(c.key && c.secret && process.env.MAIL_FROM);
 }
 function smtpConfigured() {
   return !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
@@ -22,11 +52,23 @@ function gmailConfigured() {
   return !!(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD);
 }
 function configured() {
-  return brevoConfigured() || smtpConfigured() || gmailConfigured();
+  return brevoConfigured() || sendgridConfigured() || smtp2goConfigured() || mailjetConfigured() || smtpConfigured() || gmailConfigured();
 }
 // Which sender a code would use right now: 'brevo', 'smtp', 'gmail' or 'console'.
 function mode() {
+  // MAIL_PROVIDER=brevo|smtp|gmail forces one when more than one is set up, so switching providers
+  // never needs deleting the old keys (Brevo stays configured but unused).
+  const forced = String(process.env.MAIL_PROVIDER || '').trim().toLowerCase();
+  if (forced === 'brevo' && brevoConfigured()) return 'brevo';
+  if (forced === 'sendgrid' && sendgridConfigured()) return 'sendgrid';
+  if (forced === 'smtp2go' && smtp2goConfigured()) return 'smtp2go';
+  if (forced === 'mailjet' && mailjetConfigured()) return 'mailjet';
+  if (forced === 'smtp' && smtpConfigured()) return 'smtp';
+  if (forced === 'gmail' && gmailConfigured()) return 'gmail';
   if (brevoConfigured()) return 'brevo';
+  if (sendgridConfigured()) return 'sendgrid';
+  if (smtp2goConfigured()) return 'smtp2go';
+  if (mailjetConfigured()) return 'mailjet';
   if (smtpConfigured()) return 'smtp';
   if (gmailConfigured()) return 'gmail';
   return 'console';
@@ -43,10 +85,28 @@ function getTransport(kind) {
         connectionTimeout: 12000,
         greetingTimeout: 12000,
       });
-    } else {
+    } else if (kind === 'gmail587') {
+      // بعض الاستضافات (Railway منها) بتقفل 465؛ بنجرب 587/STARTTLS كخطة تانية بنفس المهلة القصيرة.
       transports[kind] = nodemailer.createTransport({
-        service: 'gmail',
+        host: 'smtp.gmail.com',
+        port: 587,
+        secure: false,
+        requireTLS: true,
         auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD },
+        connectionTimeout: 5000,
+        greetingTimeout: 5000,
+        socketTimeout: 8000,
+      });
+    } else {
+      // من غير مهل، أي شبكة سادة بتسيب الطلب معلق دقيقتين والواجهة بتفضل مستنية. المهلة القصيرة بترجّع خطأ بسرعة.
+      transports[kind] = nodemailer.createTransport({
+        host: 'smtp.gmail.com',
+        port: Number(process.env.GMAIL_PORT) || 465,
+        secure: (Number(process.env.GMAIL_PORT) || 465) === 465,
+        auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD },
+        connectionTimeout: 5000,
+        greetingTimeout: 5000,
+        socketTimeout: 8000,
       });
     }
   }
@@ -71,6 +131,56 @@ function mailError(code) {
   const e = new Error(code);
   e.code = code;
   return e;
+}
+
+// POST على HTTPS بمهلة: نفس فكرة بريفو، بس بمزوّد تاني. الخطأ بيرجع بكود قصير + كلام المزوّد بعد التنقية.
+async function postJson(url, headers, body, tag) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), API_TIMEOUT_MS);
+  let res;
+  try {
+    res = await fetch(url, { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, headers), body: JSON.stringify(body), signal: ctrl.signal });
+  } catch (e) {
+    throw mailError(e && e.name === 'AbortError' ? tag + '_timeout' : tag + '_network');
+  } finally { clearTimeout(timer); }
+  if (!res.ok) {
+    let detail = '';
+    try { detail = scrub(String(await res.text())).slice(0, 240); } catch (_) {}
+    last.detail = detail;
+    throw mailError(tag + '_http_' + res.status);
+  }
+  return true;
+}
+async function sendSendgrid({ to, subject, text, html }) {
+  return postJson(SENDGRID_URL, { authorization: 'Bearer ' + process.env.SENDGRID_API_KEY }, {
+    personalizations: [{ to: [{ email: to }] }],
+    from: { email: process.env.MAIL_FROM, name: 'وصلة' },
+    subject,
+    content: [{ type: 'text/plain', value: text }].concat(html ? [{ type: 'text/html', value: html }] : []),
+  }, 'sendgrid');
+}
+async function sendMailjet({ to, subject, text, html }) {
+  const mjc = mjCreds();
+  const auth = Buffer.from(mjc.key + ':' + mjc.secret).toString('base64');
+  return postJson(MAILJET_URL, { authorization: 'Basic ' + auth }, {
+    Messages: [{
+      From: { Email: process.env.MAIL_FROM, Name: 'وصلة' },
+      To: [{ Email: to }],
+      Subject: subject,
+      TextPart: text,
+      HTMLPart: html || undefined,
+    }],
+  }, 'mailjet');
+}
+async function sendSmtp2go({ to, subject, text, html }) {
+  return postJson(SMTP2GO_URL, {}, {
+    api_key: process.env.SMTP2GO_API_KEY,
+    sender: process.env.MAIL_FROM,
+    to: [to],
+    subject,
+    text_body: text,
+    html_body: html || undefined,
+  }, 'smtp2go');
 }
 
 async function sendBrevo({ to, subject, text, html }) {
@@ -112,18 +222,44 @@ async function deliverInner({ to, subject, text, html, onConsole }) {
     await sendBrevo({ to, subject, text, html });
     return 'brevo';
   }
+  if (m === 'sendgrid') {
+    await sendSendgrid({ to, subject, text, html });
+    return 'sendgrid';
+  }
+  if (m === 'smtp2go') {
+    await sendSmtp2go({ to, subject, text, html });
+    return 'smtp2go';
+  }
+  if (m === 'mailjet') {
+    await sendMailjet({ to, subject, text, html });
+    return 'mailjet';
+  }
   if (m === 'smtp' || m === 'gmail') {
     const from = m === 'smtp'
       ? (process.env.MAIL_FROM || process.env.SMTP_USER)
       : process.env.GMAIL_USER;
-    try {
-      await getTransport(m).sendMail({ from: `وصلة <${from}>`, to, subject, text, html: html || undefined });
-    } catch (e) {
-      const code = m + '_' + (e && (e.code || e.responseCode) ? String(e.code || e.responseCode) : 'failed');
-      last.code = code; last.at = Date.now(); last.ok = null;
-      throw mailError(code);
+    // جيميل: 465 الأول، ولو الشبكة سدّت (مش بيانات غلط) بنجرب 587 قبل ما نستسلم.
+    // شبكة سادة (مش بيانات غلط): بنفتكرها 5 دقايق ونفشل فورًا بدل ما كل محاولة تكلّف 10 ثواني.
+    if (m === 'gmail' && netDown.until > Date.now()) throw mailError('gmail_unreachable');
+    const tries = m === 'gmail' ? ['gmail', 'gmail587'] : ['smtp'];
+    let lastErr = null;
+    for (const kind of tries) {
+      try {
+        await getTransport(kind).sendMail({ from: `وصلة <${from}>`, to, subject, text, html: html || undefined });
+        return m;
+      } catch (e) {
+        lastErr = e;
+        const raw = String((e && (e.code || e.responseCode)) || 'failed');
+        // EAUTH / بيانات غلط: مفيش فايدة من بورت تاني. الشبكة السادة بس هي اللي بتستاهل محاولة تانية.
+        const network = /^(ETIMEDOUT|ESOCKET|ECONNECTION|ECONNREFUSED|EHOSTUNREACH|ENOTFOUND|EDNS)$/.test(raw);
+        if (!(m === 'gmail' && kind === 'gmail' && network)) break;
+      }
     }
-    return m;
+    const raw = String((lastErr && (lastErr.code || lastErr.responseCode)) || 'failed');
+    if (m === 'gmail' && /^(ETIMEDOUT|ESOCKET|ECONNECTION|ECONNREFUSED|EHOSTUNREACH|ENOTFOUND|EDNS)$/.test(raw)) netDown.until = Date.now() + NET_DOWN_MS;
+    const code = m + '_' + raw;
+    last.code = code; last.at = Date.now(); last.ok = null;
+    throw mailError(code);
   }
   // Production without a sender must not pretend a message was sent.
   if (process.env.NODE_ENV === 'production') { last.code = 'not_configured'; last.at = Date.now(); throw mailError('not_configured'); }

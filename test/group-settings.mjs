@@ -1,3 +1,4 @@
+import { completeTestGreetings } from './greeting-fixture.mjs';
 // Checks for encrypted groups: create, keys, messages, access rules, join by link, leave/remove with key rotation.
 // The server only stores opaque wrapped keys and ciphertext, so the test uses opaque base64 strings.
 // Run: npm test (or node test/groups.mjs).
@@ -34,6 +35,7 @@ async function call(method, path, body, cookie) {
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (cookie) headers.Cookie = cookie;
   const r = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (method === 'POST' && path === '/api/signup' && r.status === 201) completeTestGreetings(DATA_DIR);
   let data = null; try { data = await r.json(); } catch (e) { /* none */ }
   const m = (r.headers.get('set-cookie') || '').match(/wasla_sid=[^;]+/);
   return { status: r.status, data, cookie: m ? m[0] : null };
@@ -88,10 +90,10 @@ async function main() {
   r = await call('GET', '/api/groups/' + G, undefined, uann);
   ok(r.data.muted === false, 'and does not mute the admin');
   r = await call('DELETE', `/api/groups/${G}/admins/uann`, undefined, uann);
-  ok(r.status === 400, 'the only admin cannot be demoted');
+  ok(r.status === 403, 'the group owner admin cannot be demoted');
   await call('POST', `/api/groups/${G}/admins/uben`, undefined, uann);
   r = await call('DELETE', `/api/groups/${G}/admins/uben`, undefined, uann);
-  ok(r.status === 200, 'an admin can be demoted when another admin remains');
+  ok(r.status === 200, 'an admin can demote a moderator');
   r = await call('DELETE', `/api/groups/${G}/admins/uann`, undefined, uben);
   ok(r.status === 403, 'a plain member cannot demote');
   const mr = await call('POST', `/api/groups/${G}/messages`, { text: W('m'), epoch: 1, cid: 'c1' }, uann);

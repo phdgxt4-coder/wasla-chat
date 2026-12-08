@@ -1,3 +1,4 @@
+import { completeTestGreetings } from './greeting-fixture.mjs';
 // Music library from the repo folder: lines in tracks.json hide and show folder songs; admin songs stay.
 // Also covers the unread counter ignoring a deleted message. Runs on temp folders.
 import { spawn } from 'node:child_process';
@@ -42,6 +43,7 @@ async function call(method, path, body, cookie) {
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (cookie) headers.Cookie = cookie;
   const r = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (method === 'POST' && path === '/api/signup' && r.status === 201) completeTestGreetings(DATA_DIR);
   let data = null; try { data = await r.json(); } catch {}
   const m = (r.headers.get('set-cookie') || '').match(/wasla_sid=[^;]+/);
   return { status: r.status, data, cookie: m ? m[0] : null };

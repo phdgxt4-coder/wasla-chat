@@ -1,3 +1,4 @@
+import { completeTestGreetings } from './greeting-fixture.mjs';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,6 +17,7 @@ async function call(method, path, body, cookie) {
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (cookie) headers.Cookie = cookie;
   const response = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (method === 'POST' && path === '/api/signup' && response.status === 201) completeTestGreetings(DATA_DIR);
   let data = null; try { data = await response.json(); } catch {}
   const token = (response.headers.get('set-cookie') || '').match(/wasla_sid=[^;]+/)?.[0] || null;
   return { status: response.status, data, cookie: token, retryAfter: response.headers.get('retry-after') };

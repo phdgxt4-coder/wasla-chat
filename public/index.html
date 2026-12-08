@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="ar" dir="rtl" data-theme="dark">
+<html lang="ar" dir="rtl" data-theme="gold">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#0B1220">
+<meta name="theme-color" content="#0D0B07">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">
@@ -18,6 +18,25 @@
 <link rel="preload" href="/fonts/cairo-arabic-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/cairo-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>وصلة</title>
+<meta name="description" content="وصلة: شات مشفّر، جروبات، وريلز — خصوصيتك أولاً وكل ناسك في مكان واحد.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="وصلة">
+<meta property="og:locale" content="ar_AR">
+<meta property="og:title" content="وصلة — خصوصيتك أولاً، وكل ناسك في مكان واحد">
+<meta property="og:description" content="شات مشفّر، جروبات، وريلز — من غير إعلانات.">
+<meta property="og:url" content="https://wasla-chat-production.up.railway.app/">
+<meta property="og:image" content="https://wasla-chat-production.up.railway.app/og-wasla.png">
+<meta property="og:image:secure_url" content="https://wasla-chat-production.up.railway.app/og-wasla.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="شعار وصلة بالذهبي">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="وصلة — خصوصيتك أولاً، وكل ناسك في مكان واحد">
+<meta name="twitter:description" content="شات مشفّر، جروبات، وريلز — من غير إعلانات.">
+<meta name="twitter:image" content="https://wasla-chat-production.up.railway.app/og-wasla.png">
+<meta name="twitter:image:alt" content="شعار وصلة بالذهبي">
+
 
 <style>
 @font-face{font-family:"Cairo";font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/cairo-arabic-400-normal.woff2) format("woff2");unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF}
@@ -132,6 +151,9 @@ img{max-width:100%}
 .reels .tabbar{position:absolute;left:0;right:0;bottom:0;z-index:6;background:rgba(8,12,20,.72);border-top:1px solid rgba(255,255,255,.16);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .reels .tabbar button{color:rgba(255,255,255,.88)}
 .reels .tabbar button.on{color:var(--accent)}
+.mail-nudge{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 12px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:.84rem}
+.mail-nudge span{flex:1 1 140px;min-width:0}
+.mail-nudge .mini{min-height:34px;padding-inline:12px;font-size:.8rem}
 .tabbar{position:relative;z-index:130;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;align-items:center;padding:8px 10px calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg2)}
 .tabbar .plus-btn{justify-self:center;align-self:center;width:56px;height:56px;min-height:56px;padding:0;border-radius:50%;background:var(--accent);color:var(--accent-ink);box-shadow:0 8px 22px var(--glow);transform:translateY(-14px)}
 .tabbar .plus-btn svg{width:26px;height:26px;stroke-width:2.4}
@@ -464,7 +486,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 /* الريلز جوه التطبيق: نفس الشاشة الجديدة بس من غير صفحة جديدة ولا إعادة تحميل ولا سبلاش. */
 .reels-frame{position:relative;flex:1 1 auto;min-height:0;width:100%;height:100%;border:0;background:#000;z-index:5;display:block}
 .reels.embedded>#reelsFrame{display:block}
-.reels.embedded>:not(#reelsFrame):not(.tabbar){display:none!important}
+.reels.embedded>:not(#reelsFrame):not(.tabbar):not(#reelsClose):not(#reelsPost){display:none!important}
 .reels-feed{flex:1;overflow-y:auto;scroll-snap-type:y mandatory;-webkit-overflow-scrolling:touch}
 .reel{position:relative;height:100%;min-height:100%;scroll-snap-align:start;display:flex;flex-direction:column;align-items:stretch;background:#000;padding-bottom:calc(64px + env(safe-area-inset-bottom))}
 .reel-stage{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#000;overflow:hidden}
@@ -509,7 +531,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 .reel.failed .reel-state{color:#ffb4ab}
 .reel-progress{position:absolute;z-index:4;left:12px;right:12px;bottom:8px;height:3px;border-radius:9px;background:rgba(255,255,255,.28);overflow:hidden}
 .reel-progress i{display:block;width:0;height:100%;background:var(--accent);transition:width .12s linear}
-.reels-post{position:absolute;top:12px;inset-inline-end:12px;z-index:5;width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.28);display:grid;place-items:center;font-size:24px;line-height:1;backdrop-filter:blur(8px)}
+.reels-post{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));inset-inline-end:60px;z-index:5;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.28);display:grid;place-items:center;font-size:24px;line-height:1;backdrop-filter:blur(8px)}
 .reels-x{position:absolute;top:calc(10px + env(safe-area-inset-top));inset-inline-end:12px;z-index:3;width:40px;height:40px;border-radius:50%;border:0;background:rgba(0,0,0,.5);color:#fff;font-size:22px}
 .reels-empty{color:#fff;padding:40px 20px;text-align:center;display:grid;place-items:center;align-content:center;gap:8px;min-height:100%}
 .reels-empty p{margin:0}.reels-empty small{color:rgba(255,255,255,.7)}
@@ -536,6 +558,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 <link rel="stylesheet" href="/perf.css">
 <link rel="stylesheet" href="/entry.css">
 <link rel="stylesheet" href="/intro.css">
+<link rel="stylesheet" href="/modes.css">
 <link rel="stylesheet" href="/responsive.css">
 </head>
 <body>
@@ -617,7 +640,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
       </div>
       <h2 id="authTitle" class="auth-title">أهلاً بيك تاني</h2>
       <p class="sub" id="authSub">خصوصيتك أولاً.. وكل ناسك في مكان واحد</p>
-      <form id="authForm" novalidate>
+      <form id="authForm" novalidate onsubmit="return false">
         <div class="field">
           <label for="aUser">اسم المستخدم</label>
           <div class="input"><input id="aUser" class="ltr" name="username" placeholder="@username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required></div>
@@ -630,7 +653,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
           <label for="aPass">كلمة السر</label>
           <div class="input"><input id="aPass" class="ltr" type="password" name="password" placeholder="••••••••" autocomplete="current-password" maxlength="64" required><button id="togglePass" class="pw-toggle" type="button" aria-label="إظهار كلمة المرور" aria-pressed="false">إظهار</button></div>
         </div>
-        <label id="rememberRow" class="remember-row" for="rememberMe"><input id="rememberMe" type="checkbox"><span>تذكرني على هذا الجهاز لمدة 30 يومًا</span></label>
+        <label id="rememberRow" class="remember-row" for="rememberMe"><input id="rememberMe" type="checkbox" checked><span>تذكرني على هذا الجهاز لمدة 30 يومًا</span></label>
         <p id="rememberHint" class="hint-txt hidden">على جهاز مشترك أو عام، اترك هذا الخيار مغلقًا.</p>
         <div id="aEmailField" class="field hidden">
           <label for="aEmail">الإيميل (اختياري)</label>
@@ -648,6 +671,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
       <div id="mailStep" class="step-box hidden">
         <h2 class="auth-title">اتأكد من الإيميل</h2>
         <p class="hint-txt" style="text-align:center">بعتنالك كود على <span id="mailTo" class="ltr"></span></p>
+        <p class="hint-txt" style="text-align:center">لو ملقيتش الرسالة، بص في مجلد الـSpam وعلّم عليها <bdi dir="ltr">Not spam</bdi>.</p>
         <div class="field">
           <label for="mailCode">الكود (6 أرقام)</label>
           <div class="input"><input id="mailCode" class="ltr" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
@@ -738,6 +762,11 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
       <div id="grpFound" class="grp-add" style="flex-direction:column;align-items:stretch;padding:0 12px"></div>
       <div id="groupList" class="contacts"></div>
       <p id="groupEmpty" class="empty-list">لسه مفيش جروبات. اعمل جروب جديد أو انضم برابط.</p>
+      <div id="mailNudge" class="mail-nudge hidden" role="status">
+        <span>اربط إيميلك عشان تقدر ترجع حسابك لو نسيت كلمة السر.</span>
+        <button id="mailNudgeGo" class="mini" type="button">اربط دلوقتي</button>
+        <button id="mailNudgeOff" class="mini ghost" type="button">بعدين</button>
+      </div>
       <div id="contacts" class="contacts"></div>
       <p id="contactsEmpty" class="empty-list hidden">لسه مفيش جهات اتصال. ابحث عن اسم مستخدم وضيفه.</p>
     </aside>
@@ -775,7 +804,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
             <button id="recCancel" class="rec-x" type="button">إلغاء</button>
             <button id="recSend" class="rec-send" type="button">ابعت</button>
           </div>
-          <button id="photoBtn" class="mic" type="button" aria-label="صورة" title="ابعت صورة"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="3.5"/><path d="M8.5 6l1.5-2h4l1.5 2"/></svg></button>
+          <button id="photoBtn" class="mic" type="button" aria-label="صورة" title="ابعت صورة"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 11.5 12 20a5 5 0 0 1-7-7l8-8a3.4 3.4 0 0 1 4.8 4.8l-8 8a1.8 1.8 0 0 1-2.5-2.5l7.3-7.3"/></svg></button>
           <input id="chatPhoto" type="file" accept="image/*" class="hidden">
           <input id="audioFile" type="file" accept="audio/*" capture class="hidden">
           <div class="input">
@@ -784,7 +813,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
           </div>
           <button id="micBtn" class="mic" type="button" aria-label="رسالة صوتية" title="سجّل رسالة صوتية"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
           <button id="sendBtn" class="send" type="button" aria-label="إرسال">
-            <span class="plane" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg></span>
+            <span class="plane" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15"/><path d="M13 6l6 6-6 6"/></svg></span>
             
           </button>
         </div>
@@ -900,6 +929,8 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
               <label class="sr" for="linkMail">الإيميل</label>
               <input id="linkMail" class="input ltr" style="padding:10px 14px" type="email" placeholder="name@gmail.com" autocomplete="email">
               <button id="linkGo1" class="mini" type="button">ابعت كود</button>
+              <p class="muted" style="margin:0;font-size:.8rem">لو ملقيتش الرسالة، بص في مجلد الـSpam وعلّم عليها <bdi dir="ltr">Not spam</bdi>.</p>
+              <p id="linkErr" class="err" aria-live="polite"></p>
               <div id="linkStep2" class="hidden" style="display:grid;gap:8px">
                 <label class="sr" for="linkCode">الكود</label>
                 <input id="linkCode" class="input ltr" style="padding:10px 14px" inputmode="numeric" maxlength="6" placeholder="6 أرقام">
@@ -926,6 +957,22 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
               <button id="themeDark" class="theme-mode" type="button" data-theme-choice="dark" aria-pressed="false">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.4 15.2A8.5 8.5 0 0 1 8.8 3.6 8.5 8.5 0 1 0 20.4 15.2Z"/></svg>
                 <span>داكن</span>
+              </button>
+              <button id="themeGold" class="theme-mode" type="button" data-theme-choice="gold" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+                <span>ذهبي</span>
+              </button>
+              <button id="themeOcean" class="theme-mode" type="button" data-theme-choice="ocean" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9c2.5-2.5 5 2.5 7.5 0S14.5 6.5 17 9s5-2.5 5-2.5"/><path d="M2 15c2.5-2.5 5 2.5 7.5 0s5-2.5 7.5 0 5-2.5 5-2.5"/></svg>
+                <span>محيط</span>
+              </button>
+              <button id="themeEmerald" class="theme-mode" type="button" data-theme-choice="emerald" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c4.5 4 5 10 0 18-5-8-4.5-14 0-18Z"/><path d="M12 21V9"/></svg>
+                <span>زمرد</span>
+              </button>
+              <button id="themeRose" class="theme-mode" type="button" data-theme-choice="rose" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 4.6-7 9-7 9Z"/></svg>
+                <span>ورد</span>
               </button>
             </div>
           </div>
@@ -1113,12 +1160,14 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 </style>
   <header class="grp-bar">
     <button id="grpBack" class="back" type="button" aria-label="رجوع"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    <span id="grpAv" class="avatar sm"></span>
     <span class="grp-titles">
       <small id="grpEyebrow" class="hidden" style="color:var(--gold);font-weight:700;letter-spacing:.02em">🔒 غرفة سرية</small>
       <b id="grpTitle"></b>
       <small id="grpSub" aria-live="polite"></small>
     </span>
-    <button id="grpInfoBtn" class="mini ghost" type="button">الأعضاء</button>
+    <button id="grpInviteBtn" class="icon-btn" type="button" aria-label="دعوة بلينك" title="دعوة بلينك"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.2 1.2"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.2-1.2"/></svg></button>
+    <button id="grpInfoBtn" class="icon-btn" type="button" aria-label="الأعضاء" title="الأعضاء"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6v.6"/></svg></button>
   </header>
   <div id="grpMsgs" class="msgs" role="log" aria-live="polite"></div>
   <div id="grpComposer" class="composer">
@@ -1128,7 +1177,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
       <button id="grpRecCancel" class="rec-x" type="button">إلغاء</button>
       <button id="grpRecSend" class="rec-send" type="button">ابعت</button>
     </div>
-    <button id="grpPhoto" class="mic" type="button" aria-label="صورة" title="ابعت صورة"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="3.5"/><path d="M8.5 6l1.5-2h4l1.5 2"/></svg></button>
+    <button id="grpPhoto" class="mic" type="button" aria-label="صورة" title="ابعت صورة"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 11.5 12 20a5 5 0 0 1-7-7l8-8a3.4 3.4 0 0 1 4.8 4.8l-8 8a1.8 1.8 0 0 1-2.5-2.5l7.3-7.3"/></svg></button>
     <input id="grpPhotoFile" type="file" accept="image/*" class="hidden">
     <input id="grpVoiceFile" type="file" accept="audio/*" capture class="hidden">
     <div class="input">
@@ -1137,7 +1186,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
     </div>
     <button id="grpMic" class="mic" type="button" aria-label="رسالة صوتية" title="سجّل رسالة صوتية"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <button id="grpSend" class="send" type="button" aria-label="إرسال">
-      <span class="plane" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg></span>
+      <span class="plane" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15"/><path d="M13 6l6 6-6 6"/></svg></span>
     </button>
   </div>
   <div id="grpMembers" class="grp-dlg hidden" role="dialog" aria-label="أعضاء الجروب">
@@ -1210,6 +1259,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 <script src="/push.js" defer></script>
 <link rel="stylesheet" href="/gate.css">
 <script src="/gate.js" defer></script>
+<script src="/read-cursors.js" defer></script>
 <script src="/app.js" defer></script>
 <script src="/perf.js" defer></script>
 <script src="/tags.js" defer></script>

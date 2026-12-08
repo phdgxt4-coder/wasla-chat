@@ -1,32 +1,120 @@
-/* بوابة التحية: تصميم المالك، ونفس الشكل في الصفحة المستقلة وجوّه التطبيق */
-.gate-root{position:fixed;inset:0;z-index:9000;background:#000;color:#FFF4E6;font-family:'Cairo',system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;color-scheme:dark;--ink:#FFF4E6;--mut:#EBDCCB;--ac:#FFB347;--bass:0;--fl:1;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-.gate-root *{box-sizing:border-box}
-.gate-root .g-app{position:relative;height:100%;max-width:480px;margin:0 auto;overflow:hidden;background:#000}
-.gate-root .g-stage{position:absolute;inset:0}
-.gate-root .g-sc{position:absolute;inset:0;opacity:0;transition:opacity 1s}
-.gate-root .g-sc.on{opacity:1}
-.gate-root .g-z{position:absolute;inset:-8%;transform:scale(calc(1.06 + var(--bass)*.16));filter:brightness(calc((.7 + var(--bass)*1.05)*var(--fl))) saturate(calc(1 + var(--bass)*1.2)) contrast(calc(1 + var(--bass)*.22)) hue-rotate(calc(var(--bass)*-10deg));transition:transform .06s linear}
-.gate-root .g-m{width:100%;height:100%;object-fit:cover;animation:g-kb 14s ease-in-out infinite alternate}
-@keyframes g-kb{from{transform:scale(1) translate(0,0)}to{transform:scale(1.14) translate(-2%,-2%)}}
-.gate-root .g-glow,.gate-root .g-fl{position:absolute;inset:0;pointer-events:none;mix-blend-mode:screen}
-.gate-root .g-glow{background:radial-gradient(ellipse 90% 60% at 50% 105%,var(--ac),transparent 70%);opacity:.32}
-.gate-root .g-fl{background:radial-gradient(circle at 50% 75%,#fff 0,var(--ac) 28%,transparent 70%);opacity:0}
-.gate-root .g-fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.gate-root .g-shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.4),rgba(0,0,0,0) 28%,rgba(0,0,0,.15) 55%,rgba(0,0,0,.85))}
-.gate-root .g-ui{position:absolute;inset:0;display:flex;flex-direction:column;padding:max(16px,env(safe-area-inset-top,0px)) 20px 20px}
-.gate-root .g-chip{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:rgba(0,0,0,.5);border:1px solid var(--ac);font-size:14px;font-weight:600;color:var(--ac)}
-.gate-root h1{margin:0;font-family:'Lalezar','Cairo',sans-serif;font-weight:400;font-size:58px;line-height:1.25;transform-origin:right center;transform:scale(calc(1 + var(--bass)*.05));text-shadow:0 3px 20px rgba(0,0,0,.9),0 0 calc(12px + var(--bass)*60px) var(--ac)}
-.gate-root h1 b{font-weight:400;color:var(--ac)}
-.gate-root .g-sub{margin:4px 0 14px;font-size:17px;font-weight:600;line-height:1.7;color:var(--mut);text-shadow:0 1px 12px #000}
-.gate-root .g-pl{padding:12px 14px 14px;border-radius:22px;background:rgba(10,6,4,.55);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
-.gate-root .g-spec{display:block;width:100%;height:84px}
-.gate-root .g-pb{height:5px;border-radius:3px;background:rgba(255,255,255,.2);margin-top:10px;overflow:hidden;direction:ltr}
-.gate-root .g-pf{height:100%;width:0;background:var(--ac);box-shadow:0 0 10px var(--ac)}
-.gate-root .g-tm{display:flex;justify-content:space-between;margin-top:6px;font-size:13px;color:var(--mut);direction:ltr}
-.gate-root .g-dots{display:flex;gap:6px;justify-content:center;margin-bottom:12px}
-.gate-root .g-dots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.35);transition:.3s}
-.gate-root .g-dots i.on{background:var(--ac);width:20px;border-radius:4px}
-.gate-root .g-err{position:absolute;inset:auto 20px 90px;padding:12px 14px;border-radius:14px;background:rgba(0,0,0,.8);border:1px solid var(--ac);color:var(--ac);font-size:14px;font-weight:600;text-align:center;display:none}
-/* لما المتصفح يمنع التشغيل التلقائي: البانل نفسه بينبض، واللمسة في أي مكان بتبدأ — من غير زر ولا تعليمات */
-.gate-root .g-pl.g-arm{border-color:var(--ac);animation:g-arm 1.7s ease-out infinite}
-@keyframes g-arm{0%{box-shadow:0 0 0 0 rgba(255,179,71,.55)}70%{box-shadow:0 0 0 24px rgba(255,179,71,0)}100%{box-shadow:0 0 0 24px rgba(255,179,71,0)}}
+/* بوابة التحية — كارت زجاجي داكن فوق مقطع النار. نفس الشكل في الصفحة المستقلة وجوّه التطبيق. */
+.greet-gate{position:fixed;inset:0;z-index:6000;display:grid;place-items:center;padding:24px;opacity:0;transition:opacity .42s ease;font-family:'Cairo',system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-tap-highlight-color:transparent}
+.greet-gate.in{opacity:1}
+.greet-bg{position:absolute;inset:0;overflow:hidden;background:#06090f}
+.greet-video{width:100%;height:100%;object-fit:cover;display:block}
+.greet-veil{position:absolute;inset:0;background:radial-gradient(120% 70% at 50% 0%,rgba(67,204,185,.12),transparent 62%),linear-gradient(180deg,rgba(5,9,16,.52),rgba(5,9,16,.10) 30%,rgba(5,9,16,.12) 68%,rgba(5,9,16,.60))}
+.greet-card{position:relative;width:min(100%,420px);padding:34px 24px 30px;border-radius:30px;text-align:center;background:linear-gradient(180deg,rgba(30,44,66,.96),rgba(13,20,34,.98));border:1px solid rgba(120,160,200,.16);box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.06);transform:translateY(14px) scale(.985);transition:transform .5s cubic-bezier(.22,.9,.28,1)}
+.greet-gate.in .greet-card{transform:none}
+.greet-kicker{display:inline-block;font-size:.72rem;letter-spacing:.28em;color:rgba(67,204,185,.9);margin-bottom:14px}
+.greet-title{font-size:clamp(1.6rem,7.8vw,2.1rem);line-height:1.28;font-weight:800;margin:0 0 10px;color:#F6F9FF;letter-spacing:-.01em;text-shadow:0 1px 24px rgba(67,204,185,.18)}
+.greet-sub{margin:0 0 22px;color:#94A3B8;font-size:.92rem}
+.greet-player{position:relative;width:132px;height:132px;margin:0 auto 12px;display:grid;place-items:center}
+.greet-ring{position:absolute;inset:0;transform:rotate(-90deg);pointer-events:none}
+.greet-ring circle{fill:none;stroke-width:3.5}
+.greet-ring .ring-bg{stroke:rgba(120,160,200,.30)}
+.greet-ring .ring-fg{stroke:#43ccb9;stroke-linecap:round;transition:stroke-dashoffset .25s linear}
+.greet-play{width:96px;height:96px;border-radius:50%;border:1px solid rgba(255,255,255,.10);background:radial-gradient(120% 120% at 30% 20%,#4fe0cb,#2b9c8e);color:#062a25;display:grid;place-items:center;cursor:pointer;box-shadow:0 14px 30px rgba(43,156,142,.35);transition:transform .18s ease,box-shadow .25s ease}
+.greet-play svg{width:40px;height:40px;fill:currentColor;stroke:none;margin-inline-start:4px}
+.greet-play:active{transform:scale(.96)}
+.greet-play.on{transform:scale(1.02);box-shadow:0 16px 40px rgba(67,204,185,.45)}
+.greet-time{font-variant-numeric:tabular-nums;color:#94A3B8;font-size:.86rem;letter-spacing:.02em;direction:ltr;unicode-bidi:isolate}
+.greet-err{margin-top:12px;color:#FFB347;font-size:.82rem;line-height:1.5}
+@media (max-width:420px){.greet-card{padding:26px 18px 22px;border-radius:24px}}
+@media (max-height:680px){.greet-card{padding:22px 18px 18px}.greet-player{width:112px;height:112px;margin-bottom:8px}.greet-play{width:82px;height:82px}.greet-play svg{width:34px;height:34px}.greet-sub{margin-bottom:16px}}
+@media (prefers-reduced-motion:reduce){.greet-gate,.greet-card,.greet-play,.greet-ring .ring-fg{transition:none}}
+.greet-play.locked{pointer-events:none;cursor:default}
+
+/* الشكل اللي طلبه: مفيش كارت. الفيديو هو الخلفية، سطر واحد فوق، وحلقة بتوريك لحد فين وصلت. */
+.greet-gate .greet-veil{background:linear-gradient(180deg,rgba(4,7,13,.62),rgba(4,7,13,.06) 26%,rgba(4,7,13,.04) 62%,rgba(4,7,13,.55))}
+.greet-card.bare{position:absolute;inset:0;width:100%;max-width:none;height:100%;padding:calc(env(safe-area-inset-top,0px) + 30px) 20px calc(env(safe-area-inset-bottom,0px) + 46px);display:flex;flex-direction:column;align-items:center;background:none;border:0;box-shadow:none;border-radius:0;transform:none;text-align:center}
+.greet-card.bare .greet-title{font-size:clamp(1.3rem,5.6vw,1.85rem);line-height:1.35;margin:0;max-width:16ch;text-shadow:0 2px 20px rgba(0,0,0,.8),0 1px 3px rgba(0,0,0,.6)}
+.greet-mid{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:12px;padding-bottom:8px}
+.greet-card.bare .greet-player{margin:0}
+.greet-card.bare .greet-time{color:#E8EEF7;text-shadow:0 1px 10px rgba(0,0,0,.8)}
+/* بعد ما يبدأ: الحلقة هي العرض بس، والدوايرة والعلامة اللي جواها بيختفوا */
+.greet-card.bare .greet-play.on{background:transparent;border-color:transparent;box-shadow:none;pointer-events:none}
+.greet-card.bare .greet-play.on svg{opacity:0}
+
+/* ===== الكارت النيون زي صورته: إطار مزدوج مضيء، زوايا دهبية منقوشة، دواير كتير، موجة ناعمة، وشرارات ===== */
+@font-face{font-family:'Lalezar';font-style:normal;font-weight:400;font-display:swap;src:url('/fonts/lalezar-arabic-400.woff2') format('woff2')}
+
+.greet-embers{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+
+.greet-card.neon{position:relative;z-index:2;box-sizing:border-box;width:min(100%,344px);max-width:344px;padding:26px 20px 20px;border-radius:30px;text-align:center;
+  background:linear-gradient(168deg,rgba(22,38,52,.52),rgba(9,16,26,.72) 58%,rgba(4,8,14,.84));
+  -webkit-backdrop-filter:blur(9px) saturate(1.12);backdrop-filter:blur(9px) saturate(1.12);
+  box-shadow:0 30px 74px rgba(0,0,0,.66),0 0 42px rgba(67,204,185,.20),0 0 92px rgba(217,178,95,.14),inset 0 1px 0 rgba(255,255,255,.07);
+  transform:translateY(14px) scale(.985);transition:transform .55s cubic-bezier(.22,.9,.28,1),box-shadow .5s ease}
+.greet-gate.in .greet-card.neon{transform:none}
+
+/* الخط الخارجي: نيون من السماوي للدهبي، لامع وقوي */
+.greet-card.neon::before{content:'';position:absolute;inset:0;border-radius:inherit;padding:3px;pointer-events:none;
+  background:linear-gradient(138deg,#b9fff4 0%,#5fe6d2 18%,#2fa8a0 36%,#8fbfa0 52%,#d9b25f 74%,#f6e6b8 100%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;
+  filter:drop-shadow(0 0 9px rgba(120,245,225,.95)) drop-shadow(0 0 22px rgba(67,204,185,.60)) drop-shadow(0 0 38px rgba(217,178,95,.38))}
+/* الخط الداخلي الدهبي الرفيع */
+.neon-inner{position:absolute;inset:9px;border-radius:22px;border:1.2px solid rgba(240,217,154,.55);pointer-events:none;
+  box-shadow:inset 0 0 20px rgba(217,178,95,.10),inset 0 0 0 1px rgba(255,255,255,.02)}
+
+.neon-notch{position:absolute;top:-1.5px;left:50%;transform:translateX(-50%);width:104px;height:9px;border-radius:0 0 10px 10px;
+  background:linear-gradient(90deg,rgba(143,243,226,.35),#8ff3e2 30%,#5fe6d2 62%,rgba(143,243,226,.35));
+  box-shadow:0 0 16px rgba(95,230,210,.85),0 0 30px rgba(67,204,185,.45);z-index:3}
+
+/* آذان/مقابض على الجنبين زي الصورة */
+.neon-ear{position:absolute;top:50%;width:15px;height:58px;transform:translateY(-50%);pointer-events:none;border:1.6px solid rgba(143,243,226,.8);
+  box-shadow:0 0 12px rgba(67,204,185,.55),inset 0 0 10px rgba(67,204,185,.25)}
+.neon-ear.left{left:-8px;border-right:0;border-radius:11px 0 0 11px}
+.neon-ear.right{right:-8px;border-left:0;border-radius:0 11px 11px 0}
+
+.neon-fil{position:absolute;width:30px;height:30px;opacity:.9;pointer-events:none;filter:drop-shadow(0 0 5px rgba(217,178,95,.45))}
+.neon-fil.tl{top:13px;left:13px}
+.neon-fil.tr{top:13px;right:13px;transform:scaleX(-1)}
+.neon-fil.bl{bottom:13px;left:13px;transform:scaleY(-1)}
+.neon-fil.br{bottom:13px;right:13px;transform:scale(-1)}
+
+.greet-kicker{display:block;font-family:'Lalezar',Cairo,sans-serif;font-size:.84rem;letter-spacing:.36em;color:rgba(240,217,154,.92);
+  margin:4px 0 2px;text-shadow:0 0 14px rgba(217,178,95,.55)}
+
+/* العنوان الدهبي البارز: تدرّج معدني + ظل + وهج */
+.greet-card.neon .greet-title{position:relative;z-index:1;font-family:'Lalezar',Cairo,sans-serif;font-size:clamp(2rem,9.4vw,2.7rem);line-height:1.18;margin:0 0 4px;font-weight:400;letter-spacing:.005em;
+  background:linear-gradient(180deg,#fffdf0 0%,#fbecc2 30%,#e8c883 58%,#b8893a 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 1px 0 rgba(255,250,228,.55)) drop-shadow(0 3px 2px rgba(84,54,12,.95)) drop-shadow(0 6px 8px rgba(0,0,0,.8)) drop-shadow(0 0 22px rgba(217,178,95,.5))}
+
+
+.greet-stage{position:relative;width:100%;height:228px;margin:2px auto 0;display:grid;place-items:center}
+.greet-orb{position:absolute;left:50%;top:50%;width:228px;height:228px;transform:translate(-50%,-50%);overflow:visible;filter:drop-shadow(0 0 6px rgba(95,230,210,.55)) drop-shadow(0 0 14px rgba(67,204,185,.30))}
+.greet-orb .orb-pulse{transform-origin:150px 150px;transition:transform .12s ease-out}
+.greet-orb .orb-halo{opacity:.55;transition:opacity .12s ease-out}
+.greet-orb .orb-sparkle{transition:opacity .18s ease-out}
+.greet-wave{position:absolute;left:-7%;width:114%;height:104px;top:50%;transform:translateY(-50%);pointer-events:none;z-index:2}
+
+/* الدايرة الغامقة اللي جواها السماعة الدهبية */
+.greet-card.neon .greet-play{position:relative;z-index:3;width:84px;height:84px;border-radius:50%;border:1px solid rgba(233,212,154,.5);
+  background:radial-gradient(120% 120% at 34% 24%,#1d2836,#0a121b 58%,#04070c);color:#f0d99a;display:grid;place-items:center;cursor:pointer;
+  box-shadow:0 0 0 1px rgba(143,243,226,.14),0 12px 30px rgba(0,0,0,.66),0 0 30px rgba(217,178,95,.34),inset 0 1px 0 rgba(255,255,255,.10);
+  transition:transform .18s ease,box-shadow .3s ease}
+.greet-card.neon .greet-play svg{width:42px;height:42px;margin:0;filter:drop-shadow(0 1px 2px rgba(0,0,0,.85)) drop-shadow(0 0 8px rgba(240,217,154,.45))}
+.greet-card.neon .greet-play:active{transform:scale(.96)}
+.greet-card.neon .greet-play.on{box-shadow:0 0 0 1px rgba(143,243,226,.22),0 12px 30px rgba(0,0,0,.66),0 0 42px rgba(240,217,154,.45),inset 0 1px 0 rgba(255,255,255,.12)}
+.greet-card.neon .greet-play.locked{cursor:default;pointer-events:none}
+
+.greet-card.neon .greet-time{margin-top:6px;font-variant-numeric:tabular-nums;color:#efd9a4;font-size:.9rem;letter-spacing:.10em;direction:ltr;unicode-bidi:isolate;
+  text-shadow:0 1px 10px rgba(0,0,0,.9),0 0 16px rgba(217,178,95,.4)}
+
+.greet-bar{position:relative;height:5px;border-radius:99px;margin:12px 8px 2px;background:linear-gradient(90deg,rgba(233,212,154,.14),rgba(143,243,226,.16));
+  box-shadow:inset 0 0 0 1px rgba(233,212,154,.26);overflow:visible}
+.greet-bar-fill{position:absolute;inset:0 auto 0 0;width:0%;border-radius:99px;background:linear-gradient(90deg,#8ff3e2,#5fe6d2 40%,#e9d49a 100%);
+  box-shadow:0 0 12px rgba(143,243,226,.7),0 0 20px rgba(217,178,95,.35)}
+.greet-bar-dot{position:absolute;top:50%;left:0;width:13px;height:13px;border-radius:50%;transform:translate(-50%,-50%);
+  background:radial-gradient(circle at 34% 30%,#fffdf2,#f0d99a 58%,#c19a4f);box-shadow:0 0 12px rgba(240,217,154,.95),0 0 22px rgba(217,178,95,.6)}
+.greet-card.neon .greet-err{margin-top:10px;color:#FFB347;font-size:.8rem}
+
+@media (max-height:720px){.greet-stage{height:200px}.greet-orb{width:200px;height:200px}.greet-wave{height:92px}.greet-card.neon{padding:20px 16px 16px}.greet-card.neon .greet-title{font-size:clamp(1.6rem,7.6vw,2.05rem)}}
+@media (max-height:640px){.greet-stage{height:168px}.greet-orb{width:168px;height:168px}.greet-card.neon .greet-play{width:72px;height:72px}.greet-card.neon .greet-play svg{width:36px;height:36px}}
+@media (prefers-reduced-motion:reduce){.greet-card.neon,.greet-orb .orb-pulse,.greet-orb .orb-halo,.greet-orb .orb-sparkle{transition:none}}
+
+/* الفيديو نفسه أفتح شوية عشان النار تبان زي الصورة */
+.greet-video{filter:brightness(1.16) saturate(1.12)}

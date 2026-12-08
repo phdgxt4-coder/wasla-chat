@@ -1,3 +1,4 @@
+import { completeTestGreetings } from './greeting-fixture.mjs';
 // The import path can repair an existing video post's url without touching the post or its data,
 // and it can list the imported videos whose url is not a real video.
 process.env.NO_PROXY = '127.0.0.1,localhost';
@@ -27,6 +28,7 @@ await new Promise((res, rej) => { let o = ''; server.stdout.on('data', d => { o 
 
 async function signup(username, name) {
   const r = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username, name, password: PASS }) });
+  if (r.status === 201) completeTestGreetings(DATA_DIR);
   return ((r.headers.getSetCookie ? r.headers.getSetCookie() : [])[0] || '').split(';')[0];
 }
 const cookie = await signup('amr', 'عمرو تجربة');

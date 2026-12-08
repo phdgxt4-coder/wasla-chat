@@ -1,3 +1,4 @@
+import { completeTestGreetings } from './greeting-fixture.mjs';
 // القياس بيقيس وبس: مفيش بوست بيتعمل، مفيش فيديو بيترفع، ومفيش طلب شبكة لموقع مش تيك توك.
 // الاختبار هنا مش بيلمس تيك توك: بيختبر التحليل والتحقق من المسار، ويسيب الشبكة للتشغيل الحقيقي.
 process.env.NO_PROXY = '127.0.0.1,localhost';
@@ -136,6 +137,7 @@ await new Promise((res, rej) => { let o = ''; server.stdout.on('data', d => { o 
 
 async function signup(username, name) {
   const r = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username, name, password: PASS }) });
+  if (r.status === 201) completeTestGreetings(DATA_DIR);
   return ((r.headers.getSetCookie ? r.headers.getSetCookie() : [])[0] || '').split(';')[0];
 }
 const adminCookie = await signup(ADMIN, 'أدمن');

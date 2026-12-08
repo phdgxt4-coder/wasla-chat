@@ -1,3 +1,4 @@
+import { completeTestGreetings } from './greeting-fixture.mjs';
 // Checks for the account rules: inactivity timing, warning email, deletion (posts included, password needed for
 // the owner), private posts hidden from strangers, and the follow rules (public and private accounts). Part 1 runs
 // the account code on a temp database with a fake clock. Part 2 runs a real server on a temp data folder.
@@ -220,6 +221,7 @@ async function call(method, path, body, cookie) {
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (cookie) headers.Cookie = cookie;
   const r = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (method === 'POST' && path === '/api/signup' && r.status === 201) completeTestGreetings(DATA_DIR);
   let data = null;
   try { data = await r.json(); } catch (e) { /* no body */ }
   const sc = r.headers.get('set-cookie') || '';

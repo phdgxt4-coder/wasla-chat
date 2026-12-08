@@ -1,6 +1,7 @@
 /* لوحة الإدارة: بيتم تحميلها من /a/<token>/panel.js والتوكن بيتقرا من المسار نفسه. */
 (function () {
-  var TOK = (location.pathname.split('/')[2] || '').replace(/[^a-zA-Z0-9]/g, '');
+  // التوكن ممكن يكون فيه شرطة أو underscore: لو شيلناه من غير ما نرمّزه، طلبات اللوحة كلها بتروح 404.
+  var TOK = decodeURIComponent(location.pathname.split('/')[2] || '').replace(/[^a-zA-Z0-9_-]/g, '');
   var api = function (p, opt) {
     return fetch('/a/' + TOK + '/api' + p, Object.assign({ credentials: 'same-origin' }, opt || {}))
       .then(function (r) { return r.json().then(function (d) { return { s: r.status, d: d }; }); });
@@ -9,9 +10,24 @@
   var dt = function (t) { return t ? new Date(t).toLocaleString('ar-EG') : ''; };
   var $ = function (id) { return document.getElementById(id); };
   var msg = function (m) { var e = $('msg'); if (e) e.textContent = m; };
+  // زرار النسخ لازم يشتغل على الموبايل برضه: لو الـclipboard API مرفوض أو مش موجود، بننسخ بطريقة قديمة.
   var copy = function (txt) {
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function () { msg('اتنسخ'); }, function () { msg('انسخه بإيدك: ' + txt); });
-    else msg('انسخه بإيدك: ' + txt);
+    var done = function () { msg('اتنسخ'); };
+    var manual = function () { msg('انسخه بإيدك: ' + txt); };
+    var legacy = function () {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = txt; ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;top:-1000px;opacity:0';
+        document.body.appendChild(ta); ta.select();
+        if (ta.setSelectionRange) ta.setSelectionRange(0, txt.length);
+        var ok = document.execCommand && document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) done(); else manual();
+      } catch (e) { manual(); }
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, legacy);
+    else legacy();
   };
 
   function stats() {
@@ -73,8 +89,19 @@
           return '<tr><td>' + esc(u.username) + '</td><td><button class="mini" data-mkcode="' + g.id + '|' + esc(u.username) + '">توليد كود</button></td>' +
             '<td><span class="code" id="cd_' + g.id + '_' + esc(u.username) + '"></span></td></tr>';
         }).join('');
+        var jc = g.joinCode || '';
+        var codeRow = '<div class="row"><small>كود دخول الجروب:</small>' +
+          (jc
+            ? '<code class="code" style="font-size:15px">' + esc(jc) + '</code>' +
+              '<button class="ghost mini" data-copyjoin="' + g.id + '|' + esc(jc) + '">انسخ الكود</button>' +
+              '<button class="mini" data-rotatejoin="' + g.id + '">غيّر الكود</button>' +
+              '<button class="danger mini" data-closejoin="' + g.id + '">اقفل الكود</button>'
+            : '<span class="hint">مقفول — مفيش حد يقدر يدخل غير بأكواد شخصية</span>' +
+              '<button class="mini" data-rotatejoin="' + g.id + '">ولّد كود للجروب</button>') +
+          '</div>';
         return '<div class="box"><div class="row"><b>' + esc(g.name) + '</b>' +
           '<button class="ghost mini" data-open="' + esc(g.slug) + '">افتح الجروب</button></div>' +
+          codeRow +
           '<div class="row"><input readonly value="' + esc(link) + '" style="flex:1 1 200px" id="lk' + g.id + '">' +
           '<button class="ghost" data-copy="' + g.id + '">انسخ اللينك</button></div>' +
           '<div class="row"><small>الأعضاء:</small>' + mem + '</div>' +
@@ -170,6 +197,23 @@
         });
     }
     if (d.copycode) copy(d.copycode);
+    if (d.copyjoin) copy(String(d.copyjoin).split('|')[1] || '');
+    if (d.rotatejoin) {
+      api('/secret/' + d.rotatejoin + '/joincode', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+        .then(function (x) {
+          if (x.s !== 200) { msg('مش اتعمل (' + x.s + ')'); return; }
+          copy(x.d.code);
+          msg('كود الجروب الجديد: ' + x.d.code);
+          secret();
+        });
+    }
+    if (d.closejoin) {
+      api('/secret/' + d.closejoin + '/joincode', { method: 'DELETE' })
+        .then(function (x) {
+          msg(x.s === 200 ? 'الكود اتقفل' : 'مش اتعمل (' + x.s + ')');
+          secret();
+        });
+    }
     if (d.revoke) {
       var p2 = d.revoke.split('|');
       if (!confirm('منع ' + p2[1] + ' من الجروب؟ هيخرج والكود القديم مش هيفتحله.')) return;
@@ -252,13 +296,24 @@
       $('gPick').innerHTML = rows || '<p class="hint">مفيش مستخدمين.</p>';
     });
   }
+  // بيرجّع {body} أو {problem} — عشان «مستخدم واحد» من غير اسم يبقى رسالة واضحة، مش «0 حساب».
   function greetPayload() {
     var mode = $('gMode').value;
     var text = ($('gText') && $('gText').value || '').trim() || 'دي تحية لعمك مورا';
-    if (mode === 'all') return { mode: 'all', title: text };
-    if (mode === 'one') { var n = ($('gName').value || '').trim(); return { mode: 'one', title: text, usernames: n ? [n] : [] }; }
+    if (mode === 'all') return { body: { mode: 'all', title: text } };
+    if (mode === 'one') {
+      var n = ($('gName').value || '').trim().replace(/^@/, '');
+      if (!n) return { problem: 'اكتب اسم المستخدم في الخانة الأول' };
+      return { body: { mode: 'one', title: text, usernames: [n] } };
+    }
     var picked = [].slice.call($('gPick').querySelectorAll('input:checked')).map(function (i) { return i.value; });
-    return { mode: 'many', title: text, usernames: picked };
+    if (!picked.length) return { problem: 'اختار مستخدم واحد على الأقل من القايمة' };
+    return { body: { mode: 'many', title: text, usernames: picked } };
+  }
+  function greetBody() {
+    var p = greetPayload();
+    if (p.problem) { $('gMsg').textContent = p.problem; return null; }
+    return p.body;
   }
   $('gMode').onchange = function () {
     $('gName').style.display = $('gMode').value === 'one' ? '' : 'none';
@@ -266,20 +321,30 @@
     $('gMsg').textContent = '';
   };
   $('gCheck').onclick = function () {
-    var body = greetPayload();
+    var body = greetBody();
+    if (!body) return;
     $('gMsg').textContent = 'بنجهّز العدد…';
-    api('/greeting/preview', { method: 'POST', body: JSON.stringify(body) }).then(function (x) {
+    api('/greeting/preview?mode=' + encodeURIComponent(body.mode), { method: 'POST', body: JSON.stringify(body) }).then(function (x) {
       if (x.s !== 200) { $('gMsg').textContent = 'مش راجع (' + x.s + ')'; return; }
       var d = x.d || {};
-      $('gMsg').textContent = 'هتتبعت لـ ' + (d.count || 0) + ' حساب' + (d.count ? ': ' + (d.usernames || []).slice(0, 8).join(', ') + (d.count > 8 ? '…' : '') : '');
+      var tot = d.totals || {};
+      // الوضع اللي السيرفر فهمه بيتكتب على الشاشة: لو مش نفس اللي مختاره، المشكلة في وصول الطلب مش في الاستعلام.
+      var modeNames = { all: 'كل الموجودين', one: 'مستخدم واحد', many: 'أكتر من مستخدم' };
+      $('gMsg').textContent = 'هتتبعت لـ ' + (d.count || 0) + ' حساب (' + (modeNames[d.mode] || d.mode || '؟') + ')' + (d.count ? ': ' + (d.usernames || []).slice(0, 8).join(', ') + (d.count > 8 ? '…' : '') : '');
+      if (!d.count) $('gMsg').textContent += ' — القاعدة فيها ' + (tot.users == null ? '؟' : tot.users) + ' حساب، منهم ' + (tot.real == null ? '؟' : tot.real) + ' مستخدم حقيقي';
+      // الرد الخام من السيرفر، عشان أي رقم غريب يبان على الشاشة من غير تخمين.
+      $('gMsg').title = JSON.stringify(d);
+      // لو العدد صفر: عيّنة الصفوف الخام على الشاشة (بدون أي أسرار) عشان السبب يبان من غير تخمين.
+      if (!d.count && tot.sample) $('gMsg').textContent += ' · عيّنة: ' + JSON.stringify(tot.sample);
     });
   };
   $('gSend').onclick = function () {
-    var body = greetPayload();
-    api('/greeting/preview', { method: 'POST', body: JSON.stringify(body) }).then(function (x) {
+    var body = greetBody();
+    if (!body) return;
+    api('/greeting/preview?mode=' + encodeURIComponent(body.mode), { method: 'POST', body: JSON.stringify(body) }).then(function (x) {
       if (x.s !== 200) { $('gMsg').textContent = 'مش راجع (' + x.s + ')'; return; }
       var d = x.d || {};
-      if (!d.count) { $('gMsg').textContent = 'مفيش مستلمين'; return; }
+      if (!d.count) { var t = d.totals || {}; $('gMsg').textContent = 'مفيش مستلمين — القاعدة فيها ' + (t.users == null ? '؟' : t.users) + ' حساب، منهم ' + (t.real == null ? '؟' : t.real) + ' مستخدم حقيقي'; return; }
       var who = d.mode === 'all' ? 'كل الموجودين على المنصة (' + d.count + ' حساب)' : (d.count === 1 ? '@' + d.usernames[0] : d.count + ' حسابات');
       if (!confirm('ابعت التحية لـ ' + who + '؟' + String.fromCharCode(10, 10) + 'كل واحد فيهم مش هيقدر يدخل التطبيق غير لما يسمع المقطع كامل.')) return;
       $('gMsg').textContent = 'بنبعت…';

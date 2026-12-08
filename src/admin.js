@@ -5,6 +5,7 @@ const { TITLES, titleOf, cleanTitle } = require('./titles');
 // - المسار فيه توكن سري من متغير بيئة (ADMIN_PATH) مش موجود في الكود ولا في GitHub.
 // - كل طلب: التوكن صح + جلسة دخول + المستخدم في ADMIN_USERS. أي فشل = نفس 404 بتاع الموقع.
 const crypto = require('crypto');
+const backup = require('./backup');
 const fs = require('fs');
 const path = require('path');
 const secretLib = require('./secret');
@@ -12,7 +13,7 @@ const tiktokProbe = require('./tiktok-probe');
 
 const NOT_FOUND = (res) => { res.statusCode = 404; res.setHeader('content-type', 'text/plain; charset=utf-8'); res.send('غير موجود'); };
 
-function mount(app, { db, requireUser, removeAccountData }) {
+function mount(app, { db, requireUser, removeAccountData, sendTo }) {
   const TOKEN = String(process.env.ADMIN_PATH || '').trim();
   const ADMINS = String(process.env.ADMIN_USERS || 'phdgxt4').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
   if (TOKEN.length < 24) return;
@@ -47,10 +48,21 @@ function mount(app, { db, requireUser, removeAccountData }) {
 
   app.get(base, gate, (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    res.type('html').send(page(req.params.token));
+    const build = String(process.env.RAILWAY_GIT_COMMIT_SHA || '').slice(0, 12) || 'local';
+    // بصمة النسخة في الفوتر: لو المالك شايف رقم غير اللي على main يبقى صفحته قديمة من الكاش.
+    res.type('html').send(page(req.params.token).replace('</body>', '<p class="hint" style="text-align:center;opacity:.75">نسخة اللوحة: ' + build + '</p></body>'));
   });
 
   // الـCSP بيسمح بس بملفات السكربت من نفس الموقع، فالسكريبت ملف مش inline.
+  // نسخة احتياطية فورية من اللوحة، وحالة آخر نسخة.
+  app.post(base + '/backup', gate, async (req, res) => {
+    try {
+      const out = await backup.run({ db, dataDir: path.dirname(process.env.DATA_DIR || path.join(__dirname, '..', 'data')), uploadDir: process.env.UPLOAD_DIR || path.join(__dirname, '..', 'uploads'), log: () => {} });
+      res.json({ ok: !out.error, result: out });
+    } catch (e) { res.status(500).json({ error: 'backup_failed', detail: String(e.message || e).slice(0, 120) }); }
+  });
+  app.get(base + '/backup/status', gate, (req, res) => res.json({ last: backup.status() }));
+
   app.get(base + '/panel.js', gate, (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.type('application/javascript').send(PANEL_JS);
@@ -115,11 +127,27 @@ function mount(app, { db, requireUser, removeAccountData }) {
 
   // ===== الجروبات السرية =====
   // ---------- التحية: قايمة المستخدمين، معاينة العدد، الإرسال، ومتابعة مين سمع ----------
+  // A real member is any account that is not the bot, not the deleted placeholder, and not flagged as a bot.
+  // COALESCE keeps rows whose is_bot is NULL (databases older than the column) in the list instead of dropping them.
+  // مستخدم حقيقي = أي حساب مش البوت ومش المحذوف ومش معلّم كبوت.
+  // الفلترة بتحصل في JS على صفوف القاعدة نفسها، مش بشرط SQL تاني: كده قايمة المستلمين والإجمالي
+  // والفايمة اللي في اللوحة كلهم بيقروا من نفس المصدر ومستحيل يتناقضوا.
+  const isRealUser = (u) => !!u && Number(u.is_bot || 0) === 0
+    && !!u.username && u.username !== 'deleted-account' && u.username !== 'wasla_bot';
+  const allUsers = () => db.all('SELECT id, username, is_bot FROM users ORDER BY id');
   const greetUsers = (mode, names) => {
-    if (mode === 'all') return db.all('SELECT id, username FROM users WHERE is_bot = 0 ORDER BY username');
-    const list = (Array.isArray(names) ? names : []).map((n) => String(n || '').replace(/^@/, '').trim()).filter(Boolean);
-    const uniq = [...new Set(list)];
-    return uniq.map((n) => db.get('SELECT id, username FROM users WHERE username = ? AND is_bot = 0', n)).filter(Boolean);
+    const rows = allUsers().filter(isRealUser);
+    if (mode === 'all') return rows;
+    const list = (Array.isArray(names) ? names : []).map((n) => String(n || '').replace(/^@/, '').trim().toLowerCase()).filter(Boolean);
+    const uniq = new Set(list);
+    return rows.filter((u) => uniq.has(String(u.username).toLowerCase()));
+  };
+  const greetTotals = () => {
+    const rows = allUsers();
+    const real = rows.filter(isRealUser);
+    // عيّنة من أول صفوف القاعدة زي ما هي، عشان لو العدد صفر يبان سبب فوري (is_bot=1؟ username فاضي؟).
+    const sample = rows.slice(0, 4).map((u) => ({ id: u.id, username: u.username === null ? null : String(u.username), is_bot: u.is_bot }));
+    return { users: rows.length, real: real.length, sample };
   };
 
   app.get(base + '/api/greeting/users', gate, (req, res) => {
@@ -129,9 +157,12 @@ function mount(app, { db, requireUser, removeAccountData }) {
 
   app.post(base + '/api/greeting/preview', gate, (req, res) => {
     const b = req.body || {};
-    const mode = b.mode === 'all' ? 'all' : (Array.isArray(b.usernames) && b.usernames.length > 1 ? 'many' : 'one');
+    // الوضع بيتبعت في الكويري كمان: لو جسم الـJSON ماوصلش (بروكسي/كاش/عميل قديم) منقعش على «مستخدم واحد» بصفر.
+    const wanted = String((req.query && req.query.mode) || b.mode || '');
+    const mode = wanted === 'all' ? 'all' : (wanted === 'many' || (Array.isArray(b.usernames) && b.usernames.length > 1) ? 'many' : 'one');
     const users = greetUsers(mode, b.usernames);
-    res.json({ count: users.length, mode, usernames: users.map((u) => u.username) });
+    // The totals ride along so the panel can say why a count is zero instead of guessing.
+    res.json({ count: users.length, mode, wanted, bodyKeys: Object.keys(b), usernames: users.map((u) => u.username), totals: greetTotals() });
   });
 
   app.get(base + '/api/greeting/sends', gate, (req, res) => {
@@ -158,11 +189,15 @@ function mount(app, { db, requireUser, removeAccountData }) {
       sid = Number(db.run("INSERT INTO greeting_sends (created_by, kind, mode, recipients, created_at) VALUES (?, 'admin', ?, ?, ?)", req.me.id, mode, users.length, now).lastInsertRowid);
       for (const u of users) db.run("INSERT INTO greetings (user_id, send_id, kind, created_by, created_at, title) VALUES (?, ?, 'admin', ?, ?, ?)", u.id, sid, req.me.id, now, title);
     });
+    // اللي فاتح التطبيق دلوقتي المفروض التحية تطلع على شاشته في نفس اللحظة، مش أول ما يعمل ريفريش.
+    if (typeof sendTo === 'function') {
+      for (const u of users) { try { sendTo(u.id, { type: 'greeting' }); } catch (e) { /* الشاشة هتلاقيها في أول فتح */ } }
+    }
     res.json({ ok: true, sent: users.length, sendId: sid });
   });
 
   app.get(base + '/api/secret', gate, (req, res) => {
-    const groups = db.all('SELECT id, name, secret_slug AS slug FROM chat_groups WHERE is_secret = 1 ORDER BY id DESC');
+    const groups = db.all('SELECT id, name, secret_slug AS slug, join_code AS joinCode FROM chat_groups WHERE is_secret = 1 ORDER BY id DESC');
     res.json({
       groups: groups.map(g => ({
         ...g,
@@ -192,6 +227,21 @@ function mount(app, { db, requireUser, removeAccountData }) {
     const code = secretLib.newCode();
     db.run('INSERT INTO secret_codes (group_id, user_id, code_hash, created_at) VALUES (?, ?, ?, ?)', g.id, u.id, secretLib.hash(code), Date.now());
     res.json({ ok: true, code, username: u.username });
+  });
+
+  // كود الجروب الواحد: بيتولّد ويظهر للأدمن بس، وبيتقفل في أي وقت.
+  app.post(base + '/api/secret/:id/joincode', gate, (req, res) => {
+    const id = gid(req.params.id);
+    if (!db.get('SELECT id FROM chat_groups WHERE id = ? AND is_secret = 1', id)) return res.status(404).json({ error: 'not_found' });
+    const code = secretLib.newCode();
+    db.run('UPDATE chat_groups SET join_code = ? WHERE id = ?', code, id);
+    res.json({ ok: true, code });
+  });
+  app.delete(base + '/api/secret/:id/joincode', gate, (req, res) => {
+    const id = gid(req.params.id);
+    if (!db.get('SELECT id FROM chat_groups WHERE id = ? AND is_secret = 1', id)) return res.status(404).json({ error: 'not_found' });
+    db.run('UPDATE chat_groups SET join_code = NULL WHERE id = ?', id);
+    res.json({ ok: true });
   });
 
   app.post(base + '/api/secret/revoke', gate, (req, res) => {
@@ -348,8 +398,8 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--muted);font-size:13px;
 <div class="box">
   <p class="hint">التحية: «دي تحية لعمك مورا». اللي تتبعتله مش هيقدر يدخل التطبيق غير لما يسمع المقطع كامل، أول فتحة بعد الإرسال.</p>
   <div class="row">
-    <select id="gMode"><option value="one">مستخدم واحد</option><option value="many">أكتر من مستخدم</option><option value="all">كل الموجودين على المنصة</option></select>
-    <input id="gName" placeholder="اسم المستخدم" style="min-width:180px">
+    <select id="gMode"><option value="all">كل الموجودين على المنصة</option><option value="one">مستخدم واحد</option><option value="many">أكتر من مستخدم</option></select>
+    <input id="gName" placeholder="اسم المستخدم" style="min-width:180px;display:none">
     <input id="gText" placeholder="نص التحية" value="دي تحية لعمك مورا" style="min-width:240px">
     <button id="gCheck" class="ghost">هات العدد</button>
     <button id="gSend">ابعت التحية</button>
@@ -363,7 +413,7 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--muted);font-size:13px;
 <h2>القصص</h2><div id="stories"></div>
 <h2>المنشورات العادية</h2><div id="posts"></div>
 <h2>الريلز</h2><div id="reels"></div>
-<script src="/a/${t}/panel.js" defer></script>
+<script src="/a/${encodeURIComponent(String(token))}/panel.js" defer></script>
 </body></html>`;
 }
 

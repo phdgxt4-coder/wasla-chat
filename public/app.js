@@ -27,9 +27,9 @@ const ERR = {
   too_large: 'الملف كبير أوي',
   empty_file: 'الملف فاضي',
   not_image: 'لازم تختار صورة (JPG أو PNG أو GIF أو WEBP)',
-  bad_email: 'الإيميل مش صح',
-  email_taken: 'الإيميل ده متربط بحساب تاني',
-  mail_failed: 'مقدرناش نبعت الكود دلوقتي، جرب بعد شوية',
+  bad_email: 'الإيميل مش مكتوب صح. اكتبه كامل زي name@gmail.com',
+  email_taken: 'الإيميل ده متربط بحساب تاني. لو هو حسابك القديم، ادخل بيه وامسحه من هناك أو اربط إيميل تاني.',
+  mail_failed: 'الإيميل مش راضي يتبعت من عندنا دلوقتي (المشكلة عندنا مش في عنوانك). جرّب تاني بعد دقيقة.',
   bad_code: 'الكود مش صح',
   code_expired: 'الكود خلص، اطلب كود جديد',
   server_error: 'حصلت مشكلة في السيرفر، جرب تاني',
@@ -38,7 +38,24 @@ const ERR = {
   bad_target: 'مينفعش تعمل كده على حسابك',
   user_not_found: 'الحساب ده مش موجود',
 };
-const errText = e => (e && e.network) ? 'مفيش اتصال بالإنترنت' : (ERR[e && e.data && e.data.error] || ERR.server_error);
+const errText = e => (e && e.data && e.data.error === 'greeting_required') ? ''  : (e && e.network) ? 'مفيش اتصال بالإنترنت' : (ERR[e && e.data && e.data.error] || ERR.server_error);
+// أخطاء الإيميل محتاجة تفصيل أكتر: عنوان غلط ≠ إرسال واقع ≠ محاولات كتير.
+// أشهر غلطات الدومين بتتصلح قبل ما نطلب من السيرفر يبعت أصلًا.
+const MAIL_TYPOS = { 'gmial.com':'gmail.com','gmai.com':'gmail.com','gamil.com':'gmail.com','gmaill.com':'gmail.com','gmail.con':'gmail.com','gmail.co':'gmail.com','gmail.cm':'gmail.com','hotmial.com':'hotmail.com','hotmai.com':'hotmail.com','outlok.com':'outlook.com','outlook.con':'outlook.com','yaho.com':'yahoo.com','yahoo.con':'yahoo.com','iclod.com':'icloud.com','iclould.com':'icloud.com' };
+function mailTypo(email) {
+  const m = String(email || '').trim().toLowerCase().match(/^[^@\s]+@([^@\s]+)$/);
+  if (!m) return '';
+  const fix = MAIL_TYPOS[m[1]];
+  return fix ? String(email).trim().replace(/@[^@\s]+$/, '@' + fix) : '';
+}
+function mailErrText(e) {
+  const d = (e && e.data) || {};
+  if (d.error === 'too_many') {
+    const sec = Number(d.retryAfterSec || d.retry_after || 60) || 60, min = Math.max(1, Math.ceil(sec / 60));
+    return 'حاولت كتير. استنى ' + min + ' دقيقة وجرب تاني.';
+  }
+  return errText(e);
+}
 
 // ---------- helpers ----------
 /* @username بيتعرض كوحدة LTR جوه أي سطر عربي، فال@ مكانه ما يتلخبطش */
@@ -48,8 +65,9 @@ const AR_DIGITS = ['\u0660','\u0661','\u0662','\u0663','\u0664','\u0665','\u0666
 function arNum(v){ return String(v).replace(/\d/g, d => AR_DIGITS[+d]); }
 function fmtCount(n){
   n = Number(n) || 0;
-  if (n < 1000) return arNum(n);
-  const short = v => arNum((v >= 100 ? Math.round(v) : Math.round(v * 10) / 10).toString().replace(/\.0$/, ''));
+  // أرقام لاتينية: الصفر العربي (٠) بيبان كنقطة صغيرة في الكروت، وصاحب المشروع عايز الرقم يبان.
+  if (n < 1000) return String(Math.round(n));
+  const short = v => (v >= 100 ? Math.round(v) : Math.round(v * 10) / 10).toString().replace(/\.0$/, '');
   if (n < 1000000) return short(n / 1000) + ' ألف';
   return short(n / 1000000) + ' مليون';
 }
@@ -91,6 +109,7 @@ const VOICE_MAX_SEC = 60;
 
 let toastTimer = null;
 function toast(msg) {
+  if (!msg) return;
   const t = $('#toast');
   t.textContent = msg;
   t.classList.add('show');
@@ -113,18 +132,25 @@ function setVh() {
 }
 
 const THEME_STORAGE_KEY = 'wasla-theme';
+const THEMES = {
+  light: { label: 'فاتح', color: '#F4F1EA', scheme: 'light' },
+  dark: { label: 'داكن', color: '#09111E', scheme: 'dark' },
+  gold: { label: 'ذهبي', color: '#0D0B07', scheme: 'dark' },
+  ocean: { label: 'محيط', color: '#0A1A2F', scheme: 'dark' },
+  emerald: { label: 'زمرد', color: '#F1F7F3', scheme: 'light' },
+  rose: { label: 'ورد', color: '#FFF4F2', scheme: 'light' }
+};
 function applyTheme(theme, persist = true) {
-  const selected = theme === 'dark' ? 'dark' : 'light';
+  const selected = THEMES[theme] ? theme : 'gold';
+  const spec = THEMES[selected];
   document.documentElement.dataset.theme = selected;
-  document.documentElement.style.colorScheme = selected;
-  const color = selected === 'dark' ? '#09111E' : '#F4F1EA';
+  document.documentElement.style.colorScheme = spec.scheme;
   const themeMeta = $('meta[name="theme-color"]');
   const schemeMeta = $('meta[name="color-scheme"]');
-  if (themeMeta) themeMeta.content = color;
-  if (schemeMeta) schemeMeta.content = selected;
-  const label = selected === 'dark' ? 'داكن' : 'فاتح';
+  if (themeMeta) themeMeta.content = spec.color;
+  if (schemeMeta) schemeMeta.content = spec.scheme;
   const current = $('#themeCurrent');
-  if (current) current.textContent = label;
+  if (current) current.textContent = spec.label;
   for (const button of $$('[data-theme-choice]')) {
     button.setAttribute('aria-pressed', String(button.dataset.themeChoice === selected));
   }
@@ -169,10 +195,10 @@ async function api(method, url, body) {
   return data;
 }
 
-function uploadRaw(url, blob, onProgress, signal) {
+function uploadRaw(url, blob, onProgress, signal, method) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', url, true);
+    xhr.open(method || 'POST', url, true);
     xhr.withCredentials = true;
     xhr.setRequestHeader('Content-Type', blob.type || 'application/octet-stream');
     const abort = () => xhr.abort();
@@ -190,6 +216,42 @@ function uploadRaw(url, blob, onProgress, signal) {
     };
     xhr.send(blob);
   });
+}
+
+// الملفات الكبيرة: بتتقسم أجزاء 2 ميجا، كل جزء بيتعاد لوحده لو النت قطع، وبعدين بننشر بنفس المسار.
+// السيرفر بيعرف الأجزاء اللي وصلت، فلو الصفحة اتقفلت في النص الرفع بيكمّل من آخر جزء بدل ما يبدأ من الأول.
+async function uploadChunked(url, blob, onProgress, signal) {
+  const init = await api('POST', '/api/uploads/init', { size: blob.size, mime: blob.type || 'video/mp4' });
+  const id = init.id;
+  const chunk = init.chunk || 2 * 1024 * 1024;
+  const have = new Set(init.have || []);
+  let sent = 0;
+  have.forEach(n => { sent += Math.min(chunk, blob.size - n * chunk); });
+  if (onProgress) onProgress(Math.min(99, Math.round((sent / blob.size) * 100)));
+  const total = Math.ceil(blob.size / chunk);
+  for (let n = 0; n < total; n++) {
+    if (have.has(n)) continue;
+    if (signal && signal.aborted) throw Object.assign(new Error('aborted'), { aborted: true });
+    const part = blob.slice(n * chunk, Math.min(blob.size, (n + 1) * chunk));
+    let tries = 0;
+    for (;;) {
+      try { await uploadRaw('/api/uploads/' + id + '/' + n, part, null, signal, 'PUT'); break; }
+      catch (e) {
+        if ((e && e.aborted) || (signal && signal.aborted)) throw Object.assign(new Error('aborted'), { aborted: true });
+        if (++tries >= 4) throw e;
+        await new Promise(r => setTimeout(r, 500 * tries));
+      }
+    }
+    sent += part.size;
+    if (onProgress) onProgress(Math.min(99, Math.round((sent / blob.size) * 100)));
+  }
+  const r = await api('POST', url + (url.indexOf('?') >= 0 ? '&' : '?') + 'upload=' + encodeURIComponent(id));
+  if (onProgress) onProgress(100);
+  return r;
+}
+// اللي أكبر من 6 ميجا بيمشي بالقطع، والصغير بيمشي زي الأول في جسم واحد.
+function uploadSmart(url, blob, onProgress, signal) {
+  return blob.size > 6 * 1024 * 1024 ? uploadChunked(url, blob, onProgress, signal) : uploadRaw(url, blob, onProgress, signal);
 }
 
 // ---------- end-to-end encryption (Web Crypto) ----------
@@ -242,9 +304,10 @@ const idb = {
   del: key => idb.run('readwrite', s => s.delete(key)),
 };
 
+const readCursors = window.WaslaReadCursors.create();
 const S = {
   me: null, meKeys: null, timers: new Map(), ctx: null, priv: null, contacts: [], contactInfo: new Map(),
-  chat: null, msgs: new Map(), loaded: new Set(), byId: new Map(), peerPub: new Map(), shared: new Map(),
+  chat: null, readUpTo: 0, readCursors, msgs: new Map(), loaded: new Set(), byId: new Map(), peerPub: new Map(), shared: new Map(),
   pinnedByPeer: new Map(), pinnedMsgByPeer: new Map(),
   typingUntil: 0, typingFrom: null, typingActive: false, typingStopTimer: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], online: new Set(), connection: 'offline', historyBusy: new Set(), noMore: new Set(), chatOpenedAt: 0,
   feed: [], feedMore: true, feedBusy: false, feedScope: 'all', feedSeq: 0, chatFilter: 'all', openComments: new Set(), profileUser: null,
@@ -380,7 +443,10 @@ async function mailResend() {
   try {
     await api('POST', '/api/account/email/start', { email: S.mailEmail });
     toast('الكود اتبعت تاني');
-  } catch (e) { $('#mailErr').textContent = errText(e); }
+  } catch (e) {
+    const fix = mailTypo(S.mailEmail);
+    $('#mailErr').textContent = mailErrText(e) + (fix ? ' (هو العنوان مكتوب صح؟ تقصد ' + fix + '؟)' : '');
+  }
 }
 async function mailConfirm() {
   if (window.WaslaGate) window.WaslaGate.prime();
@@ -391,6 +457,7 @@ async function mailConfirm() {
     await api('POST', '/api/account/email/confirm', { code });
     S.meEmail = true;
     S.mailEmail = null;
+    paintMailNudge();
     enterApp();
   } catch (e) { $('#mailErr').textContent = errText(e); }
 }
@@ -562,7 +629,27 @@ function enterApp() {
   }
   showOnly('app');
   // بوابة التحية: أول فتح للحساب أو تحية من الإدارة. البوابة فوق كل الشاشات وبتتقفل على السيرفر.
-  if (window.WaslaGate) window.WaslaGate.show();
+  // السوكت بيستنى لما البوابة تقفل: السيرفر بيرفض الاتصال طول ما فيه تحية مستنية، فاللي كان بيحصل إنه بيحاول
+  // ويفشل ويطلع "بنعيد الاتصال…" من غير ما يكون اتصل ولا مرة.
+  let gateUp = false, appDataStarted = false;
+  // كل نداءات السيرفر بتستنى البوابة: السيرفر بيرفض أي API طول ما فيه تحية مستنية،
+  // فاللي كان بيحصل إن الشاشة بتفضى وتطلع "حصلت مشكلة في السيرفر" ورا البوابة.
+  const startAppData = () => {
+    if (appDataStarted) return;
+    appDataStarted = true;
+    loadContacts();
+    if (window.WaslaGroups) window.WaslaGroups.init();
+    loadStories();
+    if (!S.feed.length) loadFeed(true);
+    if (!S.chat) renderContacts();
+    refreshBell();
+    paintMailNudge();
+  };
+  if (window.WaslaGate) {
+    gateUp = true;
+    window.WaslaGate.show({ onDone: () => { gateUp = false; connect(); startAppData(); } });
+    setTimeout(() => { if (gateUp) { gateUp = false; connect(); startAppData(); } }, 32000);
+  }
   const getApp = $('#getAppBtn');
   if (getApp) getApp.classList.toggle('hidden', !/android/i.test(navigator.userAgent || ''));
   // A screen can be opened straight from a link (?tab=explore|reels|chat|me), like the tab bar on /publish.
@@ -595,13 +682,7 @@ function enterApp() {
   $('#logoutHint').textContent = S.meEmail
     ? 'تسجيل الخروج ينهي الجلسة ويحفظ الحساب وبياناته.'
     : 'تسجيل الخروج ينهي الجلسة فقط، والحساب وبياناته تفضل. من غير إيميل مربوط لازم تفتكر كلمة السر عشان ترجع.';
-  connect();
-  loadContacts();
-  if (window.WaslaGroups) window.WaslaGroups.init();
-  loadStories();
-  if (!S.feed.length) loadFeed(true);
-  if (!S.chat) renderContacts();
-  refreshBell();
+  if (!gateUp) { connect(); startAppData(); }
   // مفيش لينك صريح في العنوان؟ نرجّع آخر شاشة كان عليها.
   const rt = (wantTab || wantPeer || q.get('publish')) ? null : readRoute();
   if (rt) {
@@ -719,7 +800,10 @@ async function submitAuth(ev) {
       showRecoveryStep(recKey, () => {
         if (email) {
           showMailStep(email);
-          api('POST', '/api/account/email/start', { email }).then(() => toast('الكود اتبعت على الإيميل')).catch(e => { $('#mailErr').textContent = errText(e); });
+          api('POST', '/api/account/email/start', { email }).then(() => toast('الكود اتبعت على الإيميل')).catch(e => {
+            const fix = mailTypo(email);
+            $('#mailErr').textContent = mailErrText(e) + (fix ? ' (هو العنوان مكتوب صح؟ تقصد ' + fix + '؟)' : '');
+          });
           return;
         }
         enterApp();
@@ -807,6 +891,7 @@ function connect() {
   S.ws = ws;
   ws.onopen = () => {
     S.wsRetry = 0;
+    S.wasOnline = true;
     setConn('online');
     while (S.queue.length && ws.readyState === 1) ws.send(S.queue.shift());
     clearInterval(S.wsTimer);
@@ -820,7 +905,7 @@ function connect() {
   ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch (err) { return; } onEvent(d); };
   ws.onclose = () => {
     clearInterval(S.wsTimer);
-    setConn(S.me ? 'reconnecting' : 'offline');
+    setConn(S.me ? (S.wasOnline ? 'reconnecting' : 'connecting') : 'offline');
     stopTyping(true);
     S.online.clear();
     S.ws = null;
@@ -875,12 +960,19 @@ function onEvent(d) {
     case 'edit': onEditEvent(d.msg); break;
     case 'deleted': onDeletedEvent(d.msg); break;
     case 'reaction': onReactionEvent(d); break;
+    case 'read':
+      if (d.by && d.upTo) {
+        const upTo = S.readCursors.advance(d.by, d.upTo);
+        if (d.by === S.chat) { S.readUpTo = upTo; paintTicks(); }
+      }
+      break;
     case 'timer': onTimerEvent(d); break;
     case 'gone': onGone(d); break;
     case 'pin': onPinEvent(d); break;
     case 'error': onSendError(d); break;
     case 'message': onIncoming(d.msg); if (window.WaslaPush) WaslaPush.maybeAsk(); break;
     case 'notification': refreshBell(); break;
+    case 'greeting': showGreetingNow(); break;
     case 'mlike': {
       const m = S.byId.get(d.id);
       if (m) { m.likes = d.likes; patchMsgById(d.id); }
@@ -891,6 +983,39 @@ function onEvent(d) {
       break;
   }
 }
+
+// التحية اللي بتيجي من الإدارة بقت بتوصل على السوكت: اللي فاتح التطبيق بيشوف البوابة في نفس اللحظة،
+// واللي مش فاتح هيلاقيها مستنية أول ما يفتح (السيرفر بيرفض أي API طول ما فيه تحية مستنية).
+let greetingUp = false;
+function showGreetingNow() {
+  if (!window.WaslaGate) return;
+  if (greetingUp || document.querySelector('.greet-gate')) return;
+  greetingUp = true;
+  // السوكت بيتقفل شوية البوابة: السيرفر بيرفض اتصال جديد وهو فيه تحية مستنية،
+  // فسايبه مفتوح كان هيحاول ويفشل ويطلع شريط "بنعيد الاتصال" ورا البوابة.
+  stopSocket();
+  const after = () => {
+    if (!greetingUp) return;
+    greetingUp = false;
+    connect();
+    loadContacts();
+    loadStories();
+    if (!S.feed.length) loadFeed(true);
+    refreshBell();
+  };
+  window.WaslaGate.show({ onDone: after });
+  setTimeout(() => { if (greetingUp) after(); }, 32000);
+}
+
+// لافتة «اربط إيميلك»: بتظهر لحد ما يربط الإيميل أو يدوس «بعدين» (وبعدها بتفضل مخفية على الجهاز ده).
+function mailNudgeState() { try { return localStorage.getItem('wasla.mailNudge.' + (S.me || '')) === 'off'; } catch (e) { return false; } }
+function paintMailNudge() {
+  const box = $('#mailNudge');
+  if (!box) return;
+  const show = !!S.me && S.meEmail === false && !mailNudgeState();
+  box.classList.toggle('hidden', !show);
+}
+function mailNudgeHide() { try { localStorage.setItem('wasla.mailNudge.' + (S.me || ''), 'off'); } catch (e) { /* ignore */ } paintMailNudge(); }
 
 function lastOf(peer) {
   const list = S.msgs.get(peer) || [];
@@ -1028,6 +1153,7 @@ function openChat(peer) {
   clearCtx();
   stopTyping(true);
   S.chat = peer;
+  S.readUpTo = S.readCursors.get(peer);
   S.chatOpenedAt = Date.now();
   S.typingUntil = 0;
   const info = S.contactInfo.get(peer);
@@ -1057,6 +1183,7 @@ function openChat(peer) {
 function closeChat() {
   stopTyping(true);
   S.chat = null;
+  S.readUpTo = 0;
   saveRoute({ tab: 'chat' });
   $('#chatCol').classList.remove('open');
   renderContacts();
@@ -1077,6 +1204,10 @@ async function loadHistory(peer) {
     S.msgs.set(peer, list.concat(local));
     S.loaded.add(peer);
     if (r.timer !== undefined) S.timers.set(peer, r.timer);
+    if (r.readUpTo !== undefined) {
+      const upTo = S.readCursors.advance(peer, r.readUpTo);
+      if (S.chat === peer) S.readUpTo = upTo;
+    }
     S.pinnedByPeer.set(peer, r.pinned && r.pinned.id ? r.pinned.id : null);
     S.pinnedMsgByPeer.set(peer, r.pinned || null);
     if (S.chat === peer) setTimerUi();
@@ -1162,14 +1293,37 @@ function renderChatHead() {
   }
 }
 
+// علامة الرسالة: واحدة اتبعتت، اتنين اتقريت. السيرفر بيبعت القراية على السوكت، واللي متقري قبل كده بييجي مع الهيستوري.
+function isRead(m) { return !!(m && m.id && m.from === S.me && S.readUpTo && m.id <= S.readUpTo); }
 function ticksFor(m) {
   if (m.failed) return { t: '!', c: 'fail' };
   if (!m.id) return { t: '◷', c: 'pending' };
-  return { t: '', c: '' };
+  if (m.from !== S.me) return { t: '', c: '' };
+  return isRead(m) ? { t: '✓✓', c: 'read' } : { t: '✓', c: 'sent' };
 }
 
 function msgSig(m) {
-  return [m.dec ? 'd' : 'p', m.failed ? 'f' : '', m.deleted ? 'x' : '', m.edited ? 'e' : '', m.photoUrl ? 'i' : '', m.replyTo ? 'r' + m.replyTo : '', m.fwdFrom ? 'F' + m.fwdFrom : '', (m.reactions || []).map(r => r.emoji + r.count + (r.mine ? 'y' : '')).join(',')].join('|');
+  return [m.dec ? 'd' : 'p', m.failed ? 'f' : '', m.deleted ? 'x' : '', m.edited ? 'e' : '', m.photoUrl ? 'i' : '', m.replyTo ? 'r' + m.replyTo : '', m.fwdFrom ? 'F' + m.fwdFrom : '', isRead(m) ? 'R' : 's', (m.reactions || []).map(r => r.emoji + r.count + (r.mine ? 'y' : '')).join(',')].join('|');
+}
+// تحديث علامة القراية على الرسايل اللي في الشات من غير ما نعيد رسمه كله.
+function paintTicks() {
+  document.querySelectorAll('#msgs .row.mine[data-mid]').forEach(row => {
+    const m = S.byId.get(Number(row.dataset.mid));
+    if (!m) return;
+    const tk = ticksFor(m);
+    const meta = row.querySelector('.meta');
+    if (!meta) return;
+    let sp = row.querySelector('.tick');
+    if (!tk.t) { if (sp) sp.remove(); return; }
+    if (!sp) {
+      sp = el('span', { class: 'tick ' + tk.c });
+      const like = meta.querySelector('.like');
+      meta.insertBefore(sp, like || null);
+    }
+    sp.className = 'tick ' + tk.c;
+    sp.textContent = tk.t;
+    sp.setAttribute('aria-label', tk.c === 'read' ? 'اتقريت' : tk.c === 'sent' ? 'اتبعتت' : tk.c === 'fail' ? 'فشل الإرسال' : 'بتتبعت');
+  });
 }
 function buildMsg(m) {
   if (m.kind === 'wallpaper') return wallpaperRow(m);
@@ -1205,6 +1359,8 @@ function buildMsg(m) {
   return row;
 }
 function patchMsg(node, m) {
+  // الرسالة المحلية بتاخد رقمها من السيرفر بعد الإرسال، فالسطر لازم يعرف رقمه عشان علامة القراية تلاقيه.
+  if (m.id && node.dataset.mid !== String(m.id)) node.dataset.mid = String(m.id);
   const tick = node.querySelector('.tick');
   if (tick) { const tk = ticksFor(m); tick.className = 'tick ' + tk.c; tick.textContent = tk.t; }
   const like = node.querySelector('.like');
@@ -1346,7 +1502,9 @@ async function startRec() {
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
   catch (e) { return $('#audioFile').click(); }
   const mime = pickMime();
-  rec = new MediaRecorder(stream, mime ? { mimeType: mime } : {});
+  // 32kbps: الرسالة الصوتية الكلامية بتبقى واضحة وحجمها صغير، فالـ60 ثانية تدخل تحت حد الحجم (كان 40 ثانية بيترفض).
+  const recOpts = Object.assign({ audioBitsPerSecond: 32000 }, mime ? { mimeType: mime } : {});
+  rec = new MediaRecorder(stream, recOpts);
   recChunks = [];
   recCancelled = false;
   rec.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
@@ -1910,7 +2068,7 @@ async function publishPost() {
       const prepared = window.WaslaMedia ? await window.WaslaMedia.prepareVideo(vfile, { onProgress: p => cpSetStatus('ضغط الفيديو ' + p + '%') }) : vfile;
       cpSetStatus(prepared !== vfile ? 'الفيديو اتضغط، بنرفعه…' : 'رفع الفيديو…');
       // الفيديو مكانه الريلز بس: مش بينزل في الاستكشاف.
-      const r = await uploadRaw('/api/posts/video?caption=' + encodeURIComponent(body) + '&surface=reels', prepared, p => { btn.textContent = p + '%'; cpSetStatus('رفع الفيديو ' + p + '%'); }, publishAbort.signal);
+      const r = await uploadSmart('/api/posts/video?caption=' + encodeURIComponent(body) + '&surface=reels', prepared, p => { btn.textContent = p + '%'; cpSetStatus('رفع الفيديو ' + p + '%'); }, publishAbort.signal);
       if (window.WaslaReels && window.WaslaReels.openAt) setTimeout(() => window.WaslaReels.openAt(r.post.id), 400);
     } else if (file) {
       const prepared = window.WaslaMedia ? await window.WaslaMedia.prepareImage(file) : file;
@@ -2877,6 +3035,7 @@ async function openSettings() {
   try {
     const a = await api('GET', '/api/account');
     S.meEmail = a.emailLinked;
+    paintMailNudge();
     $('#logoutHint').textContent = a.emailLinked
       ? 'تسجيل الخروج ينهي الجلسة ويحفظ الحساب وبياناته.'
       : 'تسجيل الخروج ينهي الجلسة فقط، والحساب وبياناته تفضل. من غير إيميل مربوط لازم تفتكر كلمة السر عشان ترجع.';
@@ -2886,11 +3045,18 @@ async function openSettings() {
 }
 async function linkStart() {
   const email = $('#linkMail').value.trim();
+  const errEl = $('#linkErr');
+  if (errEl) errEl.textContent = '';
+  const fix = mailTypo(email);
+  if (fix && errEl) { errEl.textContent = 'الإيميل فيه غلطة؟ تقصد ' + fix + '؟'; return; }
   try {
     await api('POST', '/api/account/email/start', { email });
     $('#linkStep2').classList.remove('hidden');
     toast('الكود اتبعت على الإيميل');
-  } catch (e) { toast(errText(e)); }
+  } catch (e) {
+    const msg = mailErrText(e);
+    if (errEl) errEl.textContent = msg; else toast(msg);
+  }
 }
 async function linkConfirm() {
   try {
@@ -3454,6 +3620,8 @@ function wire() {
   let cpT = 0; $('#cpPickQ').addEventListener('input', () => { clearTimeout(cpT); cpT = setTimeout(() => cpLoadTracks($('#cpPickQ').value.trim()), 250); });
   $('#cpRm').onclick = () => { $('#postPhoto').value = ''; cpSync(); };
   $('#postText').addEventListener('input', cpSync);
+  const nudgeGo = $('#mailNudgeGo'); if (nudgeGo) nudgeGo.onclick = () => { openSettings(); const d = document.querySelector('#paneSettings details.set-row'); if (d) d.open = true; const inp = $('#linkMail'); if (inp) { inp.scrollIntoView({ block: 'center' }); inp.focus(); } };
+  const nudgeOff = $('#mailNudgeOff'); if (nudgeOff) nudgeOff.onclick = mailNudgeHide;
   $('#acctBtn').onclick = openSettings;
   $('#settingsBack').onclick = () => showTab(S.tab || 'chat');
   for (const button of $$('[data-theme-choice]')) {
