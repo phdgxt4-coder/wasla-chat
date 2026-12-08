@@ -23,7 +23,10 @@ const SCHEMA = `
       key_epoch INTEGER NOT NULL DEFAULT 1,
       needs_rotation INTEGER NOT NULL DEFAULT 0,
       invite_hash TEXT,
-      created_at INTEGER NOT NULL
+      created_at INTEGER NOT NULL,
+      mod_add_members INTEGER NOT NULL DEFAULT 1,
+      mod_pin_messages INTEGER NOT NULL DEFAULT 1,
+      mod_delete_messages INTEGER NOT NULL DEFAULT 1
     );
     CREATE TABLE IF NOT EXISTS group_members (
       group_id INTEGER NOT NULL REFERENCES chat_groups(id) ON DELETE CASCADE,
@@ -97,7 +100,14 @@ function mount(app, deps) {
   const activeMember = (groupId, userId) => { const m = member(groupId, userId); return m && !m.pending ? m : null; };
   // Three levels: admin (the group owner, one only) > mod (مشرف) > member.
   const isAdmin = m => !!m && !m.pending && m.role === 'admin';
-  const canModerate = m => !!m && !m.pending && (m.role === 'admin' || m.role === 'mod');
+  const modPermissionColumn = Object.freeze({ addMembers: 'mod_add_members', pinMessages: 'mod_pin_messages', deleteMessages: 'mod_delete_messages' });
+  const canModerate = (m, groupId, permission) => {
+    if (!m || m.pending) return false;
+    if (m.role === 'admin') return true;
+    if (m.role !== 'mod' || !modPermissionColumn[permission]) return false;
+    const row = db.get(`SELECT ${modPermissionColumn[permission]} AS allowed FROM chat_groups WHERE id = ?`, groupId);
+    return !!(row && row.allowed);
+  };
   const activeIds = groupId => db.all('SELECT user_id FROM group_members WHERE group_id = ? AND pending = 0', groupId).map(r => r.user_id);
   const userByName = name => db.get('SELECT id, username, name, pub_key FROM users WHERE username = ? AND is_bot = 0', cleanUsername(name));
   const wsAll = (groupId, payload, exceptId) => { for (const id of activeIds(groupId)) if (id !== exceptId) sendTo(id, payload); };
@@ -226,7 +236,7 @@ function mount(app, deps) {
     const id = gid(req.params.id);
     const me = id ? member(id, req.me.id) : null;
     if (!me) return res.status(404).json({ error: 'not_found' });
-    const g = db.get('SELECT id, name, username, description, is_public, is_secret, key_epoch, needs_rotation, invite_perm, history_perm, avatar, ttl, created_at, pinned_id, wallpaper, wallpaper_crop FROM chat_groups WHERE id = ?', id);
+    const g = db.get('SELECT id, name, username, description, is_public, is_secret, key_epoch, needs_rotation, invite_perm, history_perm, avatar, ttl, created_at, pinned_id, wallpaper, wallpaper_crop, mod_add_members, mod_pin_messages, mod_delete_messages FROM chat_groups WHERE id = ?', id);
     const myMute = db.get('SELECT muted FROM group_members WHERE group_id = ? AND user_id = ?', id, req.me.id);
     const members = db.all(
       `SELECT u.username, u.name, gm.role, gm.pending, u.pub_key FROM group_members gm JOIN users u ON u.id = gm.user_id
@@ -251,7 +261,7 @@ function mount(app, deps) {
       wsAll(id, { type: 'group_event', groupId: id, event: 'need_keys' }, req.me.id);
     }
     res.json({
-      id: g.id, name: g.name, username: g.username || null, description: g.description || '', public: !!g.is_public, invitePerm: g.invite_perm || 'admins', historyPerm: g.history_perm || 'all', avatar: g.avatar || null, ttl: g.ttl || 0, createdAt: g.created_at, muted: !!(myMute && myMute.muted), pinnedId: g.pinned_id || null, wallpaper: g.wallpaper || null, wallpaperCrop: g.wallpaper_crop || null, secret: !!g.is_secret, epoch: g.key_epoch, needsRotation: !!g.needs_rotation, role: me.role, pending: !!me.pending, keys, missing,
+      id: g.id, name: g.name, username: g.username || null, description: g.description || '', public: !!g.is_public, invitePerm: g.invite_perm || 'admins', historyPerm: g.history_perm || 'all', avatar: g.avatar || null, ttl: g.ttl || 0, createdAt: g.created_at, muted: !!(myMute && myMute.muted), pinnedId: g.pinned_id || null, wallpaper: g.wallpaper || null, wallpaperCrop: g.wallpaper_crop || null, secret: !!g.is_secret, epoch: g.key_epoch, needsRotation: !!g.needs_rotation, role: me.role, pending: !!me.pending, modPermissions: { addMembers: !!g.mod_add_members, pinMessages: !!g.mod_pin_messages, deleteMessages: !!g.mod_delete_messages }, keys, missing,
       members: me.pending ? [] : members.map(m => ({ username: m.username, name: m.name, role: m.role, pending: !!m.pending, publicKey: m.pub_key ? JSON.parse(m.pub_key) : null })),
     });
   });
@@ -306,8 +316,8 @@ function mount(app, deps) {
     const m = db.get('SELECT id, from_id, file FROM group_messages WHERE id = ? AND group_id = ?', mid, id);
     if (!m) return res.status(404).json({ error: 'not_found' });
     const me = activeMember(id, req.me.id);
-    // Delete for everyone: your own message, or any message if you are an admin.
-    if (m.from_id !== req.me.id && !canModerate(me)) return res.status(403).json({ error: 'forbidden' });
+    // Delete for everyone: your own message, or another member's message when the role permits it.
+    if (m.from_id !== req.me.id && !canModerate(me, id, 'deleteMessages')) return res.status(403).json({ error: 'forbidden' });
     db.run("UPDATE group_messages SET deleted_at = ?, text = 'AA==', file = NULL WHERE id = ?", Date.now(), mid);
     db.run('DELETE FROM group_reactions WHERE message_id = ?', mid);
     if (m.file && removeBlob && fileInUse && !fileInUse(m.file)) removeBlob(m.file);
@@ -359,7 +369,7 @@ function mount(app, deps) {
     const id = gid(req.params.id);
     const me = id ? activeMember(id, req.me.id) : null;
     if (!me) return res.status(404).json({ error: 'not_found' });
-    if (!canModerate(me)) return res.status(403).json({ error: 'forbidden' });
+    if (!canModerate(me, id, 'addMembers')) return res.status(403).json({ error: 'forbidden' });
     const u = userByName(req.body && req.body.username);
     if (!u || !u.pub_key || !isContact(req.me.id, u.id) || isBlockedEither(req.me.id, u.id)) return res.status(400).json({ error: 'bad_member' });
     if (member(id, u.id) && !member(id, u.id).pending) return res.status(409).json({ error: 'already_member' });
@@ -517,6 +527,7 @@ function mount(app, deps) {
       uname = u || null;
     }
     let ip = cur.invite_perm || 'admins', hp = cur.history_perm || 'all', av = cur.avatar || null, ttl = cur.ttl || 0, wp = cur.wallpaper || null, wpc = cur.wallpaper_crop || null;
+    let modAdd = Number(!!cur.mod_add_members), modPin = Number(!!cur.mod_pin_messages), modDelete = Number(!!cur.mod_delete_messages);
     // خلفية الجروب: رمز من قايمة ثابتة بس، مفيش CSS ولا صور من السيرفر.
     if (b.wallpaper !== undefined) {
       if (b.wallpaper === null || b.wallpaper === '') wp = null;
@@ -541,6 +552,9 @@ function mount(app, deps) {
     if (b.invitePerm !== undefined) { if (b.invitePerm !== 'all' && b.invitePerm !== 'admins') return res.status(400).json({ error: 'bad_setting' }); ip = b.invitePerm; }
     if (b.historyPerm !== undefined) { if (b.historyPerm !== 'all' && b.historyPerm !== 'none') return res.status(400).json({ error: 'bad_setting' }); hp = b.historyPerm; }
     if (b.ttl !== undefined) { if (![0, 86400, 604800, 7776000].includes(Number(b.ttl))) return res.status(400).json({ error: 'bad_setting' }); ttl = Number(b.ttl); }
+    if (b.modAddMembers !== undefined) { if (typeof b.modAddMembers !== 'boolean') return res.status(400).json({ error: 'bad_setting' }); modAdd = b.modAddMembers ? 1 : 0; }
+    if (b.modPinMessages !== undefined) { if (typeof b.modPinMessages !== 'boolean') return res.status(400).json({ error: 'bad_setting' }); modPin = b.modPinMessages ? 1 : 0; }
+    if (b.modDeleteMessages !== undefined) { if (typeof b.modDeleteMessages !== 'boolean') return res.status(400).json({ error: 'bad_setting' }); modDelete = b.modDeleteMessages ? 1 : 0; }
     if (b.avatar !== undefined) {
       if (b.avatar === null || b.avatar === '') av = null;
       else if (typeof b.avatar === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(b.avatar) && b.avatar.length <= 90000) av = b.avatar;
@@ -548,7 +562,7 @@ function mount(app, deps) {
     }
     if (b.public !== undefined) pub = b.public ? 1 : 0;
     if (pub && !uname) return res.status(400).json({ error: 'public_needs_username' });
-    db.run('UPDATE chat_groups SET name = ?, description = ?, username = ?, is_public = ?, invite_perm = ?, history_perm = ?, avatar = ?, ttl = ?, wallpaper = ?, wallpaper_crop = ? WHERE id = ?', name, desc, uname, pub, ip, hp, av, ttl, wp, wpc, id);
+    db.run('UPDATE chat_groups SET name = ?, description = ?, username = ?, is_public = ?, invite_perm = ?, history_perm = ?, avatar = ?, ttl = ?, wallpaper = ?, wallpaper_crop = ?, mod_add_members = ?, mod_pin_messages = ?, mod_delete_messages = ? WHERE id = ?', name, desc, uname, pub, ip, hp, av, ttl, wp, wpc, modAdd, modPin, modDelete, id);
     wsAll(id, { type: 'group_event', groupId: id, event: 'members' }, req.me.id);
     res.json({ ok: true });
   });
@@ -563,6 +577,7 @@ function mount(app, deps) {
     if (!t) return res.status(404).json({ error: 'not_found' });
     if (t.role === 'admin') return res.status(403).json({ error: 'cannot_touch_admin' });
     db.run("UPDATE group_members SET role = 'mod' WHERE group_id = ? AND user_id = ?", id, u.id);
+    wsAll(id, { type: 'group_event', groupId: id, event: 'members' }, req.me.id);
     res.json({ ok: true });
   });
 
@@ -584,7 +599,7 @@ function mount(app, deps) {
     const id = gid(req.params.id);
     const me = id ? activeMember(id, req.me.id) : null;
     if (!me) return res.status(404).json({ error: 'not_found' });
-    if (!canModerate(me)) return res.status(403).json({ error: 'forbidden' });
+    if (!canModerate(me, id, 'pinMessages')) return res.status(403).json({ error: 'forbidden' });
     const mid = req.body && req.body.messageId ? gid(req.body.messageId) : 0;
     if (mid && !db.get('SELECT 1 AS x FROM group_messages WHERE id = ? AND group_id = ? AND deleted_at IS NULL', mid, id)) return res.status(404).json({ error: 'not_found' });
     db.run('UPDATE chat_groups SET pinned_id = ? WHERE id = ?', mid || null, id);

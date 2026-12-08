@@ -119,6 +119,11 @@ html body .chat-in.has-wp #msgs,html body .chat-in.has-wp .msgs{background:trans
 .gi-sec h4{margin:0 0 8px;font-size:.92rem}
 .gi-radio{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
 .gi-radio label{display:flex;align-items:center;gap:8px}
+.gi-perm{display:flex;align-items:center;gap:12px;min-height:54px;padding:10px 12px;margin:7px 0;border:1px solid var(--line);border-radius:14px;background:var(--card);cursor:pointer}
+.gi-perm input{width:22px;height:22px;flex:none;accent-color:var(--accent)}
+.gi-perm>span{display:flex;flex-direction:column;gap:3px;min-width:0}
+.gi-perm b{font-size:.9rem}
+.gi-perm small{font-size:.78rem;line-height:1.45}
 .gi-start{display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 14px;margin:8px auto 14px;width:min(86%,320px);border-radius:16px;background:var(--card);border:1px solid var(--line);text-align:center}
 .gi-pill{width:100%;padding:10px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--accent);font:inherit;font-weight:600;cursor:pointer}
 

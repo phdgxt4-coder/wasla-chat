@@ -18,6 +18,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   };
   const gErr = e => (e && e.network) ? 'مفيش اتصال بالإنترنت' : (GERR[e && e.data && e.data.error] || 'حصلت مشكلة، جرب تاني');
   const $g = id => document.getElementById(id);
+  const modMay = (d, permission) => !!d && (d.role === 'admin' || (d.role === 'mod' && d.modPermissions && d.modPermissions[permission] === true));
 
   // ----- keys -----
   // A wrapped key records who sealed it, because the opener needs that person's public key.
@@ -286,7 +287,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       el('b', { text: gd.name }),
       el('small', { class: 'muted', text: 'مجموعة · ' + gd.members.filter(x => !x.pending).length + ' عضو' }),
       gd.role === 'admin' && !gd.description ? el('button', { class: 'gi-link', type: 'button', text: 'ضيف وصف للمجموعة', onclick: setDescription }) : null,
-      (gd.role === 'admin' || gd.role === 'mod') ? el('button', { class: 'gi-pill', type: 'button', text: 'ضيف أعضاء', onclick: () => { G.tab = 'members'; openMembers(); } }) : null,
+      modMay(gd, 'addMembers') ? el('button', { class: 'gi-pill', type: 'button', text: 'ضيف أعضاء', onclick: () => { G.tab = 'members'; openMembers(); } }) : null,
       (gd.role === 'admin' || gd.invitePerm === 'all') ? el('button', { class: 'gi-pill', type: 'button', text: 'ابعت دعوة برابط', onclick: () => { G.tab = 'settings'; openMembers(); } }) : null,
     ]) : null;
     box.replaceChildren(...[startCard].filter(Boolean), ...list.map(m => {
@@ -336,16 +337,17 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       }
       if (m.id) {
         const d = G.detail.get(id);
-        const isAdmin = d && (d.role === 'admin' || d.role === 'mod');
+        const canDeleteOthers = modMay(d, 'deleteMessages');
+        const canPin = modMay(d, 'pinMessages');
         const kids = [];
         if (!m.deleted && typeof m.dec === 'string' && m.dec) {
           kids.push(el('button', { type: 'button', class: 'act', text: 'رد', onclick: () => startReply(m) }));
           kids.push(el('button', { type: 'button', class: 'act', text: 'نسخ', onclick: async () => { try { await navigator.clipboard.writeText(m.dec); toast('اتنسخت'); } catch (e) { toast('مقدرتش أنسخ'); } } }));
           kids.push(el('button', { type: 'button', class: 'act', text: 'تحويل', onclick: () => pickForward(m) }));
         }
-        if (!m.deleted && isAdmin) kids.push(el('button', { type: 'button', class: 'act', text: d && d.pinnedId === m.id ? 'إلغاء التثبيت' : 'تثبيت', onclick: () => pinMsg(m) }));
+        if (!m.deleted && canPin) kids.push(el('button', { type: 'button', class: 'act', text: d && d.pinnedId === m.id ? 'إلغاء التثبيت' : 'تثبيت', onclick: () => pinMsg(m) }));
         kids.push(el('button', { type: 'button', class: 'act danger', text: 'امسح عندي', onclick: () => hideMsg(m) }));
-        if (mine || isAdmin) kids.push(el('button', { type: 'button', class: 'act danger', text: 'امسح عند الكل', onclick: () => delMsg(m) }));
+        if (mine || canDeleteOthers) kids.push(el('button', { type: 'button', class: 'act danger', text: 'امسح عند الكل', onclick: () => delMsg(m) }));
         const parts = [];
         if (!m.deleted) parts.push(el('div', { class: 'palette' }, REACTION_SET.map(e => el('button', { type: 'button', class: 'emo', text: e, 'aria-label': 'تفاعل ' + e, onclick: () => reactMsg(m, e) }))));
         parts.push(el('div', { class: 'act-row' }, kids));
@@ -751,7 +753,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       const q = el('input', { id: 'giSearch', class: 'input gi-search', type: 'search', placeholder: 'دوّر في الأعضاء', value: G.memQ });
       q.addEventListener('input', () => { G.memQ = q.value; paintMembers(); });
       body.push(q);
-      if (admin || d.role === 'mod') {
+      if (modMay(d, 'addMembers')) {
         const here = new Set(d.members.map(m => m.username));
         const options = S.contacts.filter(c => !c.isBot && !here.has(c.username));
         if (options.length) {
@@ -792,7 +794,14 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
           radioRow('invitePerm', d.invitePerm, [['all', 'الكل'], ['admins', 'المشرفون فقط']]),
           el('h4', { text: 'الرسايل القديمة للأعضاء الجداد' }),
           radioRow('historyPerm', d.historyPerm, [['all', 'تظهر لهم'], ['none', 'ماتظهرش (من وقت انضمامهم)']]),
-          el('p', { class: 'muted', text: 'طلبات الانضمام بالرابط بتفضل محتاجة موافقة المشرف دايمًا، عشان مفتاح التشفير لازم يتسلّم من جهاز عضو.' }),
+          el('p', { class: 'muted', text: 'طلبات الانضمام بالرابط لازم الأدمن يوافق عليها دايمًا، عشان مفتاح التشفير لازم يتسلّم من جهاز عضو.' }),
+        ]));
+        body.push(el('div', { class: 'gi-sec' }, [
+          el('h4', { text: 'صلاحيات المشرفين' }),
+          el('p', { class: 'muted', text: 'الأدمن يقدر يحدد إيه اللي المشرف يقدر يعمله. الموافقة على الطلبات وإزالة الأعضاء وتغيير الأدوار للأدمن فقط.' }),
+          modPermissionToggle(d, 'addMembers', 'modAddMembers', 'إضافة أعضاء', 'من جهات الاتصال وبمفاتيح مشفّرة.'),
+          modPermissionToggle(d, 'pinMessages', 'modPinMessages', 'تثبيت الرسائل', 'تثبيت رسالة للجميع أو إلغاء تثبيتها.'),
+          modPermissionToggle(d, 'deleteMessages', 'modDeleteMessages', 'حذف رسائل الآخرين', 'حذف رسالة من المجموعة عند كل الأعضاء.'),
         ]));
       }
       if (canLink) {
@@ -866,6 +875,15 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       el('input', { type: 'radio', name: 'gi_' + key, value: o[0], checked: cur === o[0] ? 'checked' : null, onchange: () => putGroup({ [key]: o[0] }) }),
       el('span', { text: o[1] }),
     ])));
+  }
+  function modPermissionToggle(d, key, field, title, hint) {
+    const enabled = d.modPermissions ? d.modPermissions[key] !== false : true;
+    const input = el('input', { type: 'checkbox', checked: enabled ? 'checked' : null });
+    input.addEventListener('change', async () => {
+      const next = input.checked;
+      if (!await putGroup({ [field]: next })) input.checked = !next;
+    });
+    return el('label', { class: 'gi-perm' }, [input, el('span', {}, [el('b', { text: title }), el('small', { class: 'muted', text: hint })])]);
   }
   async function demote(username) {
     try { await api('DELETE', `/api/groups/${G.open}/admins/${encodeURIComponent(username)}`); await afterChange(); }
