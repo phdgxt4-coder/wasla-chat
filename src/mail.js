@@ -59,6 +59,9 @@ function mode() {
   // MAIL_PROVIDER=brevo|smtp|gmail forces one when more than one is set up, so switching providers
   // never needs deleting the old keys (Brevo stays configured but unused).
   const forced = String(process.env.MAIL_PROVIDER || '').trim().toLowerCase();
+  // Mailjet هو المزوّد الحالي: بيكسب على مسارات brevo/gmail القديمة حتى لو MAIL_PROVIDER لسه مكتوب عليها،
+  // عشان تبديل المزوّد يتم بمفتاح واحد من غير ما نلمس متغيرات تانية.
+  if (mailjetConfigured()) return 'mailjet';
   if (forced === 'brevo' && brevoConfigured()) return 'brevo';
   if (forced === 'sendgrid' && sendgridConfigured()) return 'sendgrid';
   if (forced === 'smtp2go' && smtp2goConfigured()) return 'smtp2go';

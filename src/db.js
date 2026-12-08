@@ -36,6 +36,7 @@ const POST_COLUMNS = {
   shares: 'INTEGER NOT NULL DEFAULT 0', // how many times the reel was sent in a message
   photo_w: 'INTEGER', // عرض الصورة بالبكسل (بنحجزه في الصفحة قبل ما الصورة تنزل)
   photo_h: 'INTEGER',
+  audio_dur: 'INTEGER', // مدة المنشور الصوتي بالثواني (kind='audio')
 };
 
 // Message columns added later: kind (text or voice), file (voice blob name), enc (1 = end-to-end ciphertext).
