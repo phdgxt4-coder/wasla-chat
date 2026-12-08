@@ -1516,7 +1516,7 @@ app.get('/api/feed', requireUser, (req, res) => {
   const args = [req.me.id, before, req.me.id, req.me.id, req.me.id, session, req.me.id, req.me.id];
   if (following) args.push(req.me.id, req.me.id);
   args.push(limit);
-  const rows = db.all(`${FEED_SQL} WHERE p.id < ? AND ${PLAYABLE_VIDEO} AND u.is_bot = 0 AND COALESCE(p.surface, 'feed') <> 'reels' AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) AND NOT EXISTS (SELECT 1 FROM watched_videos w WHERE w.user_id = ? AND w.post_id = p.id AND w.session <> ?) AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))${scopeSql} ORDER BY p.id DESC LIMIT ?`, ...args);
+  const rows = db.all(`${FEED_SQL} WHERE p.id < ? AND ${PLAYABLE_VIDEO} AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) AND NOT EXISTS (SELECT 1 FROM watched_videos w WHERE w.user_id = ? AND w.post_id = p.id AND w.session <> ?) AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))${scopeSql} ORDER BY p.id DESC LIMIT ?`, ...args);
   res.json({ posts: rows.map(r => viewPost(r, req.me.id)), watched: watchedCount(req.me.id) });
 });
 

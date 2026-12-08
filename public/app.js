@@ -1889,8 +1889,6 @@ function renderFeed() {
   $('#feedMore').classList.toggle('hidden', !S.feedMore || view.length === 0);
   const end = $('#feedEnd');
   const empty = view.length === 0;
-  // خلص الجديد اللي لسه ماتفرجش عليه: رسالة النهاية بتقول كده، والفيد مابيبانش فاضي.
-  const allWatched = !S.feedMore && (S.watchedCount || 0) > 0;
   if (end) {
     // رسالة "خلصت الفيديوهات" مكانها الريلز بس، مش الاستكشاف.
     end.textContent = 'وصلت لآخر المنشورات هنا.';
@@ -1900,8 +1898,6 @@ function renderFeed() {
   $('#feedEmpty').textContent = S.feed.length && !view.length
     ? 'مفيش منشورات بالفلتر ده.'
     : (S.feedScope === 'following' ? 'لسه مفيش منشورات من الناس اللي بتتابعهم.' : 'لسه مفيش منشورات. كن أول واحد.');
-  // لما كل حاجة تكون اتفرجت عليها، الرسالة الفاضية مالهاش لازمة: صندوق "شوف اللي اتفرجت عليه" هو اللي بيظهر.
-  if (empty && allWatched) $('#feedEmpty').classList.add('hidden');
 }
 async function loadFeed(first) {
   if (S.feedBusy && !first) return;
