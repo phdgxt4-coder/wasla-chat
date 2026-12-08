@@ -13,6 +13,49 @@
     };
   }
 
+
+  // التحديث الذاتي: أي build جديد بيوصل للسيرفر، الصفحة اللي فاتحة بتحدّث نفسها مرة واحدة،
+  // من غير ما تقطع رسالة بتتكتب أو ريل شغال. build واحد = تحديث واحد، وبحد أقصى 3 في الجلسة.
+  (function autoUpdate() {
+    if (window.top !== window) return;                 // إطارات النشر مش بتحدّث نفسها
+    var POLL = 60000, startedAt = Date.now();
+    var seen = null, reloadedFor = null, count = 0;
+    try { reloadedFor = sessionStorage.getItem('wasla-reloaded-for'); count = Number(sessionStorage.getItem('wasla-reload-count')) || 0; } catch (e) {}
+    function busy() {
+      try {
+        var a = document.activeElement;
+        if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable)) return true;
+        if (document.querySelector('textarea:focus,input:focus,[contenteditable="true"]:focus')) return true;
+        var vids = document.getElementsByTagName('video');
+        for (var i = 0; i < vids.length; i++) { var v = vids[i]; if (!v.paused && !v.ended && v.currentTime > 0.5) return true; }
+        if (document.querySelector('.recording,.uploading,.cp-uploading')) return true;
+      } catch (e) {}
+      return false;
+    }
+    function check() {
+      if (document.hidden) return;
+      fetch('/healthz', { cache: 'no-store', credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j) {
+          var b = j && j.build;
+          if (!b) return;
+          if (!seen) { seen = b; return; }                 // أول مرة: بنسجّل البصمة الحالية بس
+          if (b === seen) return;
+          seen = b;
+          if (b === reloadedFor) return;                    // اتحدّثنا خلاص للبناء ده
+          if (count >= 3) return;                           // حماية من اللوب
+          if (Date.now() - startedAt < 20000) return;        // الصفحة لسه بتفتح
+          if (busy()) { setTimeout(check, 15000); return; }
+          try { sessionStorage.setItem('wasla-reloaded-for', b); sessionStorage.setItem('wasla-reload-count', String(count + 1)); } catch (e) {}
+          location.reload();
+        })
+        .catch(function () {});
+    }
+    setTimeout(check, 8000);
+    setInterval(check, POLL);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); });
+  })();
+
   function runningAsApp() {
     var ua = navigator.userAgent || '';
     if (/WaslaAndroid/i.test(ua)) return true;               // the android wrapper itself
