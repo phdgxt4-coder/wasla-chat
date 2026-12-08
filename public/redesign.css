@@ -1380,6 +1380,6 @@ html[data-theme="dark"] {
    - حرف الأفاتار الملون: لو الأفاتار له لون خلفية غامق، الحرف أبيض مهما كان الوضع. */
 html[data-theme="light"] { --muted: #5B6B62; --faint: #4E5F57; }
 html[data-theme="emerald"] { --muted: #41584C; --faint: #3C5145; }
-html[data-theme="rose"] { --muted: #6B474B; --faint: #5E3E42; --gold: #BE2F46; --accent: #C03349; }
+html[data-theme="rose"] { --muted: #6B474B; --faint: #5E3E42; --gold: #B0243C; --accent: #B0243C; }
 .ws-av, .stories-shell .ws-av { background-color: #15803D; }
 .avatar[style*="background"] { color: #fff; }
