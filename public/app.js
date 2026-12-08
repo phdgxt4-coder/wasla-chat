@@ -107,7 +107,19 @@ const b64 = bytes => { const u = new Uint8Array(bytes); let s = ''; for (let i =
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const concat = (a, b) => { const r = new Uint8Array(a.length + b.length); r.set(a); r.set(b, a.length); return r; };
 const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('') + Date.now().toString(36);
-const initial = name => (name || '?').trim().charAt(0).toUpperCase() || '?';
+const initial = name => {
+  const s = String(name || '').trim();
+  if (!s) return '?';
+  // الحرف الأول بالمعنى اللي بيشوفه المستخدم: الإيموجي حرف واحد، مش نص رمز منه.
+  let first = s.charAt(0);
+  try {
+    if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+      const seg = new Intl.Segmenter('ar', { granularity: 'grapheme' }).segment(s);
+      first = seg[Symbol.iterator]().next().value.segment;
+    } else { first = Array.from(s)[0]; }
+  } catch (e) { first = Array.from(s)[0]; }
+  return first.toUpperCase() || '?';
+};
 const fmtTime = ts => new Date(ts).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
 const fmtDay = ts => new Date(ts).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
 // فاصل اليوم زي الشاشات: النهاردة / امبارح / اسم اليوم / التاريخ.
