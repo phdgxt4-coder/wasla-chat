@@ -27,7 +27,7 @@ assert.ok(/windowStart\(all\.length/.test(body), 'renderMessages draws only the 
 assert.ok(body.includes('all[all.length - list.length - 1]'), 'the first drawn row gets its day label from the row before it');
 
 assert.ok(app.includes('function revealOlderRows()'), 'scrolling up reveals drawn-but-hidden rows first');
-assert.ok(/if \(\(S\.win\.get\(S\.chat\) \|\| WaslaChatRows\.WINDOW\) < all\.length\) \{ revealOlderRows\(\); return; \}/.test(app),
+assert.ok(/if \(box\.scrollTop <= 80\) \{\s*const all = S\.msgs\.get\(S\.chat\) \|\| \[\];\s*if \(\(S\.win\.get\(S\.chat\) \|\| WaslaChatRows\.WINDOW\) < all\.length\) revealOlderRows\(\);\s*else loadOlder\(S\.chat\);\s*\}/.test(app),
   'onMsgsScroll reveals local rows before asking the server');
 assert.ok(app.includes('function rowForMsg(id)') && app.includes('const node = rowForMsg(id);'),
   'the pinned-message jump can reach a row that is not drawn yet');
