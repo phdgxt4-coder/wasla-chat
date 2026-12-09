@@ -138,7 +138,8 @@ function run({ db, dataDir, uploadDir, musicDir, mode, log }) {
     }
     if (entry.action !== 'deleted') kept++;
     manifest.files.push(entry);
-    say(`demo-media ${mode}: ${entry.action} ${entry.file} ${size}B refs=${refs.length}${entry.reason ? ' (' + entry.reason + ')' : ''}`);
+    const refNote = refs.length ? ' [' + refs.map(r => r.where + (r.post_id ? '#' + r.post_id : r.story_id ? '#' + r.story_id : r.rowid ? '#' + r.rowid : '')).join(',') + ']' : '';
+    say(`demo-media ${mode}: ${entry.action} ${entry.file} ${size}B refs=${refs.length}${refNote}${entry.reason ? ' (' + entry.reason + ')' : ''}`);
   }
 
   manifest.totals = {
@@ -155,6 +156,11 @@ function run({ db, dataDir, uploadDir, musicDir, mode, log }) {
     fs.writeFileSync(path.join(dataDir, MANIFEST_NAME), JSON.stringify(manifest, null, 2));
   } catch (e) { say('demo-media manifest write failed', e.message); }
   say('demo-media summary ' + JSON.stringify(manifest.totals));
+  // The manifest also goes to the logs in base64 chunks so it can be kept outside the volume.
+  const packed = Buffer.from(JSON.stringify(manifest)).toString('base64');
+  const CHUNK = 3000;
+  const parts = Math.ceil(packed.length / CHUNK);
+  for (let i = 0; i < parts; i++) say(`demo-media manifest ${i + 1}/${parts} ${packed.slice(i * CHUNK, (i + 1) * CHUNK)}`);
   return manifest;
 }
 
