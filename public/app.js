@@ -691,7 +691,12 @@ function enterApp() {
   if (getApp) getApp.classList.toggle('hidden', !/android/i.test(navigator.userAgent || ''));
   // A screen can be opened straight from a link (?tab=explore|reels|chat|me), like the tab bar on /publish.
   const wantTab = new URLSearchParams(location.search).get('tab');
-  if (wantTab && /^(explore|reels|chat|me|settings)$/.test(wantTab)) { try { showTab(wantTab); } catch (e) { /* keep the default tab */ } }
+  if (wantTab === 'settings') { try { openSettings(); } catch (e) { /* keep the default tab */ } }
+  else if (wantTab && /^(explore|reels|chat|me|settings)$/.test(wantTab)) {
+    try { showTab(wantTab); } catch (e) { /* keep the default tab */ }
+    // استكشاف المفتوح من لينك دايركت لازم يوصّل خانة البحث كمان، مش يعرض الهوم بس.
+    if (wantTab === 'explore') { try { if (window.WaslaExplore) window.WaslaExplore.start(); } catch (e) { } }
+  }
   // لينك /publish الدايركت بقى يوصّل هنا (?publish=1) ويفتح أوفرلاي النشر جوه الشل.
   const q = new URLSearchParams(location.search);
   // لينك إشعار (?tab=chat&u=username) بيفتح المحادثة نفسها مش القايمة بس.
@@ -1838,6 +1843,13 @@ function avatarNode(author, size) {
   const node = author && author.avatar
     ? el('img', { class: cls, src: author.avatar, alt: '', loading: 'lazy', decoding: 'async' })
     : el('span', { class: cls, text: initial((author && author.username) || '?') });
+  // ملف صورة مكسور (404) مايسيبش مكان فاضي: بنرجع للحرف الأول بدل أيقونة الصورة المكسورة.
+  if (node.tagName === 'IMG') {
+    node.onerror = () => {
+      const sp = el('span', { class: cls, text: initial((author && author.username) || '?') });
+      if (node.parentNode) node.parentNode.replaceChild(sp, node);
+    };
+  }
   if (go) { node.classList.add('tap-prof'); node.setAttribute('role', 'button'); node.setAttribute('tabindex', '0'); node.onclick = go; node.onkeydown = (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(ev); } }; }
   return node;
 }
@@ -3280,8 +3292,11 @@ async function openSettings() {
     const pr = (pf && pf.profile) || {};
     if (pr.name) { S.meName = pr.name; $('#acctName').textContent = pr.name; }
     if (pr.avatar && setAvEl) {
-      setAvEl.textContent = '';
-      setAvEl.style.background = "url('" + String(pr.avatar).replace(/'/g, '%27') + "') center/cover";
+      // الصورة بتتحط بعد ما تحمّل فعلاً؛ لو الملف مكسور (404) الحرف الأول بيفضل مكانه.
+      const avUrl = String(pr.avatar).replace(/'/g, '%27');
+      const probe = new Image();
+      probe.onload = () => { setAvEl.textContent = ''; setAvEl.style.background = "url('" + avUrl + "') center/cover"; };
+      probe.src = pr.avatar;
     }
   } catch (e) { /* الاسم من الجلسة كفاية */ }
   try {
