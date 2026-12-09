@@ -67,4 +67,4 @@ function cleanEmail(v) {
   return s.length <= 120 && /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(s) ? s : '';
 }
 
-module.exports = { cleanUsername, validUsername, cleanName, validPassword, cleanText, cleanBody, cleanCode, cleanEmail, cleanCipher, cleanKeyJson };
+module.exports = { cleanUsername, validUsername, cleanName, validPassword, cleanText, cleanBody, cleanCode, cleanEmail, cleanCipher, cleanCipherAlbum, cleanKeyJson };
