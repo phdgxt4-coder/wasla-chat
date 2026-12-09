@@ -130,14 +130,23 @@ function timeText(value){
 function updateProgress(v){
   var r=v&&v.closest('.reel');if(!r||Number(r.dataset.i)!==active)return;
   var duration=Number(v.duration),current=Number(v.currentTime)||0;
-  var ratio=Number.isFinite(duration)&&duration>0?Math.max(0,Math.min(1,current/duration)):0;
+  // الريلز المستوردة بتعلن مدة أصغر من الحقيقي لحد ما الميتاداتا تكتمل، فالساعة كانت بتطلع "0:23 / 0:10".
+  // بناخد أطول مدة موثوقة (duration أو نهاية الـseekable) وبنقفل الموضع عليها، وبنخفي الساعة قبل الميتاداتا.
+  var ready=v.readyState>=1;
+  var seekEnd=0;try{if(v.seekable&&v.seekable.length)seekEnd=Number(v.seekable.end(v.seekable.length-1))||0}catch(e){}
+  if(Number.isFinite(seekEnd)&&seekEnd>duration)duration=seekEnd;
+  var known=ready&&Number.isFinite(duration)&&duration>0;
+  if(known&&current>duration)current=duration;
+  var ratio=known?Math.max(0,Math.min(1,current/duration)):0;
   var bar=r.querySelector('.bar'),fill=bar&&bar.querySelector('i');
   if(fill)fill.style.transform='scaleX('+ratio+')';
-  if(bar){bar.setAttribute('aria-valuenow',String(Math.round(ratio*100)));bar.setAttribute('aria-valuetext',timeText(current)+' / '+timeText(duration))}
-  var label=r.querySelector('.player-time');if(label){label.textContent=timeText(current)+' / '+timeText(duration);label.classList.toggle('show',Number.isFinite(duration)&&duration>0)}
+  if(bar){bar.setAttribute('aria-valuenow',String(Math.round(ratio*100)));bar.setAttribute('aria-valuetext',known?timeText(current)+' / '+timeText(duration):'')}
+  var label=r.querySelector('.player-time');if(label){label.textContent=known?timeText(current)+' / '+timeText(duration):'';label.classList.toggle('show',known)}
 }
 ['loadstart','waiting','stalled'].forEach(function(name){feed.addEventListener(name,function(e){if(isMainVideo(e.target))playerState(e.target,'loading')},true)});
 ['loadeddata','canplay','playing'].forEach(function(name){feed.addEventListener(name,function(e){if(isMainVideo(e.target))playerState(e.target,'ready')},true)});
+// المدة الحقيقية بتوصل بعد أول راسم، فلازم نعيد رسم الساعة لما تتغير.
+['loadedmetadata','durationchange','progress','canplay'].forEach(function(name){feed.addEventListener(name,function(e){if(isMainVideo(e.target))updateProgress(e.target)},true)});
 feed.addEventListener('error',function(e){if(isMainVideo(e.target))playerState(e.target,'error')},true);
 feed.addEventListener('timeupdate',function(e){if(!isMainVideo(e.target))return;updateProgress(e.target);var rr=e.target.closest('.reel'),bb=rr&&rr.querySelector('video.bgv');if(bb&&rr.classList.contains('fitbg')){if(Math.abs((bb.currentTime||0)-(e.target.currentTime||0))>0.6){try{bb.currentTime=e.target.currentTime}catch(x){}}if(bb.paused&&!e.target.paused){var bp2=bb.play();if(bp2&&bp2.catch)bp2.catch(function(){})}}},true);
 function prime(i){
