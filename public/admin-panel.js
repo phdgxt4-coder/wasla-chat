@@ -57,9 +57,9 @@
         }).join('');
         var ttl = '<select class="mini" data-ttl="' + u.id + '">' + opts + '</select>';
         return '<tr><td>' + u.id + '</td><td>' + esc(u.username) + (u.admin ? ' <small>(أدمن)</small>' : '') +
-          '</td><td>' + ttl + '</td><td>' + esc(u.email || '-') + '</td><td>' + dt(u.created_at) + '</td><td>' + dt(u.last_seen) + '</td><td>' + del + '</td></tr>';
+          '</td><td>' + ttl + '</td><td>' + esc(u.email || '-') + '</td><td>' + dt(u.created_at) + '</td><td>' + del + '</td></tr>';
       }).join('');
-      $('users').innerHTML = '<table><tr><th>#</th><th>الاسم</th><th>اللقب</th><th>الإيميل</th><th>اتعمل</th><th>آخر ظهور</th><th></th></tr>' +
+      $('users').innerHTML = '<table><tr><th>#</th><th>الاسم</th><th>اللقب</th><th>الإيميل</th><th>اتعمل</th><th></th></tr>' +
         (rows || '<tr><td colspan="7">مفيش نتائج</td></tr>') + '</table>';
     });
   }

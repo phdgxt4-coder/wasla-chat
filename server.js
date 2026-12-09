@@ -129,8 +129,8 @@ function createSession(userId, ua) {
   const token = newToken();
   const now = Date.now();
   accounts.touchActivity(db, userId, now);
-  db.run('INSERT INTO sessions (token_hash, user_id, expires_at, created_at, ua, last_seen) VALUES (?, ?, ?, ?, ?, ?)',
-    tokenHash(token), userId, now + SESSION_MS, now, typeof ua === 'string' ? ua.slice(0, 120) : null, now);
+  db.run('INSERT INTO sessions (token_hash, user_id, expires_at, created_at, ua) VALUES (?, ?, ?, ?, ?)',
+    tokenHash(token), userId, now + SESSION_MS, now, typeof ua === 'string' ? ua.slice(0, 120) : null);
   return token;
 }
 function userFromToken(token) {
@@ -167,20 +167,11 @@ function clearSessionCookie(res) {
 }
 function currentUser(req) { return userFromToken(parseCookies(req.headers.cookie)[COOKIE]); }
 
-const LAST_SEEN = new Map();
 const GATE_FREE = [/^\/api\/greeting/, /^\/api\/account\/email/, /^\/api\/me\b/, /^\/api\/logout/, /^\/api\/push/, /^\/api\/version/];
 function requireUser(req, res, next) {
   const me = currentUser(req);
   if (!me) return res.status(401).json({ error: 'not_signed_in' });
   accounts.touchActivity(db, me.id);
-  // Keep the device list fresh, throttled to one write per minute per session.
-  if (me.sessionHash) {
-    const now = Date.now();
-    if ((LAST_SEEN.get(me.sessionHash) || 0) + 60000 < now) {
-      LAST_SEEN.set(me.sessionHash, now);
-      db.run('UPDATE sessions SET last_seen = ? WHERE token_hash = ?', now, me.sessionHash);
-    }
-  }
   req.me = me;
   // بوابة التحية: الحساب مش بيتستخدم قبل ما يسمع التحية. السيرفر هو اللي بيقرر، مش المتصفح.
   if (/^\/api\//.test(req.path) && !GATE_FREE.some((re) => re.test(req.path))) {
@@ -247,11 +238,6 @@ function advanceReadCursor(userId, peerId) {
   db.run(`INSERT INTO chat_reads (user_id, peer_id, last_message_id) VALUES (?, ?, ?)
     ON CONFLICT(user_id, peer_id) DO UPDATE SET last_message_id = MAX(chat_reads.last_message_id, excluded.last_message_id)`, userId, peerId, row.id);
   return row.id;
-}
-// آخر رسالة مني الطرف التاني قَراها. البادج بيعتمد على نفس الجدول، وده بيقراه السيرفر للعلامة التانية.
-function readCursorOf(userId, peerId) {
-  const row = db.get('SELECT last_message_id AS id FROM chat_reads WHERE user_id = ? AND peer_id = ?', userId, peerId);
-  return row && row.id ? row.id : 0;
 }
 function removeBlob(name) {
   if (!name || !VOICE_RE.test(name)) return;
@@ -785,12 +771,11 @@ app.post('/api/me/name', requireUser, (req, res) => {
 app.get('/api/me/sessions', requireUser, (req, res) => {
   const cur = req.me.sessionHash ? db.get('SELECT rowid AS rid FROM sessions WHERE token_hash = ?', req.me.sessionHash) : null;
   const curRid = cur ? cur.rid : null;
-  const rows = db.all('SELECT rowid AS rid, ua, created_at, last_seen FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY COALESCE(last_seen, created_at) DESC', req.me.id, Date.now());
+  const rows = db.all('SELECT rowid AS rid, ua, created_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY created_at DESC', req.me.id, Date.now());
   res.json({ sessions: rows.map(r => ({
     id: r.rid,
     ua: r.ua || 'جهاز غير معروف',
     created_at: r.created_at,
-    last_seen: r.last_seen || r.created_at,
     current: r.rid === curRid,
   })) });
 });
@@ -915,18 +900,16 @@ app.get('/api/messages', requireUser, (req, res) => {
   const pinMsg = pinRow ? db.get(`${MSG_SQL} WHERE m.id = ?`, pinRow.id) : null;
   res.json({
     messages: rows.reverse().map(r => ({ ...viewFor(r, req.me.id), liked: liked.has(r.id) })),
-    readUpTo: readCursorOf(other.id, req.me.id),
     timer: timerFor(req.me.id, other.id),
     pinned: pinMsg && !pinMsg.deleted_at ? { id: pinMsg.id, text: pinMsg.text, kind: pinMsg.kind || 'text', enc: !!pinMsg.enc } : null,
   });
 });
 
-// Advances the reader's unread cursor and tells the sender how far it got, so the sender's own messages show a second tick.
+// Advances the reader's unread cursor. Only the unread count is kept; no read receipt is sent to the other person.
 app.post('/api/chats/:username/read', requireUser, (req, res) => {
   const other = db.get('SELECT id FROM users WHERE username = ?', cleanUsername(req.params.username));
   if (!other || other.id === req.me.id || !isContact(req.me.id, other.id) || isBlockedEither(req.me.id, other.id)) return res.status(404).json({ error: 'not_found' });
-  const upTo = advanceReadCursor(req.me.id, other.id);
-  if (upTo) sendTo(other.id, { type: 'read', by: req.me.username, upTo });
+  advanceReadCursor(req.me.id, other.id);
   res.json({ ok: true, unread: unreadCount(req.me.id, other.id) });
 });
 

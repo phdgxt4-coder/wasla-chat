@@ -1,4 +1,4 @@
-// Chat bubbles at 390x844 and 1366x768: the time and the read tick stay on one line beside the text,
+// Chat bubbles at 390x844 and 1366x768: the time and the sent tick stay on one line beside the text,
 // and the text, the time and the ticks stay readable on the gold theme, also with a wallpaper behind the thread.
 // Drives a real headless Chromium over DevTools, against a temporary server with its own database.
 // Skips with a notice when no Chromium is installed.
@@ -44,7 +44,7 @@ function buildAndMeasure(longText, withWallpaper, mode) {
     [2, true, 'ok', 'mine-short'],
     [3, true, '😂', 'mine-emoji'],
     [4, false, '👍', 'theirs-emoji'],
-    [5, true, 'تمام الحمد لله', 'mine-read'],
+    [5, true, 'تمام الحمد لله', 'mine-sent'],
     [6, true, longText, 'mine-long'],
     [7, false, longText, 'theirs-long'],
   ];
@@ -93,8 +93,6 @@ function buildAndMeasure(longText, withWallpaper, mode) {
     return row;
   };
   const rows = specs.map(([i, mine, text, label]) => (mode === 'group' ? groupRow : chatRow)(i, mine, text, label));
-  const readTick = rows[4].querySelector('.tick');
-  if (readTick) { readTick.className = 'tick read'; readTick.textContent = '✓✓'; }
   let host;
   if (mode === 'group') {
     host = document.getElementById('bubbleGroupHost');

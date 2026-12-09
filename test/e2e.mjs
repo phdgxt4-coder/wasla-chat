@@ -188,8 +188,8 @@ async function main() {
   ok(cursor.status === 200 && cursor.data.unread === 0, 'opening a chat advances only the recipient local unread cursor');
   const listAfterRead = await call('GET', '/api/contacts', undefined, b.cookie);
   ok(listAfterRead.data.contacts.find(c => c.username === 'layla_e2e')?.unread === 0, 'unread count is cleared after advancing the local cursor');
-  const read = await A.next(e => e.type === 'read' && e.by === 'omar_e2e');
-  ok(read.upTo === ack.msg.id && Object.keys(read).sort().join(',') === 'by,type,upTo', 'the sender receives a content-free read cursor for this chat');
+  await sleep(300);
+  ok(!A.events.some(e => e.type === 'read' || e.type === 'group_read'), 'the sender gets no read receipt event (read receipts are removed)');
 
   A.close(); B.close();
   await sleep(200);

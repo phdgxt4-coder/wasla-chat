@@ -1318,7 +1318,7 @@ html[data-theme="dark"] {
   }
 }
 
-/* Realtime presence stays compact and avoids layout jumps. */
+/* The chat status line (typing or bot note) stays compact and avoids layout jumps. */
 #peerState{min-height:1.2em;display:block;transition:color .18s ease;white-space:nowrap;}
 
 .grp-titles small.typing{color:var(--accent);}

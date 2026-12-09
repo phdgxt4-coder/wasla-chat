@@ -332,11 +332,10 @@ function openDatabase(file) {
   if (!mtHave.has('from_repo')) db.exec('ALTER TABLE music_tracks ADD COLUMN from_repo INTEGER NOT NULL DEFAULT 0');
   const pHave = new Set(all0(db, 'PRAGMA table_info(posts)').map(r => r.name));
   if (!pHave.has('music_track_id')) db.exec('ALTER TABLE posts ADD COLUMN music_track_id INTEGER');
-  // Sessions remember the device name and the last activity for the "الأجهزة" screen.
+  // Sessions remember the device name for the "الأجهزة" screen. The last-seen column is gone (no presence data is kept).
   const sesHave = new Set(all0(db, 'PRAGMA table_info(sessions)').map(r => r.name));
-  for (const [col, type] of Object.entries({ ua: 'TEXT', last_seen: 'INTEGER' })) {
-    if (!sesHave.has(col)) db.exec(`ALTER TABLE sessions ADD COLUMN ${col} ${type}`);
-  }
+  if (!sesHave.has('ua')) db.exec('ALTER TABLE sessions ADD COLUMN ua TEXT');
+  if (sesHave.has('last_seen')) db.exec('ALTER TABLE sessions DROP COLUMN last_seen');
 
   // Greeting rows get their own text (admin sends can carry a custom line).
   const grHave = new Set(all0(db, 'PRAGMA table_info(greetings)').map(r => r.name));

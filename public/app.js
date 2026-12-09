@@ -120,8 +120,9 @@ const initial = name => {
   } catch (e) { first = Array.from(s)[0]; }
   return first.toUpperCase() || '?';
 };
-const fmtTime = ts => new Date(ts).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
-const fmtDay = ts => new Date(ts).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
+const dateLocale = () => (window.WaslaLang ? window.WaslaLang.tag() : 'ar-EG');
+const fmtTime = ts => new Date(ts).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
+const fmtDay = ts => new Date(ts).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' });
 // فاصل اليوم زي الشاشات: النهاردة / امبارح / اسم اليوم / التاريخ.
 function dayLabel(ts) {
   const d = new Date(ts), now = new Date(), one = 86400000;
@@ -129,7 +130,7 @@ function dayLabel(ts) {
   const tn = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   if (dd === tn) return 'النهاردة';
   if (dd === tn - one) return 'امبارح';
-  if (dd > tn - 7 * one) return d.toLocaleDateString('ar-EG', { weekday: 'long' });
+  if (dd > tn - 7 * one) return d.toLocaleDateString(dateLocale(), { weekday: 'long' });
   return fmtDay(ts);
 }
 const fmtDur = s => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -337,11 +338,10 @@ const idb = {
   del: key => idb.run('readwrite', s => s.delete(key)),
 };
 
-const readCursors = window.WaslaReadCursors.create();
 const chatRecovery = window.WaslaChatRecovery;
 const S = {
   me: null, meKeys: null, timers: new Map(), ctx: null, priv: null, contacts: [], contactInfo: new Map(),
-  chat: null, readUpTo: 0, readCursors, msgs: new Map(), win: new Map(), loaded: new Set(), byId: new Map(), peerPub: new Map(), shared: new Map(),
+  chat: null, msgs: new Map(), win: new Map(), loaded: new Set(), byId: new Map(), peerPub: new Map(), shared: new Map(),
   pinnedByPeer: new Map(), pinnedMsgByPeer: new Map(),
   typingUntil: 0, typingFrom: null, typingActive: false, typingStopTimer: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], connection: 'offline', historyBusy: new Set(), readBusy: new Set(), readAgain: new Set(), noMore: new Set(), chatOpenedAt: 0,
   feed: [], feedMore: true, feedBusy: false, feedLoaded: false, feedScope: 'all', feedSeq: 0, chatFilter: 'all', openComments: new Set(), profileUser: null, tab: 'chat',
@@ -994,12 +994,6 @@ function onEvent(d) {
     case 'edit': onEditEvent(d.msg); break;
     case 'deleted': onDeletedEvent(d.msg); break;
     case 'reaction': onReactionEvent(d); break;
-    case 'read':
-      if (d.by && d.upTo) {
-        const upTo = S.readCursors.advance(d.by, d.upTo);
-        if (d.by === S.chat) { S.readUpTo = upTo; paintTicks(); }
-      }
-      break;
     case 'timer': onTimerEvent(d); break;
     case 'gone': onGone(d); break;
     case 'pin': onPinEvent(d); break;
@@ -1211,7 +1205,6 @@ function openChat(peer) {
   clearCtx();
   stopTyping(true);
   S.chat = peer;
-  S.readUpTo = S.readCursors.get(peer);
   S.chatOpenedAt = Date.now();
   S.win.delete(peer);
   S.typingUntil = 0;
@@ -1240,7 +1233,6 @@ function openChat(peer) {
 function closeChat() {
   stopTyping(true);
   S.chat = null;
-  S.readUpTo = 0;
   saveRoute({ tab: 'chat' });
   $('#chatCol').classList.remove('open');
   renderContacts();
@@ -1262,10 +1254,6 @@ async function loadHistory(peer) {
     S.msgs.set(peer, merged);
     S.loaded.add(peer);
     if (r.timer !== undefined) S.timers.set(peer, r.timer);
-    if (r.readUpTo !== undefined) {
-      const upTo = S.readCursors.advance(peer, r.readUpTo);
-      if (S.chat === peer) S.readUpTo = upTo;
-    }
     S.pinnedByPeer.set(peer, r.pinned && r.pinned.id ? r.pinned.id : null);
     S.pinnedMsgByPeer.set(peer, r.pinned || null);
     if (S.chat === peer) setTimerUi();
@@ -1393,7 +1381,6 @@ function renderChatHead() {
   // مفيش متصل/غير متصل: السطر ده للكتابة ووصف البوت وبس.
   st.textContent = typing ? 'بيكتب...' : (info && info.isBot ? 'بوت وصلة' : '');
   st.classList.toggle('typing', typing);
-  st.classList.remove('online', 'offline');
   const note = $('#chatNote');
   if (note) {
     note.classList.remove('hidden');
@@ -1401,37 +1388,16 @@ function renderChatHead() {
   }
 }
 
-// علامة الرسالة: واحدة اتبعتت، اتنين اتقريت. السيرفر بيبعت القراية على السوكت، واللي متقري قبل كده بييجي مع الهيستوري.
-function isRead(m) { return !!(m && m.id && m.from === S.me && S.readUpTo && m.id <= S.readUpTo); }
+// علامة الرسالة: ✓ واحدة بس لرسايلي اللي اتبعتت. مفيش علامة قراية.
 function ticksFor(m) {
   if (m.failed) return { t: '!', c: 'fail' };
   if (!m.id) return { t: '◷', c: 'pending' };
   if (m.from !== S.me) return { t: '', c: '' };
-  return isRead(m) ? { t: '✓✓', c: 'read' } : { t: '✓', c: 'sent' };
+  return { t: '✓', c: 'sent' };
 }
 
 function msgSig(m) {
-  return [m.dec ? 'd' : 'p', m.failed ? 'f' : '', m.deleted ? 'x' : '', m.edited ? 'e' : '', m.photoUrl ? 'i' : '', m.replyTo ? 'r' + m.replyTo : '', m.fwdFrom ? 'F' + m.fwdFrom : '', isRead(m) ? 'R' : 's', (m.reactions || []).map(r => r.emoji + r.count + (r.mine ? 'y' : '')).join(',')].join('|');
-}
-// تحديث علامة القراية على الرسايل اللي في الشات من غير ما نعيد رسمه كله.
-function paintTicks() {
-  document.querySelectorAll('#msgs .row.mine[data-mid]').forEach(row => {
-    const m = S.byId.get(Number(row.dataset.mid));
-    if (!m) return;
-    const tk = ticksFor(m);
-    const meta = row.querySelector('.meta');
-    if (!meta) return;
-    let sp = row.querySelector('.tick');
-    if (!tk.t) { if (sp) sp.remove(); return; }
-    if (!sp) {
-      sp = el('span', { class: 'tick ' + tk.c });
-      const like = meta.querySelector('.like');
-      meta.insertBefore(sp, like || null);
-    }
-    sp.className = 'tick ' + tk.c;
-    sp.textContent = tk.t;
-    sp.setAttribute('aria-label', tk.c === 'read' ? 'اتقريت' : tk.c === 'sent' ? 'اتبعتت' : tk.c === 'fail' ? 'فشل الإرسال' : 'بتتبعت');
-  });
+  return [m.dec ? 'd' : 'p', m.failed ? 'f' : '', m.deleted ? 'x' : '', m.edited ? 'e' : '', m.photoUrl ? 'i' : '', m.replyTo ? 'r' + m.replyTo : '', m.fwdFrom ? 'F' + m.fwdFrom : '', (m.reactions || []).map(r => r.emoji + r.count + (r.mine ? 'y' : '')).join(',')].join('|');
 }
 function buildMsg(m) {
   if (m.kind === 'wallpaper') return wallpaperRow(m);
@@ -3915,6 +3881,9 @@ function wire() {
   $('#settingsBack').onclick = () => showTab(S.tab || 'chat');
   for (const button of $$('[data-theme-choice]')) {
     button.addEventListener('click', () => applyTheme(button.dataset.themeChoice));
+  }
+  for (const button of $$('[data-lang-choice]')) {
+    button.addEventListener('click', () => { if (window.WaslaLang) window.WaslaLang.set(button.dataset.langChoice); });
   }
   $('#logoutBtn').onclick = askLogout;
   $('#deleteAccountBtn').onclick = askDeleteAccount;

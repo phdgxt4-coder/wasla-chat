@@ -108,8 +108,7 @@ function mount(app, { db, requireUser, removeAccountData, sendTo }) {
   app.get(base + '/api/users', gate, (req, res) => {
     const q = String(req.query.q || '').trim().toLowerCase();
     const rows = db.all(
-      `SELECT u.id, u.username, u.name, u.email, u.created_at, u.title,
-              (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id = u.id) AS last_seen
+      `SELECT u.id, u.username, u.name, u.email, u.created_at, u.title
        FROM users u WHERE u.is_bot = 0 AND (? = '' OR lower(u.username) LIKE ?) ORDER BY u.id DESC LIMIT 200`,
       q, '%' + q + '%'
     );

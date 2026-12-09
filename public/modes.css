@@ -353,7 +353,6 @@ html[data-theme="gold"] .greet-play{border:1px solid rgba(26, 22, 16, 0.1);backg
 html[data-theme="gold"] .greet-play.on{box-shadow:0 16px 40px rgba(212, 175, 55, 0.45)}
 html[data-theme="gold"] .greet-time{color:#8E7F5F}
 html[data-theme="gold"] .tick.sent{color:#8E7F5F}
-html[data-theme="gold"] .tick.read{color:#D4AF37}
 html[data-theme="gold"] .tick.fail{color:#FF8A80}
 html[data-theme="gold"] .tick.pending{color:#8E7F5F}
 html[data-theme="gold"] body #msgs,html[data-theme="gold"] body #grpMsgs{background:#0D0B07!important}
@@ -369,7 +368,6 @@ html[data-theme="gold"] body .row.mine .bubble,html[data-theme="gold"] body #cha
 html[data-theme="gold"] body .row .bubble .meta,html[data-theme="gold"] body #chatCol .bubble .meta{color:#8E7F5F!important}
 html[data-theme="gold"] body .row.mine .bubble .meta,html[data-theme="gold"] body #chatCol .mine .bubble .meta{color:rgba(26, 20, 5, 0.78)!important}
 html[data-theme="gold"] body .row.mine .bubble .tick.sent,html[data-theme="gold"] body .row.mine .bubble .tick.pending{color:rgba(26, 20, 5, 0.6)!important}
-html[data-theme="gold"] body .row.mine .bubble .tick.read{color:#2F5D3A!important}
 html[data-theme="gold"] body .row.mine .bubble .like{color:rgba(246, 235, 208, 0.5)!important}
 html[data-theme="gold"] body .row.mine .bubble .like.on{color:#FF8A80!important}
 html[data-theme="gold"] body .row .bubble .quote,html[data-theme="gold"] body .row .bubble .gi-quote,html[data-theme="gold"] body #grpMsgs .gi-quote{border-inline-start:3px solid #E8C86A!important;background:rgba(26, 22, 16, 0.06)!important;color:#B8A67E!important}
@@ -806,7 +804,6 @@ html[data-theme="ocean"] .greet-play{border:1px solid rgba(18, 41, 74, 0.1);back
 html[data-theme="ocean"] .greet-play.on{box-shadow:0 16px 40px rgba(56, 189, 248, 0.45)}
 html[data-theme="ocean"] .greet-time{color:#7C97B9}
 html[data-theme="ocean"] .tick.sent{color:#7C97B9}
-html[data-theme="ocean"] .tick.read{color:#38BDF8}
 html[data-theme="ocean"] .tick.fail{color:#FF8A8A}
 html[data-theme="ocean"] .tick.pending{color:#7C97B9}
 html[data-theme="ocean"] body #msgs,html[data-theme="ocean"] body #grpMsgs{background:#0A1A2F!important}
@@ -822,7 +819,6 @@ html[data-theme="ocean"] body .row.mine .bubble,html[data-theme="ocean"] body #c
 html[data-theme="ocean"] body .row .bubble .meta,html[data-theme="ocean"] body #chatCol .bubble .meta{color:#7C97B9!important}
 html[data-theme="ocean"] body .row.mine .bubble .meta,html[data-theme="ocean"] body #chatCol .mine .bubble .meta{color:rgba(234, 243, 255, 0.62)!important}
 html[data-theme="ocean"] body .row.mine .bubble .tick.sent,html[data-theme="ocean"] body .row.mine .bubble .tick.pending{color:rgba(234, 243, 255, 0.55)!important}
-html[data-theme="ocean"] body .row.mine .bubble .tick.read{color:#38BDF8!important}
 html[data-theme="ocean"] body .row.mine .bubble .like{color:rgba(234, 243, 255, 0.5)!important}
 html[data-theme="ocean"] body .row.mine .bubble .like.on{color:#FF8A8A!important}
 html[data-theme="ocean"] body .row .bubble .quote,html[data-theme="ocean"] body .row .bubble .gi-quote,html[data-theme="ocean"] body #grpMsgs .gi-quote{border-inline-start:3px solid #8FD0F5!important;background:rgba(18, 41, 74, 0.06)!important;color:#9DB6D6!important}
@@ -1220,7 +1216,6 @@ html[data-theme="emerald"] .greet-play{border:1px solid rgba(255, 255, 255, 0.1)
 html[data-theme="emerald"] .greet-play.on{box-shadow:0 16px 40px rgba(15, 123, 79, 0.45)}
 html[data-theme="emerald"] .greet-time{color:#546A5F}
 html[data-theme="emerald"] .tick.sent{color:#546A5F}
-html[data-theme="emerald"] .tick.read{color:#0F7B4F}
 html[data-theme="emerald"] .tick.fail{color:#B3261E}
 html[data-theme="emerald"] .tick.pending{color:#546A5F}
 html[data-theme="emerald"] body #msgs,html[data-theme="emerald"] body #grpMsgs{background:#F1F7F3!important}
@@ -1236,7 +1231,6 @@ html[data-theme="emerald"] body .row.mine .bubble,html[data-theme="emerald"] bod
 html[data-theme="emerald"] body .row .bubble .meta,html[data-theme="emerald"] body #chatCol .bubble .meta{color:#546A5F!important}
 html[data-theme="emerald"] body .row.mine .bubble .meta,html[data-theme="emerald"] body #chatCol .mine .bubble .meta{color:rgba(16, 35, 26, 0.62)!important}
 html[data-theme="emerald"] body .row.mine .bubble .tick.sent,html[data-theme="emerald"] body .row.mine .bubble .tick.pending{color:rgba(16, 35, 26, 0.55)!important}
-html[data-theme="emerald"] body .row.mine .bubble .tick.read{color:#0F7B4F!important}
 html[data-theme="emerald"] body .row.mine .bubble .like{color:rgba(16, 35, 26, 0.5)!important}
 html[data-theme="emerald"] body .row.mine .bubble .like.on{color:#B3261E!important}
 html[data-theme="emerald"] body .row .bubble .quote,html[data-theme="emerald"] body .row .bubble .gi-quote,html[data-theme="emerald"] body #grpMsgs .gi-quote{border-inline-start:3px solid #0F7B4F!important;background:rgba(255, 255, 255, 0.06)!important;color:#4C6358!important}
@@ -1634,7 +1628,6 @@ html[data-theme="rose"] .greet-play{border:1px solid rgba(255, 255, 255, 0.1);ba
 html[data-theme="rose"] .greet-play.on{box-shadow:0 16px 40px rgba(217, 72, 95, 0.45)}
 html[data-theme="rose"] .greet-time{color:#856063}
 html[data-theme="rose"] .tick.sent{color:#856063}
-html[data-theme="rose"] .tick.read{color:#B0243C}
 html[data-theme="rose"] .tick.fail{color:#B3261E}
 html[data-theme="rose"] .tick.pending{color:#856063}
 html[data-theme="rose"] body #msgs,html[data-theme="rose"] body #grpMsgs{background:#FFF4F2!important}
@@ -1650,7 +1643,6 @@ html[data-theme="rose"] body .row.mine .bubble,html[data-theme="rose"] body #cha
 html[data-theme="rose"] body .row .bubble .meta,html[data-theme="rose"] body #chatCol .bubble .meta{color:#856063!important}
 html[data-theme="rose"] body .row.mine .bubble .meta,html[data-theme="rose"] body #chatCol .mine .bubble .meta{color:rgba(43, 22, 24, 0.62)!important}
 html[data-theme="rose"] body .row.mine .bubble .tick.sent,html[data-theme="rose"] body .row.mine .bubble .tick.pending{color:rgba(43, 22, 24, 0.55)!important}
-html[data-theme="rose"] body .row.mine .bubble .tick.read{color:#B0243C!important}
 html[data-theme="rose"] body .row.mine .bubble .like{color:rgba(43, 22, 24, 0.5)!important}
 html[data-theme="rose"] body .row.mine .bubble .like.on{color:#B3261E!important}
 html[data-theme="rose"] body .row .bubble .quote,html[data-theme="rose"] body .row .bubble .gi-quote,html[data-theme="rose"] body #grpMsgs .gi-quote{border-inline-start:3px solid #B0243C!important;background:rgba(255, 255, 255, 0.06)!important;color:#7A5457!important}
@@ -1738,7 +1730,6 @@ html[data-theme="gold"] body .row.mine .bubble .txt,html[data-theme="gold"] body
 html[data-theme="gold"] body .row.mine .bubble .meta,html[data-theme="gold"] body .row.mine .bubble .meta .time{color:rgba(26, 20, 5, .78)!important}
 html[data-theme="gold"] body .row.mine .bubble .tick,html[data-theme="gold"] body .row.mine .bubble .like,html[data-theme="gold"] body .row.mine .bubble .like .n{color:rgba(26, 20, 5, .5)!important}
 html[data-theme="gold"] body .row.mine .bubble .tick.sent,html[data-theme="gold"] body .row.mine .bubble .tick.pending{color:rgba(26, 20, 5, .78)!important}
-html[data-theme="gold"] body .row.mine .bubble .tick.read{color:#1A1405!important}
 html[data-theme="gold"] body .row.mine .bubble .tick.fail{color:#FF8A80!important}
 html[data-theme="gold"] body .row.theirs .bubble,html[data-theme="gold"] body #chatCol .row.theirs .bubble,html[data-theme="gold"] body #grpMsgs .row.theirs .bubble{background:#1A1610!important;border:1px solid #3A3120!important;color:#F6EBD0!important}
 html[data-theme="gold"] body .row.theirs .bubble .txt{color:#F6EBD0!important}
@@ -1752,7 +1743,6 @@ html[data-theme="ocean"] body .row.mine .bubble .txt,html[data-theme="ocean"] bo
 html[data-theme="ocean"] body .row.mine .bubble .meta,html[data-theme="ocean"] body .row.mine .bubble .meta .time{color:rgba(4, 32, 47, .62)!important}
 html[data-theme="ocean"] body .row.mine .bubble .tick,html[data-theme="ocean"] body .row.mine .bubble .like,html[data-theme="ocean"] body .row.mine .bubble .like .n{color:rgba(4, 32, 47, .5)!important}
 html[data-theme="ocean"] body .row.mine .bubble .tick.sent,html[data-theme="ocean"] body .row.mine .bubble .tick.pending{color:rgba(4, 32, 47, .78)!important}
-html[data-theme="ocean"] body .row.mine .bubble .tick.read{color:#04202F!important}
 html[data-theme="ocean"] body .row.mine .bubble .tick.fail{color:#FF8A8A!important}
 html[data-theme="ocean"] body .row.theirs .bubble,html[data-theme="ocean"] body #chatCol .row.theirs .bubble,html[data-theme="ocean"] body #grpMsgs .row.theirs .bubble{background:#12294A!important;border:1px solid #1F3C66!important;color:#EAF3FF!important}
 html[data-theme="ocean"] body .row.theirs .bubble .txt{color:#EAF3FF!important}
@@ -1766,7 +1756,6 @@ html[data-theme="emerald"] body .row.mine .bubble .txt,html[data-theme="emerald"
 html[data-theme="emerald"] body .row.mine .bubble .meta,html[data-theme="emerald"] body .row.mine .bubble .meta .time{color:rgba(255, 255, 255, .62)!important}
 html[data-theme="emerald"] body .row.mine .bubble .tick,html[data-theme="emerald"] body .row.mine .bubble .like,html[data-theme="emerald"] body .row.mine .bubble .like .n{color:rgba(255, 255, 255, .5)!important}
 html[data-theme="emerald"] body .row.mine .bubble .tick.sent,html[data-theme="emerald"] body .row.mine .bubble .tick.pending{color:rgba(255, 255, 255, .78)!important}
-html[data-theme="emerald"] body .row.mine .bubble .tick.read{color:#FFFFFF!important}
 html[data-theme="emerald"] body .row.mine .bubble .tick.fail{color:#B3261E!important}
 html[data-theme="emerald"] body .row.theirs .bubble,html[data-theme="emerald"] body #chatCol .row.theirs .bubble,html[data-theme="emerald"] body #grpMsgs .row.theirs .bubble{background:#FFFFFF!important;border:1px solid #D3E4DA!important;color:#10231A!important}
 html[data-theme="emerald"] body .row.theirs .bubble .txt{color:#10231A!important}
@@ -1780,7 +1769,6 @@ html[data-theme="rose"] body .row.mine .bubble .txt,html[data-theme="rose"] body
 html[data-theme="rose"] body .row.mine .bubble .meta,html[data-theme="rose"] body .row.mine .bubble .meta .time{color:rgba(255, 255, 255, .62)!important}
 html[data-theme="rose"] body .row.mine .bubble .tick,html[data-theme="rose"] body .row.mine .bubble .like,html[data-theme="rose"] body .row.mine .bubble .like .n{color:rgba(255, 255, 255, .5)!important}
 html[data-theme="rose"] body .row.mine .bubble .tick.sent,html[data-theme="rose"] body .row.mine .bubble .tick.pending{color:rgba(255, 255, 255, .78)!important}
-html[data-theme="rose"] body .row.mine .bubble .tick.read{color:#FFFFFF!important}
 html[data-theme="rose"] body .row.mine .bubble .tick.fail{color:#B3261E!important}
 html[data-theme="rose"] body .row.theirs .bubble,html[data-theme="rose"] body #chatCol .row.theirs .bubble,html[data-theme="rose"] body #grpMsgs .row.theirs .bubble{background:#FFFFFF!important;border:1px solid #F2D6D6!important;color:#2B1618!important}
 html[data-theme="rose"] body .row.theirs .bubble .txt{color:#2B1618!important}

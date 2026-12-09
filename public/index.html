@@ -14,6 +14,7 @@
 <meta name="apple-mobile-web-app-title" content="وصلة">
 <script src="/pwa.js" defer></script>
 <script src="/theme.js"></script>
+<script src="/lang.js"></script>
 <link rel="preload" href="/fonts/cairo-arabic-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/cairo-arabic-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/cairo-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -198,8 +199,6 @@ img.avatar{display:block;object-fit:cover}
 .h-text b{font-size:1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #peerState{color:var(--accent);font-size:.82rem}
 #peerState.typing{color:var(--accent)}
-#peerState.online{color:var(--accent)}
-#peerState.offline{color:var(--muted)}
 .timer-wrap{position:relative;margin-inline-start:auto;flex:none}
 .timer-btn.on{color:var(--accent);border-color:rgba(45,212,191,.55)}
 .timer-menu{position:absolute;top:calc(100% + 6px);inset-inline-end:0;z-index:30;width:220px;padding:6px;border-radius:16px;background:var(--card);border:1px solid var(--line);box-shadow:0 12px 30px rgba(0,0,0,.35)}
@@ -921,7 +920,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
     <div class="set">
       <header class="set-head">
         <button id="settingsBack" class="set-back" type="button" aria-label="ارجع"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
-        <h2>الإعدادات</h2>
+        <h2 data-i18n="settings.title">الإعدادات</h2>
       </header>
       <div class="set-user">
         <div id="setAv" class="set-av" aria-hidden="true"></div>
@@ -953,12 +952,12 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
         <details class="set-row" id="themeSettings">
           <summary class="set-sum">
             <span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l-1.42-1.42m11.3-11.3 1.42-1.42"/></svg></span>
-            <span class="set-t">المظهر</span>
+            <span class="set-t" data-i18n="settings.appearance">المظهر</span>
             <small id="themeCurrent" class="theme-current" aria-live="polite">فاتح</small>
             <svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
           </summary>
           <div class="set-body">
-            <p class="muted theme-note">اختار الألوان اللي تريح عينك. اختيارك بيتحفظ على الجهاز ده.</p>
+            <p class="muted theme-note" data-i18n="settings.themeNote">اختار الألوان اللي تريح عينك. اختيارك بيتحفظ على الجهاز ده.</p>
             <div class="theme-choice" role="group" aria-label="اختيار مظهر وصلة">
               <button id="themeLight" class="theme-mode" type="button" data-theme-choice="light" aria-pressed="true">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l-1.42 1.42m11.3-11.3 1.42-1.42"/></svg>
@@ -984,6 +983,21 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 4.6-7 9-7 9Z"/></svg>
                 <span>ورد</span>
               </button>
+            </div>
+          </div>
+        </details>
+        <details class="set-row" id="langSettings">
+          <summary class="set-sum">
+            <span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg></span>
+            <span class="set-t" data-i18n="settings.language">اللغة</span>
+            <small id="langCurrent" class="theme-current" aria-live="polite">العربي</small>
+            <svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+          </summary>
+          <div class="set-body">
+            <p class="muted theme-note" data-i18n="settings.languageNote">اختار لغة التطبيق. اختيارك بيتحفظ على الجهاز ده.</p>
+            <div class="theme-choice lang-choice" role="group" aria-label="اختيار لغة التطبيق">
+              <button id="langAr" class="theme-mode" type="button" data-lang-choice="ar" aria-pressed="true"><span>العربي</span></button>
+              <button id="langEn" class="theme-mode" type="button" data-lang-choice="en" aria-pressed="false"><span>English</span></button>
             </div>
           </div>
         </details>
@@ -1084,11 +1098,11 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
   </div>
 
   <nav class="tabbar" aria-label="التنقل">
-    <button type="button" data-tab="explore" title="استكشاف"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2.2 5.3-5.3 2.2 2.2-5.3z"/></svg><span>استكشاف</span></button>
-    <button type="button" data-tab="reels" title="ريلز"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg><span>ريلز</span></button>
-    <button type="button" id="newPostBtn" class="plus-btn" title="نشر"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>نشر</span></button>
-    <button type="button" data-tab="chat" class="on" title="الشات"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span>الشات</span></button>
-    <button type="button" data-tab="me" title="حسابي"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>أنا</span></button>
+    <button type="button" data-tab="explore" data-i18n-title="tab.explore" title="استكشاف"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2.2 5.3-5.3 2.2 2.2-5.3z"/></svg><span data-i18n="tab.explore">استكشاف</span></button>
+    <button type="button" data-tab="reels" data-i18n-title="tab.reels" title="ريلز"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg><span data-i18n="tab.reels">ريلز</span></button>
+    <button type="button" id="newPostBtn" class="plus-btn" data-i18n-title="tab.post" title="نشر"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="tab.post">نشر</span></button>
+    <button type="button" data-tab="chat" class="on" data-i18n-title="tab.chat" title="الشات"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span data-i18n="tab.chat">الشات</span></button>
+    <button type="button" data-tab="me" data-i18n-title="tab.me" title="حسابي"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span data-i18n="tab.me">أنا</span></button>
   </nav>
   <div id="fwdDlg" class="fwd-dlg hidden" role="dialog" aria-label="حوّل الرسالة">
     <div class="fwd-card glass">
@@ -1281,7 +1295,6 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 <script src="/push.js" defer></script>
 <link rel="stylesheet" href="/gate.css">
 <script src="/gate.js" defer></script>
-<script src="/read-cursors.js" defer></script>
 <script src="/chat-rows.js" defer></script>
 <script src="/chat-recovery.js" defer></script>
 <script src="/app.js" defer></script>

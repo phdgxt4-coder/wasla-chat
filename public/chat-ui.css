@@ -214,10 +214,9 @@ html body .chat-in.has-wp #msgs,html body .chat-in.has-wp .msgs{background:trans
 .wp-reset.on{border-color:var(--accent);color:var(--accent)}
 .gc-prev{margin:6px 0 10px}
 
-/* علامة الرسالة: واحدة اتبعتت، اتنين اتقريت. */
+/* علامة الرسالة: علامة واحدة بس للرسالة اللي بعتها (من غير علامات القراءة). */
 .tick{font-size:.78rem;line-height:1;letter-spacing:-.06em;direction:ltr;unicode-bidi:isolate;opacity:.85}
 .tick.sent{color:#94A3B8}
-.tick.read{color:#43ccb9;opacity:1}
 .tick.fail{color:#ff6b6b;opacity:1}
 .tick.pending{color:#94A3B8;opacity:.6}
 
@@ -244,7 +243,6 @@ html[data-theme] body .row .bubble .txt,html[data-theme] body #chatCol .bubble .
 html[data-theme] body .row .bubble .meta,html[data-theme] body #chatCol .bubble .meta{color:#8b8b8b!important;font-size:.68rem!important;gap:6px!important;justify-content:flex-end!important}
 html[data-theme] body .row.mine .bubble .meta,html[data-theme] body #chatCol .mine .bubble .meta{color:rgba(27,19,5,.62)!important}
 html[data-theme] body .row.mine .bubble .tick.sent,html[data-theme] body .row.mine .bubble .tick.pending{color:rgba(27,19,5,.55)!important}
-html[data-theme] body .row.mine .bubble .tick.read{color:#2f5d3a!important}
 html[data-theme] body .row.mine .bubble .like{color:rgba(27,19,5,.5)!important;background:none!important}
 html[data-theme] body .row.mine .bubble .like.on{color:#7a2e2e!important}
 html[data-theme] body .row .bubble .quote,html[data-theme] body .row .bubble .gi-quote,html[data-theme] body #grpMsgs .gi-quote{border:0!important;border-inline-start:3px solid #C6A15B!important;background:rgba(255,255,255,.055)!important;border-radius:10px!important;padding:6px 10px!important;margin-bottom:6px!important;font-size:.84rem!important;line-height:1.5!important;color:#cfcfcf!important}
