@@ -987,6 +987,11 @@ app.get('/uploads/:name', requireUser, (req, res) => {
     if (post) allowed = canViewPost(post.id, req.me.id);
   }
   if (!allowed) {
+    // صور الألبوم: الملف مربوط بالبوست في post_photos، فبنسمح بيه بنفس قواعد البوست.
+    const album = db.get('SELECT post_id FROM post_photos WHERE file = ? LIMIT 1', name);
+    if (album) allowed = canViewPost(album.post_id, req.me.id);
+  }
+  if (!allowed) {
     const story = db.get('SELECT s.user_id, s.audience, u.is_private FROM stories s JOIN users u ON u.id = s.user_id WHERE s.file = ? AND s.expires_at > ? LIMIT 1', name, Date.now());
     if (story) allowed = storyAudienceAllows(story.user_id, req.me.id, story.audience);
   }

@@ -1814,7 +1814,7 @@ function buildPost(p) {
     grid.style.cssText = 'display:grid;grid-template-columns:repeat(2,1fr);gap:4px;margin-top:8px';
     p.photos.forEach(function (ph) {
       const im = el('img', { src: ph.url, alt: '', loading: 'lazy', decoding: 'async' });
-      im.style.cssText = 'width:100%;height:100%;max-height:44vh;object-fit:cover;border-radius:10px;background:rgba(255,255,255,.06)';
+      im.style.cssText = 'width:100%;aspect-ratio:1/1;max-height:44vh;object-fit:cover;border-radius:10px;background:rgba(255,255,255,.06);display:block';
       grid.append(im);
     });
     card.append(grid);
