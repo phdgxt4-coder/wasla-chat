@@ -109,7 +109,6 @@ function openDatabase(file) {
       to_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       text TEXT NOT NULL,
       ts INTEGER NOT NULL,
-      status TEXT NOT NULL DEFAULT 'sent',
       cid TEXT,
       UNIQUE (from_id, cid)
     );
@@ -321,8 +320,15 @@ function openDatabase(file) {
   }
   // Read state is a per-chat cursor used only for the recipient's unread badge.
   // It is never sent to the sender or exposed as a per-message status.
+  // Older databases still carry the column. Drop it when it is there, but never let this
+  // cleanup stop the app from booting: a failed DROP must not crash the process.
   if (mHave.has('status')) {
-    db.exec('DROP INDEX IF EXISTS messages_to_status; ALTER TABLE messages DROP COLUMN status;');
+    try {
+      db.exec('DROP INDEX IF EXISTS messages_to_status');
+      db.exec('ALTER TABLE messages DROP COLUMN status');
+    } catch (e) {
+      console.warn('status column cleanup skipped:', (e && e.message) || e);
+    }
   }
   const sHave = new Set(all0(db, 'PRAGMA table_info(stories)').map(r => r.name));
   for (const [col, type] of Object.entries(STORY_COLUMNS)) {
