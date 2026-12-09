@@ -98,6 +98,9 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .nv[aria-current=page]{color:var(--acc)}
 .nv .pl{width:44px;height:30px;border-radius:12px;background:var(--acc);color:#04201c;display:grid;place-items:center}
 .nv .pl svg{width:20px;height:20px;stroke-width:3}
+.nv svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+/* تابلت: الريل بياخد عرض الشاشة كله بدل عمود 480px في النص، والخلفية المموّهة بتملا الباقي. */
+@media (min-width:761px){.app{max-width:none}.info{max-width:min(100%,620px)}}
 .bdg{position:absolute;top:-4px;inset-inline-start:calc(50% + 4px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--acc);color:#04201c;font-size:11px;font-weight:800;display:grid;place-items:center}
 .pill{position:absolute;top:calc(env(safe-area-inset-top,0px) + 60px);left:50%;transform:translateX(-50%);z-index:6;padding:5px 12px;border-radius:99px;background:rgba(4,32,28,.82);color:#dff7f2;font-size:11.5px;font-weight:700;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .3s;max-width:80%}
 .pill.show{opacity:.94}
@@ -122,7 +125,6 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
       <button class="tab" role="tab" data-t="fol" aria-selected="false">المتابَعون</button>
       <button class="tab" role="tab" data-t="all" aria-selected="true">لك</button>
     </div>
-    <button class="ibtn" id="back" aria-label="رجوع"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
   </div>
   <div class="feed" id="feed" tabindex="0" aria-label="تصفح الريلز"></div>
   <div class="scrim" id="scrim"></div>

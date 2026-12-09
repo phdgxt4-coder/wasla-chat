@@ -368,20 +368,25 @@ $("#mute").onclick=function(){
   $("#muteIc").innerHTML=m?'<path d="M11 5 6 9H3v6h3l5 4zM22 9l-6 6M16 9l6 6"/>':'<path d="M11 5 6 9H3v6h3l5 4zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/>';
   toast(m?"الصوت مكتوم":"الصوت شغّال");
 };
-$("#back").onclick=function(){location.href="/"};
 document.querySelectorAll(".tab").forEach(function(b){b.onclick=function(){
   tab=b.dataset.t;
   document.querySelectorAll(".tab").forEach(function(x){x.setAttribute("aria-selected",x===b)});
   WA.stop();paint([]);load(tab);
 };});
+// نفس شريط تابات التطبيق بالظبط (نفس الترتيب ونفس الأيقونات ونفس الأسماء)، بدل شريط الصفحة القديم.
 (function(){
-  var P={posts:'<path d="M4 5h16v14H4zM4 10h16"/>',chat:'<path d="M4 5h16v11H9l-5 4z"/>',new:'<path d="M12 5v14M5 12h14"/>',reels:'<path d="M5 4h14v16H5zM10 9l5 3-5 3z"/>',me:'<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/>'};
-  var L=[["posts","المنشورات"],["chat","الشات"],["new","منشور جديد"],["reels","ريلز"],["me","أنا"]];
+  var P={
+    explore:'<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2.2 5.3-5.3 2.2 2.2-5.3z"/>',
+    reels:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/>',
+    neu:'<path d="M12 5v14M5 12h14"/>',
+    chat:'<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
+    me:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'};
+  var L=[["explore","استكشاف","/?tab=explore"],["reels","ريلز",""],["neu","نشر","/?publish=1"],["chat","الشات","/?tab=chat"],["me","أنا","/?tab=me"]];
   $("#nav").innerHTML=L.map(function(x){
-    var k=x[0],ic='<svg viewBox="0 0 24 24">'+P[k]+'</svg>';
-    return '<button class="nv" data-k="'+k+'"'+(k==="reels"?' aria-current="page"':'')+' aria-label="'+x[1]+'">'+(k==="new"?'<span class="pl">'+ic+'</span>':ic+'<span>'+x[1]+'</span>')+'</button>';
+    var k=x[0],ic='<svg viewBox="0 0 24 24" aria-hidden="true">'+P[k]+'</svg>';
+    return '<button class="nv" data-k="'+k+'" data-href="'+x[2]+'"'+(k==="reels"?' aria-current="page"':'')+' aria-label="'+x[1]+'">'+(k==="neu"?'<span class="pl">'+ic+'</span>':ic+'<span>'+x[1]+'</span>')+'</button>';
   }).join("");
-  $("#nav").onclick=function(e){var b=e.target.closest(".nv");if(b&&b.dataset.k!=="reels")location.href="/"};
+  $("#nav").onclick=function(e){var b=e.target.closest(".nv");if(!b)return;var h=b.dataset.href;if(h)location.href=h};
 })();
 (function(){
   var st=document.createElement("style");
