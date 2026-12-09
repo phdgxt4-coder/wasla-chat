@@ -325,7 +325,9 @@ html[data-theme] body #app .tabbar .plus-btn:active svg{transform:scale(.9)}
   /* الشات: قايمة ثابتة العرض + حالة فاضية أحلى */
   html[data-theme] body #paneChat .side{width:clamp(300px,36%,400px);flex:none;border-inline-end:1px solid var(--m-line);background:rgba(255,255,255,.015)}
   html[data-theme] body #chatEmpty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
-  html[data-theme] body #chatEmpty::before{content:"";width:84px;height:84px;margin-bottom:14px;border-radius:28px;border:1px solid var(--m-accent-line);background:radial-gradient(circle at 30% 25%,rgba(82,217,196,.35),rgba(82,217,196,.06)),var(--m-track);box-shadow:0 14px 40px rgba(82,217,196,.12)}
+  html[data-theme] body #chatEmpty .ce-badge{content:"";width:84px;height:84px;margin-bottom:14px;border-radius:28px;border:1px solid var(--m-accent-line);background:radial-gradient(circle at 30% 25%,rgba(82,217,196,.35),rgba(82,217,196,.06)),var(--m-track);box-shadow:0 14px 40px rgba(82,217,196,.12)}
+  html[data-theme] body #chatEmpty .ce-badge{display:grid;place-items:center;color:var(--m-accent-line,#D4AF37)}
+  html[data-theme] body #chatEmpty .ce-badge svg{display:block}
   html[data-theme] body #chatEmpty h2{font-size:1.3rem}
 
   /* البروفايل: كارت متوسّط والغلاف بزوايا ناعمة */
