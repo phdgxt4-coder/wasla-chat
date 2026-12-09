@@ -150,6 +150,7 @@ function run({ db, dataDir, uploadDir, musicDir, mode, log }) {
     bytesTotal,
     bytesReferenced,
     freeBefore: freeBytes(uploadDir),
+    freeAfter: freeBytes(uploadDir),
   };
   try {
     fs.mkdirSync(dataDir, { recursive: true });
