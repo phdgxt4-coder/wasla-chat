@@ -1449,7 +1449,7 @@ function buildMsg(m) {
   if (m.deleted) {
     bubble.append(el('p', { class: 'txt gone-txt', text: mine ? 'مسحت الرسالة دي' : 'الرسالة دي اتمسحت' }));
   } else {
-    if (m.replyTo) bubble.append(el('div', { class: 'quote', text: snippetOf(S.byId.get(m.replyTo)) }));
+    if (m.replyTo) bubble.append(el('div', { class: 'quote jump', text: snippetOf(S.byId.get(m.replyTo)), title: 'اضغط عشان تروح للرسالة الأصلية', onclick: e => { e.stopPropagation(); jumpToMsg(m.replyTo); } }));
     if (m.fwdFrom) bubble.append(el('div', { class: 'fwd-tag', text: '↪ محوّلة من @' + m.fwdFrom }));
     if (m.kind === 'voice' && m.dec && m.dec.a) bubble.append(voicePlayer(m));
     else if (m.kind === 'photo' && m.dec && m.dec.p) bubble.append(photoView(m));
@@ -2692,7 +2692,7 @@ async function copyMsg(m) {
 }
 function setCtx(mode, m) {
   S.ctx = { mode, m };
-  $('#ctxText').textContent = mode === 'reply' ? 'رد على: ' + snippetOf(m) : 'بتعدّل الرسالة';
+  $('#ctxText').textContent = mode === 'reply' ? 'رد على: ' + snippetOf(m) : 'بتعدّل: ' + snippetOf(m);
   $('#ctxBar').classList.remove('hidden');
   const input = $('#msgInput');
   if (mode === 'edit') input.value = (m.dec && m.dec.t) || '';
@@ -2722,9 +2722,34 @@ async function editMessage(m, text) {
     renderMessages(false);
   } catch (e) { toast(errText(e)); }
 }
+function askConfirm(text, yesLabel) {
+  return new Promise(resolve => {
+    const dlg = $('#confDlg');
+    const yes = $('#confYes'), no = $('#confNo');
+    const done = v => {
+      dlg.classList.add('hidden');
+      yes.onclick = null; no.onclick = null; dlg.onclick = null;
+      resolve(v);
+    };
+    $('#confText').textContent = text;
+    yes.textContent = yesLabel;
+    yes.onclick = () => done(true);
+    no.onclick = () => done(false);
+    dlg.onclick = e => { if (e.target === dlg) done(false); };
+    dlg.classList.remove('hidden');
+    no.focus();
+  });
+}
+function jumpToMsg(id) {
+  const node = rowForMsg(id);
+  if (!node) { toast('الرسالة الأصلية مش ظاهرة دلوقتي'); return; }
+  node.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center' });
+  node.classList.add('flash');
+  setTimeout(() => node.classList.remove('flash'), 1300);
+}
 async function deleteMessage(m) {
   if (!m.id || m.deleted) return;
-  if (!window.confirm('تمسح الرسالة دي عند الكل؟')) return;
+  if (!(await askConfirm('تمسح الرسالة دي عند الكل؟', 'امسح عند الكل'))) return;
   try {
     await api('DELETE', '/api/messages/' + m.id);
     markDeleted(m);
@@ -2733,7 +2758,7 @@ async function deleteMessage(m) {
 }
 async function hideMessage(m) {
   if (!m.id) return;
-  if (!window.confirm('تمسح الرسالة دي عندك بس؟ الطرف التاني هيفضل شايفها.')) return;
+  if (!(await askConfirm('تمسح الرسالة دي عندك بس؟ الطرف التاني هيفضل شايفها.', 'امسح عندي'))) return;
   try {
     await api('POST', '/api/messages/' + m.id + '/hide');
     S.byId.delete(m.id);

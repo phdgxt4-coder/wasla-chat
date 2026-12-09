@@ -1415,3 +1415,10 @@ html[data-theme="rose"] body .composer { background: var(--card) !important; }
 /* زرار تسجيل صوت للمنشور: شكل واضح وهو شغال */
 #cpRecBtn.rec,#pubRecBtn.rec{background:#7f1d1d;color:#fff;border-color:#7f1d1d}
 #cpRecState{cursor:pointer}
+
+/* Chat actions: tap a quoted reply to jump to it, and the in-app confirm for delete/hide. */
+#msgs .quote.jump { cursor: pointer; }
+#msgs .row.flash .bubble { box-shadow: 0 0 0 2px rgba(226, 189, 117, .85); transition: box-shadow .3s; }
+.conf-text { margin: 0 0 14px; font-size: 1rem; line-height: 1.6; }
+.conf-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.conf-yes { border: 0; border-radius: 999px; padding: 9px 16px; background: #c0392b; color: #fff; font: inherit; cursor: pointer; }
