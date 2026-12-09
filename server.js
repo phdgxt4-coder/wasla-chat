@@ -3214,6 +3214,13 @@ const heartbeat = setInterval(() => {
 // ---------- start ----------
 const ready = ensureBot().catch(e => log('bot setup failed', e.message));
 seedGitMusic();
+// One-off maintenance for the demo media that ships in music/ (see scripts/demo-media-audit.js).
+// Runs only when DEMO_MEDIA_TASK is set to "audit" or "purge"; it never touches user uploads.
+const demoTask = String(process.env.DEMO_MEDIA_TASK || '').trim();
+if (demoTask === 'audit' || demoTask === 'purge') {
+  try { require('./scripts/demo-media-audit').run({ db, dataDir: DATA_DIR, uploadDir: UPLOAD_ABS, mode: demoTask, log }); }
+  catch (e) { log('demo media task failed:', e.message); }
+}
 
 function start() {
   const started = () => {
