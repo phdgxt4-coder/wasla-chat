@@ -2606,11 +2606,11 @@ app.get('/api/explore/search', requireUser, (req, res) => {
        (SELECT COUNT(*) FROM follows f WHERE f.followee_id = u.id) AS followers,
        (SELECT COUNT(*) FROM follows f2 WHERE f2.follower_id = ? AND f2.followee_id = u.id) AS followed
      FROM users u
-     WHERE u.is_bot = 0 AND u.username <> 'deleted-account' AND u.id != ?
+     WHERE u.is_bot = 0 AND u.username <> 'deleted-account'
        AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
        AND (u.username LIKE ? ESCAPE '\\' OR u.name LIKE ? ESCAPE '\\')
      ORDER BY (u.username LIKE ? ESCAPE '\\') DESC, (u.username = ? COLLATE NOCASE) DESC, followers DESC
-     LIMIT 20`, req.me.id, req.me.id, req.me.id, req.me.id, like, like, prefix, q
+     LIMIT 20`, req.me.id, req.me.id, req.me.id, like, like, prefix, q
   ).filter(r => !hidden.users.has(r.id)) : [];
 
   let posts = [];
