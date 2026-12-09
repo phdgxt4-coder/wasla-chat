@@ -190,31 +190,13 @@ function requireUser(req, res, next) {
   next();
 }
 
-// ---------- presence and sockets ----------
+// ---------- sockets ----------
 const sockets = new Map(); // userId -> Set<WebSocket>
 function sendTo(userId, payload) {
   const set = sockets.get(userId);
   if (!set) return;
   const data = JSON.stringify(payload);
   for (const ws of set) if (ws.readyState === WebSocket.OPEN) ws.send(data);
-}
-// Presence is ephemeral: it lives only in this process and is shared with approved contacts.
-function contactIdsOf(userId) {
-  return db.all('SELECT contact_id AS id FROM contacts WHERE user_id = ?', userId).map(r => r.id);
-}
-function presenceSnapshot(userId) {
-  const online = new Set();
-  for (const id of contactIdsOf(userId)) if (sockets.has(id)) online.add(id);
-  return [...online].map(id => db.get('SELECT username FROM users WHERE id = ?', id)?.username).filter(Boolean);
-}
-function broadcastPresence(userId, online) {
-  const row = db.get('SELECT username FROM users WHERE id = ?', userId);
-  if (!row) return;
-  for (const targetId of contactIdsOf(userId)) {
-    if (isContact(targetId, userId) && !isBlockedEither(targetId, userId)) {
-      sendTo(targetId, { type: 'presence', user: row.username, online: !!online });
-    }
-  }
 }
 // ---------- messages ----------
 const MSG_SQL = `SELECT m.id, m.cid, m.text, m.ts, m.kind, m.file, m.enc, m.from_id, m.to_id, m.reply_to, m.edited_at, m.deleted_at, m.expires_at, m.fwd_from, f.username AS from_u, t.username AS to_u, fu.username AS fwd_u,
@@ -2969,8 +2951,8 @@ wss.on('connection', (ws, req, me) => {
   if (!set) { set = new Set(); sockets.set(me.id, set); }
   set.add(ws);
 
-  ws.send(JSON.stringify({ type: 'hello', me: { username: me.username, name: me.name }, online: presenceSnapshot(me.id) }));
-  if (set.size === 1) broadcastPresence(me.id, true);
+  // الخصوصية: مفيش أي حالة اتصال بتتبعت. الهاي بيقول مين انت وبس.
+  ws.send(JSON.stringify({ type: 'hello', me: { username: me.username, name: me.name } }));
 
   ws.on('pong', () => { ws.alive = true; });
   ws.on('message', raw => {
@@ -3077,10 +3059,7 @@ wss.on('connection', (ws, req, me) => {
     const s = sockets.get(me.id);
     if (s) {
       s.delete(ws);
-      if (s.size === 0) {
-        sockets.delete(me.id);
-        broadcastPresence(me.id, false);
-      }
+      if (s.size === 0) sockets.delete(me.id);
     }
   });
   ws.on('error', () => { /* closed by client; close handler does cleanup */ });

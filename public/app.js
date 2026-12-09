@@ -343,7 +343,7 @@ const S = {
   me: null, meKeys: null, timers: new Map(), ctx: null, priv: null, contacts: [], contactInfo: new Map(),
   chat: null, readUpTo: 0, readCursors, msgs: new Map(), win: new Map(), loaded: new Set(), byId: new Map(), peerPub: new Map(), shared: new Map(),
   pinnedByPeer: new Map(), pinnedMsgByPeer: new Map(),
-  typingUntil: 0, typingFrom: null, typingActive: false, typingStopTimer: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], online: new Set(), connection: 'offline', historyBusy: new Set(), readBusy: new Set(), readAgain: new Set(), noMore: new Set(), chatOpenedAt: 0,
+  typingUntil: 0, typingFrom: null, typingActive: false, typingStopTimer: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], connection: 'offline', historyBusy: new Set(), readBusy: new Set(), readAgain: new Set(), noMore: new Set(), chatOpenedAt: 0,
   feed: [], feedMore: true, feedBusy: false, feedLoaded: false, feedScope: 'all', feedSeq: 0, chatFilter: 'all', openComments: new Set(), profileUser: null, tab: 'chat',
   storyGroups: [], storyTimer: null, storyUi: null, mode: 'login', resetStep: 1, recording: false, pendingDelete: false,
 };
@@ -949,7 +949,6 @@ function connect() {
     clearInterval(S.wsTimer);
     setConn(S.me ? (S.wasOnline ? 'reconnecting' : 'connecting') : 'offline');
     stopTyping(true);
-    S.online.clear();
     S.ws = null;
     if (!S.me) return;
     const wait = Math.min(15000, 500 * 2 ** S.wsRetry++);
@@ -960,7 +959,6 @@ function connect() {
 function stopSocket() {
   clearInterval(S.wsTimer);
   stopTyping(true);
-  S.online.clear();
   clearTimeout(S.wsReconnectTimer);
   const ws = S.ws;
   S.ws = null;
@@ -982,14 +980,8 @@ function setConn(state) {
 function onEvent(d) {
   switch (d.type) {
     case 'hello':
-      S.online = new Set(Array.isArray(d.online) ? d.online : []);
       renderContacts();
       if (S.chat) renderChatHead();
-      break;
-    case 'presence':
-      if (d.user) { d.online ? S.online.add(d.user) : S.online.delete(d.user); }
-      renderContacts();
-      if (S.chat === d.user) renderChatHead();
       break;
     case 'typing_start':
     case 'typing':
@@ -1398,11 +1390,10 @@ function renderChatHead() {
   const info = S.contactInfo.get(S.chat);
   const typing = Date.now() < S.typingUntil;
   const st = $('#peerState');
-  const online = !!(info && info.isBot) || S.online.has(S.chat);
-  st.textContent = typing ? 'بيكتب...' : (info && info.isBot ? 'بوت وصلة' : online ? 'متصل دلوقتي' : 'غير متصل');
+  // مفيش متصل/غير متصل: السطر ده للكتابة ووصف البوت وبس.
+  st.textContent = typing ? 'بيكتب...' : (info && info.isBot ? 'بوت وصلة' : '');
   st.classList.toggle('typing', typing);
-  st.classList.toggle('online', !typing && online);
-  st.classList.toggle('offline', !typing && !online && !(info && info.isBot));
+  st.classList.remove('online', 'offline');
   const note = $('#chatNote');
   if (note) {
     note.classList.remove('hidden');
