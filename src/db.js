@@ -131,6 +131,15 @@ function openDatabase(file) {
       created_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS posts_id ON posts(id);
+    -- صور البوست الواحد (لينك/ألبوم): ملف لكل صف، والبوست نفسه file فاضي.
+    CREATE TABLE IF NOT EXISTS post_photos (
+      post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+      n INTEGER NOT NULL,
+      file TEXT NOT NULL,
+      w INTEGER,
+      h INTEGER,
+      PRIMARY KEY (post_id, n)
+    );
     CREATE TABLE IF NOT EXISTS post_likes (
       post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

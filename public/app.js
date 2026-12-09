@@ -1808,6 +1808,17 @@ function buildPost(p) {
     const dims = p.photoW && p.photoH ? { width: String(p.photoW), height: String(p.photoH) } : {};
     card.append(el('img', Object.assign({ class: 'post-img', src: p.photo, alt: 'صورة من ' + name, loading: 'lazy', decoding: 'async' }, dims)));
   }
+  if (p.photos && p.photos.length) {
+    // ألبوم صور: شبكة عمودين، وكل صورة lazy فالصفحة مش بتزحم بتحميل 150 صورة مرة واحدة.
+    const grid = el('div', { class: 'post-photos' });
+    grid.style.cssText = 'display:grid;grid-template-columns:repeat(2,1fr);gap:4px;margin-top:8px';
+    p.photos.forEach(function (ph) {
+      const im = el('img', { src: ph.url, alt: '', loading: 'lazy', decoding: 'async' });
+      im.style.cssText = 'width:100%;height:100%;max-height:44vh;object-fit:cover;border-radius:10px;background:rgba(255,255,255,.06)';
+      grid.append(im);
+    });
+    card.append(grid);
+  }
   if (p.video) {
     // الكارت صورة مش مشغّل: صورة أول فريم فوق، والفيديو نفسه مستخبي لحد ما المستخدم يدوس.
     // البوستر: /api/poster/:id بيعمل تحويل لرابط كلاوديناري، والمتصفح بيجيبه منهم مباشرة (مفيش كاش عندنا).

@@ -167,7 +167,7 @@
     box.classList.remove('hidden');
   }
   function reset() {
-    state.img = null; state.vid = null; state.bg = 0;
+    state.img = null; state.imgs = []; state.vid = null; state.bg = 0;
     $('#pubText').value = ''; $('#pubImgFile').value = ''; $('#pubVidFile').value = '';
     $('#pubFile').textContent = ''; $('#pubCount').textContent = '0/500';
     paintImg(); paintVid(); paintMusic();
@@ -402,6 +402,22 @@
         var ra = await upload('/api/posts/audio?caption=' + encodeURIComponent(text) + '&dur=' + state.audioDur + musicQuery(), state.audio, state.audio.type || 'audio/webm', function (p) { btn.textContent = p + '%'; status('رفع الصوت ' + p + '%'); });
         await undoIfCancelled('post', ra);
         toast('التسجيل اتنشر');
+      } else if (state.imgs && state.imgs.length > 1) {
+        // ألبوم: كل صورة بتتصغّر في المتصفح الأول، وبتترفع لوحدها بالترتيب، والتقدم بيبان من أول صورة لآخر واحدة.
+        status('بنجهّز الصور…');
+        var st = await api('/api/posts/photos/start', { method: 'POST', body: {} });
+        var list = state.imgs.slice(0, 150), n = list.length;
+        for (var i = 0; i < n; i++) {
+          checkCancelled();
+          var one = window.WaslaMedia ? await window.WaslaMedia.prepareImage(list[i], { maxDimension: 1600, maxBytes: 250 * 1024 }) : list[i];
+          var paint = function (p) { var all = Math.round(((i + p / 100) / n) * 100); btn.textContent = all + '%'; status('بنرفع الصور ' + all + '% (' + (i + 1) + '/' + n + ')'); };
+          paint(0);
+          await upload('/api/posts/photos/part?batch=' + encodeURIComponent(st.batch), one, one.type || 'image/jpeg', paint);
+        }
+        status('بننشر الألبوم…');
+        var ra = await api('/api/posts/photos/finish', { method: 'POST', body: { batch: st.batch, caption: text } });
+        await undoIfCancelled('post', ra);
+        toast('الصور اتنشرت (' + n + ' صور)');
       } else if (state.img) {
         status('بنرفع الصورة…');
         var img = window.WaslaMedia ? await window.WaslaMedia.prepareImage(state.img) : state.img;
@@ -427,7 +443,8 @@
     } catch (e) {
       state.busy = false;
       if (e && e.aborted) { report('cancel', 0); status('الرفع اتلغى', 'bad'); btn.textContent = 'انشر'; btn.disabled = false; cancel.classList.add('hidden'); return; }
-      var m = e && e.message && e.message !== 'err' ? e.message : 'مش راضي ينشر دلوقتي، جرّب تاني';
+      var CODES = { storage_full: 'مساحة التخزين خلصت، مش هنقدر نرفع دلوقتي', post_too_large: 'الصور أكبر من الحد المسموح للبوست (40 ميجا)', too_many_photos: 'أقصى عدد صور في البوست 150', no_batch: 'الرفع اتقطع، جرّب تاني', too_large: 'الصورة الواحدة أكبر من المسموح' };
+      var m = e && e.message ? (CODES[e.message] || (e.message !== 'err' ? e.message : 'مش راضي ينشر دلوقتي، جرّب تاني')) : 'مش راضي ينشر دلوقتي، جرّب تاني';
       if (m === 'auth') return;
       report('error', 0, m);
       status(m, 'bad');
@@ -450,7 +467,12 @@
       bg.appendChild(b);
     }
     document.querySelectorAll('[data-pub-type]').forEach(function (b) { b.onclick = function () { setType(b.dataset.pubType); }; });
-    $('#pubImgFile').addEventListener('change', function (e) { state.img = e.target.files[0] || null; state.vid = null; paintVid(); paintImg(); $('#pubFile').textContent = state.img ? state.img.name : ''; });
+    $('#pubImgFile').addEventListener('change', function (e) {
+      // ألبوم: أكتر من صورة في اختيار واحد، وأول صورة هي اللي بتظهر في المعاينة الصغيرة.
+      state.imgs = Array.prototype.slice.call(e.target.files || []).slice(0, 150);
+      state.img = state.imgs[0] || null; state.vid = null; paintVid(); paintImg();
+      $('#pubFile').textContent = state.imgs.length > 1 ? state.imgs.length + ' صور' : (state.img ? state.img.name : '');
+    });
     $('#pubVidFile').addEventListener('change', function (e) { state.vid = e.target.files[0] || null; state.img = null; paintImg(); paintVid(); $('#pubFile').textContent = state.vid ? state.vid.name : ''; });
     $('#pubRm').onclick = function () { state.img = null; $('#pubImgFile').value = ''; $('#pubFile').textContent = ''; paintImg(); if (state.type === 'story') $('#pubBg').classList.remove('hidden'); };
     $('#pubVidRm').onclick = function () { state.vid = null; $('#pubVidFile').value = ''; $('#pubFile').textContent = ''; paintVid(); };

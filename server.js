@@ -1459,6 +1459,8 @@ const viewPost = (r, meId) => ({
   videoHost: r.video_host || null,
   // لينك تيك توك: الفيديو بيتعرض من مشغّل تيك توك الرسمي، مفيش ملف عندنا.
   tiktok: r.source_video_id ? { id: String(r.source_video_id), handle: r.source_handle || null } : null,
+  // ألبوم: كل صور البوست بالترتيب، والعميل بيحمّلها lazy.
+  photos: r.kind === 'photos' ? db.all('SELECT file, w, h FROM post_photos WHERE post_id = ? ORDER BY n', r.id).map(x => ({ url: photoUrl(x.file), w: x.w || null, h: x.h || null })) : [],
   id: r.id, kind: r.kind, body: r.body, photo: photoUrl(r.file), photoW: r.pw || null, photoH: r.ph || null, ts: r.created_at,
   author: { ...userBrief(r), following: isFollowing(meId, r.user_id) },
   likes: r.likes, liked: r.liked > 0, comments: r.comments, mine: r.user_id === meId,
@@ -1617,6 +1619,57 @@ app.post('/api/uploads/:token/cancel', requireUser, (req, res) => {
   const t = String(req.params.token || '').slice(0, 64);
   if (t) cancelledUploads.set(t, Date.now());
   res.json({ ok: true });
+});
+
+// ---------- ألبوم صور: رفع متسلسل بصورة واحدة في كل طلب، وسقف بايت للبوست كله ----------
+// السقف مقصود: الفوليوم 500 ميجا، فبوست واحد كبير ما ياكلش المساحة كلها.
+const POST_MAX_BYTES = Number(process.env.POST_MAX_BYTES) || 40 * 1024 * 1024;
+const FREE_RESERVE_BYTES = Number(process.env.FREE_RESERVE_BYTES) || 40 * 1024 * 1024;
+const PHOTOS_MAX = 150;
+function freeBytes(dir) { try { const st = fs.statfsSync(dir); return Number(st.bavail) * Number(st.bsize); } catch (e) { return null; } }
+const photoBatches = new Map(); // id -> { userId, bytes, files:[{file,w,h}], created }
+setInterval(() => { const cut = Date.now() - 60 * 60 * 1000; for (const [k, b] of photoBatches) if (b.created < cut) photoBatches.delete(k); }, 10 * 60 * 1000).unref();
+const photoBatch = (req) => { const id = String((req.body && req.body.batch) || req.query.batch || ''); const b = photoBatches.get(id); return b && b.userId === req.me.id ? { id, b } : null; };
+app.post('/api/posts/photos/start', requireUser, (req, res) => {
+  const free = freeBytes(DATA_DIR);
+  if (free !== null && free < FREE_RESERVE_BYTES) return res.status(507).json({ error: 'storage_full', free });
+  const key = 'up:' + req.me.id;
+  if (uploadByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const id = crypto.randomBytes(16).toString('hex');
+  photoBatches.set(id, { userId: req.me.id, bytes: 0, files: [], created: Date.now() });
+  res.json({ batch: id, cap: POST_MAX_BYTES, max: PHOTOS_MAX, free });
+});
+app.post('/api/posts/photos/part', requireUser, express.raw({ type: () => true, limit: uploads.MAX_BYTES }), (req, res) => {
+  const got = photoBatch(req);
+  if (!got) return res.status(404).json({ error: 'no_batch' });
+  const buf = req.body;
+  if (!Buffer.isBuffer(buf) || !buf.length) return res.status(400).json({ error: 'empty_file' });
+  if (got.b.files.length >= PHOTOS_MAX) return res.status(400).json({ error: 'too_many_photos', max: PHOTOS_MAX });
+  if (got.b.bytes + buf.length > POST_MAX_BYTES) return res.status(413).json({ error: 'post_too_large', cap: POST_MAX_BYTES });
+  const free = freeBytes(DATA_DIR);
+  if (free !== null && free - buf.length < FREE_RESERVE_BYTES) return res.status(507).json({ error: 'storage_full', free });
+  let saved;
+  try { saved = uploads.saveImage(UPLOAD_ABS, buf); } catch (e) { return uploadError(res, e); }
+  const dims = uploads.imageSize(buf, saved.ext) || { w: null, h: null };
+  got.b.files.push({ file: saved.name, w: dims.w, h: dims.h });
+  got.b.bytes += buf.length;
+  res.json({ ok: true, n: got.b.files.length, bytes: got.b.bytes, cap: POST_MAX_BYTES });
+});
+app.post('/api/posts/photos/finish', requireUser, (req, res) => {
+  const got = photoBatch(req);
+  if (!got) return res.status(404).json({ error: 'no_batch' });
+  if (!got.b.files.length) return res.status(400).json({ error: 'no_photos' });
+  const caption = cleanBody(String((req.body && req.body.caption) || ''), 200);
+  if (caption === null) return res.status(400).json({ error: 'bad_text' });
+  const key = 'up:' + req.me.id;
+  if (uploadByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const info = db.run("INSERT INTO posts (user_id, kind, body, file, created_at) VALUES (?, 'photos', ?, NULL, ?)", req.me.id, caption || '', Date.now());
+  const pid = Number(info.lastInsertRowid);
+  got.b.files.forEach((f, i) => db.run('INSERT INTO post_photos (post_id, n, file, w, h) VALUES (?, ?, ?, ?, ?)', pid, i, f.file, f.w, f.h));
+  photoBatches.delete(got.id);
+  uploadByUser.hit(key);
+  postTags.saveTags(db, pid, caption || '');
+  res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, pid), req.me.id) });
 });
 
 app.post('/api/posts/photo', requireUser, rawImage, (req, res) => {
