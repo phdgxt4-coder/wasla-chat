@@ -91,6 +91,9 @@ var io=new IntersectionObserver(function(es){
   es.forEach(function(e){if(e.isIntersecting&&e.intersectionRatio>=.6)setActive(+e.target.dataset.i)});
 },{root:feed,threshold:[.6]});
 function reel(i){return feed.querySelector('.reel[data-i="'+i+'"]')}
+// الضغط الطويل على الريل كان بيفتح قائمة المتصفح (حفظ الصورة/فتح في تاب جديد) فوق الفيديو،
+// وده بيبان كأن المشغّل باظ. بنمنع قائمة السياق على الريل نفسه بس، والباقي زي ما هو.
+feed.addEventListener('contextmenu',function(e){var t=e.target;if(t&&(t.tagName==='VIDEO'||(t.closest&&t.closest('.reel')))){e.preventDefault();return false}},false);
 function vid(i){var r=reel(i);return r&&r.querySelector("video:not(.bgv)")}
 function isMainVideo(t){return !!(t&&t.tagName==='VIDEO'&&!t.classList.contains('bgv'))}
 // الفيديو بيتعرض كامل جوه الشاشة: الطولي بيملا زي ما هو، والمربع/العرضي بيتحط كامل ورا خلفية مموّهة منه.
