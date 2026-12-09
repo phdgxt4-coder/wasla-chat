@@ -3360,7 +3360,6 @@ async function linkConfirm() {
 // ---------- navigation ----------
 // الشاشات اللي بتتفتح لوحدها فوق التطبيق (صفحة وسم، بروفايل حد تاني): أي تنقل بيقفلها.
 function closeOverlays() {
-  if (window.WaslaTags && window.WaslaTags.hide) window.WaslaTags.hide();
   const ps = document.getElementById('profScreen');
   if (ps && !ps.classList.contains('hidden')) {
     ps.classList.add('hidden');

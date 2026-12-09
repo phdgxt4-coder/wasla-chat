@@ -1243,47 +1243,6 @@ a.lnk { color: var(--accent, #176f63); text-decoration: underline; text-underlin
   overflow-wrap: anywhere; word-break: break-word; text-decoration: underline;
 }
 
-/* ---------- الهاشتاج والترند وصفحة الوسم ---------- */
-/* الوسم جوه نص المنشور: بيفتح صفحته، وشكله زي لينك */
-.tag-lnk {
-  display: inline; border: 0; background: transparent; padding: 0; margin: 0;
-  color: var(--accent); font: inherit; font-weight: 700; cursor: pointer;
-  overflow-wrap: anywhere; text-align: start;
-}
-.tag-lnk:hover, .tag-lnk:active { text-decoration: underline; }
-/* شرايح الترند في الاستكشاف */
-.tag-row { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0 8px; }
-.tag-chip {
-  display: inline-flex; align-items: baseline; gap: 6px; min-height: 40px;
-  padding: 8px 13px; border: 1px solid var(--line); border-radius: 14px;
-  background: var(--card); color: var(--ink); font: inherit; cursor: pointer;
-}
-.tag-chip b { font-size: .95rem; }
-.tag-chip small { color: var(--muted); font-size: .74rem; }
-.tag-chip:hover { border-color: var(--accent); }
-
-/* صفحة الوسم: شاشة لوحدها فوق الاستكشاف، والتاب بار بيفضل ظاهر تحتها */
-.tag-screen {
-  position: fixed; inset: 0; z-index: 120; display: flex; flex-direction: column;
-  background: var(--bg); color: var(--ink);
-  overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
-  padding-bottom: calc(72px + env(safe-area-inset-bottom));
-}
-.tag-bar {
-  position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px;
-  min-height: 56px; padding: 8px 12px; background: var(--bg);
-  border-bottom: 1px solid var(--line);
-}
-.tag-back {
-  width: 40px; height: 40px; flex: none; border-radius: 12px; border: 1px solid var(--line);
-  background: var(--card); color: var(--ink); font-size: 17px; line-height: 1;
-}
-.tag-head-txt { display: flex; flex-direction: column; min-width: 0; }
-.tag-title { font-size: 1.05rem; overflow-wrap: anywhere; }
-.tag-count { color: var(--muted); font-size: .78rem; }
-.tag-feed { width: min(100%, 720px); margin-inline: auto; padding: 12px 12px 8px; }
-.tag-foot { display: flex; justify-content: center; padding: 4px 12px 16px; }
-
 /* بروفايل حد تاني: شاشة لوحدها فوق التطبيق (قبل كده كانت من غير ستايل) */
 .prof-screen {
   position: fixed; inset: 0; z-index: 120; display: flex; flex-direction: column;
@@ -1301,17 +1260,17 @@ a.lnk { color: var(--accent, #176f63); text-decoration: underline; text-underlin
 #profHost { flex: 1; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
 
 /* الشاشتين دول بره البانلز، فبياخدوا ألوان الثيم الحالي بنفسهم (فاتح أو داكن) */
-.tag-screen .card, #profHost .card {
+#profHost .card {
   background: var(--card); border: 1px solid var(--line); color: var(--ink);
   box-shadow: var(--shadow-card);
 }
-.tag-screen .post-body, #profHost .post-body { color: var(--ink); }
-.tag-screen .post-head .avatar, #profHost .post-head .avatar { box-shadow: 0 0 0 3px var(--card), 0 0 0 4px var(--line); }
-.tag-screen .who small, #profHost .who small { color: var(--muted); }
-.tag-screen .linkish, #profHost .linkish { color: var(--accent); }
-.tag-screen .act, #profHost .act { border-color: var(--line); background: var(--bg2); color: var(--muted); }
-.tag-screen .actions, #profHost .actions { border-top: 1px solid var(--line); }
-.tag-screen .tag-back, .prof-bar button { border-color: var(--line); background: var(--card); color: var(--ink); }
+#profHost .post-body { color: var(--ink); }
+#profHost .post-head .avatar { box-shadow: 0 0 0 3px var(--card), 0 0 0 4px var(--line); }
+#profHost .who small { color: var(--muted); }
+#profHost .linkish { color: var(--accent); }
+#profHost .act { border-color: var(--line); background: var(--bg2); color: var(--muted); }
+#profHost .actions { border-top: 1px solid var(--line); }
+.prof-bar button { border-color: var(--line); background: var(--card); color: var(--ink); }
 #profHost .prof { background: var(--bg); }
 #profHost .prof-stats { background: var(--card); border: 1px solid var(--line); }
 #profHost .prof-txt b, #profHost .prof-display { color: var(--ink); }
