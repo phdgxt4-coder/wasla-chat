@@ -409,3 +409,6 @@ html[data-theme] body #app .tabbar .plus-btn:active svg{transform:scale(.9)}
 
 /* صف فلاتر الاستكشاف: خمس شيب مش بيسدوا عرض الموبايل، فبدل ما آخر واحدة تتقطع عند حرف الشاشة بيلتفوا على سطر تاني. */
 html[data-theme] body .ex-filters{flex-wrap:wrap;overflow:visible}
+
+/* دايلوج الجروب كان تحت شريط التابات (z 130) فالباك دروب مابيغطيهوش، والدايلوج ماكانش شكله مودال. رفعناه فوق الشل وكله، وسايبينه تحت بوابات الاسم (200). */
+html[data-theme] body .grp-dlg{z-index:160}
