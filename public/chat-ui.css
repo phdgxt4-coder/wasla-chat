@@ -177,6 +177,9 @@ html body .chat-in.has-wp #msgs,html body .chat-in.has-wp .msgs{background:trans
 /* رابط الدعوة كان سطر واحد طويل بيكسر حدود الشيت من الجهتين، وزر الخروج كان بلاصة صغيرة ملزوقة في الآخر. */
 #grpLinkOut{display:block;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:break-all;text-align:center;font-size:.8rem;line-height:1.5;direction:ltr;unicode-bidi:isolate;color:var(--muted)}
 #grpMembersBody .danger-btn{width:100%;margin:12px 0 6px}
+/* الوصف بيرجع رابط دعوة طويل، وكان بيطلع بره حدود الشيت من الجهتين. */
+#grpMembers .gi-desc{overflow-wrap:anywhere;word-break:break-word;max-width:100%;direction:ltr;unicode-bidi:isolate}
+#grpMembers .gi-head{padding-inline:18px;max-width:100%}
 #grpMembers #grpMembersBody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:14px 18px calc(20px + env(safe-area-inset-bottom))}
 
 .gi-badge.admin{color:#F1F5F9;background:var(--accent,#2C7A7B);border-color:transparent;font-weight:700}
