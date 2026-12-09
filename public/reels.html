@@ -63,20 +63,20 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .av .plus{position:absolute;bottom:-10px;left:50%;transform:translateX(-50%);width:22px;height:22px;border-radius:50%;background:var(--acc);color:#04201c;display:grid;place-items:center;transition:opacity .2s,transform .2s}
 .av .plus svg{width:14px;height:14px;stroke-width:3}
 .av.fol .plus{opacity:0;transform:translateX(-50%) scale(.4)}
-.info{position:absolute;inset-inline-start:14px;inset-inline-end:84px;bottom:calc(env(safe-area-inset-bottom,0px) + 74px);z-index:4;display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0;text-shadow:0 1px 8px rgba(0,0,0,.6)}
+.info{position:absolute;inset-inline-start:14px;inset-inline-end:84px;bottom:calc(env(safe-area-inset-bottom,0px) + 74px);z-index:4;display:flex;flex-direction:column;align-items:flex-start;gap:10px;min-width:0;text-shadow:0 1px 8px rgba(0,0,0,.6)}
 .who{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;font-weight:800;font-size:17px}
 .who .un{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fbtn{flex:none;white-space:nowrap;padding:3px 14px;border-radius:99px;border:1.5px solid #fff;font-size:13px;font-weight:600;text-shadow:none}
 .fbtn.on{border-color:var(--glass-b);background:var(--glass);color:var(--mute)}
-.cap{margin:0;padding-bottom:4px;max-width:100%;font-size:15px;line-height:1.7;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.cap{margin:0;padding:5px 9px;border-radius:12px;background:rgba(0,0,0,.34);max-width:100%;font-size:15px;line-height:1.7;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .cap .tags{unicode-bidi:isolate;white-space:normal}
 .cap .tagrun{unicode-bidi:isolate;display:inline}
 .cap.open{-webkit-line-clamp:unset;display:block}
-.capmore{display:none;margin:0;background:none;border:0;color:var(--acc);font:inherit;font-size:13px;font-weight:800;line-height:1.2;padding:0}
+.capmore{display:none;margin:2px 0 0;background:none;border:0;color:var(--acc);font:inherit;font-size:13px;font-weight:800;line-height:1.2;padding:0}
 .capmore.show{display:block}
 .empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:15px;padding:30px;text-align:center}
 .tags{color:var(--acc);font-weight:600}
-.music{display:flex;align-items:center;gap:8px;max-width:100%;min-width:0;margin-top:4px;padding-top:6px;font-size:13px;line-height:1.5;color:var(--mute)}
+.music{display:flex;align-items:center;gap:8px;max-width:100%;min-width:0;margin-top:10px;padding-top:9px;border-top:1px solid rgba(255,255,255,.18);font-size:13px;line-height:1.5;color:var(--mute)}
 .music svg{width:16px;height:16px}
 .music span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar{position:absolute;inset:auto 0 calc(env(safe-area-inset-bottom,0px) + 58px) 0;height:3px;background:rgba(255,255,255,.22);z-index:6}
