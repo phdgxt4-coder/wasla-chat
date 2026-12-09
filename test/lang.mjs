@@ -1,4 +1,4 @@
-// Language: English is offered in settings, the default follows the phone's language, a saved choice wins,
+// Language: Arabic is the only default (the product is Arabic only), a saved choice still wins,
 // and every translated label in the page has both an Arabic and an English entry.
 // lang.js runs in a small sandbox (no browser needed). Run: node test/lang.mjs
 import assert from 'node:assert/strict';
@@ -43,13 +43,13 @@ const ok = (c, l) => { console.log((c ? 'PASS ' : 'FAIL ') + l); if (!c) failure
 
 // Default from the phone's language.
 let s = sandbox('en-US');
-ok(s.lang.current() === 'en' && s.root.lang === 'en' && s.root.dir === 'ltr', 'English phone with nothing saved opens in English (left to right)');
+ok(s.lang.current() === 'ar' && s.root.lang === 'ar' && s.root.dir === 'rtl', 'English phone with nothing saved still opens in Arabic (right to left)');
 s = sandbox('ar-EG');
 ok(s.lang.current() === 'ar' && s.root.lang === 'ar' && s.root.dir === 'rtl', 'Arabic phone opens in Arabic (right to left)');
 s = sandbox('fr-FR');
 ok(s.lang.current() === 'ar', 'a phone in another language falls back to Arabic');
 s = sandbox('en-GB');
-ok(s.lang.tag() === 'en-GB', 'English dates use the English locale');
+ok(s.lang.tag() === 'ar-EG', 'dates stay Arabic on an English phone');
 
 // A saved choice wins over the phone.
 s = sandbox('en-US', 'ar');
@@ -57,7 +57,7 @@ ok(s.lang.current() === 'ar' && s.root.dir === 'rtl', 'a saved Arabic choice win
 s = sandbox('ar-EG', 'en');
 ok(s.lang.current() === 'en' && s.root.lang === 'en', 'a saved English choice wins over an Arabic phone');
 s = sandbox('ar-EG', 'xx');
-ok(s.lang.current() === 'ar', 'an unknown saved value is ignored and the phone decides');
+ok(s.lang.current() === 'ar', 'an unknown saved value is ignored and Arabic is used');
 
 // Switching in settings applies, saves, and updates the picker label.
 s = sandbox('ar-EG');
