@@ -140,6 +140,11 @@ const VOICE_MAX_BYTES = 300 * 1024;   // the server takes up to 400 KB per voice
 const VOICE_MAX_SEC = 60;
 
 let toastTimer = null;
+function hideToast() {
+  const t = $('#toast');
+  if (t) t.classList.remove('show');
+  clearTimeout(toastTimer);
+}
 function toast(msg) {
   if (!msg) return;
   const t = $('#toast');
@@ -3178,6 +3183,7 @@ async function pushAlbum(local, list, peer) {
     }
     wsSend(local.wire);
     local.failed = false;
+    hideToast();   // شريط "بنرفع الصور ٣/٣" يقف أول ما الالبوم يتبعت، مش يفضل فوق صندوق الكتابة
     // لو الـack ما رجعش (الشبكة قطعت والسوكت اتقفل)، نعلّم الرسالة فاشلة بدل ما تفضل معلقة،
     // والضغط عليها بيعيد إرسال نفس الـwire بنفس الـcid فمفيش رسالة مكررة.
     const sentCid = local.cid;
@@ -3186,6 +3192,8 @@ async function pushAlbum(local, list, peer) {
         local.failed = true;
         renderMessages(false);
         toast('الالبوم ما اتبعتش، اضغط عليه عشان تحاول تاني');
+        // السوكت لو كان قافل، الرسالة بترجع للطابور وبتتبعت لوحدها أول ما الاتصال يرجع (نفس الـcid).
+        try { if (!S.ws || S.ws.readyState !== 1) S.queue.push(JSON.stringify(local.wire)); } catch (e) { /* retry stays manual */ }
       }
     }, 12000);
   } catch (e) {
