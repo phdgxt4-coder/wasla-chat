@@ -30,6 +30,9 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       ]),
     ]);
     card.append(info);
+    // صاحب الحساب مش بيشوف زرار متابعة ولا إخفاء على صفه هو
+    const meName = (A().state && A().state.me) || '';
+    if (meName && p.username && p.username.toLowerCase() === String(meName).toLowerCase()) return card;
     const btn = el('button', { class: 'mini', type: 'button', text: p.following ? 'إلغاء' : (p.private ? 'طلب' : 'متابعة') });
     btn.onclick = async () => {
       btn.disabled = true;
