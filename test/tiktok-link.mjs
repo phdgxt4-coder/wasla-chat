@@ -68,6 +68,16 @@ try {
   const made = await call('POST', '/api/posts/tiktok', { id: resolved.data.id, handle: resolved.data.handle, url, caption: 'ريل من تيك توك' }, owner);
   ok(made.status === 201 && made.data && made.data.post && made.data.post.tiktok && made.data.post.tiktok.id === '7412345678901234567', 'the owner gets a post that renders as a tiktok player');
   ok(made.data && made.data.post && made.data.post.video === null, 'no downloaded file is stored for a tiktok link');
+
+  const pid = made.data && made.data.post && made.data.post.id;
+  const ownExplore = await call('GET', '/api/explore/feed?limit=20', undefined, owner);
+  ok(!!((ownExplore.data && ownExplore.data.posts) || []).find(p => p.id === pid), 'the author sees the tiktok reel in explore');
+
+  const otherExplore = await call('GET', '/api/explore/feed?limit=20', undefined, other);
+  ok(!!((otherExplore.data && otherExplore.data.posts) || []).find(p => p.id === pid), 'another account sees the tiktok reel in explore too');
+
+  const ownFeed = await call('GET', '/api/feed?limit=50', undefined, owner);
+  ok(!!((ownFeed.data && ownFeed.data.posts) || []).find(p => p.id === pid), 'and it shows in the home feed');
 } catch (e) {
   ok(false, 'threw: ' + (e && e.message));
 } finally {

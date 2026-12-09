@@ -367,7 +367,14 @@
     cancel.classList.remove('hidden');
     cancel.textContent = 'إلغاء';
     try {
-      if (state.type === 'reel') {
+      if (state.type !== 'story' && state.tt && state.tt.id && !state.img && !state.vid && !state.audio) {
+        // لينك تيك توك اتفك ومعاه معاينة: «انشر» الكبير بينشر الريل، مش يعدّي من غير حاجة.
+        status('بننشر لينك تيك توك…');
+        var rt = await api('/api/posts/tiktok', { method: 'POST', body: { id: state.tt.id, handle: state.tt.handle, url: state.tt.url, caption: text } });
+        await undoIfCancelled('post', rt);
+        if (state.ttReset) state.ttReset();
+        toast('الريل اتنشر في الاستكشاف');
+      } else if (state.type === 'reel') {
         if (!state.vid) throw new Error('اختار فيديو الأول');
         status('بنجهّز الفيديو…'); report('prep', 0);
         var prepared = window.WaslaMedia ? await window.WaslaMedia.prepareVideo(state.vid, { onProgress: function (p) { if (!state.cancelled) { status('ضغط الفيديو ' + p + '%'); report('prep', p); } } }) : state.vid;
@@ -403,6 +410,8 @@
         await undoIfCancelled('post', rp);
         toast('الصورة اتنشرت');
       } else {
+        var ttUrl = $('#pubTtUrl');
+        if (ttUrl && String(ttUrl.value || '').trim() && !state.tt) throw new Error('استنى لحد ما الفيديو يظهر في المعاينة');
         if (!text && !state.track) throw new Error('اكتب حاجة الأول');
         status('بننشر…');
         var pb = { body: text };
@@ -518,8 +527,13 @@
         var ta = $('#pubText');
         if (ta && ta.parentNode) { ta.parentNode.insertBefore(box, ta); ta.parentNode.insertBefore(msg, ta); ta.parentNode.insertBefore(prev, ta); }
         var got = null, timer = null, seq = 0;
+        // الزرار ميتفتحش غير لما المعاينة تكون جاهزة: لينك غلط = زرار مقفول، مش زرار بيتبعت وبيرفض.
+        function setGo(on) { go.disabled = !on; go.style.opacity = on ? '1' : '.45'; go.style.cursor = on ? 'pointer' : 'not-allowed'; }
+        state.tt = null;
+        setGo(false);
         function say(t) { if (!t) { msg.style.display = 'none'; msg.textContent = ''; return; } msg.textContent = t; msg.style.display = 'block'; }
-        function clearPrev() { got = null; prev.replaceChildren(); prev.style.display = 'none'; }
+        function clearPrev() { got = null; state.tt = null; setGo(false); prev.replaceChildren(); prev.style.display = 'none'; }
+        state.ttReset = function () { inp.value = ''; clearPrev(); say(''); };
         function showPreview(id) {
           var fr = document.createElement('iframe');
           fr.id = 'pubTtFrame';
@@ -533,6 +547,7 @@
           fr.style.cssText = 'width:100%;aspect-ratio:9/16;max-height:60vh;border:0;border-radius:14px;background:#000';
           prev.replaceChildren(fr);
           prev.style.display = 'block';
+          setGo(true);
         }
         function resolveNow() {
           var url = String(inp.value || '').trim();
@@ -545,6 +560,8 @@
             got = r && r.id ? { id: String(r.id), handle: r.handle || null } : null;
             if (!got) { say('مش لاقي فيديو في اللينك ده'); return; }
             say('');
+            // اللينك اللي اتفك بيتحفظ هنا، والزرار الكبير «انشر» بينشر بيه هو كمان.
+            state.tt = { id: got.id, handle: got.handle, url: url };
             showPreview(got.id);
           }).catch(function (e) {
             if (mine !== seq) return;

@@ -1444,7 +1444,8 @@ app.delete('/api/stories/:id', requireUser, (req, res) => {
 // Feed: public text posts and photo posts. Likes and comments on both.
 // بوست الفيديو اللي لينكه مش فيديو (ملف صوت اتحمّل بالغلط وقت الاستيراد) مايظهرش في أي قايمة.
 // مفيش حاجة بتتمسح: الصف بيفضل مكانه وبيظهر تاني أول ما اللينك يتصلح.
-const PLAYABLE_VIDEO = "(p.kind <> 'video' OR p.video_url LIKE '%.mp4' OR p.video_url LIKE '%.m4v' OR p.video_url LIKE '%.mov' OR p.video_url LIKE '%.webm')";
+// لينك تيك توك بيتخزن كـ kind='video' من غير ملف عندنا، فبيلعب من مشغل تيك توك نفسه.
+const PLAYABLE_VIDEO = "(p.kind <> 'video' OR p.video_host = 'tiktok' OR p.video_url LIKE '%.mp4' OR p.video_url LIKE '%.m4v' OR p.video_url LIKE '%.mov' OR p.video_url LIKE '%.webm')";
 const FEED_SQL = `SELECT p.id, p.user_id, p.kind, p.body, p.file, p.photo_w AS pw, p.photo_h AS ph, p.video_url, p.video_host, p.audio_dur AS adur, p.shares, p.created_at, u.username, u.name, u.avatar, p.music_start AS mstart, p.music_len AS mlen, p.source_handle, p.source_video_id,
   m.id AS mid, m.title AS mtitle, m.artist AS martist, m.lyrics AS mlyrics,
   (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id) AS likes,
@@ -2607,9 +2608,11 @@ function exploreScore(row, prof, hidden, now) {
 function exploreCandidates(meId, limit) {
   const hidden = exploreHidden(meId);
   const rows = db.all(`${FEED_SQL}
-    WHERE u.is_bot = 0 AND u.username <> 'deleted-account' AND p.kind <> 'video' AND p.video_url IS NULL AND COALESCE(p.surface, 'feed') <> 'reels' AND u.id != ?
+    WHERE u.is_bot = 0 AND u.username <> 'deleted-account' AND (p.kind <> 'video' OR p.video_host = 'tiktok') AND p.video_url IS NULL AND COALESCE(p.surface, 'feed') <> 'reels'
       AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
       AND (u.is_private = 0 OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))
+      -- صاحب البوست بيشوف ريل تيك توك اللي نشره في الاستكشاف، عشان يتأكد بنفسه إنه اتنشر.
+      AND (u.id != ? OR p.video_host = 'tiktok')
     ORDER BY p.id DESC LIMIT ?`, meId, meId, meId, meId, meId, limit);
   return rows.filter(r => !hidden.posts.has(r.id) && !hidden.users.has(r.user_id));
 }
