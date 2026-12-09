@@ -4,8 +4,10 @@
   // الدخولية في الفتح البارد بس: لو التطبيق كان مفتوح ورجع من قائمة التطبيقات (أو الصفحة اتعملها refresh)
   // مش بتتعاد. sessionStorage بتفضل مع الجلسة المفتوحة وبتمسح لما التطبيق يتقفل ويتفتح من جديد.
   var SEEN='wasla_intro_seen', force=/[?&]intro=1(&|$)/.test(location.search), seen=false;
+  // لينك دايركت على حاجة معيّنة (نشر، تاب، شات، بوست): مفيش وقت للدخولية، الشاشة تتشال أول ما التطبيق يبان.
+  var deep=/[?&](publish|tab|u|post)=/.test(location.search)&&!force;
   try{seen=sessionStorage.getItem(SEEN)==='1'}catch(_){}
-  var skip=seen&&!force;
+  var skip=(seen&&!force)||deep;
   try{if(!skip)sessionStorage.setItem(SEEN,'1')}catch(_){}
   var inn=document.getElementById('inner'),i,e;
   for(i=0;i<14;i++){e=document.createElement('i');e.className='star';
@@ -52,6 +54,7 @@
   function check(){
     if(done)return;
     if(vis('app')){try{localStorage.setItem('wasla_member','1')}catch(e){}}
+    if(deep){if(entryUp())close();return}
     if(!ready&&Date.now()-born<30000)return;
     if(!entryUp()&&Date.now()-born<30000)return;
     // شاشة الدخول هي الأصل: اللي عنده حساب يدخل على طول، واللي معندوش بيدوس "سجّل دلوقتي".
