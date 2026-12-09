@@ -34,6 +34,14 @@ function cleanCipher(v) {
   return s.length >= 1 && s.length <= 12000 && B64_RE.test(s) ? s : '';
 }
 
+// ألبوم الصور: مفتاح كل صورة (ومقاسها) جوه الرسالة المشفرة نفسها، فالنص أطول من رسالة عادية.
+// السقف 30000 حرف وده كفاية لـ150 صورة وبس؛ مش تخفيف لحدود الرسايل العادية.
+function cleanCipherAlbum(v) {
+  if (typeof v !== 'string') return '';
+  const s = v.trim();
+  return s.length >= 1 && s.length <= 30000 && B64_RE.test(s) ? s : '';
+}
+
 // Public key or wrapped key blob: a JSON string of at most 4000 characters.
 function cleanKeyJson(v) {
   if (typeof v !== 'string' || v.length > 4000) return '';

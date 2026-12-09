@@ -1093,6 +1093,7 @@ function onAck(d) {
   m.ts = d.msg.ts;
   m.from = d.msg.from; m.to = d.msg.to;
   m.voice = d.msg.voice || m.voice;
+  if (d.msg.photos) m.photos = d.msg.photos;
   m.failed = false;
   m.wire = null;
   S.byId.set(m.id, m);
@@ -1119,7 +1120,7 @@ async function loadContacts() {
   } catch (e) { /* offline: the list stays as it was */ }
 }
 
-const PREVIEW_LABEL = { photo: 'صورة', voice: 'رسالة صوتية', reel: 'فيديو' };
+const PREVIEW_LABEL = { photo: 'صورة', photos: 'صور', voice: 'رسالة صوتية', reel: 'فيديو' };
 // رسالة صورة بتيجي من السيرفر نصها معرّف ملف طويل (hex). ده مش كلام يظهر في القايمة.
 function isBareId(s) { return /^[0-9a-f]{16,}$/i.test(String(s || '').replace(/^\.\.\./, '').trim()); }
 // لينك لوحده مش معاينة: بدل ما القايمة توري عنوان طويل أو توكن، نكتب نوعه.
@@ -1402,7 +1403,8 @@ function ticksFor(m) {
 }
 
 function msgSig(m) {
-  return [m.dec ? 'd' : 'p', m.failed ? 'f' : '', m.deleted ? 'x' : '', m.edited ? 'e' : '', m.photoUrl ? 'i' : '', m.replyTo ? 'r' + m.replyTo : '', m.fwdFrom ? 'F' + m.fwdFrom : '', (m.reactions || []).map(r => r.emoji + r.count + (r.mine ? 'y' : '')).join(',')].join('|');
+  // عدد صور الألبوم جزء من التوقيع، وإلا الصف اللي اتبني والصورة لسه بترفع يفضل فاضي.
+  return [m.dec ? 'd' : 'p', m.failed ? 'f' : '', m.deleted ? 'x' : '', m.edited ? 'e' : '', m.photoUrl ? 'i' : '', 'A' + ((m.photos || []).length) + '/' + (m.dec && m.dec.ps ? m.dec.ps.length : 0), m.replyTo ? 'r' + m.replyTo : '', m.fwdFrom ? 'F' + m.fwdFrom : '', (m.reactions || []).map(r => r.emoji + r.count + (r.mine ? 'y' : '')).join(',')].join('|');
 }
 function buildMsg(m) {
   if (m.kind === 'wallpaper') return wallpaperRow(m);
@@ -1415,6 +1417,7 @@ function buildMsg(m) {
     if (m.fwdFrom) bubble.append(el('div', { class: 'fwd-tag', text: '↪ محوّلة من @' + m.fwdFrom }));
     if (m.kind === 'voice' && m.dec && m.dec.a) bubble.append(voicePlayer(m));
     else if (m.kind === 'photo' && m.dec && m.dec.p) bubble.append(photoView(m));
+    else if (m.kind === 'photos' && m.dec && m.dec.ps) bubble.append(photosView(m));
     else if (m.kind === 'reel' && m.dec && m.dec.r) bubble.append(reelCard(m));
     else bubble.append(el('p', { class: 'txt', rich: m.dec ? (m.dec.t || '') : '...' }));
   }
@@ -2649,6 +2652,7 @@ function snippetOf(m) {
   if (!m) return 'رسالة';
   if (m.deleted) return 'رسالة اتمسحت';
   if (m.kind === 'photo') return 'صورة';
+  if (m.kind === 'photos') return 'صور';
   if (m.kind === 'voice') return 'رسالة صوتية';
   if (m.kind === 'reel') return 'فيديو';
   const t = (m.dec && m.dec.t) || '';
@@ -3040,6 +3044,43 @@ async function loadPhoto(m, img) {
     img.src = m.photoUrl;
   } catch (e) { img.alt = 'الصورة مش بتفتح'; img.classList.add('broken'); }
 }
+// ---------- ألبوم صور في الشات ----------
+// كل صورة ليها مفتاحها، وبتتفك أول ما تبان في الشاشة بس، عشان 150 صورة ما يزحموش الجهاز مرة واحدة.
+const albumObserver = ('IntersectionObserver' in window)
+  ? new IntersectionObserver(function (entries) {
+    entries.forEach(function (en) { if (en.isIntersecting) { albumObserver.unobserve(en.target); if (en.target._albumLoad) en.target._albumLoad(); } });
+  }, { rootMargin: '400px' })
+  : null;
+function photosView(m) {
+  const urls = m.photos || [];
+  const wrap = el('div', { class: 'photo-album' });
+  wrap.style.cssText = 'display:grid;grid-template-columns:repeat(2,1fr);gap:4px;max-width:320px';
+  urls.forEach(function (u, i) {
+    const img = el('img', { class: 'photo', alt: 'صورة', loading: 'lazy', decoding: 'async' });
+    img.style.cssText = 'width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:10px;background:rgba(255,255,255,.06);display:block';
+    img._albumLoad = function () { loadAlbumPhoto(m, i, img); };
+    wrap.append(img);
+    if (albumObserver) albumObserver.observe(img); else img._albumLoad();
+  });
+  if (m.failed) { wrap.style.opacity = '.5'; wrap.title = 'الالبوم ما اتبعتش، اضغط عشان تحاول تاني'; wrap.onclick = function () { retryAlbum(m); }; }
+  return wrap;
+}
+async function loadAlbumPhoto(m, i, img) {
+  if (img.dataset.done) return;
+  img.dataset.done = '1';
+  try {
+    const url = (m.photos || [])[i];
+    const p = m.dec && m.dec.ps ? m.dec.ps[i] : null;
+    if (!url || !p) throw new Error('missing');
+    const r = await fetch(url, { credentials: 'same-origin' });
+    if (!r.ok) throw new Error('http');
+    const raw = new Uint8Array(await r.arrayBuffer());
+    const key = await crypto.subtle.importKey('raw', unb64(p.k), { name: 'AES-GCM' }, false, ['decrypt']);
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12) }, key, raw.slice(12));
+    img.src = URL.createObjectURL(new Blob([pt], { type: p.m || 'image/jpeg' }));
+  } catch (e) { img.alt = 'الصورة مش بتفتح'; img.classList.add('broken'); }
+}
+
 async function shrinkPhoto(file) {
   const bmp = await createImageBitmap(file);
   let max = 1600;
@@ -3089,6 +3130,79 @@ async function sendPhoto(file) {
     renderMessages(false);
     toast(e.nokey ? 'الشخص ده لسه مش جاهز للشات المشفر' : errText(e));
   }
+}
+
+// ألبوم في الشات: تذكرة بعدد الصور، وكل صورة بتتصغّر وتتشفر وتترفع لوحدها، والرسالة بتتبعت مرة واحدة في الآخر.
+// لو الرفع وقف في النص، مفيش رسالة اتبعتت أصلاً، وإعادة المحاولة بتكمل بنفس الـ cid فمفيش رسالة مكررة.
+async function sendPhotos(files) {
+  if (!S.chat || !S.priv) return;
+  const peer = S.chat;
+  const info = S.contactInfo.get(peer);
+  if (info && info.isBot) return toast('البوت مش بيشوف الصور');
+  const list = Array.prototype.slice.call(files || [], 0, 150);
+  if (!list.length) return;
+  if (list.length === 1) return sendPhoto(list[0]);
+  // لو الطرف التاني لسه معملش مفاتيح، نوقف قبل ما نرفع 150 صورة على الفاضي.
+  try { await sharedKey(peer); } catch (e) { return toast(e && e.nokey ? 'الشخص ده لسه مش جاهز للشات المشفر' : errText(e)); }
+  const cid = uid();
+  const replyTo = takeReplyId();
+  const local = { key: 'c' + cid, cid, from: S.me, to: peer, text: '', ts: Date.now(), kind: 'photos', enc: true, likes: 0, liked: false, mine: true, replyTo, dec: { t: '', ps: [] }, photos: [] };
+  local._src = list;
+  addMsg(peer, local);
+  renderMessages(true);
+  await pushAlbum(local, list, peer);
+}
+
+async function pushAlbum(local, list, peer) {
+  if (local._busy) return;
+  local._busy = true;
+  try {
+    if (!local.ticket) local.ticket = (await api('POST', '/api/photo/ticket', { n: list.length })).ticket;
+    for (let i = local.photos.length; i < list.length; i++) {
+      const blob = await shrinkPhoto(list[i]);
+      if (!blob) throw new Error('photo_big');
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes));
+      const raw = new Uint8Array(await crypto.subtle.exportKey('raw', key));
+      const up = await api('POST', '/api/photo?ticket=' + encodeURIComponent(local.ticket), new Blob([concat(iv, ct)]));
+      local.photos.push('/api/voice/' + up.name);
+      local.dec.ps.push({ k: b64(raw), m: 'image/jpeg' });
+      toast('بنرفع الصور ' + (i + 1) + '/' + list.length);
+      renderMessages(false);
+    }
+    if (!local.wire) {
+      local.text = await seal(peer, { t: '', ps: local.dec.ps });
+      local.wire = { type: 'message', to: peer, text: local.text, enc: 1, kind: 'photos', files: local.photos.map(function (u) { return String(u).split('/').pop(); }), cid: local.cid, replyTo: local.replyTo };
+    }
+    wsSend(local.wire);
+    local.failed = false;
+    // لو الـack ما رجعش (الشبكة قطعت والسوكت اتقفل)، نعلّم الرسالة فاشلة بدل ما تفضل معلقة،
+    // والضغط عليها بيعيد إرسال نفس الـwire بنفس الـcid فمفيش رسالة مكررة.
+    const sentCid = local.cid;
+    setTimeout(function () {
+      if (local.cid === sentCid && !local.id && !local.deleted) {
+        local.failed = true;
+        renderMessages(false);
+        toast('الالبوم ما اتبعتش، اضغط عليه عشان تحاول تاني');
+      }
+    }, 12000);
+  } catch (e) {
+    local.failed = true;
+    console.error('album failed', (e && (e.stack || e.message)) || String(e), e && e.status, e && e.data && e.data.error);
+    renderMessages(false);
+    toast(e && e.message === 'photo_big' ? 'فيه صورة كبيرة قوي، جرب صور أصغر' : errText(e));
+  } finally {
+    local._busy = false;
+  }
+}
+
+async function retryAlbum(m) {
+  if (m._busy || m.wire) { if (m.wire) { wsSend(m.wire); m.failed = false; renderMessages(false); } return; }
+  const list = m._src || [];
+  if (!list.length) return;
+  await pushAlbum(m, list, peerOf(m));
 }
 
 // ---------- account sheet ----------
@@ -4041,7 +4155,11 @@ function wire() {
   document.addEventListener('click', e => { if (!e.target.closest('.timer-wrap')) toggleTimerMenu(false); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleTimerMenu(false); });
   $('#attachBtn').addEventListener('click', openAttachSheet);
-  $('#chatPhoto').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) sendPhoto(f); });
+  $('#chatPhoto').addEventListener('change', e => {
+    const list = Array.prototype.slice.call(e.target.files || []);
+    e.target.value = '';
+    if (list.length > 1) sendPhotos(list); else if (list.length === 1) sendPhoto(list[0]);
+  });
   $('#ctxX').addEventListener('click', clearCtx);
   $('#privBtn').addEventListener('click', togglePrivacy);
   $('#pwGo').addEventListener('click', changePassword);

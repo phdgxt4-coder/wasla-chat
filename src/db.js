@@ -113,6 +113,13 @@ function openDatabase(file) {
       UNIQUE (from_id, cid)
     );
     CREATE INDEX IF NOT EXISTS messages_pair ON messages(from_id, to_id, id);
+    -- ألبوم صور في الشات: صف لكل صورة في الرسالة الواحدة (الأولى برضه في messages.file).
+    CREATE TABLE IF NOT EXISTS message_photos (
+      message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+      n INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      PRIMARY KEY (message_id, n)
+    );
     CREATE TABLE IF NOT EXISTS chat_reads (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       peer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

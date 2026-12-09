@@ -14,7 +14,7 @@ const { WebSocketServer, WebSocket } = require('ws');
 const { openDatabase } = require('./src/db');
 const { hashPassword, verifyPassword, newToken, tokenHash, makeLimiter } = require('./src/auth');
 const videoFormat = require('./src/video-format');
-const { cleanUsername, validUsername, validPassword, cleanName, cleanText, cleanBody, cleanCode, cleanEmail, cleanCipher, cleanKeyJson } = require('./src/validate');
+const { cleanUsername, validUsername, validPassword, cleanName, cleanText, cleanBody, cleanCode, cleanEmail, cleanCipher, cleanCipherAlbum, cleanKeyJson } = require('./src/validate');
 const uploads = require('./src/uploads');
 const mail = require('./src/mail');
 const accounts = require('./src/accounts');
@@ -203,7 +203,10 @@ const MSG_SQL = `SELECT m.id, m.cid, m.text, m.ts, m.kind, m.file, m.enc, m.from
 // A deleted message keeps its place in the chat as an empty tombstone (no text, no file, no reactions).
 const viewMsg = r => ({
   id: r.id, cid: r.cid, from: r.from_u, to: r.to_u, text: r.deleted_at ? '' : r.text, ts: r.ts,
-  kind: r.kind || 'text', voice: r.file && !r.deleted_at ? '/api/voice/' + r.file : null, enc: !!r.enc, likes: r.likes || 0,
+  kind: r.kind || 'text', voice: r.file && !r.deleted_at ? '/api/voice/' + r.file : null,
+  // ألبوم: كل صور الرسالة بالترتيب، وكل واحدة بتتفك بمفتاحها اللي جوه نص الرسالة المشفر.
+  photos: r.kind === 'photos' && !r.deleted_at ? db.all('SELECT name FROM message_photos WHERE message_id = ? ORDER BY n', r.id).map(x => '/api/voice/' + x.name) : null,
+  enc: !!r.enc, likes: r.likes || 0,
   replyTo: r.reply_to || null, edited: !!r.edited_at, deleted: !!r.deleted_at, expiresAt: r.expires_at || null, reactions: [],
   fwdFrom: r.deleted_at ? null : (r.fwd_u || null),
 });
@@ -2181,15 +2184,35 @@ app.post('/api/voice', requireUser, rawVoice, (req, res) => {
 // ---------- photos, edit, delete, reactions, disappearing messages, privacy, password change ----------
 const rawPhoto = express.raw({ type: () => true, limit: PHOTO_MAX });
 // Chat photos arrive already encrypted by the browser, so the server stores opaque bytes and only checks size and count.
+// ألبوم صور في الشات: تذكرة بعدد الصور، عشان 150 صورة تبقى عملية واحدة مش 150 عملية.
+// السقف مش مفتوح: ألبومين في الساعة كحد أقصى، و300 صورة في الساعة، والصورة الواحدة لسه عليها 40 في الساعة.
+const albumByUser = makeLimiter({ limit: 2, windowMs: 60 * 60 * 1000 });
+const albumPhotosByUser = makeLimiter({ limit: 300, windowMs: 60 * 60 * 1000 });
+const photoTickets = new Map();
+setInterval(() => { const cut = Date.now() - 30 * 60 * 1000; for (const [k, t] of photoTickets) if (t.created < cut) photoTickets.delete(k); }, 5 * 60 * 1000).unref();
+app.post('/api/photo/ticket', requireUser, (req, res) => {
+  const n = Math.floor(Number(req.body && req.body.n) || 0);
+  if (!(n >= 2 && n <= 150)) return res.status(400).json({ error: 'bad_count' });
+  if (albumByUser.blocked('al:' + req.me.id)) return res.status(429).json({ error: 'too_many_albums' });
+  if (albumPhotosByUser.blocked('ap:' + req.me.id)) return res.status(429).json({ error: 'too_many' });
+  const id = crypto.randomBytes(12).toString('hex');
+  photoTickets.set(id, { userId: req.me.id, left: n, created: Date.now() });
+  albumByUser.hit('al:' + req.me.id);
+  res.json({ ticket: id, n });
+});
 app.post('/api/photo', requireUser, rawPhoto, (req, res) => {
   const key = 'photo:' + req.me.id;
-  if (photoByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const tid = String(req.headers['x-photo-ticket'] || req.query.ticket || '');
+  const ticket = tid ? photoTickets.get(tid) : null;
+  const inAlbum = !!(ticket && ticket.userId === req.me.id && ticket.left > 0);
+  if (!inAlbum && photoByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  if (inAlbum && albumPhotosByUser.blocked('ap:' + req.me.id)) return res.status(429).json({ error: 'too_many' });
   const buf = req.body;
   if (!Buffer.isBuffer(buf) || buf.length < 16) return res.status(400).json({ error: 'empty_file' });
   const name = crypto.randomBytes(16).toString('hex') + '.bin';
   fs.mkdirSync(UPLOAD_ABS, { recursive: true });
   fs.writeFileSync(path.join(UPLOAD_ABS, name), buf, { flag: 'wx', mode: 0o640 });
-  photoByUser.hit(key);
+  if (inAlbum) { ticket.left -= 1; albumPhotosByUser.hit('ap:' + req.me.id); } else photoByUser.hit(key);
   db.run('INSERT INTO blobs (name, user_id, attached, created_at) VALUES (?, ?, 0, ?)', name, req.me.id, Date.now());
   res.status(201).json({ name });
 });
@@ -2384,7 +2407,9 @@ app.post('/api/password/change', requireUser, async (req, res) => {
 app.get('/api/voice/:name', requireUser, (req, res) => {
   const name = req.params.name;
   if (!VOICE_RE.test(name)) return res.status(404).json({ error: 'not_found' });
-  const ok = db.get('SELECT 1 AS x FROM messages WHERE file = ? AND (from_id = ? OR to_id = ?) LIMIT 1', name, req.me.id, req.me.id);
+  const ok = db.get('SELECT 1 AS x FROM messages WHERE file = ? AND (from_id = ? OR to_id = ?) LIMIT 1', name, req.me.id, req.me.id)
+    // صور الألبوم: كل صورة ليها صف في message_photos، وصاحب الرسالة أو اللي اتبعتت له بس اللي يشوفها.
+    || db.get('SELECT 1 AS x FROM message_photos mp JOIN messages m ON m.id = mp.message_id WHERE mp.name = ? AND m.deleted_at IS NULL AND (m.from_id = ? OR m.to_id = ?) LIMIT 1', name, req.me.id, req.me.id);
   // صور وفويس الجروبات: بيشوفها بس أعضاء الجروب الحاليين.
   const inGroup = ok ? null : db.get('SELECT 1 AS x FROM group_messages gm JOIN group_members m ON m.group_id = gm.group_id WHERE gm.file = ? AND m.user_id = ? AND m.pending = 0 LIMIT 1', name, req.me.id);
   const p = path.join(UPLOAD_ABS, name);
@@ -3080,15 +3105,24 @@ wss.on('connection', (ws, req, me) => {
       if (isBot === enc) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
       const voice = data.kind === 'voice';
       const photo = data.kind === 'photo';
+      const album = data.kind === 'photos';
       const reel = data.kind === 'reel';
       // خلفية الشات: زي الصوت والصورة، بايتات مشفرة على السيرفر ومفتاحها جوه الرسالة المشفرة.
       const wallpaper = data.kind === 'wallpaper';
-      const blobKind = voice || photo || wallpaper;
-      const messageKind = reel ? 'reel' : photo ? 'photo' : voice ? 'voice' : wallpaper ? 'wallpaper' : 'text';
+      const blobKind = voice || photo || album || wallpaper;
+      const messageKind = reel ? 'reel' : album ? 'photos' : photo ? 'photo' : voice ? 'voice' : wallpaper ? 'wallpaper' : 'text';
       if (blobKind && (isBot || !enc)) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
-      const text = enc ? cleanCipher(data.text) : cleanText(data.text);
+      const text = enc ? (album ? cleanCipherAlbum(data.text) : cleanCipher(data.text)) : cleanText(data.text);
       if (!text) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
       let file = blobKind && typeof data.file === 'string' && VOICE_RE.test(data.file) ? data.file : null;
+      // الألبوم: أسماء البلوبات كلها، بنفس تحقق الصورة الواحدة، وسقف 150.
+      let albumFiles = null;
+      if (album) {
+        const raw = Array.isArray(data.files) ? data.files.slice(0, 150) : [];
+        albumFiles = raw.filter(n => typeof n === 'string' && VOICE_RE.test(n));
+        if (!albumFiles.length || albumFiles.length !== raw.length || new Set(albumFiles).size !== albumFiles.length) return ws.send(JSON.stringify({ type: 'error', code: 'bad_voice', cid }));
+        file = albumFiles[0];
+      }
       let replyTo = null;
       if (data.replyTo != null) {
         replyTo = validId(data.replyTo);
@@ -3117,12 +3151,15 @@ wss.on('connection', (ws, req, me) => {
         if (!parent) return ws.send(JSON.stringify({ type: 'error', code: 'bad_reply', cid }));
       }
       if (blobKind) {
-        const blob = file ? db.get('SELECT attached FROM blobs WHERE name = ? AND user_id = ?', file, me.id) : null;
-        if (!blob || blob.attached) return ws.send(JSON.stringify({ type: 'error', code: 'bad_voice', cid }));
+        for (const n of (albumFiles || [file])) {
+          const blob = n ? db.get('SELECT attached FROM blobs WHERE name = ? AND user_id = ?', n, me.id) : null;
+          if (!blob || blob.attached) return ws.send(JSON.stringify({ type: 'error', code: 'bad_voice', cid }));
+        }
       }
       const { row, dup } = storeMessage(me.id, target.id, text, cid, messageKind, file, enc, { replyTo, expiresAt, fwdFrom, reelPostId });
       if (reelPostId && !dup && postExists(reelPostId)) db.run('UPDATE posts SET shares = COALESCE(shares, 0) + 1 WHERE id = ?', reelPostId);
-      if (blobKind && !dup) db.run('UPDATE blobs SET attached = 1 WHERE name = ?', file);
+      if (albumFiles && !dup) albumFiles.forEach((n, i) => db.run('INSERT OR IGNORE INTO message_photos (message_id, n, name) VALUES (?, ?, ?)', row.id, i, n));
+      if (blobKind && !dup) for (const n of (albumFiles || [file])) db.run('UPDATE blobs SET attached = 1 WHERE name = ?', n);
       sendTo(me.id, { type: 'ack', cid, msg: viewFor(row, me.id) });
       if (dup) return;
       if (isBot) return botHandle(me.id, row);
