@@ -425,6 +425,17 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
   .card,.compose{padding:12px}
   .stage{height:210px}
 }
+/* بين 641 و760 (تابلت صغير أو نافذة متصغّرة أو شاشة مقسومة): نفس سلوك الموبايل بالظبط —
+   بانل واحد ظاهر في المرة، والشات بيحل محل القايمة، وزرار الرجوع بيرجّعها. قبل كده كان
+   الاتنين بيتعرضوا فوق بعض في عمود واحد، وده اللي كان بيبان على 760. */
+@media (min-width:641px) and (max-width:760px){
+  #paneChat{flex-direction:column}
+  .side{width:100%;flex:1;border-inline-end:0}
+  #chatCol{display:none}
+  #chatCol.open{display:flex}
+  #paneChat:has(#chatCol.open) .side{display:none}
+  .back{display:inline-flex}
+}
 @media (min-width:641px){
   .auth-main{max-width:420px}
   #app{max-width:1120px;margin:0 auto;width:100%}
