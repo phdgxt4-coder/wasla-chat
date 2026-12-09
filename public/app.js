@@ -1797,6 +1797,12 @@ function buildPost(p) {
   ]));
   if (p.body) card.append(el('p', { class: 'post-body', rich: p.body }));
   if (p.music) card.append(buildPostMusic(p.music));
+  if (p.tiktok && p.tiktok.id) {
+    // فيديو تيك توك: مشغّل تيك توك الرسمي جوه الكارت.
+    const fr = el('iframe', { class: 'post-tt', title: 'تيك توك', src: 'https://www.tiktok.com/player/v1/' + encodeURIComponent(String(p.tiktok.id)) + '?loop=1&music_info=1&description=1&play_button=1&progress_bar=1&rel=0&lang=ar', allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', referrerpolicy: 'strict-origin-when-cross-origin', scrolling: 'no', frameborder: '0', allowfullscreen: '' });
+    fr.style.cssText = 'width:100%;aspect-ratio:9/16;max-height:72vh;border:0;border-radius:14px;background:#000';
+    card.append(fr);
+  }
   if (p.photo) {
     // المقاس من السيرفر بيرسم مساحة الصورة قبل ما تنزل، فالصفحة مابتنطشش وهي بتحمّل.
     const dims = p.photoW && p.photoH ? { width: String(p.photoW), height: String(p.photoH) } : {};

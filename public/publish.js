@@ -496,6 +496,30 @@
     api('/api/me').then(function (me) {
       var u = me && me.user;
       if (u) { $('#pubName').textContent = u.username || ''; $('#pubAv').textContent = String(u.username || '؟').charAt(0); }
+      // لينك تيك توك: للحسابات المسموح لها بس، والسيرفر بيرفض أي حساب تاني.
+      if (u && u.tiktokImport) {
+        var box = document.createElement('div');
+        box.className = 'pub-tt';
+        box.style.cssText = 'display:flex;gap:8px;align-items:center;margin:8px 0';
+        var inp = document.createElement('input');
+        inp.type = 'url'; inp.id = 'pubTtUrl'; inp.placeholder = 'لينك فيديو تيك توك'; inp.autocomplete = 'off';
+        inp.style.cssText = 'flex:1;min-width:0;padding:9px 11px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit;font:inherit';
+        var go = document.createElement('button');
+        go.type = 'button'; go.id = 'pubTtGo'; go.textContent = 'انشر اللينك';
+        go.style.cssText = 'padding:9px 12px;border-radius:12px;border:0;font:inherit;cursor:pointer';
+        box.append(inp, go);
+        var ta = $('#pubText');
+        if (ta && ta.parentNode) ta.parentNode.insertBefore(box, ta);
+        go.addEventListener('click', function () {
+          var url = String(inp.value || '').trim();
+          if (!url) { toast('حط لينك الفيديو الأول'); return; }
+          go.disabled = true; toast('بينشر…');
+          api('/api/posts/tiktok', { method: 'POST', body: { url: url, caption: ($('#pubText') && $('#pubText').value) || '' } })
+            .then(function () { inp.value = ''; toast('اتنشر في الاستكشاف'); try { parent.postMessage({ wasla: 'publish-done', kind: 'post' }, location.origin); } catch (e) {} })
+            .catch(function (e) { toast(e && e.message === 'not_allowed' ? 'الحساب ده مش مسموح له' : (e && e.message === 'bad_link' ? 'اللينك مش رابط فيديو تيك توك' : 'مش عارف ينشر اللينك ده')); })
+            .then(function () { go.disabled = false; });
+        });
+      }
     }).catch(function () { /* the auth redirect above handles it */ });
   }
   boot();

@@ -43,6 +43,12 @@ const RESERVED = new Set([BOT_USER, 'admin', 'system']);
 // Set MUSIC_ADMIN_USERNAME on Railway to the owner's account username.
 const MUSIC_ADMIN_USERNAME = cleanUsername(process.env.MUSIC_ADMIN_USERNAME || 'admin');
 
+// مين مسموح له ينشر لينك تيك توك في الاستكشاف: حسابين المالك بس.
+// التحقق هنا على السيرفر، وإخفاء الزرار في الواجهة مش الحماية.
+const TIKTOK_LINK_USERS = new Set(String(process.env.TIKTOK_LINK_USERS || 'phdgxt4,phdgxt')
+  .split(',').map(s => String(s || '').trim().toLowerCase().replace(/^@/, '')).filter(Boolean));
+const canTiktokLink = u => !!u && TIKTOK_LINK_USERS.has(String(u).toLowerCase());
+
 const db = openDatabase(path.join(DATA_DIR, 'wasla.db'));
 videoHosts.init(db); // حسابات كلاوديناري: بتتقرا من البيئة وبتتضاف لوحدها
 // Accounts that existed before this release start their inactivity clock now.
@@ -751,6 +757,7 @@ function meView(id) {
     id, username: r.username, name: r.name, named: !!r.named, emailLinked: !!r.email,
     hasRecovery: !!r.recovery_key,
     title: TITLE_OF(r.title),
+    tiktokImport: canTiktokLink(r.username),
     keys: r.pub_key && r.wrapped_key ? { publicKey: JSON.parse(r.pub_key), wrapped: JSON.parse(r.wrapped_key) } : null,
   };
 }
@@ -1438,7 +1445,7 @@ app.delete('/api/stories/:id', requireUser, (req, res) => {
 // بوست الفيديو اللي لينكه مش فيديو (ملف صوت اتحمّل بالغلط وقت الاستيراد) مايظهرش في أي قايمة.
 // مفيش حاجة بتتمسح: الصف بيفضل مكانه وبيظهر تاني أول ما اللينك يتصلح.
 const PLAYABLE_VIDEO = "(p.kind <> 'video' OR p.video_url LIKE '%.mp4' OR p.video_url LIKE '%.m4v' OR p.video_url LIKE '%.mov' OR p.video_url LIKE '%.webm')";
-const FEED_SQL = `SELECT p.id, p.user_id, p.kind, p.body, p.file, p.photo_w AS pw, p.photo_h AS ph, p.video_url, p.video_host, p.audio_dur AS adur, p.shares, p.created_at, u.username, u.name, u.avatar, p.music_start AS mstart, p.music_len AS mlen,
+const FEED_SQL = `SELECT p.id, p.user_id, p.kind, p.body, p.file, p.photo_w AS pw, p.photo_h AS ph, p.video_url, p.video_host, p.audio_dur AS adur, p.shares, p.created_at, u.username, u.name, u.avatar, p.music_start AS mstart, p.music_len AS mlen, p.source_handle, p.source_video_id,
   m.id AS mid, m.title AS mtitle, m.artist AS martist, m.lyrics AS mlyrics,
   (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id) AS likes,
   (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id AND l.user_id = ?) AS liked,
@@ -1449,6 +1456,8 @@ const viewPost = (r, meId) => ({
   audio: r.kind === 'audio' && r.video_url ? { url: r.video_url, dur: Number(r.adur) || 0 } : null,
   video: r.kind === 'video' ? (r.video_url || null) : null,
   videoHost: r.video_host || null,
+  // لينك تيك توك: الفيديو بيتعرض من مشغّل تيك توك الرسمي، مفيش ملف عندنا.
+  tiktok: r.source_video_id ? { id: String(r.source_video_id), handle: r.source_handle || null } : null,
   id: r.id, kind: r.kind, body: r.body, photo: photoUrl(r.file), photoW: r.pw || null, photoH: r.ph || null, ts: r.created_at,
   author: { ...userBrief(r), following: isFollowing(meId, r.user_id) },
   likes: r.likes, liked: r.liked > 0, comments: r.comments, mine: r.user_id === meId,
@@ -1753,6 +1762,37 @@ app.post('/api/posts/video', requireUser, rawVideo, async (req, res) => {
   const info = db.run("INSERT INTO posts (user_id, kind, body, file, video_url, video_host, surface, created_at, music_track_id, music_start, music_len, source_handle, source_video_id, source_batch) VALUES (?, 'video', ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", req.me.id, caption || '', up.url, up.provider, surface, Date.now(), musicId, clip.start, clip.len, srcHandle || null, srcId || null, srcBatch || null);
   postTags.saveTags(db, Number(info.lastInsertRowid), caption || '');
   if (chunkIdParam) chunkDrop(chunkIdParam);
+  res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
+});
+
+// ---------- لينك تيك توك: حسابين المالك بس، والفيديو بيتعرض من تيك توك نفسه ----------
+async function tiktokTarget(url) {
+  const s = String(url || '').trim();
+  if (!/^https?:\/\/([a-z0-9-]+\.)?tiktok\.com\//i.test(s)) return null;
+  const grab = u => ({
+    id: (String(u).match(/\/video\/(\d{6,25})/) || [])[1] || null,
+    user: (String(u).match(/\/@([A-Za-z0-9_.]{2,24})\//) || [])[1] || null,
+  });
+  let got = grab(s);
+  if (!got.id && /^https?:\/\/vm\.tiktok\.com\//i.test(s)) {
+    try {
+      const r = await fetch(s, { redirect: 'follow', headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(8000) });
+      const fin = r.url || '';
+      if (fin) got = { id: (fin.match(/\/video\/(\d{6,25})/) || [])[1] || null, user: got.user || (fin.match(/\/@([A-Za-z0-9_.]{2,24})\//) || [])[1] || null };
+    } catch (_) { /* الرابط القصير مش بيتفتح */ }
+  }
+  return got.id ? got : null;
+}
+
+app.post('/api/posts/tiktok', requireUser, async (req, res) => {
+  if (!canTiktokLink(req.me.username)) return res.status(403).json({ error: 'not_allowed' });
+  const target = await tiktokTarget(req.body && req.body.url);
+  if (!target) return res.status(400).json({ error: 'bad_link' });
+  const caption = cleanBody(String((req.body && req.body.caption) || ''), 200);
+  if (caption === null) return res.status(400).json({ error: 'bad_text' });
+  const info = db.run("INSERT INTO posts (user_id, kind, body, file, video_url, video_host, surface, created_at, source_handle, source_video_id) VALUES (?, 'video', ?, NULL, NULL, 'tiktok', 'feed', ?, ?, ?)",
+    req.me.id, caption || '', Date.now(), target.user || null, target.id);
+  postTags.saveTags(db, Number(info.lastInsertRowid), caption || '');
   res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
 });
 
