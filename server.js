@@ -1774,24 +1774,40 @@ async function tiktokTarget(url) {
     user: (String(u).match(/\/@([A-Za-z0-9_.]{2,24})\//) || [])[1] || null,
   });
   let got = grab(s);
-  if (!got.id && /^https?:\/\/vm\.tiktok\.com\//i.test(s)) {
+  if (!got.id) {
+    // رابط قصير (vt. / vm. / أي شكل مختصر): بنمشي ورا التحويل لحد الرابط الكامل.
     try {
-      const r = await fetch(s, { redirect: 'follow', headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(8000) });
+      const r = await fetch(s, { redirect: 'follow', headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(9000) });
       const fin = r.url || '';
       if (fin) got = { id: (fin.match(/\/video\/(\d{6,25})/) || [])[1] || null, user: got.user || (fin.match(/\/@([A-Za-z0-9_.]{2,24})\//) || [])[1] || null };
-    } catch (_) { /* الرابط القصير مش بيتفتح */ }
+    } catch (_) { /* التحويل مش بيتفتح */ }
   }
   return got.id ? got : null;
 }
 
-app.post('/api/posts/tiktok', requireUser, async (req, res) => {
+// المعاينة في الكومبوزر بتسأل هنا: بترجّع رقم الفيديو اللي هيتخزن بالظبط.
+app.post('/api/posts/tiktok/resolve', requireUser, async (req, res) => {
   if (!canTiktokLink(req.me.username)) return res.status(403).json({ error: 'not_allowed' });
   const target = await tiktokTarget(req.body && req.body.url);
   if (!target) return res.status(400).json({ error: 'bad_link' });
-  const caption = cleanBody(String((req.body && req.body.caption) || ''), 200);
+  res.json({ id: target.id, handle: target.user || null });
+});
+
+app.post('/api/posts/tiktok', requireUser, async (req, res) => {
+  if (!canTiktokLink(req.me.username)) return res.status(403).json({ error: 'not_allowed' });
+  const body = req.body || {};
+  // المعاينة بتبعت نفس الـ id اللي اتشاف، فالمعاينة والمنشور ما يختلفوش أبدًا.
+  let id = /^\d{6,25}$/.test(String(body.id || '')) ? String(body.id) : null;
+  let handle = String(body.handle || '').slice(0, 24).replace(/[^A-Za-z0-9_.]/g, '') || null;
+  if (!id) {
+    const target = await tiktokTarget(body.url);
+    if (!target) return res.status(400).json({ error: 'bad_link' });
+    id = target.id; handle = target.user || null;
+  }
+  const caption = cleanBody(String(body.caption || ''), 200);
   if (caption === null) return res.status(400).json({ error: 'bad_text' });
   const info = db.run("INSERT INTO posts (user_id, kind, body, file, video_url, video_host, surface, created_at, source_handle, source_video_id) VALUES (?, 'video', ?, NULL, NULL, 'tiktok', 'feed', ?, ?, ?)",
-    req.me.id, caption || '', Date.now(), target.user || null, target.id);
+    req.me.id, caption || '', Date.now(), handle, id);
   postTags.saveTags(db, Number(info.lastInsertRowid), caption || '');
   res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
 });

@@ -56,10 +56,16 @@ try {
   const denied = await call('POST', '/api/posts/tiktok', { url, caption: 'من الاستكشاف' }, other);
   ok(denied.status === 403 && denied.data && denied.data.error === 'not_allowed', 'the API rejects the tiktok link from another account');
 
+  const resolved = await call('POST', '/api/posts/tiktok/resolve', { url }, owner);
+  ok(resolved.status === 200 && resolved.data && resolved.data.id === '7412345678901234567', 'the preview resolves a full tiktok link to its video id');
+
+  const resolvedDenied = await call('POST', '/api/posts/tiktok/resolve', { url }, other);
+  ok(resolvedDenied.status === 403 && resolvedDenied.data && resolvedDenied.data.error === 'not_allowed', 'another account cannot resolve a link either');
+
   const bad = await call('POST', '/api/posts/tiktok', { url: 'https://example.com/v/1' }, owner);
   ok(bad.status === 400 && bad.data && bad.data.error === 'bad_link', 'a non-tiktok link is rejected for the owner too');
 
-  const made = await call('POST', '/api/posts/tiktok', { url, caption: 'ريل من تيك توك' }, owner);
+  const made = await call('POST', '/api/posts/tiktok', { id: resolved.data.id, handle: resolved.data.handle, url, caption: 'ريل من تيك توك' }, owner);
   ok(made.status === 201 && made.data && made.data.post && made.data.post.tiktok && made.data.post.tiktok.id === '7412345678901234567', 'the owner gets a post that renders as a tiktok player');
   ok(made.data && made.data.post && made.data.post.video === null, 'no downloaded file is stored for a tiktok link');
 } catch (e) {

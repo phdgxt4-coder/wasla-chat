@@ -497,27 +497,73 @@
       var u = me && me.user;
       if (u) { $('#pubName').textContent = u.username || ''; $('#pubAv').textContent = String(u.username || '؟').charAt(0); }
       // لينك تيك توك: للحسابات المسموح لها بس، والسيرفر بيرفض أي حساب تاني.
+      // المعاينة بتعرض نفس الفيديو اللي هيتنشر: الـ id اللي بيرجع من السيرفر هو اللي بيتخزن.
       if (u && u.tiktokImport) {
         var box = document.createElement('div');
         box.className = 'pub-tt';
-        box.style.cssText = 'display:flex;gap:8px;align-items:center;margin:8px 0';
+        box.style.cssText = 'display:flex;gap:8px;align-items:center;margin:10px 0 6px';
         var inp = document.createElement('input');
         inp.type = 'url'; inp.id = 'pubTtUrl'; inp.placeholder = 'لينك فيديو تيك توك'; inp.autocomplete = 'off';
-        inp.style.cssText = 'flex:1;min-width:0;padding:9px 11px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit;font:inherit';
+        inp.style.cssText = 'flex:1;min-width:0;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:inherit;font:inherit';
         var go = document.createElement('button');
         go.type = 'button'; go.id = 'pubTtGo'; go.textContent = 'انشر اللينك';
-        go.style.cssText = 'padding:9px 12px;border-radius:12px;border:0;font:inherit;cursor:pointer';
+        go.style.cssText = 'padding:10px 14px;border-radius:12px;border:0;font:inherit;font-weight:700;cursor:pointer;background:#e8c469;color:#1b1400';
+        var msg = document.createElement('div');
+        msg.id = 'pubTtMsg';
+        msg.style.cssText = 'display:none;margin:0 0 8px;font-size:13px;line-height:1.5;opacity:.85';
+        var prev = document.createElement('div');
+        prev.id = 'pubTtPrev';
+        prev.style.cssText = 'display:none;margin:0 0 10px';
         box.append(inp, go);
         var ta = $('#pubText');
-        if (ta && ta.parentNode) ta.parentNode.insertBefore(box, ta);
+        if (ta && ta.parentNode) { ta.parentNode.insertBefore(box, ta); ta.parentNode.insertBefore(msg, ta); ta.parentNode.insertBefore(prev, ta); }
+        var got = null, timer = null, seq = 0;
+        function say(t) { if (!t) { msg.style.display = 'none'; msg.textContent = ''; return; } msg.textContent = t; msg.style.display = 'block'; }
+        function clearPrev() { got = null; prev.replaceChildren(); prev.style.display = 'none'; }
+        function showPreview(id) {
+          var fr = document.createElement('iframe');
+          fr.id = 'pubTtFrame';
+          fr.title = 'تيك توك';
+          fr.src = 'https://www.tiktok.com/player/v1/' + encodeURIComponent(String(id)) + '?loop=1&music_info=1&description=1&play_button=1&progress_bar=1&rel=0&lang=ar';
+          fr.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen');
+          fr.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+          fr.setAttribute('scrolling', 'no');
+          fr.setAttribute('frameborder', '0');
+          fr.allowFullscreen = true;
+          fr.style.cssText = 'width:100%;aspect-ratio:9/16;max-height:60vh;border:0;border-radius:14px;background:#000';
+          prev.replaceChildren(fr);
+          prev.style.display = 'block';
+        }
+        function resolveNow() {
+          var url = String(inp.value || '').trim();
+          var mine = ++seq;
+          clearPrev();
+          if (!url) { say(''); return; }
+          say('بندوّر على الفيديو…');
+          api('/api/posts/tiktok/resolve', { method: 'POST', body: { url: url } }).then(function (r) {
+            if (mine !== seq) return;
+            got = r && r.id ? { id: String(r.id), handle: r.handle || null } : null;
+            if (!got) { say('مش لاقي فيديو في اللينك ده'); return; }
+            say('');
+            showPreview(got.id);
+          }).catch(function (e) {
+            if (mine !== seq) return;
+            var c = e && e.message;
+            say(c === 'not_allowed' ? 'الحساب ده مش مسموح له' : (c === 'bad_link' ? 'اللينك مش رابط فيديو تيك توك' : 'مش عارف أقرا اللينك ده، جرّب تاني'));
+          });
+        }
+        inp.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(resolveNow, 600); });
+        inp.addEventListener('blur', resolveNow);
+        inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); resolveNow(); } });
         go.addEventListener('click', function () {
           var url = String(inp.value || '').trim();
-          if (!url) { toast('حط لينك الفيديو الأول'); return; }
-          go.disabled = true; toast('بينشر…');
-          api('/api/posts/tiktok', { method: 'POST', body: { url: url, caption: ($('#pubText') && $('#pubText').value) || '' } })
-            .then(function () { inp.value = ''; toast('اتنشر في الاستكشاف'); try { parent.postMessage({ wasla: 'publish-done', kind: 'post' }, location.origin); } catch (e) {} })
-            .catch(function (e) { toast(e && e.message === 'not_allowed' ? 'الحساب ده مش مسموح له' : (e && e.message === 'bad_link' ? 'اللينك مش رابط فيديو تيك توك' : 'مش عارف ينشر اللينك ده')); })
-            .then(function () { go.disabled = false; });
+          if (!url) { say('حط لينك الفيديو الأول'); return; }
+          if (!got) { say('استنى لحد ما الفيديو يظهر في المعاينة'); resolveNow(); return; }
+          go.disabled = true; go.style.opacity = '.6'; toast('بينشر…');
+          api('/api/posts/tiktok', { method: 'POST', body: { id: got.id, handle: got.handle, url: url, caption: ($('#pubText') && $('#pubText').value) || '' } })
+            .then(function () { inp.value = ''; clearPrev(); say('اتنشر في الاستكشاف'); try { parent.postMessage({ wasla: 'publish-done', kind: 'post' }, location.origin); } catch (e) {} })
+            .catch(function (e) { var c = e && e.message; say(c === 'not_allowed' ? 'الحساب ده مش مسموح له' : (c === 'bad_link' ? 'اللينك مش رابط فيديو تيك توك' : 'مش عارف ينشر اللينك ده')); })
+            .then(function () { go.disabled = false; go.style.opacity = '1'; });
         });
       }
     }).catch(function () { /* the auth redirect above handles it */ });
