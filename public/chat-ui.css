@@ -292,3 +292,6 @@ html[data-theme] body #grpMsgs .gi-pill{background:none!important;border:1px sol
 html[data-theme] body #grpMsgs .gi-start .avatar{background-color:#26262b!important;color:#e6e6e6!important;border:1px solid #2b2b30!important}
 
 #grpMsgs .time,#msgs .time{direction:ltr;unicode-bidi:isolate;display:inline-block}
+
+/* مفتاح اللغة مخفي دلوقتي: التطبيق عربي بس، والترجمة الناقصة مش هتتاح. */
+#langSettings[hidden],#langSettings{display:none!important}

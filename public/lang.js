@@ -63,7 +63,7 @@
     }
   }
 
-  code = savedChoice() || phoneChoice();
+  code = savedChoice() || 'ar'; // المنتج عربي بس: مفيش لغة من الموبايل غير لما الشخص يختار بنفسه.
   apply(code, false);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', translate);
   else translate();
