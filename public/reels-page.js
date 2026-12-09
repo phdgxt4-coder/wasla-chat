@@ -36,7 +36,8 @@ async function api(path,opts){
 }
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]})}
 function tagsOf(body){
-  return esc(body).replace(/(^|\s)(#[\p{L}\p{N}_]+)/gu,function(m,a,t){return a+'<span class="tags">'+t+'</span>'});
+  // كل هاشتاج بيتعزل لوحده حتى لو ملزوق في آخر كلمة عربية من غير مسافة، وإلا السلسلة اللاتينية بتقلب ترتيب السطر.
+  return esc(body).replace(/(#[\p{L}\p{N}_]+)/gu,function(t){return '<span class="tags">'+t+'</span>'});
 }
 // الرقم تحت الزر بيظهر بس لما يكون فيه رقم فعلاً. صفر = مفيش عنصر خالص (مش "٠" صغيرة باينة كأنها نقطة).
 function num(v,extra){
