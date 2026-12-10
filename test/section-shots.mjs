@@ -261,6 +261,10 @@ async function main() {
       await ta.shot('explore-' + th + '-' + w);
       await ta.evaluate("[document.querySelector('#paneExplore'), ...document.querySelectorAll('#paneExplore *')].forEach(e => { if (e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY)) e.scrollTop = 520; }); true"); await sleep(600);
       await ta.shot('explore2-' + th + '-' + w);
+      // تعليقات: سلمى بتعلّق على أول منشور لكريم وبنصوّر التعليقات مفتوحة
+      await ta.evaluate("(async()=>{const c=document.querySelector('#exFeed .post, .post');if(!c)return false;const b=c.querySelector('.act.cmt');b.click();await new Promise(r=>setTimeout(r,900));const i=c.querySelector('.cmt-in input');if(i&&!c.querySelector('.cmt-row')){i.value='مبروك يا كريم، ربنا يوفقك';c.querySelector('.cmt-send').click();await new Promise(r=>setTimeout(r,1200));}c.scrollIntoView({block:'start'});return true})()");
+      await sleep(900);
+      await ta.shot('comments-' + th + '-' + w);
     }
   }
   // القصص، قايمة المتابعة، النشر، والمحفوظات

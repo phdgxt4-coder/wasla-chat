@@ -111,3 +111,24 @@ html[data-theme] body :is(#paneExplore, #profHost, #paneMe) .post .post-head spa
 @media (min-width: 521px) {
   .ws-L.on { box-shadow: 0 0 0 200vmax rgba(3, 5, 10, .9); }
 }
+
+/* ===== التعليقات: محادثة صغيرة تحت المنشور ===== */
+html[data-theme] body .comments:not(.hidden) { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--w-line); }
+html[data-theme] body .comments .cmt-list { display: grid; gap: 12px; }
+html[data-theme] body .comments .cmt-row { gap: 10px; align-items: flex-start; }
+html[data-theme] body .comments .cmt-body { flex: 1; min-width: 0; background: var(--w-field); border-radius: 18px; border-start-start-radius: 4px; padding: 9px 13px 7px; }
+html[data-theme] body .comments .cmt-who { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+html[data-theme] body .comments .cmt-name { font-size: 14px; color: var(--w-ink); }
+html[data-theme] body .comments .cmt-at { font-size: 12px; color: var(--w-muted); direction: ltr; }
+html[data-theme] body .comments .cmt-body p { margin: 3px 0 2px; font-size: 15px; line-height: 1.6; color: var(--w-ink); overflow-wrap: anywhere; }
+html[data-theme] body .comments .cmt-acts { display: flex; gap: 4px; margin-inline-start: -8px; }
+html[data-theme] body .comments .cmt-acts button { min-height: 36px; min-width: 44px; padding: 0 8px; border: 0; background: transparent; color: var(--w-muted); font: inherit; font-size: 13px; border-radius: 999px; }
+html[data-theme] body .comments .cmt-acts .like-c.on { color: var(--w-err); }
+html[data-theme] body .comments .cmt-none { text-align: center; padding: 6px 0; color: var(--w-muted); }
+html[data-theme] body .comments .cmt-in { margin-top: 12px; gap: 8px; align-items: center; }
+html[data-theme] body .comments .cmt-in input { min-height: 46px !important; border-radius: 999px !important; background: var(--w-field) !important; border: 1px solid var(--w-line) !important; color: var(--w-ink) !important; font-size: 16px !important; padding: 0 16px !important; }
+html[data-theme] body .comments .cmt-in input:focus { border-color: var(--w-acc) !important; box-shadow: none !important; }
+html[data-theme] body .comments .cmt-send { min-height: 46px; padding: 0 18px; border-radius: 999px; background: var(--w-acc) !important; color: var(--w-acc-ink) !important; border: 0 !important; font-weight: 800; }
+html[data-theme] body .comments .cmt-send:disabled { opacity: .6; }
+html[data-theme] body .comments span.avatar { background: color-mix(in srgb, var(--hue-explore, var(--w-acc)) 16%, var(--w-card)) !important; color: color-mix(in srgb, var(--hue-explore, var(--w-acc)) 80%, var(--w-ink)) !important; border: 0 !important; box-shadow: none !important; width: 36px; height: 36px; flex: none; display: grid; place-items: center; font-weight: 800; border-radius: 50%; }
+html[data-theme] body .comments img.avatar { width: 36px; height: 36px; flex: none; border-radius: 50%; object-fit: cover; }

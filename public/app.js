@@ -2470,19 +2470,23 @@ async function drawComments(card) {
   let list;
   try { list = (await api('GET', `/api/posts/${p.id}/comments`)).comments; }
   catch (e) { toast(errText(e)); return; }
-  const input = el('input', { type: 'text', maxlength: '300', placeholder: 'اكتب تعليق', 'aria-label': 'تعليق' });
-  const send = el('button', { class: 'mini', type: 'button', text: 'ابعت', onclick: async () => {
+  const input = el('input', { type: 'text', maxlength: '300', placeholder: 'اكتب تعليق…', 'aria-label': 'تعليق', enterkeyhint: 'send' });
+  let busy = false;
+  const send = el('button', { class: 'mini cmt-send', type: 'button', text: 'ابعت', onclick: async () => {
     const body = input.value.trim();
-    if (!body) return;
+    if (!body || busy) return;
+    busy = true; send.disabled = true;
     try {
       await api('POST', `/api/posts/${p.id}/comments`, { body });
       p.comments += 1;
       patchPost(card, p);
       await drawComments(card);
     } catch (e) { toast(errText(e)); }
+    finally { busy = false; send.disabled = false; }
   } });
+  input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); send.click(); } });
   const delComment = c => el('button', { class: 'linkish danger', type: 'button', text: 'امسح', onclick: async () => {
-    if (!confirm('تمسح التعليق ده؟')) return;
+    if (!(await askConfirm('تمسح التعليق ده؟', 'امسح'))) return;
     try {
       await api('DELETE', `/api/comments/${c.id}`);
       p.comments = Math.max(0, p.comments - 1);
@@ -2493,7 +2497,7 @@ async function drawComments(card) {
   const items = list.map(c => el('div', { class: 'cmt-row' }, [
     avatarNode(c.author, 'xs'),
     el('div', { class: 'cmt-body' }, [
-      el('b', { class: 'cmt-name', text: atUser(c.author.username) }),
+      el('div', { class: 'cmt-who' }, [el('b', { class: 'cmt-name', text: c.author.name || c.author.username }), el('small', { class: 'cmt-at', text: '@' + c.author.username })]),
       el('p', { rich: c.body }),
       el('div', { class: 'cmt-acts' }, [el('button', { class: 'like-c' + (c.liked ? ' on' : ''), type: 'button', 'aria-pressed': String(!!c.liked), onclick: async () => {
         try {
@@ -2505,7 +2509,7 @@ async function drawComments(card) {
       ...(c.mine ? [delComment(c)] : [])]),
     ]),
   ]));
-  box.replaceChildren(el('div', { class: 'cmt-list' }, items.length ? items : [el('p', { class: 'muted', text: 'مفيش تعليقات لسه' })]), el('div', { class: 'cmt-in' }, [input, send]));
+  box.replaceChildren(el('div', { class: 'cmt-list' }, items.length ? items : [el('p', { class: 'muted cmt-none', text: 'مفيش تعليقات لسه. ابدأ إنت.' })]), el('div', { class: 'cmt-in' }, [input, send]));
 }
 
 function cpSync() {

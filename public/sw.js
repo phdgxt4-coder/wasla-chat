@@ -1,5 +1,5 @@
 // Wasla service worker: keeps the app installable and fast on weak networks.
-const V = 'wasla-v76';
+const V = 'wasla-v77';
 const MEDIA_CACHE = 'wasla-media-v2';
 const MAX_MEDIA_ENTRIES = 80;
 const SHELL = [
