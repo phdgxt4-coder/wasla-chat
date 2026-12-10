@@ -194,6 +194,7 @@ async function run() {
   ok(await A.evaluate("!!document.querySelector('#callBtn')"), 'زرار المكالمة موجود في هيدر المحادثة');
   await A.evaluate("document.querySelector('#callBtn').click()");
   assert.ok(await waitFor(A, "!document.querySelector('#callPick').classList.contains('hidden')", 5000), 'أ: اختيار صوتية/فيديو ظهر');
+  await A.shot('call-ui-00-pick-a');
   await A.evaluate("document.querySelector('#pickVideo').click()");
   assert.ok(await waitFor(A, "!document.querySelector('#callSheet').classList.contains('hidden')", 5000), 'أ: شيت «بنجرّس» ظهر');
   ok(await A.evaluate("document.querySelector('#csState').textContent.includes('فيديو')"), 'أ: الشيت بيقول مكالمة فيديو');
@@ -203,6 +204,7 @@ async function run() {
   ok(await B.evaluate("document.querySelector('#csState').textContent.includes('مكالمة فيديو واردة')"), 'ب: مكتوب عنده مكالمة فيديو واردة');
   ok(await B.evaluate("document.querySelector('#csName').textContent.includes(" + JSON.stringify(a) + ")"), 'ب: شايف مين بيتصل');
   ok(await B.evaluate("!document.querySelector('#csAccept').classList.contains('hidden')"), 'ب: زرار القبول ظاهر');
+  await B.shot('call-ui-01-ringing-b');
 
   // ٣) القبول بيفتح شاشة الفيديو عند الاتنين والاتصال بيشتغل
   await B.evaluate("document.querySelector('#csAccept').click()");
@@ -214,7 +216,7 @@ async function run() {
   assert.ok(await waitFor(A, "!!window.__vc.pc && window.__vc.pc.connectionState === 'connected'", 25000), 'أ: الاتصال بقى connected');
   assert.ok(await waitFor(B, "document.querySelector('#remote').videoWidth > 0", 15000), 'ب: فيديو أ بيرسم');
   ok(await A.evaluate("document.querySelector('#remote').srcObject.getAudioTracks().length === 1"), 'أ: فيه صوت كمان');
-  await A.shot('call-ui-01-video-a');
+  await A.shot('call-ui-02-video-a');
 
   // ٤) قفل المكالمة بيرجّع للشات
   await A.evaluate("document.querySelector('#endBtn').click()");
@@ -258,7 +260,7 @@ async function run() {
   ok(await A3.evaluate("window.__vc.kind === 'audio'"), 'أ: نوعها صوتية');
   ok(await A3.evaluate("!window.__vc.local || window.__vc.local.getVideoTracks().length === 0"), 'أ: الكاميرا متنادتش في المكالمة الصوتية');
   ok(await A3.evaluate("document.body.classList.contains('audio-call')"), 'أ: الشكل بقى صوتي (صورة/حرف مكان الفيديو)');
-  await A3.shot('call-ui-02-audio-a');
+  await A3.shot('call-ui-03-audio-a');
 
   const errs = [...A.exceptions, ...B.exceptions, ...C.exceptions].filter(e => !/favicon|ResizeObserver|play\(\)|Autoplay/i.test(e));
   ok(errs.length === 0, 'مفيش أخطاء جافاسكريبت: ' + JSON.stringify(errs.slice(0, 2)));

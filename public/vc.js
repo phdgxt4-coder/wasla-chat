@@ -229,6 +229,12 @@
     $('#remotePane').classList.remove('hidden');
     setName(S.peer);
     setState('call');
+    // مكالمة من الشات: مفيش «تخطي» لأن الطرف اللي قدامك هو اللي اتصلت بيه،
+    // وفي المكالمة الصوتية بنخفي أزرار الكاميرا.
+    var nb = $('#nextBtn'); if (nb) nb.style.display = S.callId ? 'none' : '';
+    var cb = $('#camBtn'), fb = $('#flipBtn');
+    if (cb) cb.style.display = S.kind === 'audio' ? 'none' : '';
+    if (fb) fb.style.display = S.kind === 'audio' ? 'none' : '';
     if (S.kind === 'audio') { if (!S.local) await startAudio(); }
     else if (!S.local) await startCamera(S.facing);
     var pc = newPc();
