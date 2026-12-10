@@ -228,14 +228,23 @@ function syncList(box, items, keyFn, sigFn, build) {
 }
 
 // ---------- API ----------
-async function api(method, url, body) {
+// مفيش طلب بيعلّق: كل طلب ليه مهلة (20 ثانية للعادي، دقيقتين للملفات)، وبعدها بيرجع خطأ شبكة
+// فالرسالة بتبان «ما اتبعتتش» وتقدر تبعتها تاني بدل ما تفضل بتلف.
+async function api(method, url, body, opts) {
   const init = { method, credentials: 'same-origin', headers: {} };
-  if (body instanceof Blob || body instanceof Uint8Array) { init.body = body; init.headers['Content-Type'] = 'application/octet-stream'; }
+  const isFile = body instanceof Blob || body instanceof Uint8Array;
+  if (isFile) { init.body = body; init.headers['Content-Type'] = 'application/octet-stream'; }
   else if (body !== undefined) { init.body = JSON.stringify(body); init.headers['Content-Type'] = 'application/json'; }
+  const big = isFile || (typeof init.body === 'string' && init.body.length > 100000);
+  const ms = (opts && opts.timeout) || (big ? 120000 : 20000);
+  const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  if (ctl) init.signal = ctl.signal;
+  const timer = ctl ? setTimeout(() => ctl.abort(), ms) : 0;
   let r;
-  try { r = await fetch(url, init); } catch (e) { const err = new Error('network'); err.network = true; throw err; }
+  try { r = await fetch(url, init); } catch (e) { clearTimeout(timer); const err = new Error('network'); err.network = true; err.timeout = !!(ctl && ctl.signal.aborted); throw err; }
   let data = null;
   try { data = await r.json(); } catch (e) { /* no body */ }
+  clearTimeout(timer);
   if (!r.ok) { const err = new Error('http ' + r.status); err.status = r.status; err.data = data; throw err; }
   return data;
 }
@@ -1004,6 +1013,7 @@ function connect() {
       if (window.WaslaGroups && window.WaslaGroups.refresh) window.WaslaGroups.refresh();
     } catch (e) { /* الاتصال قايم على أي حال */ }
     loadContacts();
+    if (window.WaslaGCall && window.WaslaGCall.active()) window.WaslaGCall.rejoin();
   };
   ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch (err) { return; } onEvent(d); };
   ws.onclose = () => {
@@ -1016,6 +1026,12 @@ function connect() {
     clearTimeout(S.wsReconnectTimer);
     S.wsReconnectTimer = setTimeout(connect, wait);
   };
+}
+// مكالمات الجروب: الملف بيتحمّل أول ما يحتاجه (جرس أو زرار المكالمة) عشان الفتح الأول يفضل خفيف.
+function withGCall(fn) {
+  if (window.WaslaGCall) { fn(window.WaslaGCall); return; }
+  if (!withGCall.p) withGCall.p = new Promise((ok, no) => { const s = document.createElement('script'); s.src = '/gcall.js'; s.onload = ok; s.onerror = () => { withGCall.p = null; no(); }; document.head.appendChild(s); });
+  withGCall.p.then(() => window.WaslaGCall && fn(window.WaslaGCall)).catch(() => toast('مش قادر أفتح المكالمة. جرّب تاني.'));
 }
 function stopSocket() {
   clearInterval(S.wsTimer);
@@ -1175,6 +1191,7 @@ function onEvent(d) {
     }
     default:
       if (typeof d.type === 'string' && d.type.startsWith('group_') && window.WaslaGroups) window.WaslaGroups.onEvent(d);
+      else if (typeof d.type === 'string' && d.type.startsWith('gcall_')) withGCall(g => g.onEvent(d));
       break;
   }
 }
@@ -4641,6 +4658,6 @@ boot();
 // ---------- bridge for the explore screen ----------
 // استكشاف بيستخدم نفس كروت المنشورات ونفس صفحة البروفايل، مش نسخة تانية منهم.
 window.WaslaApp = {
-  api, el, toast, errText, openProfile, buildPost, avatarNode, fmtDay, fmtTime,
+  api, el, toast, errText, wsSend, withGCall, openProfile, buildPost, avatarNode, fmtDay, fmtTime,
   state: S, showTab, loadContacts, openChat, setFeedFilter, sendReel, fmtCount, arNum, openSaved, shareReel: shareReelSheet, route: saveRoute,
 };

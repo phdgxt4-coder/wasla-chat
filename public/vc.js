@@ -6,6 +6,11 @@
   // سيرفرات STUN عامة ومجانية: بتساعد الجهازين يعرفوا عنوان بعض. مفيش TURN (سيرفر وسيط)
   // لأن مفيش نسخة مجانية تعيش؛ لو الشبكتين قافلين على بعض الاتصال بيفشل وبنقولها للمستخدم.
   var ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
+  // لو السيرفر عنده TURN متظبط (مجاني زي Metered)، بنستخدمه عشان المكالمة تعدّي الشبكات المقفولة.
+  try {
+    fetch('/api/calls/ice', { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { if (j && Array.isArray(j.iceServers) && j.iceServers.length) ICE = { iceServers: j.iceServers }; }).catch(function () {});
+  } catch (e) { /* STUN بس */ }
   var S = {
     state: 'boot', ws: null, me: null, code: null, role: null, initiator: false,
     peer: null, peerId: null, pc: null, local: null, pending: [], muted: false, camOff: false,

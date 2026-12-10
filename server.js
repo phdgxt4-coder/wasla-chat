@@ -2365,6 +2365,28 @@ app.post('/api/voice', requireUser, rawVoice, (req, res) => {
   db.run('INSERT INTO blobs (name, user_id, attached, created_at) VALUES (?, ?, 0, ?)', name, req.me.id, Date.now());
   res.status(201).json({ name });
 });
+// فيديو في الشات/الجروب: الجهاز بيشفّره قبل الرفع، والسيرفر بيخزّن بايتات مقفولة بس.
+const CHAT_VIDEO_MAX = Number(process.env.CHAT_VIDEO_MAX) || 30 * 1024 * 1024;
+const chatVideoByUser = makeLimiter({ limit: 20, windowMs: 60 * 60 * 1000 });
+const rawChatVideo = express.raw({ type: () => true, limit: CHAT_VIDEO_MAX });
+app.post('/api/chatvideo', requireUser, (req, res, next) => {
+  // قبل ما نستقبل البايتات: المساحة والحد.
+  const len = Number(req.headers['content-length']) || 0;
+  if (len > CHAT_VIDEO_MAX) return res.status(413).json({ error: 'too_large' });
+  if (chatVideoByUser.blocked('cv:' + req.me.id)) return res.status(429).json({ error: 'too_many' });
+  const free = freeBytes(DATA_DIR);
+  if (free !== null && free - len < FREE_RESERVE_BYTES) return res.status(507).json({ error: 'storage_full' });
+  next();
+}, rawChatVideo, (req, res) => {
+  const buf = req.body;
+  if (!Buffer.isBuffer(buf) || buf.length < 1024) return res.status(400).json({ error: 'empty_file' });
+  const name = crypto.randomBytes(16).toString('hex') + '.bin';
+  fs.mkdirSync(UPLOAD_ABS, { recursive: true });
+  fs.writeFileSync(path.join(UPLOAD_ABS, name), buf, { flag: 'wx', mode: 0o640 });
+  chatVideoByUser.hit('cv:' + req.me.id);
+  db.run('INSERT INTO blobs (name, user_id, attached, created_at) VALUES (?, ?, 0, ?)', name, req.me.id, Date.now());
+  res.status(201).json({ name });
+});
 // ---------- photos, edit, delete, reactions, disappearing messages, privacy, password change ----------
 const rawPhoto = express.raw({ type: () => true, limit: PHOTO_MAX });
 // Chat photos arrive already encrypted by the browser, so the server stores opaque bytes and only checks size and count.
@@ -2792,6 +2814,25 @@ const groupsMod = require('./src/groups');
 groupsMod.mount(app, { db, requireUser, sendTo, isContact, isBlockedEither, removeBlob, fileInUse, makeLimiter,
   // رسالة جروب لعضو مش متصل: FCM. push بيتعمل بعد كده في الملف، فالنداء بيحصل وقت الطلب.
   notifyGroup: (groupId, info) => { try { push.afterGroupMessage(groupId, info); } catch (e) { /* push never blocks a message */ } } });
+// مكالمات الجروب الصوتية (لحد ٦): السيرفر بيوصّل رسايل الاتفاق بس.
+const gcalls = require('./src/gcalls').mount({ db, sockets });
+
+// سيرفرات ICE للمكالمات: STUN مجاني دايماً، و TURN لو اتظبط في المتغيرات (مفيش أي مفتاح في الكود).
+// TURN_URLS = روابط مفصولة بفاصلة. TURN_SECRET = سر coturn (بيدي باسورد مؤقت ٦ ساعات)،
+// أو TURN_USER و TURN_PASS لحساب ثابت (زي الباقة المجانية في Metered).
+app.get('/api/calls/ice', requireUser, (req, res) => {
+  const ice = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
+  const urls = String(process.env.TURN_URLS || '').split(',').map(x => x.trim()).filter(x => /^turns?:/.test(x)).slice(0, 6);
+  let turn = false;
+  if (urls.length && process.env.TURN_SECRET) {
+    const username = Math.floor(Date.now() / 1000 + 6 * 3600) + ':u' + req.me.id;
+    const credential = crypto.createHmac('sha1', String(process.env.TURN_SECRET)).update(username).digest('base64');
+    ice.push({ urls, username, credential }); turn = true;
+  } else if (urls.length && process.env.TURN_USER && process.env.TURN_PASS) {
+    ice.push({ urls, username: String(process.env.TURN_USER), credential: String(process.env.TURN_PASS) }); turn = true;
+  }
+  res.json({ iceServers: ice, turn });
+});
 // مفيش مسح تلقائي للجروبات الفاضية وقت التشغيل: بنمسح بس جروبات الحساب اللي اتمسح (تحت).
 
 // Static client. Unknown API paths get JSON, not the page.
@@ -3828,7 +3869,7 @@ wss.on('connection', (ws, req, me) => {
     // مدخلات ماتش الكورة بتيجي ١٠–٢٠ مرة في الثانية، فليها ميزانية لوحدها بالثانية
     const fc12Msg = !!data && typeof data.type === 'string' && data.type.indexOf('fc12:') === 0;
     // رسايل الفيديو (اتفاق الاتصال والتفاعل) ليها ميزانيتها برضه، منفصلة عن الشات
-    const vcMsg = !!data && typeof data.type === 'string' && data.type.indexOf('vc_') === 0;
+    const vcMsg = !!data && typeof data.type === 'string' && (data.type.indexOf('vc_') === 0 || data.type.indexOf('gcall_') === 0);
     ws.msgTimes = ws.msgTimes.filter(t => now - t < 10000);
     if (vcMsg) {
       ws.vcTimes = (ws.vcTimes || []).filter(t => now - t < 10000);
@@ -3851,6 +3892,7 @@ wss.on('connection', (ws, req, me) => {
 
     if (fc12Msg) { try { fc12Handle(ws, me, data); } catch (e) { /* الغرفة بتتنضف لوحدها */ } return; }
     if (raceMsg) { try { raceHandle(ws, me, data); } catch (e) { /* الغرفة بتتنضف لوحدها */ } return; }
+    if (vcMsg && data.type.indexOf('gcall_') === 0) { try { gcalls.handle(ws, me, data); } catch (e) { /* المكالمة بتتقفل لوحدها */ } return; }
     if (vcMsg) { try { vcHandle(ws, me, data); } catch (e) { /* المكالمة بتتقفل لوحدها */ } return; }
     if (!!data && typeof data.type === 'string' && data.type.indexOf('call_') === 0) { try { vcCallHandle(ws, me, data); } catch (e) { /* المكالمة بتتقفل لوحدها */ } return; }
 
@@ -3960,6 +4002,7 @@ wss.on('connection', (ws, req, me) => {
   ws.on('close', () => {
     try { raceLeave(ws, 'closed'); } catch (e) { /* ignore */ }
     try { vcLeaveRoom(ws, 'closed'); vcUnqueue(ws); } catch (e) { /* ignore */ }
+    try { gcalls.leave(ws, 'closed'); } catch (e) { /* ignore */ }
     try {
       const c = vcCallOf(ws);
       const cRoom = c && c.code ? vcRooms.get(c.code) : null;

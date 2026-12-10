@@ -200,6 +200,76 @@ async function main() {
     ok((seeC2.data.messages || []).some((m) => m.text === W('old')), 'after the admin sends the history, the new member sees the old message');
   }
 
+  // Part 7: فيديو مشفّر في الجروب + علامة «محوّلة» + الملف مايتعادش استعماله.
+  {
+    const mk = async (n) => { const r = await call('POST', '/api/signup', { username: n, name: 'عضو ' + n.slice(-1), password: PASS }); await call('PUT', '/api/keys', { publicKey: JSON.stringify({ kty: 'EC', crv: 'P-256', x: n, y: n }), wrappedKey: JSON.stringify({ v: 1, ct: 'x' }) }, r.cookie); return r.cookie; };
+    const A = await mk('vid_a'), B = await mk('vid_b'), X = await mk('vid_x');
+    await call('POST', '/api/contacts', { username: 'vid_b' }, A); await call('POST', '/api/contacts', { username: 'vid_a' }, B);
+    const g = await call('POST', '/api/groups', { name: 'جروب الفيديو', members: ['vid_b'], keys: { vid_a: W(1), vid_b: W(2) } }, A);
+    const gid = g.data.id;
+    const bytes = new Uint8Array(4096).map((_, i) => i % 251);
+    const r = await fetch(BASE + '/api/chatvideo', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', Cookie: A }, body: bytes });
+    const up = await r.json();
+    ok(r.status === 201 && /^[a-f0-9]{32}\.bin$/.test(up.name), 'encrypted video uploads as an opaque blob');
+    const tiny = await fetch(BASE + '/api/chatvideo', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', Cookie: A }, body: new Uint8Array(10) });
+    ok(tiny.status === 400, 'an empty video is refused');
+    const anon = await fetch(BASE + '/api/chatvideo', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes });
+    ok(anon.status === 401, 'video upload needs a session');
+    const m = await call('POST', '/api/groups/' + gid + '/messages', { text: W('v'), epoch: 1, cid: 'v1', kind: 'video', file: up.name, forwarded: 1 }, A);
+    ok(m.status === 200 && m.data.message.kind === 'video' && m.data.message.forwarded === true, 'a video message is stored with kind video and the forwarded mark');
+    const again = await call('POST', '/api/groups/' + gid + '/messages', { text: W('v2'), epoch: 1, cid: 'v2', kind: 'video', file: up.name }, A);
+    ok(again.status === 400, 'the same file cannot be attached to a second message');
+    const getB = await fetch(BASE + m.data.message.media, { headers: { Cookie: B } });
+    ok(getB.status === 200 && (await getB.arrayBuffer()).byteLength === 4096, 'a member downloads the encrypted bytes');
+    const getX = await fetch(BASE + m.data.message.media, { headers: { Cookie: X } });
+    ok(getX.status === 404 || getX.status === 403, 'an outsider cannot download the video: ' + getX.status);
+  }
+
+  // Part 8: مكالمة الجروب الصوتية — عضو بس، التوصيل بين المشاركين بس، وحد أقصى ٦.
+  {
+    const mk = async (n) => { const r = await call('POST', '/api/signup', { username: n, name: 'عضو ' + n.slice(-1), password: PASS }); await call('PUT', '/api/keys', { publicKey: JSON.stringify({ kty: 'EC', crv: 'P-256', x: n, y: n }), wrappedKey: JSON.stringify({ v: 1, ct: 'x' }) }, r.cookie); return r.cookie; };
+    const names = ['gc_a', 'gc_b', 'gc_c', 'gc_d', 'gc_e', 'gc_f', 'gc_g'];
+    const ck = {}; for (const n of names) ck[n] = await mk(n);
+    const X = await mk('gc_x');
+    for (const n of names.slice(1)) { await call('POST', '/api/contacts', { username: n }, ck.gc_a); await call('POST', '/api/contacts', { username: 'gc_a' }, ck[n]); }
+    const keys = {}; for (const n of names) keys[n] = W(n);
+    const g = await call('POST', '/api/groups', { name: 'جروب المكالمة', members: names.slice(1), keys }, ck.gc_a);
+    ok(g.status === 201 || g.status === 200, 'call group created: ' + g.status + ' ' + JSON.stringify(g.data));
+    const gid = g.data.id;
+    const iceAnon = await call('GET', '/api/calls/ice');
+    ok(iceAnon.status === 401, 'ICE servers need a session');
+    const ice = await call('GET', '/api/calls/ice', undefined, ck.gc_a);
+    ok(ice.status === 200 && Array.isArray(ice.data.iceServers) && ice.data.turn === false, 'ICE servers returned (STUN only without TURN env)');
+    const box = new Map();
+    const wsOf = async (n, c) => { const w = await openWs(c); const q = []; w.on('message', (raw) => { try { q.push(JSON.parse(String(raw))); } catch (e) { /* ignore */ } }); box.set(n, q); return w; };
+    const wait = async (n, pred, ms = 2500) => { const end = Date.now() + ms; while (Date.now() < end) { const hit = box.get(n).find(pred); if (hit) return hit; await sleep(30); } return null; };
+    const W_ = {}; for (const n of names) W_[n] = await wsOf(n, ck[n]);
+    const wx = await wsOf('gc_x', X);
+    wx.send(JSON.stringify({ type: 'gcall_join', groupId: gid }));
+    ok(!!(await wait('gc_x', (m) => m.type === 'gcall_error' && m.code === 'not_member')), 'an outsider cannot join the group call');
+    W_.gc_a.send(JSON.stringify({ type: 'gcall_join', groupId: gid }));
+    const j1 = await wait('gc_a', (m) => m.type === 'gcall_joined');
+    ok(!!j1 && j1.peers.length === 0, 'first member starts the call');
+    ok(!!(await wait('gc_b', (m) => m.type === 'gcall_ring' && m.groupId === gid)), 'other members get the ring');
+    ok(!(await wait('gc_x', (m) => m.type === 'gcall_ring', 300)), 'the outsider gets no ring');
+    W_.gc_b.send(JSON.stringify({ type: 'gcall_join', groupId: gid }));
+    const j2 = await wait('gc_b', (m) => m.type === 'gcall_joined');
+    ok(!!j2 && j2.peers.length === 1 && j2.peers[0].username === 'gc_a', 'second member sees the first one');
+    ok(!!(await wait('gc_a', (m) => m.type === 'gcall_peer' && m.username === 'gc_b')), 'the first member is told about the newcomer');
+    W_.gc_b.send(JSON.stringify({ type: 'gcall_signal', groupId: gid, to: 'gc_a', data: { sdp: { type: 'offer', sdp: 'v=0 test' } } }));
+    const sig = await wait('gc_a', (m) => m.type === 'gcall_signal' && m.from === 'gc_b');
+    ok(!!sig && sig.sdp.sdp === 'v=0 test', 'offer is relayed between participants');
+    W_.gc_c.send(JSON.stringify({ type: 'gcall_signal', groupId: gid, to: 'gc_a', data: { sdp: { type: 'offer', sdp: 'sneaky' } } }));
+    ok(!(await wait('gc_a', (m) => m.type === 'gcall_signal' && m.from === 'gc_c', 400)), 'a member not in the call cannot send signals');
+    for (const n of ['gc_c', 'gc_d', 'gc_e', 'gc_f']) { W_[n].send(JSON.stringify({ type: 'gcall_join', groupId: gid })); await wait(n, (m) => m.type === 'gcall_joined'); }
+    W_.gc_g.send(JSON.stringify({ type: 'gcall_join', groupId: gid }));
+    ok(!!(await wait('gc_g', (m) => m.type === 'gcall_error' && m.code === 'full')), 'the seventh person is refused (max 6)');
+    W_.gc_b.close();
+    ok(!!(await wait('gc_a', (m) => m.type === 'gcall_left' && m.username === 'gc_b')), 'a closed socket leaves the call');
+    for (const w of Object.values(W_)) { try { w.close(); } catch (e) { /* ignore */ } }
+    try { wx.close(); } catch (e) { /* ignore */ }
+  }
+
   stopServer();
   rmSync(DATA_DIR, { recursive: true, force: true });
   console.log(failures ? failures + ' FAILED' : 'all phase-0 security checks passed');

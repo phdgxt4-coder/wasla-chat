@@ -38,7 +38,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   async function postGroup(id, body, cid) {
     gOutPut({ cid, groupId: id, body, ts: Date.now(), state: 'pending' });
     try {
-      const r = await api('POST', `/api/groups/${id}/messages`, body);
+      const r = await api('POST', `/api/groups/${id}/messages`, body, { timeout: 15000 });
       gOutDrop(cid);
       return r;
     } catch (e) {
@@ -281,10 +281,24 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   }
 
   // ----- chat view -----
+  // نقطة خضرا على زرار المكالمة لما يكون فيه مكالمة شغالة في الجروب.
+  G.calls = G.calls || new Map();
+  function callState(groupId, active, count) {
+    if (active) G.calls.set(groupId, count || 1); else G.calls.delete(groupId);
+    if (G.open === groupId) paintCallDot(groupId);
+  }
+  function paintCallDot(id) {
+    const dot = $g('grpCallDot'); if (!dot) return;
+    const n = G.calls.get(id);
+    dot.classList.toggle('hidden', !n);
+    const b = $g('grpCallBtn');
+    if (b) b.setAttribute('aria-label', n ? 'انضم للمكالمة (' + n + ')' : 'مكالمة صوتية جماعية');
+  }
   async function openGroup(id) {
     stopGroupTyping(true);
     G.open = id;
     G.reply = null; paintReply();
+    G.sel = null; if ($g("grpSelBar")) paintSelBar();
     // الشاشة بتتفتكر: لو قفل التطبيق ورجع، بيرجع لنفس الغرفة.
     try { if (window.WaslaApp && window.WaslaApp.route) window.WaslaApp.route({ tab: 'chat', group: id }); } catch (e) { /* ignore */ }
     $g('grpView').classList.remove('hidden');
@@ -298,6 +312,10 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     renderGroupSub(id, d);
     $g('grpComposer').classList.toggle('hidden', !!d.pending);
     $g('grpInfoBtn').classList.toggle('hidden', !!d.pending);
+    const cb2 = $g('grpCallBtn');
+    if (cb2) cb2.classList.toggle('hidden', !!d.pending);
+    paintCallDot(id);
+    if (!d.pending) { try { window.WaslaApp.wsSend({ type: 'gcall_state', groupId: id }); } catch (e) { /* ignore */ } }
     const inv2 = $g('grpInviteBtn');
     if (inv2) inv2.classList.toggle('hidden', !!d.pending);
     if (d.pending) { $g('grpMsgs').replaceChildren(el('p', { class: 'muted', text: 'طلبك اتبعت. أول ما الأدمن يوافق هتشوف الرسايل.' })); return; }
@@ -307,6 +325,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   }
   function closeGroup() {
     stopGroupTyping(true);
+    G.sel = null; if ($g('grpSelBar')) paintSelBar();
     G.open = null;
     try { if (window.WaslaApp && window.WaslaApp.route) window.WaslaApp.route({ tab: 'chat' }); } catch (e) { /* ignore */ }
     $g('grpView').classList.add('hidden');
@@ -356,13 +375,14 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
         nameEl.addEventListener('click', () => openProfile(m.from));
         col.append(el('div', { class: 'who' }, [nameEl, badge ? el('span', { class: 'role', text: badge }) : null]));
       }
+      if (!m.deleted && (m.forwarded || m.fwd)) bubble.append(el('small', { class: 'gi-fwd', text: '↪ محوّلة' }));
       if (!m.deleted && m.q && m.q.t) bubble.append(el('div', { class: 'gi-quote' }, [el('b', { text: m.q.f }), el('span', { text: m.q.t })]));
       const isReel = !m.deleted && m.kind === 'reel';
       const text = m.deleted ? (mine ? 'مسحت الرسالة دي' : 'الرسالة دي اتمسحت') : (m.dec === null ? 'الرسالة دي مش مفتوحة على الجهاز ده' : (isReel ? '' : m.dec));
       if (isReel && m.dec !== null && typeof reelCard === 'function') {
         bubble.append(reelCard(m));
-      } else if (!m.deleted && m.dec !== null && (m.kind === 'photo' || m.kind === 'voice')) {
-        const mbox = el('div', { class: 'grp-media' }, [el('small', { class: 'muted', text: '...' })]);
+      } else if (!m.deleted && m.dec !== null && (m.kind === 'photo' || m.kind === 'voice' || m.kind === 'video')) {
+        const mbox = el('div', { class: 'grp-media' }, [el('small', { class: 'muted up-pct', text: !m.id && m.kind === 'video' ? 'بيترفع ' + (m.progress || 0) + '%' : '...' })]);
         bubble.append(mbox);
         setTimeout(() => openMedia(id, m, mbox), 0);
       } else {
@@ -386,6 +406,13 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
         if (m.fromAvatar) av.style.background = "url('" + String(m.fromAvatar).replace(/'/g, '%27') + "') center/cover";
         row = el('div', { class: 'row theirs' }, [av, col]);
       }
+      if (m.cid) row.dataset.cid = m.cid;
+      if (G.sel && m.id && !m.deleted) {
+        row.classList.add('selectable');
+        if (G.sel.has(m.id)) row.classList.add('selected');
+        row.setAttribute('aria-pressed', G.sel.has(m.id) ? 'true' : 'false');
+        row.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); toggleSel(m); }, true);
+      }
       if (mine && m.failed && m.cid) {
         row.classList.add('retryable');
         row.title = 'الرسالة ما اتبعتتش — دوس عشان تبعت تاني';
@@ -399,8 +426,11 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
         if (!m.deleted && typeof m.dec === 'string' && m.dec) {
           kids.push(el('button', { type: 'button', class: 'act', text: 'رد', onclick: () => startReply(m) }));
           kids.push(el('button', { type: 'button', class: 'act', text: 'نسخ', onclick: async () => { try { await navigator.clipboard.writeText(m.dec); toast('اتنسخت'); } catch (e) { toast('مقدرتش أنسخ'); } } }));
-          kids.push(el('button', { type: 'button', class: 'act', text: 'تحويل', onclick: () => pickForward(m) }));
+          kids.push(el('button', { type: 'button', class: 'act', text: 'تحويل', onclick: () => pickForward([m]) }));
+        } else if (!m.deleted && m.dec !== null && (m.kind === 'photo' || m.kind === 'voice' || m.kind === 'video')) {
+          kids.push(el('button', { type: 'button', class: 'act', text: 'تحويل', onclick: () => pickForward([m]) }));
         }
+        if (!m.deleted) kids.push(el('button', { type: 'button', class: 'act', text: 'تحديد', onclick: () => startSel(m) }));
         if (!m.deleted && canPin) kids.push(el('button', { type: 'button', class: 'act', text: d && d.pinnedId === m.id ? 'إلغاء التثبيت' : 'تثبيت', onclick: () => pinMsg(m) }));
         kids.push(el('button', { type: 'button', class: 'act danger', text: 'امسح عندي', onclick: () => hideMsg(m) }));
         if (mine || canDeleteOthers) kids.push(el('button', { type: 'button', class: 'act danger', text: 'امسح عند الكل', onclick: () => delMsg(m) }));
@@ -473,6 +503,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     const cid = uid();
     const q = G.reply && G.reply.group === id ? { f: G.reply.from, t: G.reply.text } : null;
     G.reply = null; paintReply();
+    G.sel = null; if ($g("grpSelBar")) paintSelBar();
     const local = { cid, from: S.me, text: '', epoch: 0, ts: Date.now(), dec: text, id: 0, q };
     if (!G.msgs.has(id)) G.msgs.set(id, []);
     G.msgs.get(id).push(local);
@@ -510,22 +541,32 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     return concat(iv, ct);
   }
   // صور وفويس في الجروب: بنشفر البايتات على الجهاز قبل الرفع، وبعدين نرسل رسالة بتشاور على الملف.
+  const VIDEO_MSG_MAX = 28 * 1024 * 1024;
+  function paintProgress(m) {
+    const node = $g('grpMsgs') && $g('grpMsgs').querySelector('[data-cid="' + m.cid + '"] .up-pct');
+    if (node) node.textContent = 'بيترفع ' + (m.progress || 0) + '%';
+  }
   async function sendMedia(kind, blob) {
     const id = G.open;
     if (!id || !blob) return;
     if (kind === 'photo' && window.WaslaMedia) blob = await window.WaslaMedia.prepareImage(blob, { maxDimension: 1400, maxBytes: 1300 * 1024 });
     const d = G.detail.get(id);
     const cid = uid();
-    const local = { cid, from: S.me, fromName: S.meName || S.me, text: '', epoch: d.epoch, ts: Date.now(), kind: kind, enc: true, id: 0, media: URL.createObjectURL(blob), dec: '' };
+    if (kind === 'video' && blob.size > VIDEO_MSG_MAX) return toast('الفيديو أكبر من ' + Math.round(VIDEO_MSG_MAX / 1048576) + ' ميجا. اختار فيديو أقصر.');
+    const local = { cid, from: S.me, fromName: S.meName || S.me, text: '', epoch: d.epoch, ts: Date.now(), kind: kind, enc: true, id: 0, media: URL.createObjectURL(blob), dec: '', fwd: !!(arguments[2] && arguments[2].forwarded) };
     if (!G.msgs.has(id)) G.msgs.set(id, []);
     G.msgs.get(id).push(local);
     renderMessages();
     try {
       const bytes = new Uint8Array(await blob.arrayBuffer());
       const sealed = await sealBytes(id, d.epoch, bytes);
-      const up = await api('POST', '/api/voice', new Blob([sealed]));
+      let up;
+      if (kind === 'video') {
+        // الفيديو بيترفع مشفّر بشريط تقدّم، ولو النت وقع الرسالة بتبان «ما اتبعتتش».
+        up = await uploadRaw('/api/chatvideo', new Blob([sealed], { type: 'application/octet-stream' }), pct => { local.progress = pct; paintProgress(local); });
+      } else up = await api('POST', '/api/voice', new Blob([sealed]));
       const marker = await sealText(id, d.epoch, '');
-      const r = await postGroup(id, { text: marker, epoch: d.epoch, cid, kind: kind, file: up.name }, cid);
+      const r = await postGroup(id, { text: marker, epoch: d.epoch, cid, kind: kind, file: up.name, forwarded: local.fwd ? 1 : undefined }, cid);
       const blobUrl = local.media;
       Object.assign(local, r.message, { dec: '' });
       if (local.media && blobUrl) mediaCache.set(local.media, blobUrl);
@@ -575,38 +616,131 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
         mediaCache.set(m.media, url);
       }
       if (m.kind === 'photo') { const img = el('img', { class: 'photo', src: url, alt: 'صورة' }); img.addEventListener('load', pin); box.replaceChildren(img); }
-      else { const au = el('audio', { class: 'grp-voice', controls: '', src: url, style: 'width:min(260px,70vw)' }); box.replaceChildren(au); }
+      else if (m.kind === 'video') {
+        // مفيش تشغيل تلقائي بالصوت: الفيديو بيستنى دوسة، وبيبدأ من غير ما يشغّل أي حاجة لوحده.
+        const v = el('video', { class: 'grp-video', controls: '', playsinline: '', preload: 'metadata', src: url });
+        v.addEventListener('loadedmetadata', pin);
+        box.replaceChildren(v);
+      } else { const au = el('audio', { class: 'grp-voice', controls: '', src: url, style: 'width:min(260px,70vw)' }); box.replaceChildren(au); }
       pin();
     } catch (_) { box.replaceChildren(el('small', { class: 'muted', text: 'الملف مش مفتوح على الجهاز ده' })); }
   }
   const REACTION_SET = ['\u{1F44D}', '❤️', '\u{1F602}', '\u{1F62E}', '\u{1F622}', '\u{1F64F}'];
   // تحويل: الرسالة بتتشفر تاني بمفتاح الغرفة اللي بتبعتها لها، مش بتتنقل زي ما هي.
-  function pickForward(m) {
+  // تحويل: كل رسالة بتتشفر تاني بمفتاح الغرفة اللي بتروح لها (النص والملف)، وبتتعلّم «محوّلة».
+  function pickForward(list) {
+    list = (list || []).filter(Boolean);
+    if (!list.length) return;
     const back = el('div', { class: 'sheet-back' });
-    const sheet = el('div', { class: 'sheet' });
+    const sheet = el('div', { class: 'sheet', role: 'dialog', 'aria-label': 'تحويل إلى' });
     const close = () => back.remove();
     back.addEventListener('click', e => { if (e.target === back) close(); });
-    sheet.append(el('div', { class: 'sheet-grab' }), el('h3', { text: 'تحويل إلى' }));
-    for (const g of G.list) {
-      if (g.pending) continue;
-      sheet.append(el('button', { type: 'button', class: 'sheet-row', onclick: async () => { close(); await forwardTo(m, g.id); } }, [el('span', { text: g.name })]));
+    sheet.append(el('div', { class: 'sheet-grab' }), el('h3', { text: list.length > 1 ? 'تحويل ' + list.length + ' رسايل إلى' : 'تحويل إلى' }));
+    const targets = G.list.filter(g => !g.pending);
+    if (!targets.length) sheet.append(el('p', { class: 'muted', text: 'مفيش غرف تانية تحوّل لها.' }));
+    for (const g of targets) {
+      sheet.append(el('button', { type: 'button', class: 'sheet-row', onclick: async () => { close(); await forwardMany(list, g.id); } }, [el('span', { text: g.name })]));
     }
     back.append(sheet);
     document.body.append(back);
   }
-  async function forwardTo(m, targetId) {
-    const text = typeof m.dec === 'string' ? m.dec : '';
-    if (!text) return toast('الرسالة دي مش نص');
+  async function mediaBytes(id, m) {
+    const key = G.aes.get(id) && G.aes.get(id).get(m.epoch);
+    if (!key || !m.media) throw new Error('nokey');
+    const r = await fetch(m.media, { credentials: 'same-origin' });
+    if (!r.ok) throw new Error('gone');
+    const buf = new Uint8Array(await r.arrayBuffer());
+    return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, key, buf.slice(12)));
+  }
+  async function forwardMany(list, targetId) {
+    const srcId = G.open;
+    let d = G.detail.get(targetId);
+    try { if (!d || !G.aes.get(targetId) || !G.aes.get(targetId).has(d.epoch)) d = await loadDetail(targetId); } catch (e) { return toast(gErr(e)); }
+    if (!d) return toast('مقدرتش أفتح الغرفة');
+    let ok = 0, bad = 0;
+    for (const m of list.slice().sort((a, b) => (a.id || 0) - (b.id || 0))) {
+      try {
+        if (m.kind === 'photo' || m.kind === 'voice' || m.kind === 'video') {
+          const bytes = await mediaBytes(srcId, m);
+          const sealed = await sealBytes(targetId, d.epoch, bytes);
+          const up = m.kind === 'video' ? await uploadRaw('/api/chatvideo', new Blob([sealed], { type: 'application/octet-stream' })) : await api('POST', '/api/voice', new Blob([sealed]));
+          const marker = await sealText(targetId, d.epoch, '');
+          await api('POST', `/api/groups/${targetId}/messages`, { text: marker, epoch: d.epoch, cid: uid(), kind: m.kind, file: up.name, forwarded: 1 }, { timeout: 15000 });
+        } else {
+          const text = typeof m.dec === 'string' ? m.dec : '';
+          if (!text) { bad++; continue; }
+          const ct = await sealText(targetId, d.epoch, text);
+          await api('POST', `/api/groups/${targetId}/messages`, { text: ct, epoch: d.epoch, cid: uid(), forwarded: 1 }, { timeout: 15000 });
+        }
+        ok++;
+      } catch (e) { bad++; }
+    }
+    toast(bad ? 'اتحوّل ' + ok + ' ومقدرتش أحوّل ' + bad : (ok > 1 ? 'اتحوّلت ' + ok + ' رسايل' : 'اتحوّلت'));
+    if (G.open === targetId) await loadMessages(targetId);
+    loadList();
+  }
+  // تحديد كذا رسالة: شريط فوق فيه العدد، وتحويل ونسخ وإلغاء.
+  function startSel(m) { G.sel = new Set(); if (m && m.id) G.sel.add(m.id); renderMessages(); paintSelBar(); }
+  function endSel() { G.sel = null; renderMessages(); paintSelBar(); }
+  function toggleSel(m) {
+    if (!G.sel) return;
+    if (G.sel.has(m.id)) G.sel.delete(m.id); else G.sel.add(m.id);
+    renderMessages(); paintSelBar();
+  }
+  function selectedMsgs() { const all = G.msgs.get(G.open) || []; return G.sel ? all.filter(x => G.sel.has(x.id)) : []; }
+  function paintSelBar() {
+    let bar = $g('grpSelBar');
+    if (!bar) { bar = el('div', { id: 'grpSelBar', class: 'gi-selbar hidden', role: 'toolbar', 'aria-label': 'الرسايل المتحددة' }); $g('grpMsgs').before(bar); }
+    if (!G.sel) { bar.classList.add('hidden'); bar.replaceChildren(); return; }
+    const n = G.sel.size;
+    bar.classList.remove('hidden');
+    bar.replaceChildren(
+      el('button', { type: 'button', class: 'sel-x', 'aria-label': 'إلغاء التحديد', text: '×', onclick: endSel }),
+      el('b', { text: n ? n + ' متحددة' : 'اختار رسايل' }),
+      el('button', { type: 'button', class: 'sel-go', text: 'نسخ', disabled: n ? null : '', onclick: async () => {
+        const txt = selectedMsgs().filter(x => typeof x.dec === 'string' && x.dec).map(x => (x.fromName || x.from) + ': ' + x.dec).join('\n');
+        if (!txt) return toast('مفيش نص في اللي اخترته');
+        try { await navigator.clipboard.writeText(txt); toast('اتنسخت'); } catch (e) { toast('مقدرتش أنسخ'); }
+      } }),
+      el('button', { type: 'button', class: 'sel-go primary', text: 'تحويل', disabled: n ? null : '', onclick: () => { const l = selectedMsgs(); endSel(); pickForward(l); } }),
+    );
+  }
+  // تصدير الشات: بيتفك على الجهاز وبيتحفظ ملف نصي. السيرفر مابيشوفش أي حاجة من ده.
+  async function exportChat() {
+    const id = G.open, d = G.detail.get(id);
+    if (!id || !d) return;
+    toast('بجهّز الملف...');
     try {
-      let d = G.detail.get(targetId);
-      if (!d || !G.aes.get(targetId) || !G.aes.get(targetId).has(d.epoch)) { d = await loadDetail(targetId); }
-      if (!d) return toast('مقدرتش أفتح الغرفة');
-      const cid = uid();
-      const ct = await sealText(targetId, d.epoch, text);
-      await api('POST', `/api/groups/${targetId}/messages`, { text: ct, epoch: d.epoch, cid });
-      toast('اتحولت');
-      if (G.open === targetId) { await loadMessages(targetId); }
-      loadList();
+      // نجيب السجل كله المتاح للعضو ده، صفحة ورا صفحة.
+      let before = 0, rows = [], guard = 0;
+      for (;;) {
+        const r = await api('GET', `/api/groups/${id}/messages?limit=100` + (before ? '&before=' + before : ''));
+        const page = r.messages || [];
+        if (!page.length) break;
+        rows = page.concat(rows);
+        before = page[0].id;
+        if (page.length < 100 || ++guard > 200) break;
+      }
+      const lines = ['محادثة: ' + d.name, 'اتصدّرت: ' + new Date().toLocaleString('ar-EG-u-nu-latn'), ''];
+      for (const m of rows) {
+        let t = '';
+        if (m.deleted) t = '(رسالة اتمسحت)';
+        else if (m.kind === 'photo') t = '(صورة)';
+        else if (m.kind === 'video') t = '(فيديو)';
+        else if (m.kind === 'voice') t = '(رسالة صوتية)';
+        else if (m.kind === 'reel') t = '(ريل)';
+        else {
+          const known = (G.msgs.get(id) || []).find(x => x.id === m.id);
+          if (known && typeof known.dec === 'string') t = known.dec;
+          else { try { const o = await openText(id, m); t = typeof o === 'string' ? o : (o && o.t) || ''; } catch (_) { t = ''; } if (!t) t = '(مش مفتوحة على الجهاز ده)'; }
+        }
+        const when = new Date(m.ts).toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'short', timeStyle: 'short' });
+        lines.push('[' + when + '] ' + (m.fromName || m.from) + ((m.forwarded) ? ' (محوّلة)' : '') + ': ' + t);
+      }
+      const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+      const a = el('a', { href: URL.createObjectURL(blob), download: 'wasla-' + String(d.name).replace(/[\\/:*?"<>|\s]+/g, '-').slice(0, 40) + '.txt' });
+      document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+      toast('اتحفظ الملف');
     } catch (e) { toast(gErr(e)); }
   }
   function startReply(m) {
@@ -820,12 +954,12 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       body.push(el('div', { id: 'giMembers' }));
     } else if (G.tab === 'media') {
       const id = G.open;
-      const all = (G.msgs.get(id) || []).filter(m => !m.deleted && (m.kind === 'photo' || m.kind === 'voice'));
-      const photos = all.filter(m => m.kind === 'photo');
+      const all = (G.msgs.get(id) || []).filter(m => !m.deleted && (m.kind === 'photo' || m.kind === 'voice' || m.kind === 'video'));
+      const photos = all.filter(m => m.kind === 'photo' || m.kind === 'video');
       const voices = all.filter(m => m.kind === 'voice');
       body.push(el('div', { class: 'gi-sec' }, [
         el('h4', { text: 'الوسائط والروابط' }),
-        el('p', { class: 'muted', text: photos.length + ' صورة · ' + voices.length + ' رسالة صوتية' }),
+        el('p', { class: 'muted', text: all.filter(m => m.kind === 'photo').length + ' صورة · ' + all.filter(m => m.kind === 'video').length + ' فيديو · ' + voices.length + ' رسالة صوتية' }),
       ]));
       if (photos.length) {
         const grid = el('div', { class: 'gm-grid' });
@@ -838,8 +972,13 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
           ...voices.slice(-20).reverse().map(m => { const cell = el('div', { class: 'gm-voice' }); openMedia(id, m, cell); return cell; }),
         ]));
       }
-      if (!all.length) body.push(el('p', { class: 'muted', text: 'لسه مفيش صور ولا رسايل صوتية في الغرفة دي.' }));
+      if (!all.length) body.push(el('p', { class: 'muted', text: 'لسه مفيش صور ولا فيديوهات ولا رسايل صوتية في الغرفة دي.' }));
     } else {
+      body.push(el('div', { class: 'gi-sec' }, [
+        el('h4', { text: 'نسخة من المحادثة' }),
+        el('p', { class: 'muted', text: 'ملف نصي بيتفك على جهازك بس. الصور والفيديوهات بتظهر كعلامة مكانها.' }),
+        el('button', { type: 'button', class: 'gi-pill', text: 'صدّر الشات كملف نصي', onclick: exportChat }),
+      ]));
       body.push(el('div', { class: 'gi-sec' }, [
         el('h4', { text: 'الرسايل بتختفي' }),
         admin ? ttlSelect(d) : el('p', { class: 'muted', text: (TTL_OPTS.find(o => o[0] === d.ttl) || TTL_OPTS[0])[1] }),
@@ -1157,6 +1296,13 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     $g('grpCreateGo').addEventListener('click', doCreate);
     $g('grpBack').addEventListener('click', closeGroup);
     $g('grpInfoBtn').addEventListener('click', openMembers);
+    const cb = $g('grpCallBtn');
+    if (cb) cb.addEventListener('click', () => {
+      const d = G.open && G.detail.get(G.open);
+      if (!d || d.pending) return;
+      const id = G.open;
+      window.WaslaApp.withGCall(g => g.start(id, d.name));
+    });
     const inv = $g('grpInviteBtn');
     if (inv) inv.addEventListener('click', () => { G.tab = 'settings'; openMembers(); });
     $g('grpInput').addEventListener('input', () => {
@@ -1178,7 +1324,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     $g('grpPhoto').addEventListener('click', () => $g('grpPhotoFile').click());
     if ($g('grpRecCancel')) $g('grpRecCancel').addEventListener('click', () => stopRec(true));
     if ($g('grpRecSend')) $g('grpRecSend').addEventListener('click', () => stopRec(false));
-    $g('grpPhotoFile').addEventListener('change', async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) await sendMedia('photo', f); });
+    $g('grpPhotoFile').addEventListener('change', async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) await sendMedia(/^video\//.test(f.type) ? 'video' : 'photo', f); });
     $g('grpMic').addEventListener('click', toggleRec);
     $g('grpVoiceFile').addEventListener('change', async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) await sendMedia('voice', f); });
     $g('grpInput').addEventListener('input', onGroupTyping);
@@ -1201,5 +1347,5 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     } catch (e) { /* الاتصال نفسه هو اللي مهم */ }
     loadList();
   }
-  window.WaslaGroups = { init, onEvent, sendReel: sendReelTo, list: () => G.list.slice(), openGroup, closeGroup, refresh };
+  window.WaslaGroups = { init, onEvent, callState, sendReel: sendReelTo, list: () => G.list.slice(), openGroup, closeGroup, refresh };
 })();

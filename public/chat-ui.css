@@ -299,3 +299,45 @@ html[data-theme] body #grpMsgs .gi-start .avatar{background-color:#26262b!import
 /* رسالة ما اتبعتتش: حدود واضحة + المؤشر بيقول إنها قابلة للدوس عشان تتبعت تاني */
 .row.retryable .bubble{box-shadow:inset 0 0 0 1.5px rgba(255,107,107,.55);cursor:pointer}
 .row.retryable .bubble:active{box-shadow:inset 0 0 0 1.5px rgba(255,107,107,.9)}
+
+/* الجروبات: فيديو، «محوّلة»، وتحديد كذا رسالة */
+.grp-video{display:block;width:min(280px,72vw);max-height:60vh;border-radius:var(--r-md);background:#000}
+.gi-fwd{display:block;font-size:var(--fs-xs);color:var(--muted,#8a94a6);margin:0 0 4px}
+.gi-selbar{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0;z-index:3}
+.gi-selbar.hidden{display:none}
+.gi-selbar b{flex:1;font-size:var(--fs-sm)}
+.gi-selbar button{min-height:var(--touch);min-width:var(--touch);padding:0 14px;border-radius:var(--r-pill);border:1px solid var(--line);background:transparent;color:inherit;font:inherit}
+.gi-selbar .sel-x{padding:0;font-size:1.3rem}
+.gi-selbar .primary{background:var(--accent,#2DD4BF);border-color:transparent;color:var(--on-accent,#062B27);font-weight:700}
+.gi-selbar button[disabled]{opacity:.45}
+.row.selectable{cursor:pointer;transition:background-color .15s ease}
+.row.selected{background:color-mix(in srgb,var(--accent,#2DD4BF) 14%,transparent)}
+.row.selectable .msg-acts{display:none!important}
+@media (prefers-reduced-motion:reduce){.row.selectable{transition:none}}
+
+/* ---------- مكالمة الجروب الصوتية ---------- */
+#grpCallBtn { position: relative; }
+.gc-dot { position: absolute; top: 8px; inset-inline-end: 8px; width: 9px; height: 9px; border-radius: 50%; background: #2fbf71; box-shadow: 0 0 0 2px var(--card); }
+.gc-view { position: fixed; inset: 0; z-index: 120; display: flex; flex-direction: column; gap: var(--sp-4); padding: max(var(--sp-5), env(safe-area-inset-top)) var(--sp-4) max(var(--sp-5), env(safe-area-inset-bottom)); background: var(--bg); color: var(--ink); direction: rtl; }
+.gc-head { text-align: center; display: flex; flex-direction: column; gap: 4px; }
+.gc-title { font-size: var(--fs-lg); }
+.gc-sub { color: var(--muted); font-size: var(--fs-sm); }
+.gc-people { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: var(--sp-3); align-content: start; }
+.gc-p { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: var(--sp-3) var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); text-align: center; min-width: 0; }
+.gc-p b { font-size: var(--fs-sm); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gc-p small { color: var(--muted); font-size: var(--fs-xs); min-height: 1.2em; }
+.gc-av { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 1.3rem; background: var(--bg2); color: var(--ink); border: 2px solid var(--line); transition: border-color .2s; }
+.gc-p.on .gc-av { border-color: #2fbf71; }
+.gc-note { margin: 0; text-align: center; color: var(--muted); font-size: var(--fs-xs); }
+.gc-actions { display: flex; gap: var(--sp-3); justify-content: center; flex-wrap: wrap; }
+.gc-btn { min-height: var(--touch); min-width: var(--touch); padding: 0 var(--sp-5); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; transition: background-color .18s, transform .15s; }
+.gc-btn:active { transform: scale(.97); }
+.gc-mute[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.gc-end { background: var(--danger, #d64545); border-color: transparent; color: #fff; }
+.gc-join { background: #2fbf71; border-color: transparent; color: #fff; }
+.gc-ring { position: fixed; z-index: 121; inset-inline: var(--sp-3); top: max(var(--sp-3), env(safe-area-inset-top)); display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--r-lg); background: var(--card); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.18); direction: rtl; }
+.gc-ring-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.gc-ring-t b, .gc-ring-t small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gc-ring-t small { color: var(--muted); font-size: var(--fs-xs); }
+.gc-ring .gc-btn { padding: 0 var(--sp-4); }
+@media (prefers-reduced-motion: reduce) { .gc-btn, .gc-av { transition: none; } }

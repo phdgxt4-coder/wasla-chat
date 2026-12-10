@@ -1206,6 +1206,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
       <b id="grpTitle"></b>
       <small id="grpSub" aria-live="polite"></small>
     </span>
+    <button id="grpCallBtn" class="icon-btn" type="button" aria-label="مكالمة صوتية جماعية" title="مكالمة صوتية جماعية"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3l2 5-2.5 1.5a11 11 0 0 0 6 6L15 14l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg><i id="grpCallDot" class="gc-dot hidden" aria-hidden="true"></i></button>
     <button id="grpInviteBtn" class="icon-btn" type="button" aria-label="دعوة بلينك" title="دعوة بلينك"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.2 1.2"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.2-1.2"/></svg></button>
     <button id="grpInfoBtn" class="icon-btn" type="button" aria-label="الأعضاء" title="الأعضاء"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6v.6"/></svg></button>
   </header>
@@ -1217,8 +1218,8 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
       <button id="grpRecCancel" class="rec-x" type="button">إلغاء</button>
       <button id="grpRecSend" class="rec-send" type="button">ابعت</button>
     </div>
-    <button id="grpPhoto" class="mic" type="button" aria-label="صورة" title="ابعت صورة"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 11.5 12 20a5 5 0 0 1-7-7l8-8a3.4 3.4 0 0 1 4.8 4.8l-8 8a1.8 1.8 0 0 1-2.5-2.5l7.3-7.3"/></svg></button>
-    <input id="grpPhotoFile" type="file" accept="image/*" class="hidden">
+    <button id="grpPhoto" class="mic" type="button" aria-label="صورة أو فيديو" title="ابعت صورة أو فيديو"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 11.5 12 20a5 5 0 0 1-7-7l8-8a3.4 3.4 0 0 1 4.8 4.8l-8 8a1.8 1.8 0 0 1-2.5-2.5l7.3-7.3"/></svg></button>
+    <input id="grpPhotoFile" type="file" accept="image/*,video/*" class="hidden">
     <input id="grpVoiceFile" type="file" accept="audio/*" capture class="hidden">
     <div class="input">
       <label class="sr" for="grpInput">اكتب رسالتك</label>

@@ -92,6 +92,8 @@ function mount(app, deps) {
   const GNAME = /^[a-z][a-z0-9_]{4,31}$/;
   const cleanGroupName = v => (typeof v === 'string' ? v.trim().replace(/^@/, '').toLowerCase() : '');
   const countOf = gId => db.get('SELECT COUNT(*) AS n FROM group_members WHERE group_id = ? AND pending = 0', gId).n;
+  // عمود إضافي: الرسالة دي اتحوّلت من مكان تاني (علامة «محوّلة» بس، من غير ما نعرف منين).
+  if (!db.all('PRAGMA table_info(group_messages)').some(c => c.name === 'forwarded')) db.run('ALTER TABLE group_messages ADD COLUMN forwarded INTEGER NOT NULL DEFAULT 0');
   const card = g => ({ name: g.name, username: g.username || null, description: g.description || '', members: countOf(g.id), public: !!g.is_public });
 
   const cleanName = v => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME) : '');
@@ -145,6 +147,7 @@ function mount(app, deps) {
     // الميديا مشفرة على الجهاز، والرابط هنا بس بيجيب البايتات المشفرة لأعضاء الجروب.
     media: !r.deleted_at && r.file ? '/api/voice/' + r.file : null,
     enc: !!r.enc,
+    forwarded: !!r.forwarded,
   });
   function reactionsFor(ids, viewerId) {
     const out = new Map(ids.map(i => [i, []]));
@@ -161,7 +164,7 @@ function mount(app, deps) {
     for (const [i, m] of agg) out.set(i, [...m.values()]);
     return out;
   }
-  const MSG_SQL = 'SELECT m.id, m.group_id, m.text, m.epoch, m.cid, m.ts, m.deleted_at, m.kind, m.file, m.enc, u.username AS from_u, u.name AS from_n, u.avatar AS from_av FROM group_messages m JOIN users u ON u.id = m.from_id';
+  const MSG_SQL = 'SELECT m.id, m.group_id, m.text, m.epoch, m.cid, m.ts, m.deleted_at, m.kind, m.file, m.enc, m.forwarded, u.username AS from_u, u.name AS from_n, u.avatar AS from_av FROM group_messages m JOIN users u ON u.id = m.from_id';
 
   // Wrapped keys must come only for users in the allowed set, one per user, all valid ciphertext strings.
   function checkWraps(wraps, allowedIds) {
@@ -299,11 +302,11 @@ function mount(app, deps) {
     const epoch = Number(req.body && req.body.epoch);
     const cid = typeof (req.body && req.body.cid) === 'string' && req.body.cid.length <= 64 ? req.body.cid : null;
     // صورة أو فويس في الجروب: البايتات مشفرة وموجودة في blobs، والرسالة بتشاور عليها.
-    const kind = ['photo', 'voice', 'reel'].includes(req.body && req.body.kind) ? req.body.kind : 'text';
+    const kind = ['photo', 'voice', 'reel', 'video'].includes(req.body && req.body.kind) ? req.body.kind : 'text';
     // ريل في الجروب: مش بنرفع حاجة، الرسالة بتشاور على بوست الفيديو اللي موجود أصلاً.
     const file = (kind === 'text' || kind === 'reel') ? null : String((req.body && req.body.file) || '');
     if (!text) return res.status(400).json({ error: 'bad_text' });
-    if (kind === 'photo' || kind === 'voice') {
+    if (kind === 'photo' || kind === 'voice' || kind === 'video') {
       if (!/^[a-f0-9]{32}\.bin$/.test(file)) return res.status(400).json({ error: 'bad_file' });
       if (!db.get('SELECT name FROM blobs WHERE name = ? AND user_id = ? AND attached = 0', file, req.me.id)) return res.status(400).json({ error: 'bad_file' });
     }
@@ -312,7 +315,13 @@ function mount(app, deps) {
       const dup = db.get(`${MSG_SQL} WHERE m.from_id = ? AND m.cid = ?`, req.me.id, cid);
       if (dup) return res.json({ message: msgView(dup), dup: true });
     }
-    const r = db.run('INSERT INTO group_messages (group_id, from_id, text, epoch, cid, ts, kind, file, enc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', id, req.me.id, text, epoch, cid, Date.now(), kind, file, kind === 'text' ? 0 : 1);
+    const fwd = req.body && req.body.forwarded ? 1 : 0;
+    const r = db.tx(() => {
+      const ins = db.run('INSERT INTO group_messages (group_id, from_id, text, epoch, cid, ts, kind, file, enc, forwarded) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', id, req.me.id, text, epoch, cid, Date.now(), kind, file, kind === 'text' ? 0 : 1, fwd);
+      // الملف بيتربط برسالة واحدة بس، فمحدش يقدر يعيد استعماله في رسالة تانية.
+      if (file) db.run('UPDATE blobs SET attached = 1 WHERE name = ?', file);
+      return ins;
+    });
     if (groupMsgByUser) groupMsgByUser.hit(gkey);
     const row = db.get(`${MSG_SQL} WHERE m.id = ?`, Number(r.lastInsertRowid));
     wsAll(id, { type: 'group_message', msg: msgView(row) }, req.me.id);
