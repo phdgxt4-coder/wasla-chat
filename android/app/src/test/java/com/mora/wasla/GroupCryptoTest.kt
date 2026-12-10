@@ -45,6 +45,20 @@ class GroupCryptoTest {
     }
 
     @Test
+    fun photoBytesRoundTripWithTheirOwnKey() {
+        val raw = WaslaCrypto.newFileKey()
+        val photo = ByteArray(2048) { (it % 251).toByte() }
+        val sealed = WaslaCrypto.sealBytes(raw, photo)
+        assertArrayEquals(photo, WaslaCrypto.openBytes(raw, sealed))
+    }
+
+    @Test
+    fun theWrongFileKeyCannotOpenAPhoto() {
+        val sealed = WaslaCrypto.sealBytes(WaslaCrypto.newFileKey(), ByteArray(64) { 7 })
+        assertNull(runCatching { WaslaCrypto.openBytes(WaslaCrypto.newFileKey(), sealed) }.getOrNull())
+    }
+
+    @Test
     fun everyEpochHasItsOwnKey() {
         val first = WaslaCrypto.aesKey(WaslaCrypto.newGroupKey())
         val second = WaslaCrypto.aesKey(WaslaCrypto.newGroupKey())

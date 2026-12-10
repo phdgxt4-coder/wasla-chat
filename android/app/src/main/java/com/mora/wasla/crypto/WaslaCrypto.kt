@@ -159,6 +159,16 @@ object WaslaCrypto {
     fun sealText(key: SecretKey, text: String): String = b64(seal(key, text.toByteArray(Charsets.UTF_8)))
     fun openText(key: SecretKey, box: String): String = String(open(key, unb64(box)), Charsets.UTF_8)
 
+    // ---------- media ----------
+    // A photo or a voice note gets its own random AES-256 key; that key rides inside the sealed message,
+    // so the server holds an opaque blob and nothing else. Same iv||ciphertext layout as the website.
+
+    fun newFileKey(): ByteArray = ByteArray(32).also { rnd.nextBytes(it) }
+
+    fun sealBytes(rawKey: ByteArray, plain: ByteArray): ByteArray = seal(aesKey(rawKey), plain)
+
+    fun openBytes(rawKey: ByteArray, data: ByteArray): ByteArray = open(aesKey(rawKey), data)
+
     // ---------- groups ----------
 
     fun newGroupKey(): ByteArray = ByteArray(32).also { rnd.nextBytes(it) }

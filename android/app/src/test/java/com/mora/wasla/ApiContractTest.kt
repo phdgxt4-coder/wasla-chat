@@ -130,6 +130,19 @@ class ApiContractTest {
     }
 
     @Test
+    fun mediaGoesToThePhotoAndVoiceRoutes() = runBlocking {
+        val t = FakeTransport(JSONObject().put("name", "abc.bin"))
+        val api = Api(t)
+        assertEquals("abc.bin", api.uploadPhoto(ByteArray(100)))
+        assertEquals("/api/photo", t.uploads.last().first)
+        assertEquals(100, t.uploads.last().second)
+        api.uploadVoice(ByteArray(50))
+        assertEquals("/api/voice", t.uploads.last().first)
+        api.blob("abc.bin")
+        assertEquals("/api/voice/abc.bin", t.downloads.last())
+    }
+
+    @Test
     fun loginPostsTheCredentials() = runBlocking {
         val t = FakeTransport(JSONObject().put("user", JSONObject().put("username", "bob")))
         val api = Api(t)

@@ -42,6 +42,12 @@ data class Msg(
     val edited: Boolean = false,
     val deleted: Boolean = false,
     val reactions: List<Reaction> = emptyList(),
+    // Media: the server blob name, the message's own key (base64), and the decrypted local file once we have it.
+    val file: String? = null,
+    val mediaKey: String? = null,
+    val mediaMime: String? = null,
+    val durSec: Double = 0.0,
+    val localPath: String? = null,
 )
 
 /** Everything the screens talk to: session, keys, HTTP and the socket. */
@@ -124,6 +130,31 @@ class WaslaRepo(app: Application) {
         WaslaCrypto.field(WaslaCrypto.openText(sharedKey(peer), box), "t") ?: ""
     } catch (e: Exception) {
         null
+    }
+
+    // ---------- media ----------
+    // Photos and voice notes are downloaded as opaque bytes and opened on the device with the key that came
+    // inside the message. The decrypted file is cached under filesDir/media so it is fetched once.
+
+    fun mediaFile(name: String): java.io.File {
+        val dir = java.io.File(prefsFileDir(), "media")
+        if (!dir.exists()) dir.mkdirs()
+        return java.io.File(dir, name)
+    }
+
+    private fun prefsFileDir(): java.io.File = java.io.File(prefs.getString("files_dir", null) ?: ".")
+
+    fun setFilesDir(dir: String) { prefs.edit().putString("files_dir", dir).apply() }
+
+    /** Decrypted bytes for one message's blob, downloading and caching on first use. Null when it cannot open. */
+    suspend fun mediaBytes(file: String, keyB64: String): ByteArray? {
+        val out = mediaFile(file)
+        if (out.exists() && out.length() > 0) return runCatching { out.readBytes() }.getOrNull()
+        val raw = WaslaCrypto.unb64(keyB64)
+        val sealedBytes = runCatching { api.blob(file) }.getOrNull() ?: return null
+        val plain = runCatching { WaslaCrypto.openBytes(raw, sealedBytes) }.getOrNull() ?: return null
+        runCatching { out.writeBytes(plain) }
+        return plain
     }
 
     // ---------- group keys ----------

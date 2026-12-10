@@ -40,6 +40,20 @@ class WireTest {
     }
 
     @Test
+    fun aPhotoFrameCarriesKindAndFile() {
+        val f = Wire.send("bob", "SEALED", "c1", kind = "photo", file = "abc.bin")
+        assertEquals("photo", f.getString("kind"))
+        assertEquals("abc.bin", f.getString("file"))
+    }
+
+    @Test
+    fun aTextFrameStaysBare() {
+        val f = Wire.send("bob", "SEALED", "c1")
+        assertFalse(f.has("kind"))
+        assertFalse(f.has("file"))
+    }
+
+    @Test
     fun reactionsParse() {
         val arr = JSONArray()
             .put(JSONObject().put("emoji", "\u2764\uFE0F").put("count", 2).put("mine", true))

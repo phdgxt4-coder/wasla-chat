@@ -76,6 +76,17 @@ class Api(private val http: Transport) {
         return http.call("GET", q.toString())
     }
 
+    // ---------- media ----------
+    // The bytes are already encrypted on the device; the server stores an opaque blob and hands back a name.
+
+    suspend fun uploadPhoto(bytes: ByteArray): String =
+        http.postBytes("/api/photo", bytes).optString("name")
+
+    suspend fun uploadVoice(bytes: ByteArray): String =
+        http.postBytes("/api/voice", bytes).optString("name")
+
+    suspend fun blob(name: String): ByteArray = http.getBytes("/api/voice/" + name)
+
     // ---------- groups ----------
     // Groups are encrypted with one AES key per epoch; the server only ever stores wrapped copies.
 

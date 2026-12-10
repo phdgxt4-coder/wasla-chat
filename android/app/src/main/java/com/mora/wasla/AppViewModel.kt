@@ -69,6 +69,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        repo.setFilesDir(getApplication<Application>().filesDir.absolutePath)
         viewModelScope.launch { boot() }
         viewModelScope.launch {
             repo.socket.events.collect { onEvent(it) }
@@ -277,6 +278,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             else -> m.optString("text")
         }
         val replyTo = if (m.isNull("replyTo")) null else m.optLong("replyTo").takeIf { it > 0 }
+        var file: String? = null
+        var mediaKey: String? = null
+        var mediaMime: String? = null
+        var dur = 0.0
+        var localPath: String? = null
+        if (!deleted && (kind == "photo" || kind == "voice")) {
+            val payload = if (m.optBoolean("enc")) repo.openText(peer, m.optString("text")) else m.optString("text")
+            val o = payload?.let { runCatching { JSONObject(it) }.getOrNull() }
+            val p = o?.optJSONObject("p")
+            val a = o?.optJSONObject("a")
+            if (p != null) { mediaKey = p.optString("k").ifEmpty { null }; mediaMime = p.optString("m").ifEmpty { null } }
+            if (a != null) {
+                mediaKey = a.optString("k").ifEmpty { null }
+                mediaMime = a.optString("m").ifEmpty { null }
+                dur = a.optDouble("d", 0.0)
+            }
+            val v = m.optString("voice")
+            file = if (v.isNotEmpty()) v.substringAfterLast('/') else null
+            if (file != null && mediaKey != null) {
+                val bytes = repo.mediaBytes(file!!, mediaKey!!)
+                if (bytes != null) localPath = repo.mediaFile(file!!).absolutePath
+            }
+        }
         return Msg(
             id = m.optLong("id"),
             cid = m.optString("cid").ifEmpty { null },
@@ -289,7 +313,56 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             edited = m.optBoolean("edited"),
             deleted = deleted,
             reactions = if (deleted) emptyList() else parseReactions(m.optJSONArray("reactions")),
+            file = file,
+            mediaKey = mediaKey,
+            mediaMime = mediaMime,
+            durSec = dur,
+            localPath = localPath,
         )
+    }
+
+    // ---------- media ----------
+
+    /** Encrypts and uploads a photo, then sends the message that carries its key. */
+    fun sendPhoto(bytes: ByteArray, mime: String) {
+        val peer = _ui.value.chat ?: return
+        val cid = "p" + System.currentTimeMillis()
+        _ui.update { it.copy(messages = it.messages + Msg(0, cid, true, "صورة", System.currentTimeMillis(), "photo", pending = true)) }
+        viewModelScope.launch {
+            try {
+                val raw = com.mora.wasla.crypto.WaslaCrypto.newFileKey()
+                val name = repo.api.uploadPhoto(com.mora.wasla.crypto.WaslaCrypto.sealBytes(raw, bytes))
+                val payload = JSONObject().put("t", "").put("p", JSONObject()
+                    .put("k", com.mora.wasla.crypto.WaslaCrypto.b64(raw)).put("m", mime))
+                val sealed = com.mora.wasla.crypto.WaslaCrypto.sealText(repo.sharedKey(peer), payload.toString())
+                val ok = repo.socket.send(com.mora.wasla.data.Wire.send(peer, sealed, cid, kind = "photo", file = name))
+                if (!ok) markFailed(cid)
+            } catch (e: Exception) {
+                markFailed(cid)
+            }
+        }
+    }
+
+    /** Same for a voice note; `durSec` is what the player shows before it loads. */
+    fun sendVoice(bytes: ByteArray, mime: String, durSec: Double) {
+        val peer = _ui.value.chat ?: return
+        val cid = "v" + System.currentTimeMillis()
+        _ui.update { it.copy(messages = it.messages + Msg(0, cid, true, "رسالة صوتية", System.currentTimeMillis(), "voice", pending = true)) }
+        viewModelScope.launch {
+            try {
+                val raw = com.mora.wasla.crypto.WaslaCrypto.newFileKey()
+                val name = repo.api.uploadVoice(com.mora.wasla.crypto.WaslaCrypto.sealBytes(raw, bytes))
+                val payload = JSONObject().put("t", "").put("a", JSONObject()
+                    .put("k", com.mora.wasla.crypto.WaslaCrypto.b64(raw))
+                    .put("m", mime)
+                    .put("d", durSec))
+                val sealed = com.mora.wasla.crypto.WaslaCrypto.sealText(repo.sharedKey(peer), payload.toString())
+                val ok = repo.socket.send(com.mora.wasla.data.Wire.send(peer, sealed, cid, kind = "voice", file = name))
+                if (!ok) markFailed(cid)
+            } catch (e: Exception) {
+                markFailed(cid)
+            }
+        }
     }
 
     fun backToList() {
@@ -419,6 +492,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             reactions = if (deleted) emptyList() else parseReactions(m.optJSONArray("reactions")),
         )
     }
+
 
     /**
      * Keeps the group readable for everyone while the server stays key-blind: with no key for the current

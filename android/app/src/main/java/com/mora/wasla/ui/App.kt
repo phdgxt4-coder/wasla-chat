@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.media.MediaRecorder
 import android.net.Uri
 import android.widget.VideoView
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -53,12 +54,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -70,6 +73,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mora.wasla.AppViewModel
 import com.mora.wasla.Screen
@@ -78,6 +84,7 @@ import com.mora.wasla.data.Msg
 import com.mora.wasla.net.Http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.URL
@@ -420,6 +427,61 @@ private fun ChatScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
     val state = rememberLazyListState()
     val clipboard = LocalClipboardManager.current
     var timerMenu by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var recording by remember { mutableStateOf(false) }
+    var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var recStart by remember { mutableLongStateOf(0L) }
+    var recFile by remember { mutableStateOf<java.io.File?>(null) }
+
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val bytes = withContext(Dispatchers.IO) { readScaledJpeg(ctx, uri) }
+                if (bytes != null) vm.sendPhoto(bytes, "image/jpeg")
+            }
+        }
+    }
+
+    fun startRecording() {
+        val f = java.io.File(ctx.cacheDir, "voice-" + System.currentTimeMillis() + ".m4a")
+        try {
+            recorder = MediaRecorder(ctx).apply {
+                setAudioSource(MediaRecorder.AudioSource.MIC)
+                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                setAudioSamplingRate(44100)
+                setAudioEncodingBitRate(64000)
+                setOutputFile(f.absolutePath)
+                prepare()
+                start()
+            }
+            recFile = f
+            recStart = System.currentTimeMillis()
+            recording = true
+        } catch (e: Exception) {
+            recorder?.release()
+            recorder = null
+            recording = false
+        }
+    }
+
+    fun stopRecording() {
+        val r = recorder ?: return
+        recording = false
+        recorder = null
+        val dur = ((System.currentTimeMillis() - recStart) / 1000.0)
+        try { r.stop() } catch (e: Exception) { }
+        r.release()
+        val f = recFile
+        if (f != null && f.exists() && dur >= 0.5) {
+            scope.launch {
+                val bytes = withContext(Dispatchers.IO) { f.readBytes() }
+                if (bytes.isNotEmpty()) vm.sendVoice(bytes, "audio/mp4", dur)
+                f.delete()
+            }
+        }
+    }
 
     LaunchedEffect(ui.editing?.id) { ui.editing?.let { draft = it.text } }
     LaunchedEffect(ui.messages.size) {
@@ -492,7 +554,13 @@ private fun ChatScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
                         modifier = Modifier.weight(1f),
                         maxLines = 4,
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(4.dp))
+                    TextButton(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                        Text("\uD83D\uDCF7", fontSize = 20.sp)
+                    }
+                    TextButton(onClick = { if (recording) stopRecording() else startRecording() }) {
+                        Text(if (recording) "\u23F9" else "\uD83C\uDF99", fontSize = 20.sp)
+                    }
                     Button(
                         onClick = { val t = draft; draft = ""; vm.send(t) },
                         enabled = draft.isNotBlank(),
@@ -589,7 +657,21 @@ private fun Bubble(m: Msg, onLong: () -> Unit) {
                     Spacer(Modifier.height(3.dp))
                 }
                 m.fwdFrom?.let { Text("↪ محوّلة من @" + it, fontSize = 11.sp, color = WaslaMuted) }
-                Text(m.text, color = WaslaText)
+                if (m.kind == "photo" && m.localPath != null) {
+                    val bmp = remember(m.localPath) { BitmapFactory.decodeFile(m.localPath) }
+                    if (bmp != null) {
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = "صورة",
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)),
+                            contentScale = ContentScale.FillWidth,
+                        )
+                    } else Text(m.text, color = WaslaText)
+                } else if (m.kind == "voice") {
+                    VoiceRow(m)
+                } else {
+                    Text(m.text, color = WaslaText)
+                }
                 if (m.reactions.isNotEmpty()) {
                     Spacer(Modifier.height(3.dp))
                     Text(
@@ -718,4 +800,58 @@ private fun GroupBubble(m: com.mora.wasla.data.GroupMsg, onLong: () -> Unit) {
             }
         }
     }
+}
+
+/** A voice note: plays the decrypted local file, shows its length, and releases the player on leave. */
+@Composable
+private fun VoiceRow(m: Msg) {
+    var playing by remember { mutableStateOf(false) }
+    var player by remember { mutableStateOf<MediaPlayer?>(null) }
+    DisposableEffect(m.localPath) {
+        onDispose { player?.release(); player = null }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = {
+            if (playing) {
+                player?.release()
+                player = null
+                playing = false
+            } else {
+                val path = m.localPath ?: return@TextButton
+                try {
+                    player = MediaPlayer().apply {
+                        setDataSource(path)
+                        prepare()
+                        start()
+                        setOnCompletionListener { playing = false }
+                    }
+                    playing = true
+                } catch (e: Exception) {
+                    playing = false
+                }
+            }
+        }) { Text(if (playing) "\u23F8" else "\u25B6", fontSize = 18.sp) }
+        Text(
+            "رسالة صوتية" + if (m.durSec > 0) " · " + m.durSec.toInt() + " ث" else "",
+            color = WaslaText,
+        )
+    }
+}
+
+/** Reads a picked photo, caps it at 1600 px and re-encodes as JPEG so the upload stays small. */
+private fun readScaledJpeg(ctx: android.content.Context, uri: Uri): ByteArray? = try {
+    val input = ctx.contentResolver.openInputStream(uri)
+    val bmp = input?.use { BitmapFactory.decodeStream(it) }
+    if (bmp == null) null else {
+        val max = 1600
+        val scale = minOf(1f, max.toFloat() / maxOf(bmp.width, bmp.height))
+        val out = if (scale < 1f) Bitmap.createScaledBitmap(
+            bmp, (bmp.width * scale).toInt().coerceAtLeast(1), (bmp.height * scale).toInt().coerceAtLeast(1), true,
+        ) else bmp
+        val baos = java.io.ByteArrayOutputStream()
+        out.compress(Bitmap.CompressFormat.JPEG, 85, baos)
+        baos.toByteArray()
+    }
+} catch (e: Exception) {
+    null
 }

@@ -19,6 +19,8 @@ class ApiException(val status: Int, val code: String) : Exception(code)
 /** The one thing Api needs from the network, so the API layer can be exercised without a device. */
 interface Transport {
     suspend fun call(method: String, path: String, body: JSONObject? = null): JSONObject
+    suspend fun postBytes(path: String, bytes: ByteArray): JSONObject
+    suspend fun getBytes(path: String): ByteArray
 }
 
 /**
@@ -53,6 +55,32 @@ class Http(private val prefs: SharedPreferences) : Transport {
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .build()
+
+    override suspend fun postBytes(path: String, bytes: ByteArray): JSONObject =
+        withContext(Dispatchers.IO) {
+            val req = Request.Builder()
+                .url(BASE + path)
+                .post(bytes.toRequestBody("application/octet-stream".toMediaType()))
+                .header("Accept", "application/json")
+                .build()
+            client.newCall(req).execute().use { res ->
+                val text = res.body?.string().orEmpty()
+                if (!res.isSuccessful) {
+                    val code = try { JSONObject(text).optString("error") } catch (e: Exception) { "" }
+                    throw ApiException(res.code, code.ifEmpty { "http_" + res.code })
+                }
+                if (text.isBlank()) JSONObject() else JSONObject(text)
+            }
+        }
+
+    override suspend fun getBytes(path: String): ByteArray =
+        withContext(Dispatchers.IO) {
+            val req = Request.Builder().url(BASE + path).get().build()
+            client.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) throw ApiException(res.code, "http_" + res.code)
+                res.body?.bytes() ?: ByteArray(0)
+            }
+        }
 
     fun hasSession(): Boolean = prefs.getString("sid", null) != null
 
