@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -105,6 +106,7 @@ fun AppRoot(vm: AppViewModel) {
                 Screen.List -> ListScreen(vm, ui)
                 Screen.GroupChat -> GroupChatScreen(vm, ui)
                 Screen.Chat -> ChatScreen(vm, ui)
+                Screen.Admin -> AdminScreen(vm, ui)
             }
             if (ui.callPhase != CallPhase.None) CallScreen(vm, ui)
         }
@@ -303,20 +305,27 @@ private fun rememberRemoteBitmap(url: String): Bitmap? {
     return bmp
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun ListScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
     var tab by remember { mutableStateOf(0) }
+    var askToken by remember { mutableStateOf(false) }
+    var tokenDraft by remember { mutableStateOf("") }
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
+                    Column(
+                        Modifier.combinedClickable(onClick = {}, onLongClick = { tokenDraft = ""; askToken = true }),
+                    ) {
                         Text("وصلة", fontWeight = FontWeight.Bold)
                         Text(if (ui.connected) "متصل" else "بنعيد الاتصال…", fontSize = 12.sp, color = WaslaMuted)
                     }
                 },
-                actions = { TextButton(onClick = { vm.signOut() }) { Text("خروج", color = WaslaMuted) } },
+                actions = {
+                    if (ui.hasAdmin) TextButton(onClick = { vm.openAdmin() }) { Text("\u2699", color = WaslaMuted) }
+                    TextButton(onClick = { vm.signOut() }) { Text("خروج", color = WaslaMuted) }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = WaslaSurface, titleContentColor = WaslaText),
             )
         },
@@ -364,6 +373,30 @@ private fun ListScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
                 }
             }
         }
+    }
+
+    // The panel's path is a secret the server keeps; the owner types it here once and it stays on the phone.
+    if (askToken) {
+        AlertDialog(
+            onDismissRequest = { askToken = false },
+            title = { Text("لوحة الإدارة") },
+            text = {
+                Column {
+                    Text("الصق رابط الإدارة السري", fontSize = 13.sp, color = WaslaMuted)
+                    OutlinedTextField(
+                        value = tokenDraft, onValueChange = { tokenDraft = it },
+                        singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (ui.adminError != null) Text(ui.adminError, color = Color(0xFFFF7A7A), fontSize = 12.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { askToken = false; vm.adminLogin(tokenDraft) }) { Text("دخول") }
+            },
+            dismissButton = {
+                TextButton(onClick = { askToken = false }) { Text("إلغاء") }
+            },
+        )
     }
 }
 
@@ -944,4 +977,176 @@ private fun CallScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AdminScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
+    var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    var search by remember { mutableStateOf(ui.adminQuery) }
+    val tabs = listOf("نظرة", "مستخدمين", "جروبات", "محتوى", "بلاغات")
+    val ask: (String, () -> Unit) -> Unit = { msg, act -> confirm = msg to act }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("الإدارة", fontWeight = FontWeight.SemiBold) },
+                navigationIcon = { TextButton(onClick = { vm.closeAdmin() }) { Text("رجوع") } },
+                actions = {
+                    TextButton(onClick = { vm.adminRefresh() }) { Text("تحديث") }
+                    TextButton(onClick = { vm.adminBackup() }) { Text("نسخة") }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = WaslaSurface, titleContentColor = WaslaText),
+            )
+        },
+    ) { pad ->
+        Column(Modifier.fillMaxSize().padding(pad)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                tabs.forEachIndexed { i, label ->
+                    TextButton(onClick = { vm.adminTab(i) }) {
+                        Text(
+                            label,
+                            fontSize = 13.sp,
+                            color = if (ui.adminTab == i) WaslaText else WaslaMuted,
+                            fontWeight = if (ui.adminTab == i) FontWeight.Bold else FontWeight.Normal,
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(color = WaslaBubbleOther)
+            if (ui.adminBusy) {
+                Box(Modifier.fillMaxWidth().padding(6.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = WaslaAccent, modifier = Modifier.size(20.dp))
+                }
+            }
+            ui.adminError?.let { Text(it, color = Color(0xFFFF7A7A), fontSize = 13.sp, modifier = Modifier.padding(12.dp)) }
+            if (ui.adminNotice.isNotEmpty()) {
+                Text(ui.adminNotice, color = WaslaAccent, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
+            }
+
+            when (ui.adminTab) {
+                0 -> {
+                    val st = ui.adminStats
+                    LazyColumn(Modifier.fillMaxSize()) {
+                        if (st != null) {
+                            item { AdminLine("مستخدمين", st.users.toString()) }
+                            item { AdminLine("رسايل", st.messages.toString()) }
+                            item { AdminLine("بوستات", st.posts.toString()) }
+                            item { AdminLine("ستوريز", st.stories.toString()) }
+                            item { AdminLine("جروبات", st.groups.toString()) }
+                            item { AdminLine("كومنتات", st.comments.toString()) }
+                            item { AdminLine("شغال من", (st.uptime / 3600).toString() + " ساعة") }
+                        }
+                    }
+                }
+                1 -> {
+                    Column(Modifier.fillMaxSize()) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = search, onValueChange = { search = it },
+                                placeholder = { Text("اسم المستخدم") }, singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            TextButton(onClick = { vm.adminSearch(search) }) { Text("بحث") }
+                        }
+                        LazyColumn(Modifier.fillMaxSize()) {
+                            items(ui.adminUsers, key = { "u" + it.id }) { u ->
+                                AdminRow(
+                                    title = "@" + u.username + (if (u.admin) " · أدمن" else ""),
+                                    subtitle = u.name + (u.title?.let { " · " + it } ?: ""),
+                                    onDelete = if (u.admin) null else ({ ask("هيتمسح حساب @" + u.username + " وكل حاجته.") { vm.adminDeleteUser(u.id) } }),
+                                )
+                            }
+                        }
+                    }
+                }
+                2 -> LazyColumn(Modifier.fillMaxSize()) {
+                    items(ui.adminGroups, key = { "g" + it.id }) { g ->
+                        AdminRow(
+                            title = g.name,
+                            subtitle = g.members.toString() + " عضو" + (if (g.secret) " · سري" else ""),
+                            onDelete = { ask("هيتمسح جروب " + g.name + " للأبد.") { vm.adminDeleteGroup(g.id) } },
+                        )
+                    }
+                }
+                3 -> LazyColumn(Modifier.fillMaxSize()) {
+                    items(ui.adminPosts, key = { "p" + it.id }) { p ->
+                        AdminRow(
+                            title = "@" + p.username + " · " + p.kind,
+                            subtitle = p.body.take(90),
+                            onDelete = { ask("هيتمسح البوست ده.") { vm.adminDeletePost(p.id) } },
+                        )
+                    }
+                    items(ui.adminStories, key = { "s" + it.id }) { st ->
+                        AdminRow(
+                            title = "ستوري · @" + st.username,
+                            subtitle = st.text.take(90),
+                            onDelete = { ask("هتتمسح الستوري دي.") { vm.adminDeleteStory(st.id) } },
+                        )
+                    }
+                    items(ui.adminReels, key = { "r" + it.handle }) { r ->
+                        AdminRow(
+                            title = "ريلز من @" + r.handle,
+                            subtitle = r.count.toString() + " فيديو",
+                            onDelete = { ask("هتتمسح كل ريلز @" + r.handle + " (" + r.count + ").") { vm.adminDeleteReelSource(r.handle) } },
+                        )
+                    }
+                }
+                else -> LazyColumn(Modifier.fillMaxSize()) {
+                    items(ui.adminReports, key = { "rep" + it.id }) { r ->
+                        AdminRow(
+                            title = "@" + r.reporter + " بلّغ عن @" + r.target,
+                            subtitle = r.reason + (if (r.handled) " · اتعالج" else ""),
+                            onDelete = if (r.handled) null else ({ vm.adminHandleReport(r.id) }),
+                            deleteLabel = "خلاص",
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    confirm?.let { (msg, act) ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text("متأكد؟") },
+            text = { Text(msg) },
+            confirmButton = {
+                TextButton(onClick = { act(); confirm = null }) { Text("امسح", color = Color(0xFFFF7A7A)) }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("إلغاء") } },
+        )
+    }
+}
+
+@Composable
+private fun AdminLine(label: String, value: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = WaslaMuted, modifier = Modifier.weight(1f))
+        Text(value, color = WaslaText, fontWeight = FontWeight.SemiBold)
+    }
+    HorizontalDivider(color = Color(0xFF16232B))
+}
+
+@Composable
+private fun AdminRow(title: String, subtitle: String, onDelete: (() -> Unit)?, deleteLabel: String = "حذف") {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = WaslaText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle.isNotEmpty()) {
+                Text(subtitle, color = WaslaMuted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (onDelete != null) {
+            TextButton(onClick = onDelete) { Text(deleteLabel, color = Color(0xFFFF7A7A), fontSize = 13.sp) }
+        }
+    }
+    HorizontalDivider(color = Color(0xFF16232B))
 }

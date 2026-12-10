@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import com.mora.wasla.push.PushRegistrar
 import androidx.lifecycle.viewModelScope
+import com.mora.wasla.data.AdminParse
 import com.mora.wasla.data.Contact
 import com.mora.wasla.data.GroupMsg
 import com.mora.wasla.data.GroupRow
@@ -16,7 +17,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-enum class Screen { Boot, Login, Gate, List, Chat, GroupChat }
+enum class Screen { Boot, Login, Gate, List, Chat, GroupChat, Admin }
 
 enum class CallPhase { None, Outgoing, Incoming, Active }
 
@@ -50,6 +51,20 @@ data class Ui(
     val callKind: String = "audio",
     val callStatus: String = "",
     val callMuted: Boolean = false,
+    // The admin panel: its secret path is typed once, then kept on the device.
+    val hasAdmin: Boolean = false,
+    val adminTab: Int = 0,
+    val adminBusy: Boolean = false,
+    val adminError: String? = null,
+    val adminNotice: String = "",
+    val adminQuery: String = "",
+    val adminStats: com.mora.wasla.data.AdminStats? = null,
+    val adminUsers: List<com.mora.wasla.data.AdminUser> = emptyList(),
+    val adminGroups: List<com.mora.wasla.data.AdminGroup> = emptyList(),
+    val adminPosts: List<com.mora.wasla.data.AdminPost> = emptyList(),
+    val adminStories: List<com.mora.wasla.data.AdminStory> = emptyList(),
+    val adminReels: List<com.mora.wasla.data.AdminReelSource> = emptyList(),
+    val adminReports: List<com.mora.wasla.data.AdminReport> = emptyList(),
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -78,6 +93,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         repo.setFilesDir(getApplication<Application>().filesDir.absolutePath)
+        _ui.update { it.copy(hasAdmin = repo.adminToken() != null) }
         viewModelScope.launch { boot() }
         viewModelScope.launch {
             repo.socket.events.collect { onEvent(it) }
@@ -882,6 +898,117 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- socket events ----------
+
+    // ---------- admin panel ----------
+
+    /** Checks the secret path against the server before keeping it; a wrong one is a 404 there. */
+    fun adminLogin(token: String) {
+        val t = token.trim().trim('/')
+        if (t.isEmpty()) return
+        _ui.update { it.copy(adminBusy = true, adminError = null) }
+        viewModelScope.launch {
+            try {
+                val s = repo.api.adminStats(t)
+                repo.setAdminToken(t)
+                _ui.update {
+                    it.copy(
+                        adminBusy = false, hasAdmin = true, screen = Screen.Admin, adminTab = 0,
+                        adminStats = AdminParse.stats(s), adminError = null,
+                    )
+                }
+                adminLoad(1)
+            } catch (e: Exception) {
+                _ui.update { it.copy(adminBusy = false, adminError = "الرابط مش صح") }
+            }
+        }
+    }
+
+    fun adminForget() {
+        repo.setAdminToken(null)
+        _ui.update { it.copy(hasAdmin = false, screen = Screen.List, adminStats = null, adminError = null) }
+    }
+
+    fun openAdmin() {
+        if (!_ui.value.hasAdmin) return
+        _ui.update { it.copy(screen = Screen.Admin, adminError = null, adminNotice = "") }
+        adminLoad(_ui.value.adminTab)
+    }
+
+    fun closeAdmin() = _ui.update { it.copy(screen = Screen.List, adminError = null, adminNotice = "") }
+
+    fun adminTab(i: Int) {
+        _ui.update { it.copy(adminTab = i) }
+        adminLoad(i)
+    }
+
+    fun adminRefresh() = adminLoad(_ui.value.adminTab)
+
+    fun adminSearch(q: String) {
+        _ui.update { it.copy(adminQuery = q) }
+        adminLoad(1)
+    }
+
+    private fun adminLoad(tab: Int) {
+        val t = repo.adminToken() ?: return
+        _ui.update { it.copy(adminBusy = true, adminError = null) }
+        viewModelScope.launch {
+            try {
+                when (tab) {
+                    0 -> {
+                        val s = repo.api.adminStats(t)
+                        _ui.update { it.copy(adminStats = AdminParse.stats(s)) }
+                    }
+                    1 -> {
+                        val u = repo.api.adminUsers(t, _ui.value.adminQuery)
+                        _ui.update { it.copy(adminUsers = AdminParse.users(u)) }
+                    }
+                    2 -> {
+                        val g = repo.api.adminGroups(t)
+                        _ui.update { it.copy(adminGroups = AdminParse.groups(g)) }
+                    }
+                    3 -> {
+                        val c = repo.api.adminContent(t)
+                        _ui.update {
+                            it.copy(
+                                adminPosts = AdminParse.posts(c),
+                                adminStories = AdminParse.stories(c),
+                                adminReels = AdminParse.reels(c),
+                            )
+                        }
+                    }
+                    else -> {
+                        val r = repo.api.reports()
+                        _ui.update { it.copy(adminReports = AdminParse.reports(r)) }
+                    }
+                }
+                _ui.update { it.copy(adminBusy = false) }
+            } catch (e: Exception) {
+                _ui.update { it.copy(adminBusy = false, adminError = text(e)) }
+            }
+        }
+    }
+
+    fun adminDeleteUser(id: Long) = adminWrite { t -> repo.api.adminDeleteUser(t, id); adminLoad(1) }
+    fun adminDeleteGroup(id: Long) = adminWrite { t -> repo.api.adminDeleteGroup(t, id); adminLoad(2) }
+    fun adminDeletePost(id: Long) = adminWrite { t -> repo.api.adminDeletePost(t, id); adminLoad(3) }
+    fun adminDeleteStory(id: Long) = adminWrite { t -> repo.api.adminDeleteStory(t, id); adminLoad(3) }
+    fun adminDeleteReelSource(handle: String) = adminWrite { t -> repo.api.adminDeleteReelSource(t, handle); adminLoad(3) }
+    fun adminHandleReport(id: Long) = adminWrite { t -> repo.api.handleReport(id); adminLoad(4) }
+
+    fun adminBackup() = adminWrite("النسخة الاحتياطية اتعملت") { t -> repo.api.adminBackup(t) }
+
+    private fun adminWrite(notice: String = "اتمسح", body: suspend (String) -> Unit) {
+        val t = repo.adminToken() ?: return
+        _ui.update { it.copy(adminBusy = true, adminError = null, adminNotice = "") }
+        viewModelScope.launch {
+            try {
+                body(t)
+                _ui.update { it.copy(adminBusy = false, adminNotice = notice) }
+            } catch (e: Exception) {
+                _ui.update { it.copy(adminBusy = false, adminError = text(e)) }
+            }
+        }
+    }
 
     private suspend fun onEvent(d: JSONObject) {
         when (d.optString("type")) {

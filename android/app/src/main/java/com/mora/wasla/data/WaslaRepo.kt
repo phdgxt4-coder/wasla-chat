@@ -146,6 +146,13 @@ class WaslaRepo(app: Application) {
 
     fun setFilesDir(dir: String) { prefs.edit().putString("files_dir", dir).apply() }
 
+    // The admin panel's secret path segment, kept on the device after the owner types it once.
+    fun adminToken(): String? = prefs.getString("admin_token", null)?.takeIf { it.isNotBlank() }
+
+    fun setAdminToken(token: String?) {
+        prefs.edit().apply { if (token.isNullOrBlank()) remove("admin_token") else putString("admin_token", token.trim()) }.apply()
+    }
+
     /** Decrypted bytes for one message's blob, downloading and caching on first use. Null when it cannot open. */
     suspend fun mediaBytes(file: String, keyB64: String): ByteArray? {
         val out = mediaFile(file)

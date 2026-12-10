@@ -142,4 +142,50 @@ class Api(private val http: Transport) {
         http.call("POST", "/api/push/unregister", JSONObject().put("token", token))
 
     suspend fun logout(): JSONObject = http.call("POST", "/api/logout")
+
+    // ---------- admin panel ----------
+    // The panel lives behind a secret path segment that only the server's environment knows. The owner types
+    // it once into the app and it is kept on the device; a wrong token looks exactly like a 404, same as the site.
+
+    private fun adminBase(token: String): String = "/a/" + token.trim().trim('/')
+
+    suspend fun adminStats(token: String): JSONObject =
+        http.call("GET", adminBase(token) + "/api/stats", null)
+
+    suspend fun adminUsers(token: String, query: String): JSONObject =
+        http.call("GET", adminBase(token) + "/api/users?q=" + java.net.URLEncoder.encode(query, "UTF-8"), null)
+
+    suspend fun adminGroups(token: String): JSONObject =
+        http.call("GET", adminBase(token) + "/api/groups", null)
+
+    suspend fun adminContent(token: String): JSONObject =
+        http.call("GET", adminBase(token) + "/api/content", null)
+
+    suspend fun adminBackup(token: String): JSONObject =
+        http.call("POST", adminBase(token) + "/backup", JSONObject())
+
+    suspend fun adminDeleteUser(token: String, id: Long): JSONObject =
+        http.call("DELETE", adminBase(token) + "/api/users/" + id, null)
+
+    suspend fun adminDeleteGroup(token: String, id: Long): JSONObject =
+        http.call("DELETE", adminBase(token) + "/api/groups/" + id, null)
+
+    suspend fun adminDeletePost(token: String, id: Long): JSONObject =
+        http.call("DELETE", adminBase(token) + "/api/posts/" + id, null)
+
+    suspend fun adminDeleteStory(token: String, id: Long): JSONObject =
+        http.call("DELETE", adminBase(token) + "/api/stories/" + id, null)
+
+    suspend fun adminDeleteReelSource(token: String, handle: String): JSONObject =
+        http.call("DELETE", adminBase(token) + "/api/reels/source/" + java.net.URLEncoder.encode(handle, "UTF-8"), null)
+
+    suspend fun adminSetTitle(token: String, id: Long, title: String): JSONObject =
+        http.call("POST", adminBase(token) + "/api/users/" + id + "/title", JSONObject().put("title", title))
+
+    // Reports sit on the normal session, not the secret path; the server answers 403 for anyone else.
+    suspend fun reports(): JSONObject = http.call("GET", "/api/admin/reports", null)
+
+    suspend fun handleReport(id: Long): JSONObject =
+        http.call("POST", "/api/admin/reports/" + id + "/handle", JSONObject())
+
 }
