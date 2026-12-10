@@ -348,7 +348,7 @@ const S = {
   me: null, meKeys: null, timers: new Map(), ctx: null, priv: null, contacts: [], contactInfo: new Map(),
   chat: null, msgs: new Map(), win: new Map(), loaded: new Set(), byId: new Map(), peerPub: new Map(), shared: new Map(),
   pinnedByPeer: new Map(), pinnedMsgByPeer: new Map(),
-  typingUntil: 0, typingFrom: null, typingActive: false, typingStopTimer: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], connection: 'offline', historyBusy: new Set(), readBusy: new Set(), readAgain: new Set(), noMore: new Set(), chatOpenedAt: 0,
+  call: null, typingUntil: 0, typingFrom: null, typingActive: false, typingStopTimer: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], connection: 'offline', historyBusy: new Set(), readBusy: new Set(), readAgain: new Set(), noMore: new Set(), chatOpenedAt: 0,
   feed: [], feedMore: true, feedBusy: false, feedLoaded: false, feedScope: 'all', feedSeq: 0, chatFilter: 'all', openComments: new Set(), profileUser: null, tab: 'chat',
   storyGroups: [], storyTimer: null, storyUi: null, mode: 'login', resetStep: 1, recording: false, pendingDelete: false,
 };
@@ -986,6 +986,7 @@ function setConn(state) {
 }
 
 function onEvent(d) {
+  if (typeof d.type === 'string' && d.type.indexOf('call_') === 0 && onCallEvent(d)) return;
   switch (d.type) {
     case 'hello':
       renderContacts();
@@ -1376,6 +1377,163 @@ async function markChatViewed(peer) {
   finally {
     S.readBusy.delete(peer);
     if (S.readAgain.delete(peer)) queueMicrotask(() => markChatViewed(peer));
+  }
+}
+
+
+// ---------- مكالمة فيديو من جوه الشات ----------
+// الزرار في هيدر الشات بيبعت call_invite، والسيرفر بيرن على الطرف التاني. أول ما يقبل،
+// السيرفر بيعمل غرفة والاتنين بيفتحوا /vc?call=<id> ويكمّلوا على نفس مسار WebRTC بتاع الفيديو.
+let ringCtx = null, ringTimer = null;
+function callAvatar(username) {
+  const box = $('#csAv');
+  if (!box) return;
+  box.replaceChildren(document.createTextNode(initial(username)));
+  api('GET', '/api/profile/' + encodeURIComponent(username)).then(r => {
+    const a = r && r.profile && r.profile.avatar;
+    if (a && S.call && S.call.peer === username) box.replaceChildren(el('img', { src: a, alt: '' }));
+  }).catch(() => {});
+}
+// رنة بسيطة من غير ملفات صوت: نغمة قصيرة كل ثانية ونص
+function ringStart() {
+  ringStop();
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    ringCtx = ringCtx || new AC();
+    const beep = () => {
+      try {
+        const o = ringCtx.createOscillator(), g = ringCtx.createGain();
+        o.type = 'sine'; o.frequency.value = 640;
+        o.connect(g); g.connect(ringCtx.destination);
+        const t = ringCtx.currentTime;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.08, t + 0.05);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+        o.start(t); o.stop(t + 0.75);
+      } catch (e) { /* الصوت اتقفل */ }
+    };
+    beep();
+    ringTimer = setInterval(beep, 1500);
+  } catch (e) { /* الصوت مش متاح */ }
+}
+function ringStop() { clearInterval(ringTimer); ringTimer = null; }
+function showCallSheet(o) {
+  const sh = $('#callSheet');
+  if (!sh) return;
+  const card = sh.querySelector('.cs-card');
+  $('#csName').textContent = atUser(o.peer);
+  $('#csState').textContent = o.state || '';
+  if (card) card.classList.toggle('ringing', !!o.ring);
+  const no = $('#csDecline'), yes = $('#csAccept');
+  if (yes) yes.classList.toggle('hidden', !o.incoming);
+  if (no) no.setAttribute('aria-label', o.incoming ? 'رفض المكالمة' : 'إلغاء المكالمة');
+  callAvatar(o.peer);
+  sh.classList.remove('hidden');
+}
+function callHide() {
+  ringStop();
+  const sh = $('#callSheet');
+  if (sh) sh.classList.add('hidden');
+  S.call = null;
+}
+// سطر في المحادثة بيقول إن المكالمة ماردّتش
+function callNote(peer, text) {
+  const box = $('#msgs');
+  if (!box || !peer || S.chat !== peer) return;
+  box.appendChild(el('div', { class: 'call-note', text }));
+  box.scrollTop = box.scrollHeight;
+}
+function callStart(kind) {
+  if (!S.chat) return;
+  if (S.call && S.call.id) return;
+  const peer = S.chat;
+  const k = kind === 'audio' ? 'audio' : 'video';
+  S.call = { id: null, peer, dir: 'out', kind: k };
+  wsSend({ type: 'call_invite', to: peer, kind: k });
+  showCallSheet({ peer, state: k === 'audio' ? 'مكالمة صوتية… بنجرّس' : 'مكالمة فيديو… بنجرّس', ring: true, incoming: false, kind: k });
+  ringStart();
+}
+// زرار الكاميرا بيسأل الأول: صوتية ولا فيديو
+function callPickOpen() {
+  if (!S.chat) return;
+  const p = $('#callPick');
+  if (p) p.classList.remove('hidden');
+}
+function callPickClose() {
+  const p = $('#callPick');
+  if (p) p.classList.add('hidden');
+}
+function callAccept() {
+  const c = S.call;
+  if (!c || !c.id) return;
+  ringStop();
+  const st = $('#csState');
+  if (st) st.textContent = 'بنتوصل…';
+  wsSend({ type: 'call_accept', callId: c.id });
+}
+function callDecline() {
+  const c = S.call;
+  if (!c || !c.id) return callHide();
+  wsSend({ type: c.dir === 'in' ? 'call_decline' : 'call_cancel', callId: c.id });
+  const peer = c.peer, dir = c.dir;
+  callHide();
+  if (dir === 'in') callNote(peer, 'مكالمة فائتة');
+}
+const CALL_ERRORS = { no_user: 'المستخدم مش موجود', self: 'ده حسابك انت', blocked: 'مش متاح', you_busy: 'انت في مكالمة دلوقتي', busy: 'مشغول في مكالمة تانية', offline: 'مش متصل دلوقتي', no_call: 'المكالمة اتقفلت' };
+function onCallEvent(d) {
+  switch (d.type) {
+    case 'call_ringing': {
+      const k = d.kind === 'audio' ? 'audio' : 'video';
+      S.call = { id: d.callId, peer: d.username, dir: 'out', kind: k };
+      showCallSheet({ peer: d.username, state: k === 'audio' ? 'مكالمة صوتية… بنجرّس' : 'مكالمة فيديو… بنجرّس', ring: true, incoming: false, kind: k });
+      ringStart();
+      return true;
+    }
+    case 'call_incoming': {
+      const k = d.kind === 'audio' ? 'audio' : 'video';
+      S.call = { id: d.callId, peer: d.username, dir: 'in', kind: k };
+      showCallSheet({ peer: d.username, state: k === 'audio' ? 'مكالمة صوتية واردة' : 'مكالمة فيديو واردة', ring: true, incoming: true, kind: k });
+      ringStart();
+      return true;
+    }
+    case 'call_active': {
+      const peer = S.call ? S.call.peer : '';
+      const kind = d.kind || (S.call && S.call.kind) || 'video';
+      ringStop();
+      const st = $('#csState');
+      if (st) st.textContent = 'بندخل المكالمة…';
+      const q = '/vc?call=' + encodeURIComponent(d.callId) + '&kind=' + kind + (peer ? '&peer=' + encodeURIComponent(peer) : '');
+      location.href = q;
+      return true;
+    }
+    case 'call_declined': {
+      const p = S.call && S.call.peer;
+      callHide();
+      callNote(p, 'مش بيرد');
+      return true;
+    }
+    case 'call_missed': {
+      const p = S.call && S.call.peer;
+      callHide();
+      callNote(p, 'لم يرد');
+      return true;
+    }
+    case 'call_cancelled': {
+      const p = S.call && S.call.peer;
+      callHide();
+      callNote(p, 'مكالمة فائتة');
+      return true;
+    }
+    case 'call_ended':
+      callHide();
+      return true;
+    case 'call_error':
+      callHide();
+      toast(CALL_ERRORS[d.code] || 'المكالمة مش متاحة');
+      return true;
+    default:
+      return false;
   }
 }
 
@@ -3495,19 +3653,12 @@ const GAMES = [
     open: () => loadGameScript('/games/rc12/race.js').then(() => { if (window.WaslaRace) window.WaslaRace.open(); }).catch(() => {}),
   },
   {
-    id: 'vc',
-    name: 'فيديو مباشر',
-    desc: 'كاميرا وميك — غرفة بكود، أو اتكلم مع شخص جديد',
-    icon: '<svg viewBox="0 0 24 24"><rect x="2.6" y="6" width="12.4" height="12" rx="3.2"/><path d="M15 11.2l6-3.1v7.8l-6-3.1z"/></svg>',
-    open: () => { location.href = '/vc'; },
-  },
-  {
     id: 'omtv',
-    name: 'أوم تي في',
-    desc: 'كاميرا وميك — اتكلم مع ناس',
-    icon: '<svg viewBox="0 0 24 24"><rect x="3.2" y="6.4" width="12.2" height="11.2" rx="3"/><path d="M15.4 11.2l4.4-2.6v6.8l-4.4-2.6z"/></svg>',
-    // دوسة واحدة على الكارت بتفتح ome.tv في تاب جديد على طول، و/omtv فاضلة كخطة بديلة
-    href: 'https://ome.tv/',
+    name: 'omtv',
+    desc: 'كاميرا وميك — اتكلم مع شخص جديد عشوائي',
+    icon: '<svg viewBox="0 0 24 24"><rect x="2.6" y="6" width="12.4" height="12" rx="3.2"/><path d="M15 11.2l6-3.1v7.8l-6-3.1z"/></svg>',
+    // دوسة واحدة بتدخّلك المطابقة العشوائية على طول: مفيش غرف ولا أكواد ولا صفحة فاضلة
+    open: () => { location.href = '/vc'; },
   },
 ];
 function renderGames() {
@@ -4184,7 +4335,12 @@ function wire() {
   $('#profBlock').onclick = blockToggle;
   $('#profReport').onclick = reportUser;
   $('#gamesBtn').onclick = () => showTab('games');
-  if ($('#vcBtn')) $('#vcBtn').onclick = () => { location.href = '/vc'; };
+  if ($('#callBtn')) $('#callBtn').onclick = () => callStart('video');
+  if ($('#pickVoice')) $('#pickVoice').onclick = () => { callPickClose(); callStart('audio'); };
+  if ($('#pickVideo')) $('#pickVideo').onclick = () => { callPickClose(); callStart('video'); };
+  if ($('#callPick')) $('#callPick').onclick = e => { if (e.target === $('#callPick')) callPickClose(); };
+  if ($('#csAccept')) $('#csAccept').onclick = callAccept;
+  if ($('#csDecline')) $('#csDecline').onclick = callDecline;
   $('#listClose').onclick = () => $('#listSheet').classList.add('hidden');
   $('#timerBtn').addEventListener('click', e => { e.stopPropagation(); toggleTimerMenu(); });
   for (const it of $$('#timerMenu [data-sec]')) it.addEventListener('click', () => changeTimer(it.dataset.sec));

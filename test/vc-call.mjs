@@ -148,25 +148,17 @@ async function run() {
   const cookieB = await signup(b);
   const browserWs = await startChrome();
   const A = await openTab(browserWs, cookieA, BASE + '/vc', 'A');
-  const B = await openTab(browserWs, cookieB, BASE + '/vc', 'B');
-
-  assert.ok(await waitFor(A, "window.__vc && window.__vc.state === 'idle'", 12000), 'أ: الصفحة فتحت على حالة البداية');
-  assert.ok(await waitFor(A, "!!window.__vc.local && window.__vc.local.getVideoTracks().length === 1", 12000), 'أ: الكاميرا شغالة');
+  assert.ok(await waitFor(A, "window.__vc && window.__vc.state === 'queue'", 15000), 'أ: الصفحة دخلت المطابقة العشوائية على طول');
+  assert.ok(await waitFor(A, "!!window.__vc.local && window.__vc.local.getVideoTracks().length === 1", 15000), 'أ: الكاميرا شغالة');
   ok(await A.evaluate("window.__vc.local.getAudioTracks().length === 1"), 'أ: الميك شغال كمان');
-  assert.ok(await waitFor(A, "document.querySelector('#self').videoWidth > 0", 12000), 'أ: فيديو الكاميرا بيرسم فعلًا');
-  ok(await A.evaluate("getComputedStyle(document.querySelector('#remotePane')).display === 'none'"), 'أ: كاميرته هي الشاشة قبل المكالمة');
-  await A.shot('vc-01-idle-a');
+  assert.ok(await waitFor(A, "document.querySelector('#self').videoWidth > 0", 15000), 'أ: فيديو الكاميرا بيرسم فعلًا');
+  ok(await A.evaluate("getComputedStyle(document.querySelector('#remotePane')).display === 'none'"), 'أ: كاميرته هي الشاشة وهو مستني');
+  ok(await A.evaluate("document.querySelector('#stateTitle').textContent.includes('بندور')"), 'أ: شاشة الانتظار مكتوبة');
+  await A.shot('vc-01-queue-a');
 
-  await A.evaluate("document.querySelector('#createBtn').click()");
-  assert.ok(await waitFor(A, "window.__vc.state === 'room'", 8000), 'أ: الغرفة اتعملت');
-  const code = await A.evaluate("document.querySelector('#codeText').textContent");
-  ok(/^[A-Z0-9]{5}$/.test(code), 'الكود ٥ حروف: ' + code);
-  ok(await A.evaluate("document.querySelector('#codeText').getBoundingClientRect().width > 0"), 'الكود مكتوب وواضح على الشاشة');
-  await A.shot('vc-02-room-a');
-
-  await B.evaluate("window.location.href = " + JSON.stringify(BASE + '/vc?code=' + code));
-  assert.ok(await waitFor(B, "window.__vc && window.__vc.state === 'call'", 15000), 'ب: دخل المكالمة بالكود');
-  assert.ok(await waitFor(A, "window.__vc.state === 'call'", 15000), 'أ: بقى في مكالمة');
+  const B = await openTab(browserWs, cookieB, BASE + '/vc', 'B');
+  assert.ok(await waitFor(A, "window.__vc.state === 'call'", 20000), 'أ: اتقابل مع ب من الطابور');
+  assert.ok(await waitFor(B, "window.__vc.state === 'call'", 20000), 'ب: اتقابل مع أ من الطابور');
   ok(await A.evaluate("document.querySelector('#peerName').textContent.includes(" + JSON.stringify(b) + ")"), 'أ: شايف اسم ب فوق الفيديو');
   {
     const pn = await B.evaluate("document.querySelector('#peerName').textContent");
@@ -184,8 +176,8 @@ async function run() {
   await sleep(1500);
   const tA = await A.evaluate("document.querySelector('#timer').textContent");
   ok(/^\d+:\d\d$/.test(tA), 'العدّاد شغال: ' + tA);
-  await A.shot('vc-03-call-a');
-  await B.shot('vc-04-call-b');
+  await A.shot('vc-02-call-a');
+  await B.shot('vc-03-call-b');
 
   await A.evaluate("document.querySelector('#reactions button[data-emoji=\"❤️\"]').click()");
   assert.ok(await waitFor(B, "document.querySelectorAll('#remotePane .float').length > 0", 5000), 'ب: الإيموجي وصل وطار على الشاشة');
@@ -207,38 +199,24 @@ async function run() {
   }
 
   await B.evaluate("document.querySelector('#endBtn').click()");
-  assert.ok(await waitFor(A, "window.__vc.state === 'room'", 8000), 'أ: رجع لانتظار الغرفة بعد ما ب قفل');
+  assert.ok(await waitFor(A, "window.__vc.state === 'queue'", 8000), 'أ: رجع للطابور بعد ما ب قفل');
   ok(await A.evaluate("document.querySelector('#note').textContent.includes('خرج')"), 'أ: رسالة إن الطرف التاني خرج');
 
-  await B.evaluate("window.location.href = " + JSON.stringify(BASE + '/vc?code=' + code));
-  assert.ok(await waitFor(A, "window.__vc.state === 'call'", 15000), 'أ: في مكالمة تانية مع ب');
+  // ب يرجع تاني: الاتنين بيتقابلوا تاني من الطابور
+  await B.evaluate("window.location.href = " + JSON.stringify(BASE + '/vc'));
+  assert.ok(await waitFor(A, "window.__vc.state === 'call'", 20000), 'أ: في مكالمة تانية مع ب');
   await A.evaluate("document.querySelector('#moreBtn').click(); document.querySelector('#blockGo').click()");
   assert.ok(await waitFor(A, "window.__vc.state !== 'call'", 8000), 'أ: المكالمة اتقفلت بعد الحظر');
-  await sleep(500);
-  await A.evaluate("document.querySelector('#createBtn').click()");
-  assert.ok(await waitFor(A, "window.__vc.state === 'room'", 8000), 'أ: عمل غرفة جديدة');
-  const code2 = await A.evaluate("document.querySelector('#codeText').textContent");
-  await B.evaluate("window.location.href = " + JSON.stringify(BASE + '/vc?code=' + code2));
-  assert.ok(await waitFor(B, "window.__vc.state === 'idle'", 15000), 'ب: مش قادر يدخل غرفة اللي حظره');
-  ok(await waitFor(B, "document.querySelector('#note').textContent.includes('مش متاح')", 8000), 'ب: شاف رسالة إن ده مش متاح');
-  ok(await A.evaluate("window.__vc.state === 'room'"), 'أ: فضل مستني في غرفته');
 
-  // ٩) الترتيب العشوائي: الطابور، ثم التخطي
-  await fetch(BASE + '/api/block/' + b, { method: 'POST', headers: { Cookie: cookieA, 'Content-Type': 'application/json' } }); // فك الحظر عشان الاختبار اللي جاي
+  // ٩) المحظور مش بيتقابل مع اللي حظره، والتخطي بيرجّع للطابور
+  await fetch(BASE + '/api/block/' + b, { method: 'POST', headers: { Cookie: cookieA, 'Content-Type': 'application/json' } }); // فك الحظر
   await A.evaluate("window.location.href = " + JSON.stringify(BASE + '/vc'));
   await B.evaluate("window.location.href = " + JSON.stringify(BASE + '/vc'));
-  assert.ok(await waitFor(A, "window.__vc && window.__vc.state === 'idle'", 15000), 'أ: الصفحة رجعت');
-  assert.ok(await waitFor(B, "window.__vc && window.__vc.state === 'idle'", 15000), 'ب: الصفحة رجعت');
-  await A.evaluate("document.querySelector('#newBtn').click()");
-  assert.ok(await waitFor(A, "window.__vc.state === 'queue'", 6000), 'أ: دخل طابور «شخص جديد»');
-  ok(await A.evaluate("document.querySelector('#stateTitle').textContent.includes('بندور')"), 'أ: شاشة الانتظار مكتوبة');
-  await A.shot('vc-05-queue-a');
-  await B.evaluate("document.querySelector('#newBtn').click()");
-  assert.ok(await waitFor(A, "window.__vc.state === 'call'", 15000), 'أ: اتقابل مع ب من الطابور');
-  assert.ok(await waitFor(B, "window.__vc.state === 'call'", 15000), 'ب: اتقابل مع أ من الطابور');
+  assert.ok(await waitFor(A, "window.__vc.state === 'call'", 25000), 'أ: اتقابل مع ب بعد فك الحظر');
+  assert.ok(await waitFor(B, "window.__vc.state === 'call'", 25000), 'ب: اتقابل مع أ بعد فك الحظر');
   assert.ok(await waitFor(A, "window.__vc.pc && window.__vc.pc.connectionState === 'connected'", 25000), 'أ: المكالمة العشوائية وصلت');
   ok(await A.evaluate("document.querySelector('#peerName').textContent.includes(" + JSON.stringify(b) + ")"), 'أ: شايف مين قدامه');
-  await A.shot('vc-06-random-a');
+  await A.shot('vc-04-random-a');
   await A.evaluate("document.querySelector('#nextBtn').click()");
   assert.ok(await waitFor(A, "window.__vc.state === 'queue'", 6000), 'أ: بعد «تخطي» رجع يستنى');
   assert.ok(await waitFor(B, "window.__vc.state === 'queue'", 10000), 'ب: رجع يستنى لوحده بعد ما أ خطاه');

@@ -55,17 +55,14 @@ ok(/\^\(explore\|games\|chat\|me\|settings\)\$/.test(app) && /\^\(explore\|games
 ok(/'games\.title': 'ألعاب'/.test(lang) && /'games\.title': 'Games'/.test(lang), 'الاسم مترجم عربي وإنجليزي');
 ok(/'games\.emptyNote'/.test(lang), 'نص الحالة الفاضية مترجم');
 
-// أوم تي في: صفحة جوّه التطبيق بتعمل embed للموقع ومعاها زرار تاب جديد.
-const omtv = read('public/omtv.html');
-ok(existsSync(join(ROOT, 'public/omtv.html')), 'صفحة ome.tv موجودة');
-ok(/<iframe[^>]+id="omtv"/.test(omtv) && /f\.src = 'https:\/\/ome\.tv\/'/.test(omtv), 'الفريم بيحمّل ome.tv لما المستخدم يطلب');
-ok(/allow="[^"]*camera[^"]*microphone[^"]*fullscreen[^"]*display-capture/.test(omtv), 'الفريم بيسمح بالكاميرا والميك والفل سكرين وتسجيل الشاشة');
-ok(/allowfullscreen/.test(omtv), 'الفريم بيسمح بالفل سكرين');
-ok(/target="_blank" rel="noopener noreferrer"/.test(omtv), 'زرار التاب الجديد موجود');
-ok(/app\.get\('\/omtv'/.test(read('server.js')), 'صفحة /omtv متعرّفة في السيرفر');
-ok(/id: 'omtv'/.test(app), 'كارت أوم تي في في قايمة الألعاب');
-ok(/id: 'omtv'[\s\S]{0,400}?href: 'https:\/\/ome\.tv\/'/.test(app), 'كارت أوم تي في بيفتح ome.tv على طول');
-ok(/el\('a', \{ class: 'game-card', href: g\.href, target: '_blank', rel: 'noopener noreferrer'/.test(app), 'الكارت بيترسم كـlink بـtarget=_blank وrel=noopener');
+// omtv: كارت واحد في الألعاب بيفتح الفيديو العشوائي بتاعنا، ومفيش أي حاجة لـ ome.tv
+ok(!existsSync(join(ROOT, 'public/omtv.html')), 'صفحة ome.tv اتشالت من الموقع');
+ok(!/ome\.tv/i.test(app) && !/ome\.tv/i.test(read('server.js')) && !/ome\.tv/i.test(read('public/index.html')), 'مفيش أي لينك لـ ome.tv في الموقع');
+ok(!/app\.get\('\/omtv'/.test(read('server.js')), 'مسار /omtv اتشال من السيرفر');
+ok(/id: 'omtv'/.test(app), 'كارت omtv في قايمة الألعاب');
+ok(/id: 'omtv'[\s\S]{0,400}?location\.href = '\/vc'/.test(app), 'كارت omtv بيفتح الفيديو بتاعنا');
+ok(!/href: 'https:\/\/ome\.tv\//.test(app), 'مفيش كارت بيفتح ome.tv');
+ok(!/id: 'vc'/.test(app), 'مفيش كارت تاني مكرر للفيديو');
 
 console.log(failures ? `FAILURES: ${failures}` : 'games-screen: ok');
 process.exit(failures ? 1 : 0);

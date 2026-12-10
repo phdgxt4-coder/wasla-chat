@@ -90,12 +90,19 @@ async function run() {
 
   // ٣) قبول: الاتنين ياخدوا vc_start + call_active
   B.send({ type: 'call_accept', callId: incoming.callId });
+  const aActive = await A.wait('call_active');
+  const bActive = await B.wait('call_active');
+  ok(!!aActive && /^[A-Z0-9]{5}$/.test(aActive.code), 'المكالمة بقت شغالة بكود غرفة: ' + (aActive && aActive.code));
+  ok(!!bActive, 'اللي رد وصله إن المكالمة بقت شغالة');
+  // الصفحة الأولى اللي بتفتح بتستنى التانية، وأول ما التانية تدخل الاتنين يبدأوا
+  A.send({ type: 'call_join', callId: aActive.callId });
+  const aWait = await A.wait('call_wait');
+  ok(!!aWait, 'أول صفحة استنت التانية قبل ما الاتصال يبدأ');
+  B.send({ type: 'call_join', callId: aActive.callId });
   const aStart = await A.wait('vc_start');
   const bStart = await B.wait('vc_start');
-  const aActive = await A.wait('call_active');
   ok(!!aStart && aStart.initiator === true, 'المتكلم بقى هو اللي بيبعت العرض');
   ok(!!bStart && bStart.initiator === false, 'اللي رد مستني العرض');
-  ok(!!aActive && /^[A-Z0-9]{5}$/.test(aActive.code), 'المكالمة بقت شغالة بكود غرفة: ' + (aActive && aActive.code));
 
   // ٤) الإشارات بتعدّي بينهم
   A.send({ type: 'vc_signal', data: { sdp: { type: 'offer', sdp: 'v=0 test' } } });

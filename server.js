@@ -340,8 +340,8 @@ app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  // الكاميرا مقفولة على الموقع كله إلا صفحة الفيديو المباشر (وصفحة ome.tv اللي بتطلبها في الفريم).
-  const camPage = req.path === '/vc' || req.path === '/omtv';
+  // الكاميرا مقفولة على الموقع كله إلا صفحة الفيديو المباشر /vc.
+  const camPage = req.path === '/vc';
   res.setHeader('Permissions-Policy', `camera=${camPage ? '(self)' : '()'}, microphone=(self), geolocation=(), payment=()`);
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   // Sessions, public keys and ciphertext must never be served from a browser/proxy cache.
@@ -2956,7 +2956,6 @@ app.get('/app', (req, res) => { if (pendingGreeting(req)) return sendGate(req, r
 app.get('/download', (req, res) => { if (pendingGreeting(req)) return sendGate(req, res); res.sendFile(path.join(PUBLIC_DIR, 'app.html')); });
 app.get('/reels', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'reels.html')));
 // أوم تي في: صفحة جوّه وصلة بتعمل embed للموقع، ومعاها زرار يفتحه في تاب جديد.
-app.get('/omtv', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'omtv.html')));
 app.get('/vc', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'vc.html')));
 // صفحة النشر الوحيدة: منشور أو ريل أو قصة، وكل مسارات النشر بتروح عليها.
 // النشر مابقاش صفحة مستقلة: أي لينك دايركت على /publish بيفتح التطبيق وأوفرلاي النشر جواه.
@@ -3219,8 +3218,9 @@ function vcIsBlocked(a, b) {
 function vcStartCall(room) {
   const host = room.host, guest = room.guest;
   if (!guest) return;
-  vcSay(host, { type: 'vc_start', code: room.code, role: 'host', initiator: true, peer: guest.name, peerId: guest.id, you: host.name });
-  vcSay(guest, { type: 'vc_start', code: room.code, role: 'guest', initiator: false, peer: host.name, peerId: host.id, you: guest.name });
+  const kind = room.kind || 'video';
+  vcSay(host, { type: 'vc_start', code: room.code, kind, role: 'host', initiator: true, peer: guest.name, peerId: guest.id, you: host.name });
+  vcSay(guest, { type: 'vc_start', code: room.code, kind, role: 'guest', initiator: false, peer: host.name, peerId: host.id, you: guest.name });
 }
 function vcLeaveRoom(ws, why, hard) {
   const room = vcRoomOf(ws);
@@ -3374,6 +3374,7 @@ function vcUserBusy(id) {
 function vcCallDrop(call) {
   if (!call) return;
   clearTimeout(call.timer);
+  clearTimeout(call.navTimer);
   vcCalls.delete(call.id);
 }
 function vcCallTell(call, msg) { vcSay(call.caller, msg); vcSay(call.callee, msg); }
@@ -3390,7 +3391,8 @@ function vcCallHandle(ws, me, data) {
     if (vcUserBusy(target.id)) return vcSay({ ws }, { type: 'call_error', code: 'busy' });
     const targetWs = [...(sockets.get(target.id) || [])].find(s => s.readyState === 1);
     if (!targetWs) return vcSay({ ws }, { type: 'call_error', code: 'offline' });
-    const call = { id: vcCallIdNew(), caller: mine, callee: { id: target.id, ws: targetWs, name: target.name || target.username, username: target.username }, state: 'ringing' };
+    const kind = data.kind === 'audio' ? 'audio' : 'video';
+    const call = { id: vcCallIdNew(), kind, caller: mine, callee: { id: target.id, ws: targetWs, name: target.name || target.username, username: target.username }, state: 'ringing' };
     call.timer = setTimeout(() => {
       if (vcCalls.get(call.id) !== call || call.state !== 'ringing') return;
       vcCallDrop(call);
@@ -3398,8 +3400,25 @@ function vcCallHandle(ws, me, data) {
     }, VC_RING_MS);
     if (call.timer.unref) call.timer.unref();
     vcCalls.set(call.id, call);
-    vcSay(call.callee, { type: 'call_incoming', callId: call.id, from: call.caller.name, username: call.caller.username });
-    return vcSay(call.caller, { type: 'call_ringing', callId: call.id, to: call.callee.name, username: call.callee.username });
+    vcSay(call.callee, { type: 'call_incoming', callId: call.id, from: call.caller.name, username: call.caller.username, kind });
+    return vcSay(call.caller, { type: 'call_ringing', callId: call.id, to: call.callee.name, username: call.callee.username, kind });
+  }
+
+  // صفحة الفيديو بتفتح بعد القبول وبتبعت call_join عشان تاخد مكانها في المكالمة
+  if (t === 'call_join') {
+    const c = vcCalls.get(String(data.callId || ''));
+    if (!c || c.state !== 'active' || !c.code) return vcSay({ ws }, { type: 'call_error', code: 'no_call' });
+    const room = vcRooms.get(c.code);
+    if (!room) return vcSay({ ws }, { type: 'call_error', code: 'no_call' });
+    let side = null, who = null;
+    if (c.caller.id === me.id) { side = 'host'; who = 'caller'; }
+    else if (c.callee.id === me.id) { side = 'guest'; who = 'callee'; }
+    if (!side) return vcSay({ ws }, { type: 'call_error', code: 'no_call' });
+    if (c.navTimer) { clearTimeout(c.navTimer); c.navTimer = null; }
+    room[side].ws = ws;
+    c[who].ws = ws;
+    if (room.host.ws && room.guest && room.guest.ws) return vcStartCall(room);
+    return vcSay({ ws }, { type: 'call_wait', callId: c.id, code: room.code });
   }
 
   const call = vcCallOf(ws);
@@ -3420,10 +3439,16 @@ function vcCallHandle(ws, me, data) {
     vcLeaveRoom(call.caller.ws, 'new_call', true);
     vcLeaveRoom(call.callee.ws, 'new_call', true);
     vcUnqueue(call.caller.ws); vcUnqueue(call.callee.ws);
-    const room = { code, createdAt: Date.now(), host: call.caller, guest: call.callee };
+    // الغرفة بتتعمل من غير سوكتات: الاتنين بيسيبوا صفحة الشات ويفتحوا صفحة الفيديو،
+    // والصفحة الجديدة هي اللي بتبعت call_join وتاخد مكانها في الغرفة.
+    call.code = code;
+    const room = {
+      code, kind: call.kind || 'video', createdAt: Date.now(), pendingAt: Date.now(),
+      host: { id: call.caller.id, ws: null, name: call.caller.name },
+      guest: { id: call.callee.id, ws: null, name: call.callee.name },
+    };
     vcRooms.set(code, room);
-    vcStartCall(room);
-    return vcCallTell(call, { type: 'call_active', callId: call.id, code });
+    return vcCallTell(call, { type: 'call_active', callId: call.id, code, kind: room.kind });
   }
   if (t === 'call_decline') {
     if (iAmCaller || call.state !== 'ringing') return;
@@ -3453,6 +3478,11 @@ const vcSweep = setInterval(() => {
       vcRooms.delete(code);
       vcSay(room.host, { type: 'vc_peer_left', code, reason: 'timeout' });
       if (room.guest) vcSay(room.guest, { type: 'vc_peer_left', code, reason: 'timeout' });
+    } else if (room.pendingAt && !room.host.ws && !(room.guest && room.guest.ws) && now - room.pendingAt > 40000) {
+      // غرفة مكالمة محدش دخلها خلال ٤٠ ثانية (الصفحة مفتحتش) — بنشيلها
+      vcRooms.delete(code);
+      const c = [...vcCalls.values()].find(x => x.code === code);
+      if (c) { vcCallDrop(c); vcCallTell(c, { type: 'call_ended', callId: c.id, reason: 'closed' }); }
     }
   }
   vcQueue = vcQueue.filter(q => q.ws && q.ws.readyState === 1 && now - q.since < 30 * 60 * 1000);
@@ -3659,7 +3689,21 @@ wss.on('connection', (ws, req, me) => {
     try { vcLeaveRoom(ws, 'closed'); vcUnqueue(ws); } catch (e) { /* ignore */ }
     try {
       const c = vcCallOf(ws);
-      if (c) { vcCallDrop(c); vcSay(c.caller.ws === ws ? c.callee : c.caller, { type: 'call_ended', callId: c.id, reason: 'closed' }); }
+      const cRoom = c && c.code ? vcRooms.get(c.code) : null;
+      const cRoomHasWs = !!cRoom && (cRoom.host.ws === ws || (cRoom.guest && cRoom.guest.ws === ws));
+      if (c && c.state === 'active' && cRoom && !cRoomHasWs) {
+        // السوكت ده بتاع صفحة الشات اللي بتتقفل وهم بيدخلوا المكالمة، مش المكالمة نفسها:
+        // بنستنى call_join من صفحة الفيديو بدل ما نقفلها على صاحبهم.
+        c.navTimer = setTimeout(() => {
+          if (vcCalls.get(c.id) !== c) return;
+          vcCallDrop(c);
+          vcCallTell(c, { type: 'call_ended', callId: c.id, reason: 'closed' });
+        }, 25000);
+        if (c.navTimer.unref) c.navTimer.unref();
+      } else if (c) {
+        vcCallDrop(c);
+        vcSay(c.caller.ws === ws ? c.callee : c.caller, { type: 'call_ended', callId: c.id, reason: 'closed' });
+      }
     } catch (e) { /* ignore */ }
     try { if (ws.fc12) { const code = ws.fc12; ws.fc12 = null; fc12.leave(code, me.id); fc12Send(code, { type: 'fc12:left', code: code, who: me.username }); } } catch (e) { /* ignore */ }
     const s = sockets.get(me.id);

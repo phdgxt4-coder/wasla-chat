@@ -120,7 +120,6 @@
     <div class="sheetState" id="stateBox">
       <h2 id="stateTitle">شغّل الكاميرا وابدأ</h2>
       <p id="stateText">اعمل غرفة وابعت الكود لصاحبك، أو انضم بكود جالك منه. الصورة والصوت بينك وبينه على طول، ومش بيتسجلوا في أي مكان.</p>
-      <div class="codeRow hidden" id="codeRow"><span class="code" id="codeText" dir="ltr">-----</span></div>
     </div>
   </div>
 </main>
@@ -133,38 +132,12 @@
 </div>
 <div class="bar" id="barIdle">
   <button type="button" class="rnd wide gold" id="newBtn">شخص جديد</button>
-  <button type="button" class="rnd wide" id="createBtn">غرفة بكود</button>
-  <button type="button" class="rnd wide" id="joinBtn">انضم</button>
 </div>
 <div class="bar hidden" id="barQueue">
   <button type="button" class="rnd wide" id="queueCancel">إلغاء</button>
 </div>
-<div class="bar hidden" id="barRoom">
-  <button type="button" class="rnd wide gold" id="copyBtn">انسخ الكود</button>
-  <button type="button" class="rnd wide" id="cancelBtn">اقفل</button>
-</div>
 
-<div class="sheet hidden" id="joinSheet">
-  <div class="card">
-    <h3>كود الغرفة</h3>
-    <input id="codeInput" inputmode="text" autocomplete="off" autocapitalize="characters" maxlength="5" placeholder="ABCDE">
-    <div class="row">
-      <button type="button" class="btn gold" id="joinGo">دخول</button>
-      <button type="button" class="btn ghost" id="joinCancel">إلغاء</button>
-    </div>
-  </div>
-</div>
-<div class="sheet hidden" id="chatSheet">
-  <div class="card">
-    <h3>شات المكالمة</h3>
-    <div class="chatList" id="chatList"></div>
-    <div class="chatSend">
-      <input id="chatInput" maxlength="300" placeholder="اكتب رسالة…">
-      <button type="button" class="btn gold" id="chatGo">ابعت</button>
-    </div>
-    <button type="button" class="btn ghost" id="chatClose">اقفل</button>
-  </div>
-</div>
+
 <div class="sheet hidden" id="reportSheet">
   <div class="card">
     <h3>بلّغ عن الشخص ده</h3>

@@ -20,15 +20,10 @@ ok(existsSync(join(ROOT, 'public/vc.html')), 'صفحة الفيديو موجود
 ok(existsSync(join(ROOT, 'public/vc.js')), 'كود الصفحة في ملف لوحده');
 ok(/app\.get\('\/vc'/.test(server), 'المسار /vc متعرّف في السيرفر');
 
-// النافيجيشن: أيقونة جنب الألعاب + كارت في شاشة الألعاب
-ok(/id="vcBtn"/.test(html), 'أيقونة الفيديو في الشريط العلوي');
-const games = (html.match(/<button[^>]*id="gamesBtn"[^>]*>/) || [''])[0];
-const vcBtn = (html.match(/<button[^>]*id="vcBtn"[^>]*>/) || [''])[0];
-ok(!!vcBtn && /class="icon-btn"/.test(vcBtn), 'أيقونة الفيديو بنفس كلاس أيقونات الشريط');
-ok(html.indexOf('id="gamesBtn"') < html.indexOf('id="vcBtn"') && html.indexOf('id="vcBtn"') < html.indexOf('id="reelsBtn"'), 'الأيقونة جنب الألعاب بالظبط');
-ok(/aria-label="فيديو مباشر"/.test(vcBtn) && /data-i18n-title="vc.title"/.test(vcBtn), 'الأيقونة متسمّاة عربي وبتتبع اللغة');
-ok(/\$\('#vcBtn'\)\.onclick = \(\) => \{ location\.href = '\/vc'; \}/.test(app), 'دوس الأيقونة بيفتح صفحة الفيديو');
-ok(/id: 'vc'/.test(app) && /name: 'فيديو مباشر'/.test(app) && /location\.href = '\/vc'/.test(app), 'كارت الفيديو في شاشة الألعاب');
+// النافيجيشن: الفيديو بيوصل له من كارت واحد في شاشة الألعاب، مفيش أيقونة في الشريط العلوي
+ok(!/id="vcBtn"/.test(html), 'مفيش أيقونة فيديو في الشريط العلوي');
+ok(!/vcBtn/.test(app) && !/id="vcBtn"/.test(read('public/index.html')), 'مفيش أيقونة كاميرا في التوب بار');
+ok(/id: 'omtv'/.test(app) && /location\.href = '\/vc'/.test(app), 'كارت omtv في شاشة الألعاب بيفتح الفيديو');
 ok(/'vc\.title': 'فيديو مباشر'/.test(lang) && /'vc\.title': 'Video chat'/.test(lang), 'اسم الصفحة مترجم عربي وإنجليزي');
 
 // الكاميرا والميك: البيرميجن مقفول على الموقع كله إلا صفحة الفيديو
@@ -38,13 +33,14 @@ ok(/getUserMedia/.test(js), 'الصفحة بتطلب الكاميرا والمي
 ok(/playsinline/.test(vc) && /muted/.test(vc), 'فيديو الكاميرا بيشتغل على الموبايل من غير فل سكرين');
 
 // غرفة بكود + WebRTC على سوكيت وصلة
-ok(/vc_create/.test(js) && /vc_join/.test(js) && /vc_signal/.test(js), 'الصفحة بتبعت إنشاء غرفة وانضمام وإشارات');
+ok(!/vc_create/.test(js) && !/vc_join/.test(js) && !/codeInput/.test(vc), 'الصفحة ملهاش غرف ولا أكواد خالص');
+ok(/vc_signal/.test(js), 'الصفحة بتبعت إشارات الاتصال');
 ok(/vc_start/.test(js) && /vc_peer_left/.test(js), 'الصفحة بتستقبل بداية المكالمة وخروج الطرف التاني');
 ok(/RTCPeerConnection/.test(js) && /stun:stun/.test(js), 'الاتصال WebRTC بـ STUN عام ومجاني');
 ok(!/turn:|twilio|agora|xirsys/i.test(js), 'مفيش أي خدمة مدفوعة أو سيرفر وسيط');
 ok(/vc_chat/.test(js) && /vc_react/.test(js), 'شات وإيموجي في المكالمة');
 ok(/vc_report/.test(js) && /vc_block/.test(js), 'بلاغ وحظر من جوه المكالمة');
-ok(/vc_wait|vc_next/.test(js) && /newBtn/.test(vc) && /nextBtn/.test(vc), 'الصفحة فيها «شخص جديد» و«تخطي»');
+ok(/vc_wait/.test(js) && /vc_next/.test(js) && /nextBtn/.test(vc), 'الصفحة فيها «تخطي» وبتدخل الطابور لوحدها');
 
 // السيرفر: الرسايل والميزانية
 for (const t of ['vc_create', 'vc_join', 'vc_signal', 'vc_leave', 'vc_chat', 'vc_react', 'vc_report', 'vc_block']) {
