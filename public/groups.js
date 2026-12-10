@@ -468,7 +468,11 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (_) { return $g('grpVoiceFile').click(); }
     recChunks = [];
     recCancelled = false;
-    rec = new MediaRecorder(stream);
+    // نفس ترتيب صيغ الشات الفردي (ومنصة التفوق): opus في webm، وبعدها mp4 لسفاري، وبعدها ogg.
+    const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']
+      .find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+    try { rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : undefined); }
+    catch (_) { rec = new MediaRecorder(stream); }
     rec.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
     rec.onstop = async () => {
       stream.getTracks().forEach(t => t.stop());

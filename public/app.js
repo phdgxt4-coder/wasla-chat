@@ -1487,6 +1487,45 @@ function showOlderLoading(on) {
   } else if (have) have.remove();
 }
 
+// تصدير المحادثة: كل الصفحات بتتسحب وتتفك على الجهاز ده، والملف بيتعمل هنا. ولا حرف واضح بيروح السيرفر.
+async function exportPeerChat(peer) {
+  if (!peer) return;
+  toast('بجهّز الملف...');
+  try {
+    let before = 0, rows = [], guard = 0;
+    for (;;) {
+      const r = await api('GET', '/api/messages?with=' + encodeURIComponent(peer) + '&limit=50' + (before ? '&before=' + before : ''));
+      const page = r.messages || [];
+      if (!page.length) break;
+      rows = page.concat(rows);
+      before = page[0].id;
+      if (page.length < 50 || ++guard > 400) break;
+    }
+    const info = S.contactInfo.get(peer) || {};
+    const peerName = info.name || peer;
+    const lines = ['محادثة مع: ' + peerName + ' (@' + peer + ')', 'اتصدّرت: ' + new Date().toLocaleString('ar-EG-u-nu-latn'), ''];
+    for (const m of rows) {
+      const x = S.byId.get(m.id) || { ...m };
+      await ensureDec(x);
+      let t = '';
+      if (m.deleted) t = '(رسالة اتمسحت)';
+      else if (m.kind === 'voice') t = '(رسالة صوتية)';
+      else if (m.kind === 'photo') t = '(صورة)' + (x.dec && x.dec.t ? ' ' + x.dec.t : '');
+      else if (m.kind === 'photos') t = '(صور)' + (x.dec && x.dec.t ? ' ' + x.dec.t : '');
+      else if (m.kind === 'reel') t = '(ريل)';
+      else if (m.kind === 'wallpaper') continue;
+      else t = (x.dec && x.dec.t) || '';
+      const who = m.from === S.me ? 'انت' : peerName;
+      const when = new Date(m.ts).toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'short', timeStyle: 'short' });
+      lines.push('[' + when + '] ' + who + ': ' + t);
+    }
+    const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+    const a = el('a', { href: URL.createObjectURL(blob), download: 'wasla-' + String(peer).replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 40) + '.txt' });
+    document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    toast('اتحفظ الملف');
+  } catch (e) { toast(errText(e)); }
+}
+
 async function loadOlder(peer) {
   if (!peer || S.historyBusy.has(peer) || S.noMore.has(peer)) return;
   const cur = S.msgs.get(peer) || [];
@@ -3782,7 +3821,8 @@ async function openSettings() {
   loadProfEdit();
   loadDevices();
   refreshRecoveryUi();
-  showTab('settings');
+  S.openingSettings = true;
+  try { showTab('settings'); } finally { S.openingSettings = false; }
   $('#warn').classList.add('hidden');
   resetWarn();
   const setAvEl = $('#setAv');
@@ -3918,6 +3958,8 @@ function renderGames() {
 }
 
 function showTab(name) {
+  // أي طريق بيفتح الإعدادات (راوت، رجوع، كود) بيعدّي على openSettings عشان كارت الحساب مايبقاش فاضي.
+  if (name === 'settings' && !S.openingSettings) { openSettings(); return; }
   saveRoute({ tab: name });
   // Reels is an overlay, not a pane. Direct links and tab clicks share this path.
   if (name === 'reels') {
@@ -4590,6 +4632,7 @@ function wire() {
   $('#listClose').onclick = () => $('#listSheet').classList.add('hidden');
   $('#timerBtn').addEventListener('click', e => { e.stopPropagation(); toggleTimerMenu(); });
   for (const it of $$('#timerMenu [data-sec]')) it.addEventListener('click', () => changeTimer(it.dataset.sec));
+  const exb = $('#exportChatBtn'); if (exb) exb.addEventListener('click', () => { $('#timerMenu').classList.add('hidden'); $('#timerBtn').setAttribute('aria-expanded', 'false'); exportPeerChat(S.chat); });
   document.addEventListener('click', e => { if (!e.target.closest('.timer-wrap')) toggleTimerMenu(false); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleTimerMenu(false); });
   $('#attachBtn').addEventListener('click', openAttachSheet);

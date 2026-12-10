@@ -655,7 +655,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
       <form id="authForm" novalidate onsubmit="return false">
         <div class="field">
           <label for="aUser">اسم المستخدم</label>
-          <div class="input"><input id="aUser" class="ltr" name="username" placeholder="@username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required></div>
+          <div class="input"><input id="aUser" class="ltr" name="username" placeholder="مثال: ahmed_22" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required></div>
         </div>
         <div id="aNameField" class="field hidden">
           <label for="aName">اسمك (هيظهر للناس)</label>
@@ -684,7 +684,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
       <div id="mailStep" class="step-box hidden">
         <h2 class="auth-title">اتأكد من الإيميل</h2>
         <p class="hint-txt" style="text-align:center">بعتنالك كود على <span id="mailTo" class="ltr"></span></p>
-        <p class="hint-txt" style="text-align:center">لو ملقيتش الرسالة، بص في مجلد الـSpam وعلّم عليها <bdi dir="ltr">Not spam</bdi>.</p>
+        <p class="hint-txt" style="text-align:center">لو ملقيتش الرسالة، بص في مجلد الرسايل المزعجة وعلّم عليها «مش رسالة مزعجة» (<bdi dir="ltr">Not spam</bdi>).</p>
         <div class="field">
           <label for="mailCode">الكود (6 أرقام)</label>
           <div class="input"><input id="mailCode" class="ltr" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
@@ -807,6 +807,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
               <button type="button" role="menuitemradio" aria-checked="true" data-sec="0">ما بتتمسحش</button>
               <button type="button" role="menuitemradio" aria-checked="false" data-sec="86400">بتتمسح بعد 24 ساعة</button>
               <button type="button" role="menuitemradio" aria-checked="false" data-sec="604800">بتتمسح بعد 7 أيام</button>
+              <button id="exportChatBtn" type="button" role="menuitem" class="timer-export">صدّر المحادثة كملف نصي</button>
             </div>
           </div>
         </div>
@@ -954,7 +955,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
               <label class="sr" for="linkMail">الإيميل</label>
               <input id="linkMail" class="input ltr" style="padding:10px 14px" type="email" placeholder="name@gmail.com" autocomplete="email">
               <button id="linkGo1" class="mini" type="button">ابعت كود</button>
-              <p class="muted" style="margin:0;font-size:.8rem">لو ملقيتش الرسالة، بص في مجلد الـSpam وعلّم عليها <bdi dir="ltr">Not spam</bdi>.</p>
+              <p class="muted" style="margin:0;font-size:.8rem">لو ملقيتش الرسالة، بص في مجلد الرسايل المزعجة وعلّم عليها «مش رسالة مزعجة» (<bdi dir="ltr">Not spam</bdi>).</p>
               <p id="linkErr" class="err" aria-live="polite"></p>
               <div id="linkStep2" class="hidden" style="display:grid;gap:8px">
                 <label class="sr" for="linkCode">الكود</label>

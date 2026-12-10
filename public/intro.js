@@ -26,6 +26,7 @@
   function fade(el,from,to,ms,t){var u=Math.min(Math.max((t)/ms,0),1);el.setAttribute('opacity',from+(to-from)*u)}
   function lightUp(){if(lit)return;lit=true;svg.classList.add('lit')}
   function frame(now){
+    if(!document.getElementById('pd'))return; // المقدمة اتشالت من الصفحة: الحركة تقف من غير خطأ
     if(t0===null)t0=now;var t=now-t0;
     fade($('pd'),0,1,360,t-120);
     fade($('dr'),0,1,360,t-120);

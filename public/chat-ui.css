@@ -330,14 +330,15 @@ html[data-theme] body #grpMsgs .gi-start .avatar{background-color:#26262b!import
 .gc-p.on .gc-av { border-color: #2fbf71; }
 .gc-note { margin: 0; text-align: center; color: var(--muted); font-size: var(--fs-xs); }
 .gc-actions { display: flex; gap: var(--sp-3); justify-content: center; flex-wrap: wrap; }
-.gc-btn { min-height: var(--touch); min-width: var(--touch); padding: 0 var(--sp-5); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; transition: background-color .18s, transform .15s; }
-.gc-btn:active { transform: scale(.97); }
-.gc-mute[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
-.gc-end { background: var(--danger, #d64545); border-color: transparent; color: #fff; }
-.gc-join { background: #2fbf71; border-color: transparent; color: #fff; }
+html body button.gc-btn { min-height: var(--touch); min-width: var(--touch); padding: 0 var(--sp-5); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; transition: background-color .18s, transform .15s; }
+html body button.gc-btn:active { transform: scale(.97); }
+html body button.gc-mute[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+html body button.gc-end { background: #c62828; border-color: transparent; color: #fff; }
+html body button.gc-join { background: #1e8e50; border-color: transparent; color: #fff; }
 .gc-ring { position: fixed; z-index: 121; inset-inline: var(--sp-3); top: max(var(--sp-3), env(safe-area-inset-top)); display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--r-lg); background: var(--card); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.18); direction: rtl; }
 .gc-ring-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .gc-ring-t b, .gc-ring-t small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gc-ring-t small { color: var(--muted); font-size: var(--fs-xs); }
-.gc-ring .gc-btn { padding: 0 var(--sp-4); }
+html body .gc-ring button.gc-btn { padding: 0 var(--sp-4); }
 @media (prefers-reduced-motion: reduce) { .gc-btn, .gc-av { transition: none; } }
+#chatCol .timer-menu .timer-export { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 10px; }

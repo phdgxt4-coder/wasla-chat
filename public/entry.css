@@ -28,7 +28,7 @@
 #auth .field > label, #unlock .field > label { color: #cfdbff; font-weight: 700; }
 #auth .input, #unlock .input { min-height: 52px; border: 1px solid #ffffff33; border-radius: 16px; background: #0b1f6a66; transition: .25s; }
 #auth .input:focus-within, #unlock .input:focus-within { border-color: #27f0ea99; background: #0c2478aa; box-shadow: 0 0 0 4px #27f0ea26, 0 0 24px #27f0ea4d; }
-#auth .input input, #unlock .input input { color: #fff; font-size: 15.5px; }
+#auth .input input, #unlock .input input { color: #fff; font-size: 16px; /* أقل من 16 بيخلّي آيفون يعمل زووم */ }
 #auth .input input::placeholder, #unlock .input input::placeholder { color: #a9baf0; }
 #auth .btn, #unlock .btn { position: relative; overflow: hidden; min-height: 52px; border: 0; border-radius: 16px; color: #041227; font-size: 16.5px; font-weight: 800;
   background: linear-gradient(95deg, #27f0ea, #5aa8ff 55%, #8a7bff); box-shadow: 0 10px 30px #27b8ff55, inset 0 1px 0 #ffffff88; }
