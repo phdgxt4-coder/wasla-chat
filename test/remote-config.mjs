@@ -23,4 +23,5 @@ assert.match(srv, /app\.get\('\/api\/config\/pubkey'/, 'the public key is publis
 assert.match(srv, /configSigning\.loadOrCreate\(DATA_DIR\)/, 'the private key lives on the volume, never in the repo');
 assert.doesNotMatch(readFileSync(join(ROOT, 'public', 'wasla-config.json'), 'utf8'), /privateKey|secret/i, 'the shipped config carries no secret');
 assert.ok(payload.apiBase.startsWith('https://'), 'the base URL is https');
+assert.match(srv, /path\.join\(__dirname, 'apk', 'version\.json'\)/, 'minVersionCode is read from the file that actually exists');
 console.log('PASS remote config checks');

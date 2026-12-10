@@ -622,7 +622,11 @@ function configPayload() {
   const host = String(process.env.PUBLIC_HOST || process.env.RAILWAY_PUBLIC_DOMAIN || 'wasla-chat-production.up.railway.app').trim();
   const base = proto + '://' + host;
   let minVersionCode = null;
-  try { minVersionCode = Number(JSON.parse(fs.readFileSync(path.join(PUBLIC_DIR, 'app', 'version.json'), 'utf8')).versionCode) || null; } catch (e) { minVersionCode = null; }
+  // رقم النسخة بيتقرا من apk/version.json (مكانه الحقيقي)، ومن public/app/version.json لو اتحط هناك.
+  for (const vf of [path.join(__dirname, 'apk', 'version.json'), path.join(PUBLIC_DIR, 'app', 'version.json')]) {
+    try { minVersionCode = Number(JSON.parse(fs.readFileSync(vf, 'utf8')).versionCode) || null; } catch (e) { minVersionCode = minVersionCode; }
+    if (minVersionCode) break;
+  }
   return { v: 1, apiBase: base, apkUrl: base + '/app/wasla.apk', minVersionCode, issuedAt: new Date().toISOString().slice(0, 10) };
 }
 app.get('/api/config', (req, res) => {
