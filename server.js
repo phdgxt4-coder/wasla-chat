@@ -1012,7 +1012,15 @@ app.get('/uploads/:name', requireUser, (req, res) => {
   }
   if (!allowed) return res.status(404).json({ error: 'not_found' });
   res.setHeader('Content-Type', uploads.MIME[path.extname(p).slice(1)]);
-  res.setHeader('Cache-Control', 'private, no-store');
+  // أسماء الملفات عشوائية ومابتتغيرش أبدًا، فالمتصفح يقدر يحتفظ بالصورة سنة كاملة بدل ما ينزّلها كل مرة.
+  res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+  // sendFile في express 5 مابيردّش 304 لوحده، فبنحسب الـETag من الملف ونردّ إحنا.
+  try {
+    const st = fs.statSync(p);
+    const etag = 'W/"' + st.size.toString(16) + '-' + Math.floor(st.mtimeMs).toString(16) + '"';
+    res.setHeader('ETag', etag);
+    if (req.headers['if-none-match'] === etag) return res.status(304).end();
+  } catch (e) { /* الملف اختفى بين الفحص والإرسال: sendFile هيردّ 404 */ }
   res.sendFile(p);
 });
 
