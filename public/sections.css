@@ -191,7 +191,7 @@ html[data-theme] body :is(#paneMe, #profHost) .prof #profOther > #profReport {
   grid-column: span 2; min-block-size: 44px; font-size: 13.5px; font-weight: 600; background: transparent;
 }
 html[data-theme] body :is(#paneMe, #profHost) .prof #profOther > #profBlock,
-html[data-theme] body :is(#paneMe, #profHost) .prof #profOther > #profReport { color: var(--danger); border-color: color-mix(in oklab, var(--danger) 35%, transparent); }
+html[data-theme] body :is(#paneMe, #profHost) .prof #profOther > #profReport { color: var(--danger) !important; border-color: color-mix(in oklab, var(--danger) 35%, transparent) !important; }
 html[data-theme] body :is(#paneMe, #profHost) .prof #profOther > #profFollow.hidden ~ #profChat,
 html[data-theme] body :is(#paneMe, #profHost) .prof #profOther > .hidden { display: none; }
 @media (min-width: 900px) {

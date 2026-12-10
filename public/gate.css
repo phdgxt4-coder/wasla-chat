@@ -119,3 +119,12 @@
 
 /* الفيديو نفسه أفتح شوية عشان النار تبان زي الصورة */
 .greet-video{filter:brightness(1.16) saturate(1.12)}
+
+/* عنوان التحية: الثيمات (modes.css) كانت بتحط background مختصر بيلغي background-clip:text،
+   فالعنوان كان بيظهر مستطيل دهبي من غير كلام، وكمان لون غامق على مشهد غامق. المشهد غامق في كل الثيمات،
+   فالعنوان بيرجع لنفس الشكل في الستة. */
+html[data-theme] body .greet-title { color: #F6F9FF; }
+html[data-theme] body .greet-card.neon .greet-title {
+  background: linear-gradient(180deg, #fffdf0 0%, #fbecc2 30%, #e8c883 58%, #b8893a 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
+}

@@ -228,6 +228,23 @@ async function main() {
       }
     }
   }
+  // عنوان التحية في الستة ثيمات: لازم يبقى كلام متلوّن (background-clip:text)، مش مستطيل لون من غير كلام
+  await tab.send('Network.clearBrowserCookies');
+  for (const th of ['light', 'dark', 'gold', 'ocean', 'emerald', 'rose']) {
+    await tab.send('Page.navigate', { url: BASE + '/?theme=' + th });
+    await waitFor(tab, "document.readyState === 'complete'", 15000);
+    const g = await tab.evaluate(`(() => {
+      const card = document.createElement('div'); card.className = 'greet-card neon';
+      const h = document.createElement('h1'); h.className = 'greet-title'; h.textContent = 'تجربة';
+      card.appendChild(h); document.body.appendChild(card);
+      const cs = getComputedStyle(h);
+      const bare = document.createElement('h1'); bare.className = 'greet-title'; document.body.appendChild(bare);
+      const out = { clip: cs.webkitBackgroundClip || cs.backgroundClip, fill: cs.webkitTextFillColor, bare: getComputedStyle(bare).color };
+      card.remove(); bare.remove(); return out;
+    })()`).catch(e => ({ error: String(e) }));
+    ok(g.clip === 'text', 'عنوان التحية كلام متلوّن في ثيم ' + th + ': ' + JSON.stringify(g));
+    ok(g.bare === 'rgb(246, 249, 255)', 'عنوان التحية العادي فاتح على المشهد الغامق في ثيم ' + th + ': ' + g.bare);
+  }
   const bad = report.filter((r) => r.overflow || (r.english && r.english.length) || (r.tinyInput && r.tinyInput.length));
   for (const r of report) {
     const flags = [];
