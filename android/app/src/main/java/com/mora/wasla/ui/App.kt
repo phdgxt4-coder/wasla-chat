@@ -6,8 +6,10 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
 import android.widget.VideoView
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,10 +32,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -53,7 +59,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -341,12 +349,15 @@ private fun ContactRow(c: Contact, onClick: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun ChatScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
     var draft by remember { mutableStateOf("") }
     val state = rememberLazyListState()
+    val clipboard = LocalClipboardManager.current
+    var timerMenu by remember { mutableStateOf(false) }
 
+    LaunchedEffect(ui.editing?.id) { ui.editing?.let { draft = it.text } }
     LaunchedEffect(ui.messages.size) {
         if (ui.messages.isNotEmpty()) state.animateScrollToItem(ui.messages.lastIndex)
     }
@@ -354,27 +365,75 @@ private fun ChatScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(ui.chatName, fontWeight = FontWeight.SemiBold) },
+                title = {
+                    Column {
+                        Text(ui.chatName, fontWeight = FontWeight.SemiBold)
+                        if (ui.timer > 0) Text(
+                            if (ui.timer >= 604800) "الرسايل بتتمسح بعد ٧ أيام" else "الرسايل بتتمسح بعد ٢٤ ساعة",
+                            fontSize = 11.sp, color = WaslaMuted,
+                        )
+                    }
+                },
                 navigationIcon = { TextButton(onClick = { vm.backToList() }) { Text("رجوع") } },
+                actions = {
+                    Box {
+                        TextButton(onClick = { timerMenu = true }) { Text("⏱") }
+                        DropdownMenu(expanded = timerMenu, onDismissRequest = { timerMenu = false }) {
+                            DropdownMenuItem(text = { Text("الرسايل تفضل") }, onClick = { timerMenu = false; vm.setTimer(0) })
+                            DropdownMenuItem(text = { Text("تتمسح بعد ٢٤ ساعة") }, onClick = { timerMenu = false; vm.setTimer(86400) })
+                            DropdownMenuItem(text = { Text("تتمسح بعد ٧ أيام") }, onClick = { timerMenu = false; vm.setTimer(604800) })
+                        }
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = WaslaSurface, titleContentColor = WaslaText),
             )
         },
         bottomBar = {
-            Row(
-                Modifier.fillMaxWidth().background(WaslaSurface).padding(8.dp).imePadding(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
-                    value = draft, onValueChange = { draft = it },
-                    placeholder = { Text("اكتب رسالة") },
-                    modifier = Modifier.weight(1f),
-                    maxLines = 4,
-                )
-                Spacer(Modifier.width(8.dp))
-                Button(
-                    onClick = { val t = draft; draft = ""; vm.send(t) },
-                    enabled = draft.isNotBlank(),
-                ) { Text("ابعت") }
+            Column(Modifier.fillMaxWidth().background(WaslaSurface).imePadding()) {
+                ui.pinned?.let { p ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("📌", fontSize = 12.sp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(p, fontSize = 12.sp, color = WaslaMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (ui.replyTo != null || ui.editing != null) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (ui.editing != null) "بتعدّل الرسالة" else "رد على",
+                                fontSize = 11.sp, color = WaslaAccent, fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                (ui.editing ?: ui.replyTo)?.text ?: "",
+                                fontSize = 12.sp, color = WaslaMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        TextButton(onClick = { vm.cancelComposeMode() }) { Text("إلغاء") }
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = draft, onValueChange = { draft = it },
+                        placeholder = { Text("اكتب رسالة") },
+                        modifier = Modifier.weight(1f),
+                        maxLines = 4,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        onClick = { val t = draft; draft = ""; vm.send(t) },
+                        enabled = draft.isNotBlank(),
+                    ) { Text(if (ui.editing != null) "عدّل" else "ابعت") }
+                }
             }
         },
     ) { pad ->
@@ -383,15 +442,71 @@ private fun ChatScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = WaslaAccent) }
             } else {
                 LazyColumn(state = state, modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp)) {
-                    items(ui.messages, key = { it.id.toString() + "-" + (it.cid ?: "") }) { m -> Bubble(m) }
+                    items(ui.messages, key = { it.id.toString() + "-" + (it.cid ?: "") }) { m ->
+                        Bubble(m, onLong = { vm.openSheet(m) })
+                    }
                 }
             }
+        }
+    }
+
+    val sheetMsg = ui.sheet
+    if (sheetMsg != null) {
+        MessageSheet(vm, sheetMsg, ui) {
+            clipboard.setText(AnnotatedString(sheetMsg.text))
+            vm.closeSheet()
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MessageSheet(vm: AppViewModel, m: Msg, ui: com.mora.wasla.Ui, onCopy: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = { vm.closeSheet() }, containerColor = WaslaSurface) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            val fwd = ui.forwarding
+            if (fwd != null) {
+                Text("تحويل لـ", fontWeight = FontWeight.SemiBold, color = WaslaText)
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                    items(ui.contacts) { c ->
+                        TextButton(onClick = { vm.forwardTo(fwd, c.username) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(c.name, color = WaslaText)
+                        }
+                    }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    listOf("\uD83D\uDC4D", "\u2764\uFE0F", "\uD83D\uDE02", "\uD83D\uDE2E", "\uD83D\uDE22", "\uD83D\uDE4F").forEach { e ->
+                        TextButton(onClick = { vm.react(m, e) }) { Text(e, fontSize = 20.sp) }
+                    }
+                }
+                HorizontalDivider(color = WaslaBubbleOther)
+                if (!m.deleted) {
+                    SheetAction("رد") { vm.startReply(m) }
+                    SheetAction("نسخ") { onCopy() }
+                    SheetAction("تحويل") { vm.startForward(m) }
+                    SheetAction(if (ui.pinned != null && ui.pinned == m.text) "شيل التثبيت" else "تثبيت") { vm.pin(m) }
+                }
+                if (m.mine && !m.deleted && m.kind == "text") SheetAction("تعديل") { vm.startEdit(m) }
+                if (!m.deleted) SheetAction("حذف عندي") { vm.deleteForMe(m) }
+                if (m.mine && !m.deleted) SheetAction("حذف للجميع") { vm.deleteForAll(m) }
+            }
+            Spacer(Modifier.height(12.dp))
         }
     }
 }
 
 @Composable
-private fun Bubble(m: Msg) {
+private fun SheetAction(label: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Text(label, color = WaslaText, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Bubble(m: Msg, onLong: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 3.dp),
         horizontalArrangement = if (m.mine) Arrangement.Start else Arrangement.End,
@@ -401,14 +516,28 @@ private fun Bubble(m: Msg) {
                 .fillMaxWidth(0.78f)
                 .clip(RoundedCornerShape(14.dp))
                 .background(if (m.mine) WaslaBubbleMine else WaslaBubbleOther)
+                .combinedClickable(onClick = {}, onLongClick = onLong)
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Column {
+                m.replyText?.let { q ->
+                    Text("↩ " + q, fontSize = 11.sp, color = WaslaMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(3.dp))
+                }
+                m.fwdFrom?.let { Text("↪ محوّلة من @" + it, fontSize = 11.sp, color = WaslaMuted) }
                 Text(m.text, color = WaslaText)
+                if (m.reactions.isNotEmpty()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        m.reactions.joinToString("  ") { r -> r.emoji + (if (r.count > 1) " " + r.count else "") },
+                        fontSize = 12.sp,
+                    )
+                }
                 Text(
                     when {
                         m.failed -> "مش اتبعتت"
                         m.pending -> "بيتبعت…"
+                        m.edited -> "اتعدّلت"
                         else -> ""
                     },
                     fontSize = 10.sp,

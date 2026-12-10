@@ -50,6 +50,32 @@ class Api(private val http: Http) {
 
     suspend fun markRead(with: String): JSONObject = http.call("POST", "/api/chats/$with/read")
 
+    // Message actions. Edit takes the same sealed box the message was sent with, so the server
+    // still never sees plain text.
+    suspend fun editMessage(id: Long, sealed: String): JSONObject =
+        http.call("PATCH", "/api/messages/" + id, JSONObject().put("text", sealed))
+
+    suspend fun deleteMessage(id: Long): JSONObject = http.call("DELETE", "/api/messages/" + id)
+
+    suspend fun hideMessage(id: Long): JSONObject = http.call("POST", "/api/messages/" + id + "/hide")
+
+    suspend fun pinMessage(id: Long): JSONObject = http.call("POST", "/api/messages/" + id + "/pin")
+
+    suspend fun react(id: Long, emoji: String): JSONObject =
+        http.call("POST", "/api/messages/" + id + "/react", JSONObject().put("emoji", emoji))
+
+    suspend fun likeMessage(id: Long): JSONObject = http.call("POST", "/api/messages/" + id + "/like")
+
+    suspend fun setTimer(username: String, seconds: Int): JSONObject =
+        http.call("PUT", "/api/chats/" + username + "/timer", JSONObject().put("seconds", seconds))
+
+    /** One page of a chat plus the chat-level state (timer, pinned message). */
+    suspend fun chatPage(with: String, before: Long? = null, limit: Int = 50): JSONObject {
+        val q = StringBuilder("/api/messages?with=").append(with).append("&limit=").append(limit)
+        if (before != null && before > 0) q.append("&before=").append(before)
+        return http.call("GET", q.toString())
+    }
+
     suspend fun registerPush(token: String, platform: String): JSONObject =
         http.call("POST", "/api/push/register", JSONObject()
             .put("token", token)

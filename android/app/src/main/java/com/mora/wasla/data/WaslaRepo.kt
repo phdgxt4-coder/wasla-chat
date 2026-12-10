@@ -25,6 +25,8 @@ data class Contact(
     val lastMine: Boolean,
 )
 
+data class Reaction(val emoji: String, val count: Int, val mine: Boolean)
+
 data class Msg(
     val id: Long,
     val cid: String?,
@@ -34,6 +36,12 @@ data class Msg(
     val kind: String,
     val pending: Boolean = false,
     val failed: Boolean = false,
+    val replyTo: Long? = null,
+    val replyText: String? = null,
+    val fwdFrom: String? = null,
+    val edited: Boolean = false,
+    val deleted: Boolean = false,
+    val reactions: List<Reaction> = emptyList(),
 )
 
 /** Everything the screens talk to: session, keys, HTTP and the socket. */

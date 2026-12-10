@@ -28,6 +28,12 @@ data class Ui(
     val loadingChat: Boolean = false,
     val gate: JSONObject? = null,
     val connected: Boolean = false,
+    val sheet: Msg? = null,        // the message whose action sheet is open
+    val forwarding: Msg? = null,   // picking a chat to forward this message to
+    val editing: Msg? = null,
+    val replyTo: Msg? = null,
+    val pinned: String? = null,
+    val timer: Int = 0,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -216,19 +222,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openChat(username: String) {
-        _ui.update { it.copy(screen = Screen.Chat, chat = username, chatName = nameOf(username), messages = emptyList(), loadingChat = true, error = null) }
+        _ui.update {
+            it.copy(
+                screen = Screen.Chat, chat = username, chatName = nameOf(username), messages = emptyList(),
+                loadingChat = true, error = null, replyTo = null, editing = null, sheet = null, forwarding = null,
+                pinned = null, timer = 0,
+            )
+        }
         viewModelScope.launch {
-            val arr = try { repo.api.messages(username) } catch (e: Exception) {
+            val page = try { repo.api.chatPage(username) } catch (e: Exception) {
                 _ui.update { it.copy(loadingChat = false, error = text(e)) }
                 return@launch
             }
+            val arr = page.optJSONArray("messages") ?: org.json.JSONArray()
             val list = ArrayList<Msg>(arr.length())
             for (i in 0 until arr.length()) {
                 val m = arr.optJSONObject(i) ?: continue
                 list.add(toMsg(m, username))
             }
             list.sortBy { it.ts }
-            _ui.update { it.copy(messages = list, loadingChat = false) }
+            val byId = list.associateBy { it.id }
+            val quoted = list.map { m -> if (m.replyTo != null) m.copy(replyText = byId[m.replyTo]?.text?.take(90)) else m }
+            val pin = page.optJSONObject("pinned")
+            val pinText = pin?.let { p -> if (p.optBoolean("enc")) repo.openText(username, p.optString("text")) else p.optString("text") }
+            _ui.update { it.copy(messages = quoted, loadingChat = false, timer = page.optInt("timer"), pinned = pinText) }
             try { repo.api.markRead(username) } catch (e: Exception) { }
             loadContacts()
         }
@@ -237,18 +254,42 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun nameOf(username: String): String =
         _ui.value.contacts.firstOrNull { it.username == username }?.name ?: username
 
+    private fun parseReactions(arr: org.json.JSONArray?): List<com.mora.wasla.data.Reaction> {
+        if (arr == null) return emptyList()
+        val out = ArrayList<com.mora.wasla.data.Reaction>(arr.length())
+        for (i in 0 until arr.length()) {
+            val r = arr.optJSONObject(i) ?: continue
+            out.add(com.mora.wasla.data.Reaction(r.optString("emoji"), r.optInt("count"), r.optBoolean("mine")))
+        }
+        return out
+    }
+
     private suspend fun toMsg(m: JSONObject, peer: String): Msg {
         val mine = m.optString("from") == repo.username
         val kind = m.optString("kind", "text")
+        val deleted = m.optBoolean("deleted")
         val text = when {
-            m.optBoolean("deleted") -> "اتمسحت"
+            deleted -> "اتمسحت"
             kind == "voice" -> "رسالة صوتية"
             kind == "photo" -> "صورة"
             kind == "photos" -> "صور"
             m.optBoolean("enc") -> repo.openText(peer, m.optString("text")) ?: "الرسالة دي مش مفتوحة على الجهاز ده"
             else -> m.optString("text")
         }
-        return Msg(m.optLong("id"), m.optString("cid").ifEmpty { null }, mine, text, m.optLong("ts"), kind)
+        val replyTo = if (m.isNull("replyTo")) null else m.optLong("replyTo").takeIf { it > 0 }
+        return Msg(
+            id = m.optLong("id"),
+            cid = m.optString("cid").ifEmpty { null },
+            mine = mine,
+            text = text,
+            ts = m.optLong("ts"),
+            kind = kind,
+            replyTo = replyTo,
+            fwdFrom = m.optString("fwdFrom").ifEmpty { null },
+            edited = m.optBoolean("edited"),
+            deleted = deleted,
+            reactions = if (deleted) emptyList() else parseReactions(m.optJSONArray("reactions")),
+        )
     }
 
     fun backToList() {
@@ -260,23 +301,144 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val peer = _ui.value.chat ?: return
         val body = text.trim()
         if (body.isEmpty()) return
+        val editing = _ui.value.editing
+        if (editing != null && editing.id != 0L) { saveEdit(editing, body); return }
+        val reply = _ui.value.replyTo
         val cid = "a" + System.currentTimeMillis()
         val now = System.currentTimeMillis()
-        _ui.update { it.copy(messages = it.messages + Msg(0, cid, true, body, now, "text", pending = true)) }
+        _ui.update {
+            it.copy(
+                messages = it.messages + Msg(
+                    0, cid, true, body, now, "text", pending = true,
+                    replyTo = reply?.id, replyText = reply?.text?.take(90),
+                ),
+                replyTo = null,
+            )
+        }
         viewModelScope.launch {
             try {
                 val sealed = repo.sealText(peer, body)
-                val sent = repo.socket.send(JSONObject()
+                val wire = JSONObject()
                     .put("type", "message")
                     .put("to", peer)
                     .put("text", sealed)
                     .put("enc", 1)
                     .put("cid", cid)
-                )
+                if (reply?.id != null && reply.id != 0L) wire.put("replyTo", reply.id)
+                val sent = repo.socket.send(wire)
                 if (!sent) markFailed(cid)
             } catch (e: Exception) {
                 markFailed(cid)
             }
+        }
+    }
+
+    // ---------- message actions ----------
+
+    fun openSheet(m: Msg) { _ui.update { it.copy(sheet = m) } }
+    fun closeSheet() { _ui.update { it.copy(sheet = null, forwarding = null) } }
+    fun startReply(m: Msg) { _ui.update { it.copy(sheet = null, replyTo = m, editing = null) } }
+    fun startEdit(m: Msg) { _ui.update { it.copy(sheet = null, editing = m, replyTo = null) } }
+    fun startForward(m: Msg) { _ui.update { it.copy(forwarding = m) } }
+    fun cancelComposeMode() { _ui.update { it.copy(editing = null, replyTo = null) } }
+
+    private fun replace(id: Long, f: (Msg) -> Msg) {
+        _ui.update { s -> s.copy(messages = s.messages.map { if (it.id == id) f(it) else it }) }
+    }
+
+    fun react(m: Msg, emoji: String) {
+        if (m.id == 0L) return
+        viewModelScope.launch {
+            try {
+                val r = repo.api.react(m.id, emoji)
+                val rs = parseReactions(r.optJSONArray("reactions"))
+                replace(m.id) { it.copy(reactions = rs) }
+            } catch (e: Exception) { }
+            closeSheet()
+        }
+    }
+
+    fun pin(m: Msg) {
+        if (m.id == 0L) return
+        viewModelScope.launch {
+            try {
+                val r = repo.api.pinMessage(m.id)
+                val id = if (r.isNull("pinned")) null else r.optLong("pinned")
+                _ui.update { it.copy(pinned = if (id == null) null else m.text) }
+            } catch (e: Exception) { }
+            closeSheet()
+        }
+    }
+
+    fun deleteForAll(m: Msg) {
+        if (m.id == 0L) return
+        viewModelScope.launch {
+            try {
+                repo.api.deleteMessage(m.id)
+                replace(m.id) { it.copy(deleted = true, text = "اتمسحت", reactions = emptyList()) }
+                if (_ui.value.pinned != null && _ui.value.pinned == m.text) _ui.update { it.copy(pinned = null) }
+            } catch (e: Exception) { }
+            closeSheet()
+        }
+    }
+
+    fun deleteForMe(m: Msg) {
+        if (m.id == 0L) return
+        viewModelScope.launch {
+            try {
+                repo.api.hideMessage(m.id)
+                _ui.update { s -> s.copy(messages = s.messages.filterNot { it.id == m.id }) }
+            } catch (e: Exception) { }
+            closeSheet()
+        }
+    }
+
+    fun saveEdit(m: Msg, text: String) {
+        val peer = _ui.value.chat ?: return
+        val body = text.trim()
+        if (body.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                val sealed = repo.sealText(peer, body)
+                repo.api.editMessage(m.id, sealed)
+                replace(m.id) { it.copy(text = body, edited = true) }
+            } catch (e: Exception) { }
+            _ui.update { it.copy(editing = null) }
+        }
+    }
+
+    fun setTimer(seconds: Int) {
+        val peer = _ui.value.chat ?: return
+        viewModelScope.launch {
+            try {
+                repo.api.setTimer(peer, seconds)
+                _ui.update { it.copy(timer = seconds) }
+            } catch (e: Exception) { }
+        }
+    }
+
+    fun forwardTo(m: Msg, to: String) {
+        val body = m.text
+        if (body.isEmpty()) return
+        val cid = "f" + System.currentTimeMillis()
+        viewModelScope.launch {
+            try {
+                val sealed = repo.sealText(to, body)
+                val sent = repo.socket.send(JSONObject()
+                    .put("type", "message")
+                    .put("to", to)
+                    .put("text", sealed)
+                    .put("enc", 1)
+                    .put("cid", cid)
+                    .put("fwd", m.id)
+                )
+                if (sent && to == _ui.value.chat) {
+                    _ui.update {
+                        it.copy(messages = it.messages + Msg(0, cid, true, body, System.currentTimeMillis(), "text", pending = true, fwdFrom = repo.username))
+                    }
+                }
+            } catch (e: Exception) { }
+            closeSheet()
         }
     }
 
@@ -294,7 +456,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val from = m.optString("from")
                 val cur = _ui.value.chat
                 if (cur != null && from == cur) {
-                    val msg = toMsg(m, cur)
+                    val msg = toMsg(m, cur).let { mm ->
+                        if (mm.replyTo != null) mm.copy(replyText = _ui.value.messages.firstOrNull { it.id == mm.replyTo }?.text?.take(90)) else mm
+                    }
                     if (_ui.value.messages.none { it.id == msg.id && msg.id != 0L }) {
                         _ui.update { it.copy(messages = it.messages + msg) }
                     }
@@ -312,6 +476,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         })
                     }
                 }
+            }
+            "edit" -> {
+                val mm = d.optJSONObject("msg") ?: return
+                val peer = _ui.value.chat ?: return
+                val id = mm.optLong("id")
+                val t = if (mm.optBoolean("enc")) repo.openText(peer, mm.optString("text")) else mm.optString("text")
+                replace(id) { it.copy(text = t ?: it.text, edited = true) }
+            }
+            "deleted" -> {
+                val id = d.optJSONObject("msg")?.optLong("id") ?: return
+                replace(id) { it.copy(deleted = true, text = "اتمسحت", reactions = emptyList()) }
+            }
+            "reaction" -> {
+                val id = d.optLong("id")
+                val rs = parseReactions(d.optJSONArray("reactions"))
+                replace(id) { it.copy(reactions = rs) }
+            }
+            "pin" -> {
+                if (d.optString("with") != _ui.value.chat) return
+                val id = if (d.isNull("id")) null else d.optLong("id")
+                _ui.update { s ->
+                    s.copy(pinned = if (id == null) null else s.messages.firstOrNull { it.id == id }?.text ?: s.pinned)
+                }
+            }
+            "timer" -> {
+                if (d.optString("with") == _ui.value.chat) _ui.update { it.copy(timer = d.optInt("seconds")) }
             }
             "error" -> {
                 val cid = d.optString("cid")
