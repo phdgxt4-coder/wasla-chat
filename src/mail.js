@@ -62,6 +62,9 @@ function mode() {
   // Mailjet هو المزوّد الحالي: بيكسب على مسارات brevo/gmail القديمة حتى لو MAIL_PROVIDER لسه مكتوب عليها،
   // عشان تبديل المزوّد يتم بمفتاح واحد من غير ما نلمس متغيرات تانية.
   if (mailjetConfigured()) return 'mailjet';
+  // SMTP2GO كمان مزوّد HTTPS بمفتاح: بيكسب على مسار جيميل القديم حتى لو MAIL_PROVIDER لسه مكتوب عليه،
+  // عشان مفتاح واحد يكفي لتبديل المزوّد (وجيميل محجوب على الاستضافة أصلاً).
+  if (smtp2goConfigured()) return 'smtp2go';
   if (forced === 'brevo' && brevoConfigured()) return 'brevo';
   if (forced === 'sendgrid' && sendgridConfigured()) return 'sendgrid';
   if (forced === 'smtp2go' && smtp2goConfigured()) return 'smtp2go';
@@ -184,7 +187,7 @@ async function sendMailjet({ to, subject, text, html }) {
   return r;
 }
 async function sendSmtp2go({ to, subject, text, html }) {
-  return postJson(SMTP2GO_URL, {}, {
+  const r = await postJson(SMTP2GO_URL, {}, {
     api_key: process.env.SMTP2GO_API_KEY,
     sender: process.env.MAIL_FROM,
     to: [to],
@@ -192,6 +195,16 @@ async function sendSmtp2go({ to, subject, text, html }) {
     text_body: text,
     html_body: html || undefined,
   }, 'smtp2go');
+  // SMTP2GO بيرد 200 حتى وهو رافض الرسالة (مرسل مش متأكد مثلًا)؛ الحكم على data.succeeded مش على كود الرد،
+  // وإلا التطبيق يقول للمستخدم الكود اتبعت ومفيش حاجة خرجت من المزوّد.
+  const d = (r && r.data) || {};
+  if (!Number(d.succeeded || 0)) {
+    const f = (d.failures && d.failures[0]) || {};
+    last.detail = scrub(String(f.error || d.error || 'smtp2go_rejected')).slice(0, 240);
+    throw mailError('smtp2go_rejected');
+  }
+  lastAccepted = 'smtp2go id=' + (d.email_id || 'accepted');
+  return r;
 }
 
 async function sendBrevo({ to, subject, text, html }) {
