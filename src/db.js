@@ -478,6 +478,17 @@ function openDatabase(file) {
     blocked_at INTEGER NOT NULL,
     PRIMARY KEY (group_id, user_id)
   )`);
+  // سجل إجراءات لوحة الإدارة: مين عمل إيه وإمتى. جدول جديد بس، ومفيش فيه أي محتوى رسايل ولا باسوردات.
+  db.exec(`CREATE TABLE IF NOT EXISTS admin_audit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at INTEGER NOT NULL,
+    admin_id INTEGER NOT NULL,
+    admin_name TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target TEXT,
+    status INTEGER NOT NULL
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS admin_audit_at ON admin_audit(at DESC)');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS chat_groups_username ON chat_groups(username COLLATE NOCASE) WHERE username IS NOT NULL'); // encrypted groups (tables are only added, never changed)
   return {
     engine,

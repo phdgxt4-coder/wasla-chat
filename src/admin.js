@@ -38,11 +38,27 @@ function mount(app, { db, requireUser, removeAccountData, sendTo }) {
     res.status = (code) => { if (code === 401 || code === 403) hide = true; return status(code); };
     requireUser(req, res, () => {
       if (!isAdmin(req)) return NOT_FOUND(res);
-      next();
+      audit(req, res, next);
     });
   };
 
   const base = '/a/:token';
+
+  // سجل الإجراءات: كل طلب بيغيّر حاجة (مش GET) بيتسجل بعد ما يخلص، بالأدمن والمسار من غير التوكن والنتيجة.
+  // مفيش جسم الطلب في السجل: نص التحية أو أسماء الجروبات مش محتاجينها عشان نعرف مين عمل إيه.
+  const audit = (req, res, next) => {
+    if (req.method === 'GET' || req.method === 'HEAD') return next();
+    res.on('finish', () => {
+      try {
+        const route = String(req.path || '').replace(/^\/a\/[^/]+/, '') || '/';
+        const action = req.method + ' ' + route.replace(/\/\d+(?=\/|$)/g, '/:id').slice(0, 80);
+        const target = Object.values(req.params || {}).filter((v) => v !== req.params.token).join(',').slice(0, 80) || null;
+        db.run('INSERT INTO admin_audit (at, admin_id, admin_name, action, target, status) VALUES (?, ?, ?, ?, ?, ?)',
+          Date.now(), req.me.id, String(req.me.username || ''), action, target, res.statusCode);
+      } catch (_) { /* السجل مايوقعش الطلب */ }
+    });
+    next();
+  };
   const userByName = (u) => db.get('SELECT id, username FROM users WHERE username = ? AND is_bot = 0', String(u || '').replace(/^@/, '').trim());
   const gid = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : 0; };
 
@@ -60,6 +76,10 @@ function mount(app, { db, requireUser, removeAccountData, sendTo }) {
       const out = await backup.run({ db, dataDir: path.dirname(process.env.DATA_DIR || path.join(__dirname, '..', 'data')), uploadDir: process.env.UPLOAD_DIR || path.join(__dirname, '..', 'uploads'), log: () => {} });
       res.json({ ok: !out.error, result: out });
     } catch (e) { res.status(500).json({ error: 'backup_failed', detail: String(e.message || e).slice(0, 120) }); }
+  });
+  app.get(base + '/api/audit', gate, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ items: db.all('SELECT id, at, admin_name, action, target, status FROM admin_audit ORDER BY id DESC LIMIT 200') });
   });
   app.get(base + '/backup/status', gate, (req, res) => res.json({ last: backup.status() }));
 
@@ -351,67 +371,157 @@ function mount(app, { db, requireUser, removeAccountData, sendTo }) {
 }
 
 function page(token) {
-  const t = String(token).replace(/[^a-zA-Z0-9]/g, '');
+  // اللوحة: هوية «غرفة تحكم» — شريط جانبي على الكمبيوتر وتبويبات أفقية على الموبايل،
+  // أرقام بخط ثابت العرض، جداول كثيفة بعناوين لازقة، وفاتح وداكن.
+  // كل الـIDs اللي بيستخدمها admin-panel.js زي ما هي؛ اللي اتغير الترتيب والشكل بس.
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
-<title>لوحة الإدارة</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow">
+<meta name="color-scheme" content="light dark">
+<title>لوحة الإدارة · وصلة</title>
 <style>
-:root{--bg:#0b1020;--card:#141b2e;--line:#243049;--ink:#e8eefc;--muted:#93a1bd;--gold:#e2bd83}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 system-ui,"Segoe UI",sans-serif;padding:18px}
-h1{font-size:20px;margin:0 0 14px}h2{font-size:16px;margin:22px 0 10px;color:var(--gold)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
-.stat b{display:block;font-size:22px}.stat span{color:var(--muted);font-size:12px}
-table{width:100%;max-width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:block;overflow-x:auto}
-input{max-width:100%}
-@media (max-width:560px){
-  body{padding:12px}
-  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .stat b{font-size:18px}
-  th,td{padding:6px 7px;font-size:12px}
-  h1{font-size:17px}
-}
-th,td{padding:8px 10px;text-align:start;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top}
-th{color:var(--muted);font-weight:600}
-input,button{font:inherit}input,select{background:#0e1526;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:8px 10px;max-width:100%}
-button{background:#2f80ff;border:0;color:#fff;border-radius:10px;padding:6px 12px;cursor:pointer}
-button.ghost{background:#22304d}button.danger{background:#b3261e}button.mini{padding:2px 8px;font-size:12px;border-radius:8px}
+@font-face{font-family:Cairo;font-weight:400;font-display:swap;src:url(/fonts/cairo-arabic-400-normal.woff2) format("woff2")}
+@font-face{font-family:Cairo;font-weight:700;font-display:swap;src:url(/fonts/cairo-arabic-700-normal.woff2) format("woff2")}
+:root{--bg:#f4f5f7;--side:#ffffff;--card:#ffffff;--line:#e3e6eb;--line2:#eef0f3;--ink:#14181f;--muted:#5d6675;--acc:#1f6feb;--acc-ink:#fff;--acc-soft:#e8f0fe;--ok:#1a7f4b;--err:#b42318;--err-soft:#fdecea;--field:#f7f8fa;--th:#f8f9fb;color-scheme:light}
+html[data-mode="dark"]{--bg:#0d1117;--side:#11161e;--card:#151b24;--line:#263040;--line2:#1c2430;--ink:#e6ebf2;--muted:#94a0b2;--acc:#5b9dff;--acc-ink:#071226;--acc-soft:#14233d;--ok:#4cc38a;--err:#ff8a80;--err-soft:#3a1715;--field:#0f141b;--th:#121821;color-scheme:dark}
+@media (prefers-color-scheme:dark){html:not([data-mode="light"]){--bg:#0d1117;--side:#11161e;--card:#151b24;--line:#263040;--line2:#1c2430;--ink:#e6ebf2;--muted:#94a0b2;--acc:#5b9dff;--acc-ink:#071226;--acc-soft:#14233d;--ok:#4cc38a;--err:#ff8a80;--err-soft:#3a1715;--field:#0f141b;--th:#121821;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 Cairo,system-ui,"Segoe UI",Tahoma,sans-serif;-webkit-text-size-adjust:100%}
+.shell{display:grid;grid-template-columns:minmax(0,1fr);min-height:100vh}
+.side{position:sticky;top:0;z-index:5;background:var(--side);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;padding:12px 16px 4px}
+.brand .mk{width:34px;height:34px;border-radius:10px;background:var(--acc);color:var(--acc-ink);display:grid;place-items:center;font-weight:700}
+.brand b{font-size:16px}.brand small{display:block;color:var(--muted);font-size:12px;line-height:1.2}
+.nav{display:flex;gap:4px;overflow-x:auto;padding:8px 10px 10px;scrollbar-width:none}
+.nav::-webkit-scrollbar{display:none}
+.nav button{flex:none;min-height:44px;padding:0 14px;border-radius:10px;background:transparent;color:var(--muted);border:0;font:inherit;font-weight:700;font-size:14px;cursor:pointer;display:flex;align-items:center;gap:8px;white-space:nowrap;transition:background .15s,color .15s}
+.nav button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.nav button[aria-selected="true"]{background:var(--acc-soft);color:var(--acc)}
+.nav button:hover{color:var(--ink)}
+.side-foot{display:none}
+.main{min-width:0;padding:16px 14px 40px}
+.bar{display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.bar h1{font-size:20px;margin:0;flex:1 1 auto}
+.bar small#msg{flex-basis:100%;color:var(--muted);font-size:13px;min-height:1.2em;order:9}
+.pane{display:none}.pane.on{display:block}
+h2{font-size:14px;margin:22px 0 8px;color:var(--muted);font-weight:700;letter-spacing:.2px}
+.pane > h2:first-child{margin-top:4px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 14px 12px;display:flex;flex-direction:column;gap:2px}
+.stat b{font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+.stat span{color:var(--muted);font-size:13px}
+.stat:first-child{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}.stat:first-child span{color:inherit;opacity:.85}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+table{width:100%;max-width:100%;border-collapse:separate;border-spacing:0;background:var(--card);border:1px solid var(--line);border-radius:14px;display:block;overflow:auto;max-height:70vh}
+th,td{padding:9px 12px;text-align:start;border-bottom:1px solid var(--line2);font-size:13.5px;vertical-align:middle}
+th{position:sticky;top:0;background:var(--th);color:var(--muted);font-weight:700;font-size:12.5px;z-index:1;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td:first-child{color:var(--muted);font-variant-numeric:tabular-nums}
+tbody tr:hover td,table tr:hover td{background:color-mix(in srgb,var(--acc) 5%,transparent)}
+input,button,select,textarea{font:inherit}
+input,select,textarea{background:var(--field);border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:9px 12px;max-width:100%;min-height:44px;font-size:16px}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-offset:1px;border-color:transparent}
+button{background:var(--acc);border:0;color:var(--acc-ink);border-radius:10px;padding:0 16px;min-height:44px;cursor:pointer;font-weight:700;font-size:14px}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button.danger{background:var(--err-soft);color:var(--err)}
+button.mini{min-height:36px;padding:0 10px;font-size:12.5px;border-radius:8px}
+td button{min-height:36px;padding:0 12px;font-size:13px}
+select.mini{min-height:36px;padding:4px 8px;font-size:14px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
-small{color:var(--muted)}.err{color:#ff9aa8;font-size:13px;min-height:1.2em;margin:6px 0 0}
-.box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
-.chip{display:inline-flex;gap:6px;align-items:center;background:#1b2439;border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px}
-details{margin-top:8px}summary{cursor:pointer;color:var(--muted);font-size:13px;padding:6px 0}
-.code b{letter-spacing:1px;color:#8ce7ff}
+.row input{flex:1 1 200px}
+small{color:var(--muted)}.err{color:var(--err);font-size:13px;min-height:1.2em;margin:6px 0 0}
+.chip{display:inline-flex;gap:6px;align-items:center;background:var(--field);border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 10px;font-size:13px}
+details{margin-top:8px}summary{cursor:pointer;color:var(--muted);font-size:13.5px;padding:8px 0;min-height:44px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.code b,code.code{letter-spacing:1px;color:var(--acc);font-family:ui-monospace,Menlo,monospace}
 .code button{margin-inline-start:6px}
 .hint{color:var(--muted);font-size:13px}
+.p-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 0 12px}
+.p-head p{margin:0;color:var(--muted);font-size:13.5px}
+.mode{width:44px;padding:0;background:transparent;color:var(--ink);border:1px solid var(--line)}
+.mode svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media (min-width:900px){
+  .shell{grid-template-columns:236px minmax(0,1fr)}
+  .side{height:100vh;border-bottom:0;border-inline-end:1px solid var(--line);display:flex;flex-direction:column}
+  .brand{padding:18px 18px 10px}
+  .nav{flex-direction:column;overflow:visible;padding:8px 12px;flex:1}
+  .nav button{width:100%}
+  .side-foot{display:block;padding:12px 18px;color:var(--muted);font-size:12px;border-top:1px solid var(--line)}
+  .main{padding:24px 32px 48px;max-width:1240px}
+  .grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .bar h1{font-size:24px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
-<h1>لوحة الإدارة</h1>
-<div class="row"><input id="q" placeholder="ابحث باسم المستخدم"><button class="ghost" id="reload">تحديث</button><small id="msg"></small></div>
-<div class="grid" id="stats"></div>
-<h2>الجروبات السرية</h2>
-<div class="row"><input id="secretName" placeholder="اسم الجروب السري"><button id="mkSecret">اعمل جروب سري</button></div>
-<div class="row" id="newLink"></div>
-<div id="secret"></div>
-<h2>قياس سحب تيك توك</h2><div id="probe"></div>
-<h2>التحية</h2>
+<div class="shell">
+<aside class="side">
+  <div class="brand"><span class="mk">و</span><div><b>إدارة وصلة</b><small>للمسؤولين بس</small></div></div>
+  <nav class="nav" role="tablist" aria-label="أقسام اللوحة">
+    <button type="button" role="tab" data-pane="overview" aria-selected="true"><svg viewBox="0 0 24 24"><path d="M4 13h6V4H4zM14 20h6v-9h-6zM14 4v4h6V4zM4 20h6v-4H4z"/></svg>نظرة عامة</button>
+    <button type="button" role="tab" data-pane="people" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.5A6.5 6.5 0 0 1 21.5 20"/></svg>المستخدمون</button>
+    <button type="button" role="tab" data-pane="content" aria-selected="false"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 15l5-5 4 4 3-3 6 6"/></svg>المحتوى</button>
+    <button type="button" role="tab" data-pane="groups" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z"/></svg>الجروبات</button>
+    <button type="button" role="tab" data-pane="greet" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM16 9a4 4 0 0 1 0 6"/></svg>التحية</button>
+    <button type="button" role="tab" data-pane="audit" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M8 4h11v16H5V7zM8 4v3H5M9 12h6M9 16h6"/></svg>السجل</button>
+    <button type="button" role="tab" data-pane="tools" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 0-5.6 5.1L3.5 17v3.5H7l5.4-5.4a4 4 0 0 0 5.1-5.6l-2.6 2.6-2.4-.6-.6-2.4z"/></svg>الأدوات</button>
+  </nav>
+  <div class="side-foot">أي تعديل من هنا بيتسجل في «السجل» باسم اللي عمله.</div>
+</aside>
+<main class="main">
+<div class="bar"><h1 id="paneTitle">نظرة عامة</h1>
+  <button class="ghost" id="reload" type="button">تحديث</button>
+  <button class="mode" id="modeBtn" type="button" aria-label="فاتح أو داكن"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
+  <small id="msg" role="status"></small></div>
+
+<section class="pane on" data-pane="overview">
+  <div class="grid" id="stats"></div>
+  <h2>النسخة الاحتياطية</h2>
+  <div class="box"><div class="row"><button id="bkRun" type="button">اعمل نسخة دلوقتي</button><span class="hint" id="bkState">بنشوف آخر نسخة…</span></div></div>
+</section>
+
+<section class="pane" data-pane="people">
+  <div class="row"><input id="q" type="search" placeholder="ابحث باسم المستخدم" aria-label="ابحث باسم المستخدم"></div>
+  <div id="users"></div>
+</section>
+
+<section class="pane" data-pane="content">
+  <h2>القصص</h2><div id="stories"></div>
+  <h2>المنشورات العادية</h2><div id="posts"></div>
+  <h2>الريلز</h2><div id="reels"></div>
+</section>
+
+<section class="pane" data-pane="groups">
+  <h2>الجروبات السرية</h2>
+  <div class="box"><div class="row"><input id="secretName" placeholder="اسم الجروب السري"><button id="mkSecret" type="button">اعمل جروب سري</button></div>
+  <div class="row" id="newLink"></div></div>
+  <div id="secret"></div>
+  <h2>كل الجروبات</h2><div id="groups"></div>
+</section>
+
+<section class="pane" data-pane="greet">
 <div class="box">
   <p class="hint">التحية: «دي تحية لعمك مورا». اللي تتبعتله مش هيقدر يدخل التطبيق غير لما يسمع المقطع كامل، أول فتحة بعد الإرسال.</p>
   <div class="row">
     <select id="gMode"><option value="all">كل الموجودين على المنصة</option><option value="one">مستخدم واحد</option><option value="many">أكتر من مستخدم</option></select>
     <input id="gName" placeholder="اسم المستخدم" style="min-width:180px;display:none">
     <input id="gText" placeholder="نص التحية" value="دي تحية لعمك مورا" style="min-width:240px">
-    <button id="gCheck" class="ghost">هات العدد</button>
-    <button id="gSend">ابعت التحية</button>
   </div>
+  <div class="row"><button id="gCheck" class="ghost" type="button">هات العدد</button><button id="gSend" type="button">ابعت التحية</button></div>
   <div id="gPick" style="max-height:240px;overflow:auto"></div>
   <p class="err" id="gMsg"></p>
   <details><summary>الإرسالات السابقة (مين سمع ومين لسه)</summary><div id="gSends"></div></details>
 </div>
-<h2>المستخدمون</h2><div id="users"></div>
-<h2>الجروبات</h2><div id="groups"></div>
-<h2>القصص</h2><div id="stories"></div>
-<h2>المنشورات العادية</h2><div id="posts"></div>
-<h2>الريلز</h2><div id="reels"></div>
+</section>
+
+<section class="pane" data-pane="audit">
+  <div class="p-head"><p>آخر ٢٠٠ إجراء اتعمل من اللوحة: مين، إمتى، وإيه النتيجة.</p></div>
+  <div id="audit"></div>
+</section>
+
+<section class="pane" data-pane="tools">
+  <h2>قياس سحب تيك توك</h2><div class="box" id="probe"></div>
+</section>
+</main>
+</div>
 <script src="/a/${encodeURIComponent(String(token))}/panel.js" defer></script>
 </body></html>`;
 }

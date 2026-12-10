@@ -151,7 +151,57 @@
     });
   }
 
-  function all() { stats(); users(); groups(); secret(); content(); }
+  function audit() {
+    api('/audit').then(function (x) {
+      if (x.s !== 200) { $('audit').innerHTML = '<p class="err">مش راجع (' + x.s + ')</p>'; return; }
+      var rows = ((x.d && x.d.items) || []).map(function (a) {
+        var okc = a.status < 400;
+        return '<tr><td>' + a.id + '</td><td>' + dt(a.at) + '</td><td>' + esc(a.admin_name) + '</td><td dir="ltr" style="text-align:end">' + esc(a.action) +
+          '</td><td>' + esc(a.target || '-') + '</td><td style="color:var(' + (okc ? '--ok' : '--err') + ')">' + (okc ? 'تم' : 'اترفض') + ' · ' + a.status + '</td></tr>';
+      }).join('');
+      $('audit').innerHTML = '<table><tr><th>#</th><th>الوقت</th><th>الأدمن</th><th>الإجراء</th><th>الهدف</th><th>النتيجة</th></tr>' +
+        (rows || '<tr><td colspan="6">لسه مفيش إجراءات</td></tr>') + '</table>';
+    });
+  }
+
+  // النسخة الاحتياطية: الحالة من السيرفر، والزرار بيعمل نسخة فعلية.
+  function backupState() {
+    fetch('/a/' + TOK + '/backup/status', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
+      var l = d && d.last;
+      $('bkState').textContent = l ? ('آخر نسخة: ' + dt(l.at || l.time || l.finishedAt) + (l.error ? ' — فيها مشكلة: ' + l.error : '')) : 'مفيش نسخة اتعملت من ساعة ما السيرفر اشتغل';
+    }).catch(function () { $('bkState').textContent = 'حالة النسخ مش راجعة'; });
+  }
+  $('bkRun').onclick = function () {
+    var b = this; b.disabled = true; $('bkState').textContent = 'بنعمل نسخة…';
+    fetch('/a/' + TOK + '/backup', { method: 'POST', credentials: 'same-origin' }).then(function (r) { return r.json().then(function (d) { return { s: r.status, d: d }; }); })
+      .then(function (x) { b.disabled = false; msg(x.s === 200 && x.d.ok ? 'النسخة اتعملت' : 'النسخة ما اتعملتش (' + x.s + ')'); backupState(); audit(); })
+      .catch(function () { b.disabled = false; msg('النسخة ما اتعملتش: مشكلة في الاتصال'); });
+  };
+
+  // التبويبات: كل قسم في صفحة لوحده، والقسم المفتوح بيتحفظ في الرابط (#people) عشان التحديث يرجعك لنفس المكان.
+  var tabs = [].slice.call(document.querySelectorAll('.nav [data-pane]'));
+  function showPane(name) {
+    var found = tabs.some(function (t) { return t.dataset.pane === name; });
+    if (!found) name = 'overview';
+    tabs.forEach(function (t) { t.setAttribute('aria-selected', t.dataset.pane === name ? 'true' : 'false'); if (t.dataset.pane === name) $('paneTitle').textContent = t.textContent.trim(); });
+    [].forEach.call(document.querySelectorAll('.pane'), function (p) { p.classList.toggle('on', p.dataset.pane === name); });
+    if (name === 'audit') audit();
+    if (history.replaceState) history.replaceState(null, '', '#' + name);
+  }
+  tabs.forEach(function (t) { t.addEventListener('click', function () { showPane(t.dataset.pane); window.scrollTo(0, 0); }); });
+  showPane((location.hash || '').slice(1));
+
+  // فاتح/داكن: بيتبع الجهاز، والزرار بيثبّت اختيارك على الجهاز ده.
+  var MODE_KEY = 'wasla:admin-mode';
+  var setMode = function (m) { if (m) document.documentElement.setAttribute('data-mode', m); else document.documentElement.removeAttribute('data-mode'); };
+  try { setMode(localStorage.getItem(MODE_KEY)); } catch (e) {}
+  $('modeBtn').onclick = function () {
+    var cur = document.documentElement.getAttribute('data-mode') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    var next = cur === 'dark' ? 'light' : 'dark';
+    setMode(next); try { localStorage.setItem(MODE_KEY, next); } catch (e) {}
+  };
+
+  function all() { stats(); users(); groups(); secret(); content(); backupState(); if (document.querySelector('.pane.on[data-pane="audit"]')) audit(); }
 
   document.addEventListener('click', function (e) {
     var b = e.target.closest('button');
