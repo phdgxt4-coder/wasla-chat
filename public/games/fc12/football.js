@@ -1038,7 +1038,7 @@
         } else done(makeTex(null, false));
       })
       .catch(() => { /* اللاعب المكعّب بيفضل شغال لو الملف ماجاش */ });
-    fetch(BASE + 'assets/ball.glb').then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error('ball')))
+    fetch(BASE + 'assets/ball-tex.glb').then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error('ball')))
       .then(buf => {
         const g = glbParse(buf);
         if (!g || !gl) return;
