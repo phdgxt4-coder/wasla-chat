@@ -206,6 +206,31 @@ async function main() {
       }
     }
   }
+  // جروب حقيقي مشفّر من الواجهة: سلمى بتعمله وتضيف كريم، والاتنين بيتكلموا
+  await setView(ta, 390); await reopen(ta, 'light');
+  await ta.evaluate("document.querySelector('#newGroupBtn').click(); true");
+  await waitFor(ta, "!document.querySelector('#grpCreate').classList.contains('hidden') && document.querySelectorAll('#grpPick input').length > 0", 8000);
+  await ta.evaluate("document.querySelector('#grpName').value = 'شلة الكلية'; document.querySelector('#grpPick input').checked = true; document.querySelector('#grpCreateGo').click(); true");
+  ok(await waitFor(ta, "!document.querySelector('#grpView').classList.contains('hidden')", 15000), 'الجروب اتعمل واتفتح');
+  const gid = await ta.evaluate("(window.WaslaGroups.list()[0] || {}).id");
+  const sendG = async (c, t) => c.evaluate("(() => { const i = document.querySelector('#grpInput'); i.value = " + JSON.stringify(t) + "; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#grpSend').click(); return true; })()");
+  await sendG(ta, 'أهلاً يا جماعة، عملت الجروب عشان نظبط المذاكرة');
+  await reopen(tb, 'light'); await waitFor(tb, "!!window.WaslaGroups && window.WaslaGroups.list().length > 0", 10000);
+  await tb.evaluate("window.WaslaGroups.openGroup(" + JSON.stringify(gid) + "); true");
+  await waitFor(tb, "!document.querySelector('#grpView').classList.contains('hidden')", 8000); await sleep(800);
+  await sendG(tb, 'فكرة حلوة، أنا معاكم');
+  await sendG(tb, 'نبدأ من الفصل التالت؟');
+  await sleep(600);
+  await sendG(ta, 'تمام، بكرة الساعة ٨');
+  ok(await waitFor(ta, "document.querySelectorAll('#grpMsgs .row').length >= 4", 15000), 'رسايل الجروب وصلت');
+  for (const th of THEMES) {
+    for (const w of WIDTHS) {
+      await setView(ta, w); await reopen(ta, th);
+      await ta.evaluate("window.WaslaGroups.openGroup(" + JSON.stringify(gid) + "); true");
+      await waitFor(ta, "document.querySelectorAll('#grpMsgs .row').length >= 4", 10000); await sleep(800);
+      await ta.shot('group-' + th + '-' + w);
+    }
+  }
   ok(ta.exceptions.length === 0, 'مفيش أخطاء: ' + ta.exceptions.slice(0, 3).join(' | '));
 }
 main().then(async () => { await stopServer(); try { chrome && chrome.kill('SIGKILL'); } catch (_) {} ; rmSync(DATA_DIR, { recursive: true, force: true }); console.log(failures ? 'section-shots: ' + failures + ' FAILED' : 'section-shots: ok'); process.exit(failures ? 1 : 0); })
