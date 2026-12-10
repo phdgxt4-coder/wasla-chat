@@ -171,3 +171,33 @@ html:is([data-theme="light"], [data-theme="emerald"], [data-theme="rose"]) body 
 }
 html[data-theme] body #grpView #grpMsgs .msg-av, html[data-theme] body #grpView #grpMsgs .gi-start .avatar { background: color-mix(in srgb, var(--c-acc) 16%, var(--w-card)) !important; color: var(--c-acc) !important; box-shadow: none !important; }
 html[data-theme] body #grpView #grpMsgs .msg-av i { display: none !important; }
+
+/* ===== نوافذ التأكيد والتحويل: لوح من تحت على الموبايل، كارت في النص على الكمبيوتر ===== */
+html[data-theme] body .fwd-dlg { background: rgba(4, 8, 14, .5) !important; backdrop-filter: blur(3px); align-items: flex-end !important; padding: 0 !important; }
+html[data-theme] body .fwd-dlg .fwd-card {
+  width: 100% !important; max-width: 520px; max-height: 78vh; margin: 0 auto; border-radius: 26px 26px 0 0 !important;
+  background: var(--w-card) !important; color: var(--w-ink) !important; border: 1px solid var(--w-line) !important; border-bottom: 0 !important;
+  box-shadow: 0 -18px 50px rgba(0, 0, 0, .22) !important; padding: 26px 20px calc(18px + env(safe-area-inset-bottom)) !important; position: relative;
+  backdrop-filter: none !important;
+}
+html[data-theme] body .fwd-dlg .fwd-card::before { content: ""; position: absolute; top: 9px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 4px; background: var(--w-line); }
+html[data-theme] body .fwd-dlg h3 { font-size: 18px !important; margin: 0 0 14px !important; color: var(--w-ink) !important; }
+html[data-theme] body .fwd-dlg .fwd-row { min-height: 56px; padding: 8px 10px !important; border-radius: 16px !important; background: transparent !important; color: var(--w-ink) !important; font: inherit; font-size: 15.5px; }
+html[data-theme] body .fwd-dlg .fwd-row:hover, html[data-theme] body .fwd-dlg .fwd-row:focus-visible { background: var(--w-field) !important; }
+html[data-theme] body .fwd-dlg .link-row .link, html[data-theme] body #confNo {
+  width: 100%; min-height: 48px; border-radius: 999px !important; background: var(--w-field) !important; color: var(--w-ink) !important;
+  border: 1px solid var(--w-line) !important; font-weight: 700; font-size: 15.5px; text-decoration: none !important;
+}
+html[data-theme] body #confDlg .conf-text { font-size: 17px !important; line-height: 1.7 !important; font-weight: 700; text-align: center; margin: 4px 0 20px !important; color: var(--w-ink) !important; }
+html[data-theme] body #confDlg .conf-row { display: grid !important; grid-template-columns: 1fr 1fr; gap: 10px !important; }
+html[data-theme] body #confYes { min-height: 48px; border-radius: 999px !important; background: var(--w-err) !important; color: #fff !important; font-weight: 800; font-size: 15.5px; padding: 0 16px !important; }
+html[data-theme="dark"] body #confYes, html[data-theme="ocean"] body #confYes, html[data-theme="gold"] body #confYes { color: #2a0703 !important; }
+@media (min-width: 700px) {
+  html[data-theme] body .fwd-dlg { align-items: center !important; padding: 16px !important; }
+  html[data-theme] body .fwd-dlg .fwd-card { max-width: 420px; border-radius: 24px !important; border-bottom: 1px solid var(--w-line) !important; padding: 24px !important; box-shadow: 0 24px 60px rgba(0, 0, 0, .28) !important; }
+  html[data-theme] body .fwd-dlg .fwd-card::before { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-theme] body .fwd-dlg:not(.hidden) .fwd-card { animation: dlgUp .2s ease-out; }
+}
+@keyframes dlgUp { from { transform: translateY(24px); opacity: .4; } to { transform: none; opacity: 1; } }

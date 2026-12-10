@@ -213,6 +213,9 @@ async function main() {
       await waitFor(ta, "document.querySelector('#chatCol').classList.contains('open') && document.querySelectorAll('#msgs .row').length >= 8", 15000);
       await sleep(900);
       await ta.shot('conv-' + th + '-' + w);
+      await ta.evaluate("(()=>{const d=document.querySelector('#confDlg');document.querySelector('#confText').textContent='تمسح الرسالة دي عند الكل؟';document.querySelector('#confYes').textContent='امسح';d.classList.remove('hidden');return true})()"); await sleep(500);
+      await ta.shot('confirm-' + th + '-' + w);
+      await ta.evaluate("document.querySelector('#confDlg').classList.add('hidden'); true");
       if (w < 1024) {
         await ta.evaluate("document.querySelector('#backBtn').click(); true");
         await sleep(700);

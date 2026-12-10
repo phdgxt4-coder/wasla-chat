@@ -3146,7 +3146,7 @@ function askConfirm(text, yesLabel) {
     const yes = $('#confYes'), no = $('#confNo');
     const done = v => {
       dlg.classList.add('hidden');
-      yes.onclick = null; no.onclick = null; dlg.onclick = null;
+      yes.onclick = null; no.onclick = null; dlg.onclick = null; dlg.onkeydown = null;
       resolve(v);
     };
     $('#confText').textContent = text;
@@ -3154,6 +3154,7 @@ function askConfirm(text, yesLabel) {
     yes.onclick = () => done(true);
     no.onclick = () => done(false);
     dlg.onclick = e => { if (e.target === dlg) done(false); };
+    dlg.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); done(false); } };
     dlg.classList.remove('hidden');
     no.focus();
   });
