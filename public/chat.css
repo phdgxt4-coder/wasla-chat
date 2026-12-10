@@ -229,3 +229,9 @@ html[data-theme] body :is(#chatCol, #grpView) .msg-acts .act.danger { color: var
 @media (prefers-reduced-motion: no-preference) {
   html[data-theme] body :is(#chatCol, #grpView) .row.show-acts .msg-acts { animation: dlgUp .18s ease-out; }
 }
+
+/* الشاشات القصيرة (موبايل بالعرض): العمود الجانبي flex فكان بيضغط الفلاتر تحت زرار «محادثة جديدة». */
+html[data-theme] body #paneChat .side > .side-tabs,
+html[data-theme] body #paneChat .side > .chat-filters,
+html[data-theme] body #paneChat .side > .chat-start { flex-shrink: 0 !important; }
+html[data-theme] body #paneChat .side > .chat-filters { overflow-x: auto; scrollbar-width: none; }

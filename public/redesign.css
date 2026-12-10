@@ -1373,3 +1373,9 @@ html[data-theme="rose"] body .composer { background: var(--card) !important; }
 .conf-text { margin: 0 0 14px; font-size: 1rem; line-height: 1.6; }
 .conf-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .conf-yes { border: 0; border-radius: 999px; padding: 9px 16px; background: #c0392b; color: #fff; font: inherit; cursor: pointer; }
+
+/* شريط التابات جوه الريلز برّه #app، فزرار النشر كان بيطلع دايرة مليانة والكلمة جواها بلون باهت.
+   هنا بياخد نفس شكل باقي الأقسام: دايرة صغيرة فيها + والكلمة تحتها بألوان الثيم نفسه. */
+.reels .tabbar .plus-btn { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px; width: 100%; height: 56px; min-height: 56px; align-self: auto; transform: none; border-radius: 15px; background: transparent !important; color: var(--w-muted, #5b6b62) !important; box-shadow: none !important; }
+.reels .tabbar .plus-btn svg { flex: 0 0 32px; width: 32px; height: 32px; padding: 7px; border-radius: 50%; background: var(--w-acc, #27bba9); color: var(--w-acc-ink, #06201c); stroke-width: 2.2; }
+.reels .tabbar .plus-btn:active { transform: scale(.97); }
