@@ -38,13 +38,19 @@ ok(/function loadGameScript/.test(app) && /loadGameScript\('\/games\/fc12\/footb
 ok(!/cdn|unpkg|jsdelivr|three\.min|skypack/i.test(read('public/games/fc12/football.js')), 'اللعبة مش معتمدة على أي مكتبة أو CDN برّه');
 ok(/games\/fc12\/football\.js/.test(app), 'مسار اللعبة جوه السيرفر نفسه');
 // اللعبة في فولدر واحد مستقل: كود + موديلات + صور + أصوات + README
-for (const f of ['football.js', 'README.md', 'assets/goal.glb', 'assets/ball.glb', 'assets/grass.jpg',
+for (const f of ['football.js', 'README.md', 'assets/goal.glb', 'assets/ball-tex.glb', 'assets/player-run-low.glb', 'assets/grass.jpg',
   'assets/kick.mp3', 'assets/whistle-kickoff.mp3', 'assets/whistle-fulltime.mp3', 'assets/cheer.mp3']) {
   ok(existsSync(join(ROOT, 'public/games/fc12', f)), 'ملف اللعبة موجود: ' + f);
 }
 ok(!existsSync(join(ROOT, 'public/games/football.js')), 'مفيش نسخة قديمة من كود اللعبة بره الفولدر');
 const game = read('public/games/fc12/football.js');
-ok(/assets\/goal\.glb/.test(game) && /assets\/ball\.glb/.test(game) && /assets\/grass\.jpg/.test(game), 'اللعبة بتقرا الموديلات والنجيلة من فولدرها');
+ok(/assets\/goal\.glb/.test(game) && /assets\/ball-tex\.glb/.test(game) && /assets\/grass\.jpg/.test(game), 'اللعبة بتقرا الموديلات والنجيلة من فولدرها');
+// كل ملف اللعبة بتطلبه بالاسم (assets/…) لازم يكون موجود فعلاً بنفس الاسم والامتداد
+{
+  const refs = [...new Set([...game.matchAll(/'assets\/([A-Za-z0-9._-]+\.(?:glb|jpg|png|mp3|webp))'/g)].map(m => m[1]))];
+  ok(refs.length >= 4, 'لقينا أسماء الأصول اللي اللعبة بتطلبها: ' + refs.join(', '));
+  for (const r of refs) ok(existsSync(join(ROOT, 'public/games/fc12/assets', r)), 'الأصل اللي اللعبة بتطلبه موجود: ' + r);
+}
 ok(/for \(const k of \['kick', 'whistle-kickoff', 'whistle-fulltime', 'cheer'\]\)/.test(game) && /'assets\/' \+ k \+ '\.mp3'/.test(game), 'الأربع أصوات متوصّلين باللعبة');
 ok(/\.catch\(\(\) => \{ \/\* /.test(game), 'لو أي أصل فشل تحميله اللعبة بتكمل');
 ok(/function renderGames\(\)/.test(app), 'فيه رسم للشاشة من القايمة');
