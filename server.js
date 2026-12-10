@@ -23,7 +23,7 @@ const mail = require('./src/mail');
 const accounts = require('./src/accounts');
 const { notFound } = require('./src/not-found');
 const postTags = require('./src/tags');
-const { botAnswer } = require('./src/bot');
+const { GeminiProvider, GeminiError } = require('./src/gemini');
 
 // ---------- config (see .env.example) ----------
 const PORT = Number(process.env.PORT) || 3000;
@@ -38,6 +38,9 @@ const SESSION_MS = SESSION_DAYS * 86400000;
 const IS_PROD = process.env.NODE_ENV === 'production';
 const COOKIE_SECURE = process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === '1' : IS_PROD;
 const BOT_ENABLED = process.env.BOT_ENABLED !== '0';
+// Google model discovery is metadata-only; generation remains disabled until the owner
+// explicitly confirms the API project has no billable tier enabled.
+const GEMINI_FREE_TIER_CONFIRMED = process.env.GEMINI_FREE_TIER_CONFIRMED === '1';
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
 const COOKIE = 'wasla_sid';
 const BOT_USER = 'wasla_bot';
@@ -120,10 +123,14 @@ const VOICE_MAX = 400 * 1024;       // encrypted voice note (60 s is about 150 K
 const VOICE_RE = /^[a-f0-9]{32}\.bin$/;
 const likeMsgByUser = makeLimiter({ limit: 300, windowMs: 10 * 60 * 1000 });
 const voiceByUser = makeLimiter({ limit: 60, windowMs: 60 * 60 * 1000 });
-const PHOTO_MAX = 1536 * 1024;      // encrypted chat photo (the phone shrinks it to about 1 MB first)
+const PHOTO_MAX = 1536 * 1024;      // the phone shrinks it to about 1 MB first
 const photoByUser = makeLimiter({ limit: 40, windowMs: 60 * 60 * 1000 });
 // حدود السبام: رسايل الشات لكل حساب (مش لكل اتصال) والمتابعة/إلغاء المتابعة.
 const dmByUser = makeLimiter({ limit: 60, windowMs: 60 * 1000 });
+// تكلفة Gemini محمية بسقف محافظ عام وبسقف لكل حساب، بالإضافة لحدود الرسائل العادية.
+const botByUser = makeLimiter({ limit: 8, windowMs: 60 * 60 * 1000 });
+const botGlobal = makeLimiter({ limit: 80, windowMs: 24 * 60 * 60 * 1000 });
+const botConsentByUser = makeLimiter({ limit: 8, windowMs: 60 * 60 * 1000 });
 const followByUser = makeLimiter({ limit: 60, windowMs: 60 * 60 * 1000 });
 const pwChangeByUser = makeLimiter({ limit: 5, windowMs: 15 * 60 * 1000 });
 const REACTIONS = ['\u{1F44D}', '\u2764\uFE0F', '\u{1F602}', '\u{1F62E}', '\u{1F622}', '\u{1F64F}'];
@@ -135,12 +142,14 @@ let botId = null;
 async function ensureBot() {
   if (!BOT_ENABLED) return;
   const row = db.get('SELECT id FROM users WHERE username = ?', BOT_USER);
-  if (row) { botId = row.id; return; }
-  // Random password nobody knows: the bot cannot be logged into.
-  const hash = await hashPassword(crypto.randomBytes(24).toString('hex') + 'a1');
-  const info = db.run('INSERT INTO users (username, name, pass_hash, is_bot, created_at) VALUES (?, ?, ?, 1, ?)', BOT_USER, BOT_NAME, hash, Date.now());
-  botId = Number(info.lastInsertRowid);
-  // Everyone already registered gets the bot as a contact.
+  if (row) botId = row.id;
+  else {
+    // Random password nobody knows: the bot cannot be logged into.
+    const hash = await hashPassword(crypto.randomBytes(24).toString('hex') + 'a1');
+    const info = db.run('INSERT INTO users (username, name, pass_hash, is_bot, created_at) VALUES (?, ?, ?, 1, ?)', BOT_USER, BOT_NAME, hash, Date.now());
+    botId = Number(info.lastInsertRowid);
+  }
+  // Keep the existing bot contact and add newly registered members on restart.
   db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) SELECT id, ?, ? FROM users WHERE is_bot = 0', botId, Date.now());
   db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) SELECT ?, id, ? FROM users WHERE is_bot = 0', botId, Date.now());
 }
@@ -319,24 +328,65 @@ function notify(userId, actorId, kind, refId) {
   sendTo(userId, { type: 'notification' });
 }
 
-// ---------- demo bot (server side, optional) ----------
-// Replies come from src/bot.js (rule-based, no outside service).
-function botReply(text) {
-  return botAnswer(text);
+// ---------- Gemini-backed Wasla assistant (server side, opt-in only) ----------
+const geminiProvider = new GeminiProvider();
+const botQueues = new Map();
+const BOT_CONSENT_VERSION = 'gemini-2026-12-10-v1';
+const BOT_MAX_INPUT_CHARS = 1200;
+const BOT_SAFE_FAILURE = 'المساعد مش قادر يرد دلوقتي. مفيش حاجة اتغيرت في حسابك؛ جرّب بعد شوية.';
+
+function botHistory(userId, latestMessageId) {
+  if (!botId) return [];
+  const rows = db.all(`SELECT m.from_id, m.text FROM messages m
+    WHERE m.id <= ? AND ((m.from_id = ? AND m.to_id = ?) OR (m.from_id = ? AND m.to_id = ?))
+      AND m.kind = 'text' AND m.enc = 0 AND m.deleted_at IS NULL
+      AND (m.expires_at IS NULL OR m.expires_at > ?)
+      AND NOT EXISTS (SELECT 1 FROM hidden_messages h WHERE h.user_id = ? AND h.kind = 'p' AND h.message_id = m.id)
+    ORDER BY m.id DESC LIMIT 12`,
+  latestMessageId, botId, userId, userId, botId, Date.now(), userId).reverse();
+  const contents = [];
+  for (const item of rows) {
+    const role = item.from_id === userId ? 'user' : 'model';
+    const text = String(item.text || '').slice(0, BOT_MAX_INPUT_CHARS);
+    if (text && (!contents.length || contents[contents.length - 1].role !== role)) contents.push({ role, text });
+    else if (text) contents[contents.length - 1].text = (contents[contents.length - 1].text + '\n' + text).slice(-BOT_MAX_INPUT_CHARS);
+  }
+  return contents;
 }
+
+function sendBotReply(userId, text) {
+  if (!botId || !db.get('SELECT 1 AS x FROM users WHERE id = ? AND is_bot = 0', userId)) return;
+  const info = db.run('INSERT INTO messages (from_id, to_id, text, ts, cid, kind, enc) VALUES (?, ?, ?, ?, NULL, \'text\', 0)', botId, userId, text, Date.now());
+  const m = viewMsg(db.get(`${MSG_SQL} WHERE m.id = ?`, Number(info.lastInsertRowid)));
+  sendTo(userId, { type: 'message', msg: m });
+}
+
 function botHandle(senderId, row) {
-  // Never answer the bot itself or another bot account.
-  if (senderId === botId) return;
-  const sender = db.get('SELECT is_bot FROM users WHERE id = ?', senderId);
-  if (!sender || sender.is_bot) return;
-  setTimeout(() => {
+  if (!senderId || senderId === botId || !row || !botId) return;
+  const previous = botQueues.get(senderId) || Promise.resolve();
+  const current = previous.catch(() => {}).then(async () => {
+    const member = db.get('SELECT is_bot FROM users WHERE id = ?', senderId);
+    if (!member || member.is_bot || !db.get('SELECT 1 AS x FROM bot_consents WHERE user_id = ?', senderId)) return;
     sendTo(senderId, { type: 'typing', from: BOT_USER });
-  }, 700);
-  setTimeout(() => {
-    const info = db.run('INSERT INTO messages (from_id, to_id, text, ts, cid) VALUES (?, ?, ?, ?, NULL)', botId, senderId, botReply(row.text), Date.now());
-    const m = viewMsg(db.get(`${MSG_SQL} WHERE m.id = ?`, Number(info.lastInsertRowid)));
-    sendTo(senderId, { type: 'message', msg: m });
-  }, 1500 + Math.random() * 900);
+    let answer;
+    try {
+      const contents = botHistory(senderId, row.id);
+      if (!contents.length || contents[contents.length - 1].role !== 'user') return;
+      answer = await geminiProvider.generate(contents);
+    } catch (err) {
+      const code = err instanceof GeminiError ? err.code : 'internal_error';
+      log('gemini request failed', code);
+      answer = BOT_SAFE_FAILURE;
+    }
+    // A revoked consent or deleted account while the remote request was running discards the result.
+    if (!db.get('SELECT 1 AS x FROM bot_consents WHERE user_id = ?', senderId)) return;
+    sendBotReply(senderId, answer || BOT_SAFE_FAILURE);
+  }).catch(err => {
+    log('gemini handler failed', err instanceof GeminiError ? err.code : 'internal_error');
+    try { sendBotReply(senderId, BOT_SAFE_FAILURE); } catch (_) { /* never leak upstream details */ }
+  });
+  botQueues.set(senderId, current);
+  current.finally(() => { if (botQueues.get(senderId) === current) botQueues.delete(senderId); });
 }
 
 // ---------- express app ----------
@@ -968,6 +1018,32 @@ app.get('/api/users', requireUser, (req, res) => {
     req.me.id, like, like, req.me.id, req.me.id
   );
   res.json({ users: rows.map(r => ({ username: r.username, name: r.name, isContact: isContact(req.me.id, r.id), following: isFollowing(req.me.id, r.id) })) });
+});
+
+// The consent flag and assistant availability are private to the signed-in account.
+app.get('/api/bot/status', requireUser, (req, res) => {
+  if (!BOT_ENABLED || !botId || !isContact(req.me.id, botId) || isBlockedEither(req.me.id, botId)) return res.status(404).json({ error: 'not_found' });
+  const provider = geminiProvider.status();
+  const available = provider.ready && GEMINI_FREE_TIER_CONFIRMED;
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ available, consented: !!db.get('SELECT 1 AS x FROM bot_consents WHERE user_id = ?', req.me.id), issue: available ? null : !GEMINI_FREE_TIER_CONFIRMED ? 'free_tier_confirmation_required' : provider.code });
+});
+
+app.post('/api/bot/consent', requireUser, (req, res) => {
+  if (!BOT_ENABLED || !botId || !isContact(req.me.id, botId) || isBlockedEither(req.me.id, botId)) return res.status(404).json({ error: 'not_found' });
+  const key = 'bot-consent:' + req.me.id;
+  if (botConsentByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  botConsentByUser.hit(key);
+  if (!GEMINI_FREE_TIER_CONFIRMED || !geminiProvider.status().ready) return res.status(503).json({ error: 'bot_unavailable' });
+  if (!req.body || req.body.confirm !== true) return res.status(400).json({ error: 'bot_consent_required' });
+  db.run('INSERT INTO bot_consents (user_id, accepted_at, terms_version) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET accepted_at = excluded.accepted_at, terms_version = excluded.terms_version', req.me.id, Date.now(), BOT_CONSENT_VERSION);
+  res.json({ ok: true, consented: true });
+});
+
+app.delete('/api/bot/consent', requireUser, (req, res) => {
+  if (!BOT_ENABLED || !botId || !isContact(req.me.id, botId)) return res.status(404).json({ error: 'not_found' });
+  db.run('DELETE FROM bot_consents WHERE user_id = ?', req.me.id);
+  res.json({ ok: true, consented: false });
 });
 
 app.get('/api/contacts', requireUser, (req, res) => {
@@ -3948,6 +4024,8 @@ wss.on('connection', (ws, req, me) => {
       if (!target || !isContact(me.id, target.id)) return ws.send(JSON.stringify({ type: 'error', code: 'not_contact', cid }));
       if (isBlockedEither(me.id, target.id)) return ws.send(JSON.stringify({ type: 'error', code: 'blocked', cid }));
       const isBot = target.id === botId;
+      if (isBot && (!GEMINI_FREE_TIER_CONFIRMED || !geminiProvider.status().ready)) return ws.send(JSON.stringify({ type: 'error', code: 'bot_unavailable', cid }));
+      if (isBot && !db.get('SELECT 1 AS x FROM bot_consents WHERE user_id = ?', me.id)) return ws.send(JSON.stringify({ type: 'error', code: 'bot_consent_required', cid }));
       const enc = data.enc === 1 || data.enc === true;
       // Humans only receive ciphertext. The demo bot has no key, so it gets plain text.
       if (isBot === enc) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
@@ -3962,6 +4040,11 @@ wss.on('connection', (ws, req, me) => {
       if (blobKind && (isBot || !enc)) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
       const text = enc ? (album ? cleanCipherAlbum(data.text) : cleanCipher(data.text)) : cleanText(data.text);
       if (!text) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
+      if (isBot) {
+        if (text.length > BOT_MAX_INPUT_CHARS) return ws.send(JSON.stringify({ type: 'error', code: 'bot_message_too_long', cid }));
+        const userKey = 'bot:' + me.id;
+        if (botByUser.blocked(userKey) || botGlobal.blocked('all')) return ws.send(JSON.stringify({ type: 'error', code: 'bot_rate_limited', cid }));
+      }
       let file = blobKind && typeof data.file === 'string' && VOICE_RE.test(data.file) ? data.file : null;
       // الألبوم: أسماء البلوبات كلها، بنفس تحقق الصورة الواحدة، وسقف 150.
       let albumFiles = null;
@@ -4005,6 +4088,7 @@ wss.on('connection', (ws, req, me) => {
         }
       }
       const { row, dup } = storeMessage(me.id, target.id, text, cid, messageKind, file, enc, { replyTo, expiresAt, fwdFrom, reelPostId });
+      if (isBot && !dup) { botByUser.hit('bot:' + me.id); botGlobal.hit('all'); }
       if (reelPostId && !dup && postExists(reelPostId)) db.run('UPDATE posts SET shares = COALESCE(shares, 0) + 1 WHERE id = ?', reelPostId);
       if (albumFiles && !dup) albumFiles.forEach((n, i) => db.run('INSERT OR IGNORE INTO message_photos (message_id, n, name) VALUES (?, ?, ?)', row.id, i, n));
       if (blobKind && !dup) for (const n of (albumFiles || [file])) db.run('UPDATE blobs SET attached = 1 WHERE name = ?', n);
@@ -4136,6 +4220,7 @@ const heartbeat = setInterval(() => {
 
 // ---------- start ----------
 const ready = ensureBot().catch(e => log('bot setup failed', e.message));
+void geminiProvider.initialize().then(s => log('gemini availability', s.code || 'ready', s.model || 'no model selected'));
 seedGitMusic();
 // One-off maintenance for the demo media that ships in music/ (see scripts/demo-media-audit.js).
 // Runs only when DEMO_MEDIA_TASK is set to "audit" or "purge"; it never touches user uploads.

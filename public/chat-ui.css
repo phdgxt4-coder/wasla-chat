@@ -13,6 +13,13 @@
 /* سطر التشفير تحت الهيدر */
 .chat-note{display:flex;align-items:center;justify-content:center;gap:6px;padding:6px 14px;font-size:.76rem;color:var(--muted);background:rgba(45,212,191,.05);border-bottom:1px solid var(--line);text-align:center}
 .chat-note.hidden{display:none}
+.bot-consent{padding:10px 14px;border-bottom:1px solid var(--line);background:var(--card);color:var(--ink);font-size:.82rem;line-height:1.55}
+.bot-consent.hidden{display:none}
+.bot-consent p{margin:0}
+.bot-consent-actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px}
+.bot-consent-actions button{min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--bg2);color:var(--ink);font:inherit;font-weight:700}
+.bot-consent-actions #botConsentAccept{background:var(--accent);border-color:transparent;color:var(--accent-ink)}
+.bot-consent-actions .hidden{display:none}
 
 /* ---------- فاصل اليوم ---------- */
 .row.has-day{flex-wrap:wrap}
@@ -57,7 +64,7 @@
 .wp-layer u{position:absolute;inset:-24px;display:block;background-size:cover;background-position:center;background-repeat:no-repeat;filter:blur(22px) saturate(1.1);transform:scale(1.08)}
 .wp-layer i{position:absolute;inset:0;display:block;background-size:contain;background-position:center;background-repeat:no-repeat}
 .wp-layer b{position:absolute;inset:0;display:block;background:#0B1220;opacity:.35}
-.chat-in>.chat-head,.chat-in>.chat-note,.chat-in>#pinBar,.chat-in>#msgs,.chat-in>#ctxBar,.chat-in>.composer{position:relative;z-index:1}
+.chat-in>.chat-head,.chat-in>.chat-note,.chat-in>.bot-consent,.chat-in>#pinBar,.chat-in>#msgs,.chat-in>#ctxBar,.chat-in>.composer{position:relative;z-index:1}
 html body .chat-in.has-wp #msgs,html body .chat-in.has-wp .msgs{background:transparent;background-image:none}
 
 /* منتقي الخلفية */

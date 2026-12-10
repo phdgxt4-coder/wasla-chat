@@ -45,6 +45,10 @@ const ERR = {
   bad_request: 'الطلب مش مكتمل، جرب تاني',
   bad_recovery_key: 'مفتاح الاسترجاع مش صح أو الحساب مالوش مفتاح',
   use_device_recovery: 'حدّث الصفحة وجرب تاني',
+  bot_consent_required: 'لازم توافق الأول على إرسال رسائل محادثة البوت إلى Google Gemini.',
+  bot_message_too_long: 'رسالة البوت لازم تكون ١٢٠٠ حرف أو أقل.',
+  bot_rate_limited: 'وصلت للحد المؤقت لاستخدام البوت، جرّب بعد شوية.',
+  bot_unavailable: 'مساعد وصلة مش متاح حاليًا.',
   storage_full: 'المساحة عندنا مليانة دلوقتي، جرب بعد شوية',
   upload_quota: 'عندك رفع شغال بالفعل، استنى لما يخلص',
   uploads_busy: 'فيه رفع كتير دلوقتي، جرب بعد دقيقة',
@@ -365,7 +369,7 @@ const S = {
   pinnedByPeer: new Map(), pinnedMsgByPeer: new Map(),
   call: null, ackTimers: new Map(), typingUntil: 0, typingFrom: null, typingActive: false, typingStopTimer: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], connection: 'offline', historyBusy: new Set(), readBusy: new Set(), readAgain: new Set(), noMore: new Set(), chatOpenedAt: 0,
   feed: [], feedMore: true, feedBusy: false, feedLoaded: false, feedScope: 'all', feedSeq: 0, chatFilter: 'all', openComments: new Set(), profileUser: null, tab: 'chat',
-  storyGroups: [], storyTimer: null, storyUi: null, mode: 'login', resetStep: 1, recording: false, pendingDelete: false,
+  storyGroups: [], storyTimer: null, storyUi: null, mode: 'login', resetStep: 1, recording: false, pendingDelete: false, botState: null,
 };
 
 async function sharedKey(peer) {
@@ -1309,6 +1313,7 @@ function onAck(d) {
 }
 function onSendError(d) {
   if (!d.cid) return;
+  if (String(d.code || '').startsWith('bot_')) outboxDrop(d.cid);
   // ضغط كتير في ثواني: السيرفر بيقول استنى قد إيه، فالرسالة بتفضل «بتتبعت» وبتتعاد لوحدها (لحد ٦ مرات).
   if (d.code === 'rate_limited' && d.retryMs) {
     const e = outboxRead().find(x => x.cid === d.cid);
@@ -1332,7 +1337,7 @@ function onSendError(d) {
     const m = arr.find(x => x.cid === d.cid);
     if (m) { m.failed = true; m.wire = null; m.failReason = d.code; renderMessages(false); }
   }
-  toast(d.code === 'not_contact' ? 'الشخص ده مش في جهات اتصالك' : d.code === 'blocked' ? 'الحظر مانع الرسالة دي' : 'الرسالة ما اتبعتتش، جرب تاني');
+  toast(ERR[d.code] || (d.code === 'not_contact' ? 'الشخص ده مش في جهات اتصالك' : d.code === 'blocked' ? 'الحظر مانع الرسالة دي' : 'الرسالة ما اتبعتتش، جرب تاني'));
 }
 // ---------- contacts and search ----------
 async function loadContacts() {
@@ -1464,10 +1469,12 @@ function openChat(peer) {
     if (a && S.chat === peer) $('#peerAv').replaceChildren(el('img', { src: a, alt: '' }));
   }).catch(() => {});
   const bot = info && info.isBot;
+  S.botState = null;
   $('#micBtn').disabled = !!bot;
   $('#micBtn').title = bot ? 'البوت مش بيسمع الصوت' : 'سجّل رسالة صوتية';
   $('#msgs').replaceChildren();
   renderChatHead();
+  if (bot) refreshBotStatus(peer);
   setTimerUi();
   if (!S.loaded.has(peer)) loadHistory(peer);
   else { renderMessages(true); markChatViewed(peer); }
@@ -1828,8 +1835,59 @@ function renderChatHead() {
   const note = $('#chatNote');
   if (note) {
     note.classList.remove('hidden');
-    note.textContent = (info && info.isBot) ? 'بوت وصلة' : 'الرسايل الخاصة متشفرة من طرف لطرف';
+    note.textContent = (info && info.isBot) ? 'محادثة المساعد غير مشفّرة من طرف لطرف' : 'الرسايل الخاصة متشفرة من طرف لطرف';
   }
+  renderBotConsent();
+}
+
+const BOT_CONSENT_NOTICE = 'بالموافقة، هتتبعت رسائلك وآخر الرسائل في محادثة البوت بس إلى Google Gemini عشان يرد. المحادثة دي مش مشفّرة من طرف لطرف؛ وعلى الخطة المجانية ممكن Google تستخدم البيانات لتحسين منتجاتها. ماتشاركش كلمات مرور أو أكواد تحقق أو رسائل خاصة. تقدر تلغي الموافقة في أي وقت، لكن ده مش بيمسح اللي اتبعت قبل كده إلى Google. راجع سياسة الخصوصية.';
+function botIssueText(issue) {
+  if (issue === 'free_tier_confirmation_required') return 'المساعد متوقف لحين تأكيد مالك الخدمة أن مشروع Google API يستخدم الخطة المجانية فقط ولا توجد فوترة مدفوعة مفعّلة.';
+  if (issue === 'missing_key' || issue === 'not_checked') return 'المساعد غير جاهز حاليًا.';
+  if (issue === 'invalid_key') return 'إعداد مفتاح خدمة المساعد يحتاج مراجعة.';
+  if (issue === 'access_or_billing_required') return 'Google رفض الطلب بسبب صلاحية أو إعداد فوترة؛ لن يتم تشغيل الخدمة تلقائيًا.';
+  if (issue === 'no_free_text_model_available') return 'لا يوجد نموذج نصي مجاني متاح لهذا المفتاح حاليًا.';
+  return 'المساعد غير متاح حاليًا. جرّب لاحقًا أو راجع سياسة الخصوصية.';
+}
+function renderBotConsent() {
+  const panel = $('#botConsentPanel');
+  if (!panel) return;
+  const info = S.chat && S.contactInfo.get(S.chat);
+  if (!info || !info.isBot) { panel.classList.add('hidden'); return; }
+  panel.classList.remove('hidden');
+  const state = S.botState;
+  const text = $('#botConsentText');
+  const accept = $('#botConsentAccept');
+  const revoke = $('#botConsentRevoke');
+  const consented = !!(state && state.consented);
+  if (!state) text.textContent = 'بنتحقق من إتاحة المساعد…';
+  else if (!state.available) text.textContent = BOT_CONSENT_NOTICE + ' ' + botIssueText(state.issue);
+  else text.textContent = BOT_CONSENT_NOTICE;
+  accept.classList.toggle('hidden', consented);
+  accept.disabled = !state || !state.available || consented;
+  revoke.classList.toggle('hidden', !consented);
+}
+async function refreshBotStatus(peer) {
+  S.botState = null;
+  renderBotConsent();
+  try {
+    const state = await api('GET', '/api/bot/status');
+    if (S.chat !== peer) return;
+    S.botState = state;
+  } catch (_) {
+    if (S.chat !== peer) return;
+    S.botState = { available: false, consented: false, issue: 'status_unavailable' };
+  }
+  renderBotConsent();
+}
+async function setBotConsent(accept) {
+  const peer = S.chat;
+  if (!peer || !(S.contactInfo.get(peer) || {}).isBot) return;
+  try {
+    if (accept) await api('POST', '/api/bot/consent', { confirm: true });
+    else await api('DELETE', '/api/bot/consent');
+    await refreshBotStatus(peer);
+  } catch (e) { toast(errText(e)); }
 }
 
 // علامة الرسالة: ✓ واحدة بس لرسايلي اللي اتبعتت. مفيش علامة قراية.
@@ -1941,6 +1999,12 @@ function sendTextNow() {
   const input = $('#msgInput');
   const text = input.value.replace(/\s+$/, '').replace(/^\s+/, '');
   if (!text || !S.chat) return;
+  const info = S.contactInfo.get(S.chat);
+  if (info && info.isBot) {
+    if (!S.botState || !S.botState.available) { toast(S.botState ? botIssueText(S.botState.issue) : 'بنتحقق من إتاحة المساعد…'); return; }
+    if (!S.botState.consented) { toast('راجع التنبيه واضغط «أوافق وأتابع» الأول.'); return; }
+    if (text.length > 1200) { toast('رسالة البوت لازم تكون ١٢٠٠ حرف أو أقل.'); return; }
+  }
   stopTyping(false);
   const sending = S.chat;
   if (S.ctx && S.ctx.mode === 'edit') {
@@ -1960,6 +2024,7 @@ function sendTextNow() {
 
 async function queueMessage(peer, text, replyTo = null) {
   const info = S.contactInfo.get(peer);
+  if (info && info.isBot && (!S.botState || !S.botState.available || !S.botState.consented || String(text).length > 1200)) { toast('راجع موافقة وخصوصية مساعد وصلة قبل الإرسال.'); return; }
   const cid = uid();
   const m = { key: 'c' + cid, cid, from: S.me, to: peer, text: '', ts: Date.now(), kind: 'text', enc: !(info && info.isBot), dec: { t: text }, likes: 0, liked: false, mine: true, replyTo };
   addMsg(peer, m);
@@ -4639,6 +4704,8 @@ function wire() {
   $('#msgInput').addEventListener('input', onTyping);
   $('#msgInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendTextNow(); } });
   $('#sendBtn').addEventListener('click', () => sendTextNow());
+  $('#botConsentAccept').addEventListener('click', () => setBotConsent(true));
+  $('#botConsentRevoke').addEventListener('click', () => setBotConsent(false));
   $('#micBtn').addEventListener('click', () => (S.recording ? stopRec(false) : startRec()));
   $('#recCancel').addEventListener('click', () => stopRec(true));
   $('#recSend').addEventListener('click', () => stopRec(false));
