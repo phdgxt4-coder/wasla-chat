@@ -596,6 +596,17 @@ app.get('/api/stats/totals', (req, res) => {
   });
 });
 
+// الذاكرة والبروسيسور: أرقام بس على /healthz — عشان تكلفة Railway (١٠ دولار لكل جيجا) تبقى مقيسة مش مخمّنة.
+const PROC_STARTED = Date.now();
+let peakRss = 0;
+setInterval(() => { try { const r = process.memoryUsage().rss; if (r > peakRss) peakRss = r; } catch (e) {} }, 30000).unref();
+function procState() {
+  const m = process.memoryUsage();
+  const up = Math.max(1, Math.round((Date.now() - PROC_STARTED) / 1000));
+  const cpu = process.cpuUsage();
+  const cpuSec = Math.round((cpu.user + cpu.system) / 1e6);
+  return { rssMB: Math.round(m.rss / 1048576), heapMB: Math.round(m.heapUsed / 1048576), heapTotalMB: Math.round(m.heapTotal / 1048576), externalMB: Math.round(m.external / 1048576), peakRssMB: Math.round(peakRss / 1048576), uptimeSec: up, cpuSec, cpuPct: Math.round((cpuSec / up) * 1000) / 10 };
+}
 app.get('/healthz', async (req, res) => {
   // Public answer: only that the server is up. Diagnostics (paths, counts, mail and upload details) are for the owner only.
   // The build id is public on purpose: the repo is public anyway, and it lets anyone confirm which
@@ -631,7 +642,7 @@ app.get('/healthz', async (req, res) => {
     // حالة النسخة الخارجية: آخر نسخة اتأكد وصولها (إيصال من اللي بيسحب) — من غير أي مسار داخلي.
     let offsiteState = null;
     try { offsiteState = require('./src/backup-pull').status(DATA_DIR); } catch (_) {}
-    return res.json({ ok: true, build: BUILD, mail: mailState, backup: bkState, fcm: fcmState, offsite: offsiteState });
+    return res.json({ ok: true, build: BUILD, mem: procState(), mail: mailState, backup: bkState, fcm: fcmState, offsite: offsiteState });
   }
   const me = currentUser(req);
   if (!me) return res.status(401).json({ error: 'not_signed_in' });
