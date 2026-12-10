@@ -1868,7 +1868,8 @@ function renderChatHead() {
   renderBotConsent();
 }
 
-const BOT_CONSENT_NOTICE = 'بالموافقة، هتتبعت رسائلك وآخر الرسائل في محادثة البوت بس إلى Google Gemini عشان يرد. المحادثة دي مش مشفّرة من طرف لطرف؛ وعلى الخطة المجانية ممكن Google تستخدم البيانات لتحسين منتجاتها. ماتشاركش كلمات مرور أو أكواد تحقق أو رسائل خاصة. تقدر تلغي الموافقة في أي وقت، لكن ده مش بيمسح اللي اتبعت قبل كده إلى Google. راجع سياسة الخصوصية.';
+// التفاصيل الكاملة لموافقة المساعد في صفحة المساعدة وسياسة الخصوصية، مش في المحادثة.
+const BOT_CONSENT_LINE = 'لتفعيل مساعد وصلة، وافق على إرسال رسائلك إلى Google Gemini.';
 function botIssueText(issue) {
   if (issue === 'free_tier_confirmation_required') return 'المساعد متوقف لحين تأكيد مالك الخدمة أن مشروع Google API يستخدم الخطة المجانية فقط ولا توجد فوترة مدفوعة مفعّلة.';
   if (issue === 'missing_key' || issue === 'not_checked') return 'المساعد غير جاهز حاليًا.';
@@ -1881,19 +1882,18 @@ function renderBotConsent() {
   const panel = $('#botConsentPanel');
   if (!panel) return;
   const info = S.chat && S.contactInfo.get(S.chat);
-  if (!info || !info.isBot) { panel.classList.add('hidden'); return; }
-  panel.classList.remove('hidden');
   const state = S.botState;
+  const consented = !!(state && state.consented);
+  // اللي وافق خلاص مش بيشوف أي حاجة في المحادثة.
+  if (!info || !info.isBot || consented) { panel.classList.add('hidden'); return; }
+  panel.classList.remove('hidden');
   const text = $('#botConsentText');
   const accept = $('#botConsentAccept');
-  const revoke = $('#botConsentRevoke');
-  const consented = !!(state && state.consented);
   if (!state) text.textContent = 'بنتحقق من إتاحة المساعد…';
-  else if (!state.available) text.textContent = BOT_CONSENT_NOTICE + ' ' + botIssueText(state.issue);
-  else text.textContent = BOT_CONSENT_NOTICE;
-  accept.classList.toggle('hidden', consented);
-  accept.disabled = !state || !state.available || consented;
-  revoke.classList.toggle('hidden', !consented);
+  else if (!state.available) text.textContent = botIssueText(state.issue);
+  else text.textContent = BOT_CONSENT_LINE;
+  accept.classList.remove('hidden');
+  accept.disabled = !state || !state.available;
 }
 async function refreshBotStatus(peer) {
   S.botState = null;
@@ -1908,6 +1908,27 @@ async function refreshBotStatus(peer) {
   }
   renderBotConsent();
 }
+// إلغاء موافقة مساعد وصلة من الإعدادات (المحادثة نفسها تفضل نضيفة)
+async function loadBotRevoke() {
+  const row = $('#botRevokeRow');
+  if (!row) return;
+  try {
+    const st = await api('GET', '/api/bot/status');
+    row.hidden = !(st && st.consented);
+  } catch (_) { row.hidden = true; }
+}
+document.addEventListener('DOMContentLoaded', function () {
+  const btn = $('#botRevokeBtn');
+  if (!btn) return;
+  btn.addEventListener('click', async function () {
+    try {
+      await api('DELETE', '/api/bot/consent');
+      toast('اتلغت الموافقة. المساعد مش هيرد لحد ما توافق تاني.');
+      loadBotRevoke();
+      if (S.chat) refreshBotStatus(S.chat);
+    } catch (e) { toast(errText(e)); }
+  });
+});
 async function setBotConsent(accept) {
   const peer = S.chat;
   if (!peer || !(S.contactInfo.get(peer) || {}).isBot) return;
@@ -4039,6 +4060,7 @@ async function openSettings() {
   loadBlocked();
   loadProfEdit();
   loadDevices();
+  loadBotRevoke();
   refreshRecoveryUi();
   S.openingSettings = true;
   try { showTab('settings'); } finally { S.openingSettings = false; }
