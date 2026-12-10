@@ -32,7 +32,11 @@ ok(/<h2 class="ex-title" data-i18n="games.title">ألعاب<\/h2>/.test(html), '
 ok(/id="gamesEmpty"/.test(html) && /مفيش ألعاب لسه/.test(html), 'الحالة الفاضية موجودة بالعربي');
 ok(/id="gamesGrid"/.test(html), 'فيه مكان ثابت تتضاف فيه الألعاب بعدين');
 
-ok(/const GAMES = \[\]/.test(app), 'قايمة الألعاب موجودة وفاضية');
+ok(/const GAMES = \[/.test(app), 'قايمة الألعاب موجودة في الكود');
+ok(/id: 'football'/.test(app) && /name: 'FC 1\/2'/.test(app), 'لعبة الكورة متسجّلة في القايمة باسم FC 1/2');
+ok(/function loadGameScript/.test(app) && /loadGameScript\('\/games\/football\.js'\)/.test(app), 'كود اللعبة بيتحمّل أول ما تفتح بس، مش مع التطبيق');
+ok(!/cdn|unpkg|jsdelivr|three\.min|skypack/i.test(read('public/games/football.js')), 'اللعبة مش معتمدة على أي مكتبة أو CDN برّه');
+ok(/public\/games\/football\.js|games\/football\.js/.test(app), 'مسار اللعبة جوه السيرفر نفسه');
 ok(/function renderGames\(\)/.test(app), 'فيه رسم للشاشة من القايمة');
 ok(/\$\('#gamesBtn'\)\.onclick = \(\) => showTab\('games'\)/.test(app), 'دوس الأيقونة بيفتح شاشة الألعاب');
 ok(/if \(name === 'games'\) renderGames\(\)/.test(app), 'فتح التاب بيرسم الشاشة');

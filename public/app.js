@@ -3443,6 +3443,7 @@ async function linkConfirm() {
 // ---------- navigation ----------
 // الشاشات اللي بتتفتح لوحدها فوق التطبيق (صفحة وسم، بروفايل حد تاني): أي تنقل بيقفلها.
 function closeOverlays() {
+  if (window.WaslaFootball) window.WaslaFootball.close();
   const ps = document.getElementById('profScreen');
   if (ps && !ps.classList.contains('hidden')) {
     ps.classList.add('hidden');
@@ -3462,8 +3463,29 @@ function paneScroller(name) {
 }
 // ---------- ألعاب ----------
 // أي لعبة جديدة بتتضاف في القايمة دي: { id, name, desc, icon, open() } والشاشة بترسمها لوحدها.
-// مفيش ألعاب لسه، فالشاشة بتعرض الحالة الفاضية.
-const GAMES = [];
+// كود اللعبة نفسها بيتحمّل أول ما حد يفتحها بس، عشان باقي التطبيق ميتقلش.
+const GAME_SCRIPTS = {};
+function loadGameScript(src) {
+  if (!GAME_SCRIPTS[src]) {
+    GAME_SCRIPTS[src] = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src; s.async = true;
+      s.onload = () => resolve(true);
+      s.onerror = () => { delete GAME_SCRIPTS[src]; reject(new Error('game script failed: ' + src)); };
+      document.head.appendChild(s);
+    });
+  }
+  return GAME_SCRIPTS[src];
+}
+const GAMES = [
+  {
+    id: 'football',
+    name: 'FC 1/2',
+    desc: 'ماتش أركيد واحد ضد واحد',
+    icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4"/><path d="M12 7.6l3.5 2.6-1.3 4.1h-4.4L8.5 10.2z"/><path d="M12 3.6v4M4.1 10.6l4.4-.4M19.9 10.6l-4.4-.4M7 19.1l3.2-4.8M17 19.1l-3.2-4.8"/></svg>',
+    open: () => loadGameScript('/games/football.js').then(() => { if (window.WaslaFootball) window.WaslaFootball.open(); }).catch(() => {}),
+  },
+];
 function renderGames() {
   const grid = $('#gamesGrid'), empty = $('#gamesEmpty');
   if (!grid) return;
