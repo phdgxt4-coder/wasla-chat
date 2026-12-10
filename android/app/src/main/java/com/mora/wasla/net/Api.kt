@@ -50,5 +50,15 @@ class Api(private val http: Http) {
 
     suspend fun markRead(with: String): JSONObject = http.call("POST", "/api/chats/$with/read")
 
+    suspend fun registerPush(token: String, platform: String): JSONObject =
+        http.call("POST", "/api/push/register", JSONObject()
+            .put("token", token)
+            .put("platform", platform)
+            .put("app", "wasla-android")
+        )
+
+    suspend fun unregisterPush(token: String): JSONObject =
+        http.call("POST", "/api/push/unregister", JSONObject().put("token", token))
+
     suspend fun logout(): JSONObject = http.call("POST", "/api/logout")
 }

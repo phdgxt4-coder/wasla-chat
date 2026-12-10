@@ -2,6 +2,7 @@ package com.mora.wasla
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import com.mora.wasla.push.PushRegistrar
 import androidx.lifecycle.viewModelScope
 import com.mora.wasla.data.Contact
 import com.mora.wasla.data.Msg
@@ -100,6 +101,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         repo.socket.connect()
+        runCatching { PushRegistrar.register(getApplication(), repo.api) }   // push is best effort
         loadContacts()
         _ui.update { it.copy(screen = Screen.List, busy = false, error = null, me = repo.displayName) }
     }

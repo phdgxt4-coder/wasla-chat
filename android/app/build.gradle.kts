@@ -6,6 +6,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Push needs google-services.json, which stays out of git (CI writes it from a repo secret).
+// Without it the app still builds and runs; it just cannot receive FCM.
+val hasFirebaseConfig = file("google-services.json").exists()
+if (hasFirebaseConfig) apply(plugin = "com.google.gms.google-services")
+
 // Signing: android/keystore.properties locally (never committed), or the four env vars in CI.
 // The keystore is the same one the WebView app used, so a release build installs over it.
 val signingProps = Properties().apply {
@@ -79,4 +84,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation(platform("com.google.firebase:firebase-bom:33.5.1"))
+    implementation("com.google.firebase:firebase-messaging")
 }
