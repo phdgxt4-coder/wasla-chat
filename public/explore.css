@@ -106,3 +106,8 @@ html[data-theme] body :is(#paneExplore, #profHost, #paneMe) .post .post-head spa
   color: color-mix(in srgb, var(--x-acc, var(--hue-explore)) 70%, var(--w-ink)) !important;
   border: 0 !important; box-shadow: none !important; font-weight: 800 !important;
 }
+
+/* عارض القصص على الشاشات العريضة: الصفحة اللي ورا بتغمق بالكامل عشان القصة تبقى هي المسرح */
+@media (min-width: 521px) {
+  .ws-L.on { box-shadow: 0 0 0 200vmax rgba(3, 5, 10, .9); }
+}
