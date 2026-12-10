@@ -287,6 +287,15 @@ async function run() {
   assert.equal(hudNet.st.team.length, 11, 'the host still has 11 players on the pitch online');
   assert.equal(hudNet.st.foes.length, 11, 'the host still faces 11 players online');
   ws2.close();
+  // الخروج من الغرفة بيرجّع ماتش محلي عادي
+  await c.evaluate("document.querySelector('#fbNetBtn').click()");
+  await c.sleep(200);
+  await c.evaluate("document.querySelector('#fbLeave').click()");
+  await c.sleep(400);
+  const afterLeave = await c.evaluate("(() => ({ net: window.WaslaFootball.online(), panel: document.querySelector('#fbNetP').classList.contains('hidden'), st: window.WaslaFootball.state() }))()");
+  assert.equal(afterLeave.net.online, false, 'leaving the room ends the online match');
+  assert.equal(afterLeave.panel, true, 'the online panel closes when the player leaves');
+  assert.equal(afterLeave.st.team.length + afterLeave.st.foes.length, 22, 'a normal 11 v 11 match is back after leaving the room');
 
   // 4) الرجوع يقفل اللعبة ويسيب التطبيق شغال.
   await c.evaluate("document.querySelector('#fbOverlay .fb-back').click()");

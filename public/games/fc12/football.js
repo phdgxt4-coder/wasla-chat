@@ -7,8 +7,8 @@
   const SIM = window.WaslaFc12Sim;
   // نص اللعبة بيتبع لغة التطبيق نفسها (عربي افتراضي، وإنجليزي لو الشخص غيّرها).
   const TXT = {
-    ar: { you: 'أنت', cpu: 'الكمبيوتر', goal: 'هدف!', conceded: 'جول عليك', over: 'انتهت المباراة', again: 'العب تاني', shoot: 'شوط', back: 'رجوع', draw: 'تعادل', win: 'كسبت!', lose: 'خسرت', noGL: 'المتصفح ده مش بيدعم WebGL، جرّب متصفح تاني.', hint: 'عصا للحركة، تمرير، بينية، جري — وامسك الشوط تجمّع قوة', turn: 'قلّب الموبايل بالعرض', pass: 'تمرير', sprint: 'جري', through: 'بينية', online: 'أونلاين', create: 'اعمل ماتش', joinRoom: 'ادخل', code: 'الكود', waiting: 'استنى صاحبك يدخل بالكود…', host: 'انت صاحب الغرفة', guest: 'انت الضيف', netLost: 'الاتصال قطع', netBusy: 'مش لاقي غرفة، جرّب تاني' },
-    en: { you: 'You', cpu: 'CPU', goal: 'GOAL!', conceded: 'They scored', over: 'Full time', again: 'Play again', shoot: 'Shoot', back: 'Back', draw: 'Draw', win: 'You win!', lose: 'You lost', noGL: 'This browser has no WebGL. Try another browser.', hint: 'Stick to move, Pass, Through, Sprint — hold Shoot for power', turn: 'Turn the phone sideways', pass: 'Pass', sprint: 'Run', through: 'Through', online: 'Online', create: 'Create match', joinRoom: 'Join', code: 'Code', waiting: 'Waiting for your friend to join…', host: 'You are the host', guest: 'You are the guest', netLost: 'Connection lost', netBusy: 'No room, try again' },
+    ar: { you: 'أنت', cpu: 'الكمبيوتر', goal: 'هدف!', conceded: 'جول عليك', over: 'انتهت المباراة', again: 'العب تاني', shoot: 'شوط', back: 'رجوع', draw: 'تعادل', win: 'كسبت!', lose: 'خسرت', noGL: 'المتصفح ده مش بيدعم WebGL، جرّب متصفح تاني.', hint: 'عصا للحركة، تمرير، بينية، جري — وامسك الشوط تجمّع قوة', turn: 'قلّب الموبايل بالعرض', pass: 'تمرير', sprint: 'جري', through: 'بينية', online: 'أونلاين', create: 'اعمل ماتش', joinRoom: 'ادخل', code: 'الكود', waiting: 'استنى صاحبك يدخل بالكود…', host: 'انت صاحب الغرفة', guest: 'انت الضيف', netLost: 'الاتصال قطع', netBusy: 'مش لاقي غرفة، جرّب تاني', leave: 'اطلع من الغرفة' },
+    en: { you: 'You', cpu: 'CPU', goal: 'GOAL!', conceded: 'They scored', over: 'Full time', again: 'Play again', shoot: 'Shoot', back: 'Back', draw: 'Draw', win: 'You win!', lose: 'You lost', noGL: 'This browser has no WebGL. Try another browser.', hint: 'Stick to move, Pass, Through, Sprint — hold Shoot for power', turn: 'Turn the phone sideways', pass: 'Pass', sprint: 'Run', through: 'Through', online: 'Online', create: 'Create match', joinRoom: 'Join', code: 'Code', waiting: 'Waiting for your friend to join…', host: 'You are the host', guest: 'You are the guest', netLost: 'Connection lost', netBusy: 'No room, try again', leave: 'Leave room' },
   };
   let T = TXT.ar;
   function syncLang() {
@@ -446,6 +446,7 @@
       net.code = m.code || ''; net.side = m.side === 1 ? 1 : 0;
       const c = el.querySelector('#fbCodeEl'); if (c) c.textContent = net.code;
       const box = el.querySelector('#fbCodeBox'); if (box) box.classList.remove('hidden');
+      const lv = el.querySelector('#fbLeave'); if (lv) lv.classList.remove('hidden');
       netSay(net.side === 0 ? T.waiting : '');
       return;
     }
@@ -463,6 +464,15 @@
     if (type === 'fc12:end') { netScore(m.sc); st.over = true; net.online = false; netSay(''); return; }
     if (type === 'fc12:error') { netSay(m.code === 'full' ? T.netBusy : T.netBusy); netPanel(true); return; }
     if (type === 'fc12:left') { if (net.online) { net.online = false; netSay(T.netLost); } return; }
+  }
+  function netLeave() {
+    if (net.ws && net.code) netSend({ type: 'fc12:leave' });
+    net.online = false; net.code = ''; net.side = 0; net.pShoot = 0; net.pPass = false; net.pThrough = false;
+    const box = el.querySelector('#fbCodeBox'); if (box) box.classList.add('hidden');
+    const lv = el.querySelector('#fbLeave'); if (lv) lv.classList.add('hidden');
+    netPanel(false); netSay('');
+    const ov = el.querySelector('#fbOver'); if (ov) ov.classList.add('hidden');
+    st = newState(); kickoff(st, true);
   }
   // أزرار الماتش في وضع الأونلاين بتتبعت للسيرفر بدل ما تتلعب محليًا
   function netTap(kind, charge) {
@@ -551,6 +561,7 @@
       + '<button type="button" id="fbCreate">' + T.create + '</button>'
       + '<div class="fb-join"><input id="fbCode" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="' + T.code + '"><button type="button" id="fbJoin">' + T.joinRoom + '</button></div>'
       + '<div class="fb-code hidden" id="fbCodeBox"><span id="fbCodeEl"></span></div>'
+      + '<button type="button" class="hidden" id="fbLeave">' + T.leave + '</button>'
       + '<p id="fbNetMsg"></p></div>'
       + '<div class="fb-turn hidden" id="fbTurn">' + T.turn + '</div>'
       + '<div class="fb-flash" id="fbFlash"></div>'
@@ -773,6 +784,7 @@
     const ci = el.querySelector('#fbCode'), nc = el.querySelector('#fbNetClose');
     if (nb) nb.onclick = () => { netPanel(true); netSay(''); };
     if (nc) nc.onclick = () => netPanel(false);
+    const lb = el.querySelector('#fbLeave'); if (lb) lb.onclick = () => netLeave();
     if (ci) ci.addEventListener('input', () => { ci.value = ci.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4); });
     if (cp) cp.onclick = () => { netSay('…'); netOpen().then(() => netSend({ type: 'fc12:create' })).catch(() => netSay(T.netLost)); };
     if (jb) jb.onclick = () => {
