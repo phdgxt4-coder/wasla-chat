@@ -217,3 +217,15 @@ html[data-theme] body .attach-sheet [data-k="loc"] { --c: #1f7ae0; }
   html[data-theme] body .sheet-back { justify-content: center; }
   html[data-theme] body .sheet-back > .sheet { max-width: 520px; width: 100%; }
 }
+
+/* ===== إجراءات الرسالة: صف إيموجي في كبسولة + شيبس مدوّرة، والمسح بلون الخطر ===== */
+html[data-theme] body :is(#chatCol, #grpView) .msg-acts { margin-top: 10px; }
+html[data-theme] body :is(#chatCol, #grpView) .msg-acts .palette { display: flex !important; flex-wrap: nowrap !important; justify-content: space-between; gap: 2px; padding: 4px; border-radius: 999px; background: var(--w-field); border: 1px solid var(--w-line); margin-bottom: 8px; overflow-x: auto; scrollbar-width: none; }
+html[data-theme] body :is(#chatCol, #grpView) .msg-acts .emo { flex: 1 0 44px; width: 44px; min-width: 44px; min-height: 44px; border: 0; background: transparent; border-radius: 50%; font-size: 20px; line-height: 1; }
+html[data-theme] body :is(#chatCol, #grpView) .msg-acts .emo:hover { background: var(--w-card); }
+html[data-theme] body :is(#chatCol, #grpView) .msg-acts .act-row { display: flex; flex-wrap: wrap; gap: 6px; }
+html[data-theme] body :is(#chatCol, #grpView) .msg-acts .act { min-height: 44px; padding: 0 14px; border-radius: 999px !important; border: 1px solid var(--w-line) !important; background: var(--w-card) !important; color: var(--w-ink) !important; font: inherit; font-size: 14px; font-weight: 700; box-shadow: none !important; }
+html[data-theme] body :is(#chatCol, #grpView) .msg-acts .act.danger { color: var(--w-err) !important; border-color: color-mix(in srgb, var(--w-err) 35%, var(--w-line)) !important; }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-theme] body :is(#chatCol, #grpView) .row.show-acts .msg-acts { animation: dlgUp .18s ease-out; }
+}
