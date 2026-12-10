@@ -70,10 +70,14 @@ async function main() {
     const mailKeys = Object.keys(anon.data && anon.data.mail || {}).sort().join(',');
     const fcmKeys = Object.keys(anon.data && anon.data.fcm || {}).sort().join(',');
     const fcmLastKeys = Object.keys(anon.data && anon.data.fcm && anon.data.fcm.last || {}).sort().join(',');
-    ok(publicKeys === 'backup,build,fcm,mail,ok' && (anon.data.build === null || (typeof anon.data.build === 'string' && anon.data.build.length <= 12)) && mailKeys === 'lastAt,lastCode,lastDetail,lastOk,mode' && !anon.text.includes(DATA_DIR), 'healthz exposes only the build id, sanitized mail status, backup file names and the call-push state publicly');
+    ok(publicKeys === 'backup,build,fcm,mail,offsite,ok' && (anon.data.build === null || (typeof anon.data.build === 'string' && anon.data.build.length <= 12)) && mailKeys === 'lastAt,lastCode,lastDetail,lastOk,mode' && !anon.text.includes(DATA_DIR), 'healthz exposes only the build id, sanitized mail status, backup file names and the call-push state publicly');
     // حالة إشعارات المكالمات: مفاتيحها بس، مفيش توكن ولا مفتاح خدمة ولا نص رسالة
     ok(fcmKeys === 'last,on,source' && (anon.data.fcm.last === null || fcmLastKeys === 'at,code,ok,status'), 'the public call-push state carries only its own fields: ' + fcmKeys);
     ok(!/private_key|service_account|client_email|bearer|AIza|BEGIN PRIVATE/i.test(anon.text), 'the public healthz leaks no push credentials');
+    // حالة النسخة الخارجية: مفاتيحها معروفة، ومفيش مسار ولا توكن ولا سر
+    const offKeys = Object.keys(anon.data && anon.data.offsite || {}).sort().join(',');
+    ok(offKeys === 'ageHours,dbSha256,folderName,lastLandedAt,message,ok,staleAfterHours,target,uploadsBytes,uploadsFiles,uploadsSha256', 'the public offsite state carries only its own fields: ' + offKeys);
+    ok(!/X-Backup-Token|backup-pull\/|ADMIN_PATH/i.test(anon.text), 'the public healthz reveals no backup route or token');
     const anonDiag = await call('GET', '/healthz?diag=1');
     ok(anonDiag.status === 401, 'healthz diag without a session is refused with 401');
     ok(!/"db"|"files"|"counts"|"mail"|"brevoAccount"|"uploads"|"rail"|"mounts_all"|"cmd"/.test(anonDiag.text), 'anonymous diag request returns no sensitive fields');

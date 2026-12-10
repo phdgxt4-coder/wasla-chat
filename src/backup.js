@@ -152,7 +152,10 @@ async function run({ db, dataDir, uploadDir, log = () => {} }) {
       out.uploadsRawBytes = raw;
     } catch (e) { out.uploadsRawBytes = null; }
     prune(dir);
-    const sa = serviceAccount();
+    // Firebase Storage محتاج bucket على خطة مدفوعة، والمشروع مفيهوش bucket.
+    // النسخة الخارجية بقت سحب على stream (src/backup-pull.js) + Google Drive،
+    // فمفيش داعي نحاول كل يوم ونسجّل 404. لو اتعمل bucket يومًا ما: BACKUP_FIREBASE=1.
+    const sa = String(process.env.BACKUP_FIREBASE || '') === '1' ? serviceAccount() : null;
     if (!sa) { out.skipped = 'no_firebase_key'; return out; }
     for (const f of out.files) {
       const r = await uploadFile(sa, path.join(dir, f.file), 'wasla-backups/' + f.file);

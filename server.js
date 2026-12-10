@@ -627,7 +627,10 @@ app.get('/healthz', async (req, res) => {
       const f = push.lastFcm ? push.lastFcm() : null;
       fcmState = { on: !!push.fcmOn, source: push.fcmSource || null, last: f ? { at: f.at, ok: f.ok, status: f.status, code: f.code } : null };
     } catch (_) {}
-    return res.json({ ok: true, build: BUILD, mail: mailState, backup: bkState, fcm: fcmState });
+    // حالة النسخة الخارجية: آخر نسخة اتأكد وصولها (إيصال من اللي بيسحب) — من غير أي مسار داخلي.
+    let offsiteState = null;
+    try { offsiteState = require('./src/backup-pull').status(DATA_DIR); } catch (_) {}
+    return res.json({ ok: true, build: BUILD, mail: mailState, backup: bkState, fcm: fcmState, offsite: offsiteState });
   }
   const me = currentUser(req);
   if (!me) return res.status(401).json({ error: 'not_signed_in' });
@@ -3060,6 +3063,9 @@ app.use(express.static(path.join(__dirname, 'public'), {
 }));
 // لوحة الإدارة المخفية: بتتركب قبل 404، وأي طلب مش مطابق بيرجع نفس رد 404 بالظبط.
 try { require('./src/admin').mount(app, { db, requireUser, removeAccountData, sendTo }); } catch (e) { log('admin panel: ' + e.message); }
+// سحب النسخة الاحتياطية: مسارات مخفية بتوكن HMAC من ADMIN_PATH (مش توكن اللوحة نفسه).
+// مهم: بيتظبط بعد express.json عشان الإيصال يقرا JSON.
+try { require('./src/backup-pull').mount(app, { db, dataDir: DATA_DIR, uploadDir: UPLOAD_DIR, log }); } catch (e) { log('backup pull: ' + e.message); }
 
 // نسخة احتياطية تلقائية كل 24 ساعة على Firebase (لو المفاتيح موجودة)، ولقطة محلية دايمًا.
 try {
