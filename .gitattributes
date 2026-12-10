@@ -16,3 +16,7 @@ public/**/*.mp4 filter=lfs diff=lfs merge=lfs -text
 
 # Android package
 apk/**/*.apk filter=lfs diff=lfs merge=lfs -text
+
+# The APK must stay a normal blob: the deploy checkout does not pull LFS, and an LFS
+# pointer served as wasla.apk is a 131-byte text file instead of an installable app.
+apk/wasla.apk -filter -diff -merge -text
