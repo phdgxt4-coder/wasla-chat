@@ -695,7 +695,7 @@ function enterApp() {
   // A screen can be opened straight from a link (?tab=explore|reels|chat|me), like the tab bar on /publish.
   const wantTab = new URLSearchParams(location.search).get('tab');
   if (wantTab === 'settings') { try { openSettings(); } catch (e) { /* keep the default tab */ } }
-  else if (wantTab && /^(explore|reels|chat|me|settings)$/.test(wantTab)) {
+  else if (wantTab && /^(explore|games|reels|chat|me|settings)$/.test(wantTab)) {
     try { showTab(wantTab); } catch (e) { /* keep the default tab */ }
     // استكشاف المفتوح من لينك دايركت لازم يوصّل خانة البحث كمان، مش يعرض الهوم بس.
     if (wantTab === 'explore') { try { if (window.WaslaExplore) window.WaslaExplore.start(); } catch (e) { } }

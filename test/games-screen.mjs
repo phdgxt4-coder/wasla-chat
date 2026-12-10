@@ -36,7 +36,7 @@ ok(/const GAMES = \[\]/.test(app), 'قايمة الألعاب موجودة وف�
 ok(/function renderGames\(\)/.test(app), 'فيه رسم للشاشة من القايمة');
 ok(/\$\('#gamesBtn'\)\.onclick = \(\) => showTab\('games'\)/.test(app), 'دوس الأيقونة بيفتح شاشة الألعاب');
 ok(/if \(name === 'games'\) renderGames\(\)/.test(app), 'فتح التاب بيرسم الشاشة');
-ok(/explore\|games\|chat\|me\|settings/.test(app), 'الرجوع لنفس الشاشة بعد إعادة التحميل بيعرف games');
+ok(/\^\(explore\|games\|chat\|me\|settings\)\$/.test(app) && /\^\(explore\|games\|reels\|chat\|me\|settings\)\$/.test(app), 'الرجوع لنفس الشاشة ولينك ?tab=games الاتنين بيعرفوا games');
 
 ok(/'games\.title': 'ألعاب'/.test(lang) && /'games\.title': 'Games'/.test(lang), 'الاسم مترجم عربي وإنجليزي');
 ok(/'games\.emptyNote'/.test(lang), 'نص الحالة الفاضية مترجم');
