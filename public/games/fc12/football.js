@@ -5,8 +5,8 @@
   if (window.WaslaFootball) return;
   // نص اللعبة بيتبع لغة التطبيق نفسها (عربي افتراضي، وإنجليزي لو الشخص غيّرها).
   const TXT = {
-    ar: { you: 'أنت', cpu: 'الكمبيوتر', goal: 'هدف!', conceded: 'جول عليك', over: 'انتهت المباراة', again: 'العب تاني', shoot: 'شوط', back: 'رجوع', draw: 'تعادل', win: 'كسبت!', lose: 'خسرت', noGL: 'المتصفح ده مش بيدعم WebGL، جرّب متصفح تاني.', hint: 'حرّك بالعصا وشوط بالزرار — أول واحد يجيب جول يكسب النقطة', turn: 'قلّب الموبايل بالعرض' },
-    en: { you: 'You', cpu: 'CPU', goal: 'GOAL!', conceded: 'They scored', over: 'Full time', again: 'Play again', shoot: 'Shoot', back: 'Back', draw: 'Draw', win: 'You win!', lose: 'You lost', noGL: 'This browser has no WebGL. Try another browser.', hint: 'Drag the stick to move, tap Shoot to kick — first goal wins the point', turn: 'Turn the phone sideways' },
+    ar: { you: 'أنت', cpu: 'الكمبيوتر', goal: 'هدف!', conceded: 'جول عليك', over: 'انتهت المباراة', again: 'العب تاني', shoot: 'شوط', back: 'رجوع', draw: 'تعادل', win: 'كسبت!', lose: 'خسرت', noGL: 'المتصفح ده مش بيدعم WebGL، جرّب متصفح تاني.', hint: 'حرّك بالعصا وشوط بالزرار — أول واحد يجيب جول يكسب النقطة', turn: 'قلّب الموبايل بالعرض', pass: 'تمرير', sprint: 'جري' },
+    en: { you: 'You', cpu: 'CPU', goal: 'GOAL!', conceded: 'They scored', over: 'Full time', again: 'Play again', shoot: 'Shoot', back: 'Back', draw: 'Draw', win: 'You win!', lose: 'You lost', noGL: 'This browser has no WebGL. Try another browser.', hint: 'Drag the stick to move, tap Shoot to kick — first goal wins the point', turn: 'Turn the phone sideways', pass: 'Pass', sprint: 'Run' },
   };
   let T = TXT.ar;
   function syncLang() {
@@ -406,7 +406,7 @@
       ai: { x: 0, z: -7, vx: 0, vz: 0, face: 0 },
       ball: { x: 0, y: BR, z: 0, vx: 0, vy: 0, vz: 0 },
       score: { you: 0, ai: 0 }, time: 120, over: false, freeze: 0, flash: '', flashT: 0,
-      charge: 0, charging: false, joy: { x: 0, z: 0 }, lastTouch: 0,
+      charge: 0, charging: false, joy: { x: 0, z: 0 }, lastTouch: 0, sprint: false, stamina: 1,
     };
   }
   function kickoff(s, toYou) {
@@ -434,8 +434,11 @@
     if (s.flashT > 0) s.flashT -= dt;
     if (s.freeze > 0) { s.freeze -= dt; if (s.freeze <= 0) kickoff(s, false); return; }
 
-    // أنت
-    movePlayer(s.you, s.joy.x, s.joy.z, dt, 7.6);
+    // أنت: الجري بيزوّد السرعة وبيسحب من اللياقة، ولما تخلص بترجع للمشي
+    const moving = Math.hypot(s.joy.x, s.joy.z) > 0.15;
+    const sprinting = s.sprint && moving && s.stamina > 0.02;
+    s.stamina = clamp(s.stamina + (sprinting ? -0.42 : 0.26) * dt, 0, 1);
+    movePlayer(s.you, s.joy.x, s.joy.z, dt, sprinting ? 10.2 : 7.4);
     // الكمبيوتر: بيجري ورا الكورة، ولو قريب منها بيشوط على الجول
     const b = s.ball;
     const dx = b.x - s.ai.x, dz = b.z - s.ai.z, d = Math.hypot(dx, dz) || 1;
@@ -506,6 +509,17 @@
     // كورة بره الملعب: رجّعها للنص
     if (Math.abs(b.z) > PL + 2.6 || Math.abs(b.x) > PW + 2.6) kickoff(s, false);
   }
+  // تمريرة أرضية سريعة ناحية جول الخصم — نفس فكرة التمرير في بيس
+  function pass(s) {
+    const p = s.you, b = s.ball;
+    const d = Math.hypot(b.x - p.x, b.z - p.z);
+    if (d > 2.8) return;
+    const tx = -p.x * 0.25, tz = -PL;
+    const dx = tx - b.x, dz = tz - b.z, dl = Math.hypot(dx, dz) || 1;
+    b.vx = dx / dl * 11.5; b.vz = dz / dl * 11.5; b.vy = 0.5;
+    s.lastTouch = 1;
+    playSnd('kick', 0.5);
+  }
   function shoot(s) {
     const p = s.you, b = s.ball;
     const dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz);
@@ -530,18 +544,25 @@
     + '.fb-time{font-variant-numeric:tabular-nums;font-size:13px;color:#cfd8e3;background:rgba(8,14,22,.55);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:8px 10px}'
     + '.fb-flash{position:absolute;inset:0;z-index:3;display:grid;place-items:center;pointer-events:none;font-size:34px;font-weight:900;color:#ffe9a8;text-shadow:0 6px 30px rgba(0,0,0,.7);opacity:0;transition:opacity .2s}'
     + '.fb-flash.on{opacity:1}'
-    + '.fb-foot{position:relative;z-index:2;margin-top:auto;display:flex;align-items:flex-end;justify-content:space-between;padding:0 16px calc(18px + env(safe-area-inset-bottom));gap:12px}'
+    + '.fb-foot{position:relative;z-index:2;margin-top:auto;display:flex;align-items:flex-end;justify-content:space-between;padding:0 16px calc(18px + env(safe-area-inset-bottom));gap:12px;direction:ltr}'
     + '.fb-joy{width:118px;height:118px;border-radius:50%;border:1px solid rgba(255,255,255,.16);background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.09),rgba(255,255,255,.03));display:grid;place-items:center;touch-action:none}'
     + '.fb-joy i{width:52px;height:52px;border-radius:50%;background:linear-gradient(180deg,#e7c766,#b8942f);box-shadow:0 6px 18px rgba(0,0,0,.45);display:block;transform:translate(0,0)}'
-    + '.fb-shoot{width:96px;height:96px;border-radius:50%;border:1px solid rgba(231,199,102,.55);background:radial-gradient(circle at 50% 35%,#f0d789,#a9832a);color:#20180a;font-weight:900;font-size:17px;box-shadow:0 10px 26px rgba(0,0,0,.45);touch-action:none}'
-    + '.fb-shoot:active{transform:scale(.97)}'
+    + '.fb-pad{display:flex;align-items:flex-end;gap:12px}'
+    + '.fb-btn{border-radius:50%;border:1px solid rgba(231,199,102,.55);color:#20180a;font-weight:900;box-shadow:0 10px 26px rgba(0,0,0,.45);touch-action:none;font-family:inherit}'
+    + '.fb-btn:active{transform:scale(.96)}'
+    + '.fb-shoot{width:92px;height:92px;font-size:17px;background:radial-gradient(circle at 50% 35%,#f0d789,#a9832a)}'
+    + '.fb-pass{width:66px;height:66px;font-size:14px;background:radial-gradient(circle at 50% 35%,#cfe0f2,#7d93ab);border-color:rgba(200,220,240,.5)}'
+    + '.fb-sprint{width:60px;height:60px;font-size:13px;background:radial-gradient(circle at 50% 35%,#b7e6b0,#4f8a52);border-color:rgba(180,230,180,.45);color:#0d1a10}'
     + '.fb-hint{position:absolute;z-index:2;left:0;right:0;top:calc(58px + env(safe-area-inset-top));text-align:center;color:#9fb0c2;font-size:12px;pointer-events:none;padding:0 14px}'
     + '#fbStage{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);transform-origin:center center;overflow:hidden}'
     + '.fb-turn{position:absolute;z-index:5;left:50%;top:calc(56px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(8,14,22,.88);border:1px solid rgba(231,199,102,.45);color:#f3e7c8;font-size:13px;font-weight:700;padding:8px 14px;border-radius:12px;pointer-events:none;white-space:nowrap}'
     + '.fb-turn.hidden{display:none}'
     + '.fb-hint.hidden{display:none}'
     + '.fb-stage.short .fb-joy{width:96px;height:96px}.fb-stage.short .fb-joy i{width:44px;height:44px}'
-    + '.fb-stage.short .fb-shoot{width:78px;height:78px;font-size:15px}'
+    + '.fb-stage.short .fb-shoot{width:76px;height:76px;font-size:15px}'
+    + '.fb-stage.short .fb-pass{width:56px;height:56px;font-size:13px}'
+    + '.fb-stage.short .fb-sprint{width:50px;height:50px;font-size:12px}'
+    + '.fb-stage.short .fb-pad{gap:9px}'
     + '.fb-stage.short .fb-foot{padding:0 14px calc(10px + env(safe-area-inset-bottom))}'
     + '.fb-stage.short .fb-hint{top:calc(52px + env(safe-area-inset-top));font-size:11px}'
     + '.fb-over{position:absolute;inset:0;z-index:4;display:grid;place-items:center;background:rgba(4,8,14,.72);backdrop-filter:blur(6px)}'
@@ -567,7 +588,10 @@
       + '<div class="fb-turn hidden" id="fbTurn">' + T.turn + '</div>'
       + '<div class="fb-flash" id="fbFlash"></div>'
       + '<div class="fb-hint">' + T.hint + '</div>'
-      + '<div class="fb-foot"><div class="fb-joy" id="fbJoy"><i id="fbKnob"></i></div><button class="fb-shoot" id="fbShoot" type="button">' + T.shoot + '</button></div>'
+      + '<div class="fb-foot"><div class="fb-joy" id="fbJoy"><i id="fbKnob"></i></div>'
+      + '<div class="fb-pad"><button class="fb-btn fb-sprint" id="fbSprint" type="button">' + T.sprint + '</button>'
+      + '<button class="fb-btn fb-pass" id="fbPass" type="button">' + T.pass + '</button>'
+      + '<button class="fb-btn fb-shoot" id="fbShoot" type="button">' + T.shoot + '</button></div></div>'
       + '<div class="fb-over hidden" id="fbOver"><div class="fb-card"><h3 id="fbOverT">' + T.over + '</h3><p id="fbOverS"></p><button type="button" id="fbAgain">' + T.again + '</button></div></div></div>';
     return d;
   }
@@ -639,15 +663,16 @@
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0.02, 0.05, 0.08, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const aspect = w / h;
-    const wide = aspect > 1.25;
-    const fov = wide ? 54 * DEG : 60 * DEG;
-    // في العرض الكاميرا أقرب وأوطى شوية عشان الملعب يملأ الشاشة
-    const eyeZ = wide ? 23 : 30, eyeY = wide ? 12.5 : 20, atZ = wide ? 0.5 : 2;
-    cam.eye[0] = lerp(cam.eye[0], st.you.x * 0.3, 0.08);
-    cam.eye[1] = lerp(cam.eye[1], eyeY, 0.1);
-    cam.eye[2] = lerp(cam.eye[2], eyeZ + clamp(st.ball.z, -6, 6) * 0.2, 0.05);
-    cam.at[0] = lerp(cam.at[0], st.you.x * 0.18 + st.ball.x * 0.22, 0.1);
-    cam.at[2] = lerp(cam.at[2], atZ + st.ball.z * 0.22, 0.08);
+    const fov = 54 * DEG;
+    // كاميرا البث: من على الخط، الملعب ماشي من الشمال لليمين، وبتتحرك مع الكورة.
+    const follow = clamp(st.ball.z * 0.78, -PL * 0.62, PL * 0.62);
+    cam.eye[0] = lerp(cam.eye[0], 22, 0.1);
+    cam.eye[1] = lerp(cam.eye[1], 9.5, 0.1);
+    cam.eye[2] = lerp(cam.eye[2], follow, 0.06);
+    cam.at[0] = lerp(cam.at[0], 0, 0.1);
+    cam.at[1] = lerp(cam.at[1], 0.4, 0.1);
+    cam.at[2] = lerp(cam.at[2], follow + st.ball.z * 0.04, 0.06);
+    cam.eye[0] += aspect > 2.2 ? 0 : 0;
     perspective(proj, fov, aspect, 0.5, 120);
     lookAt(view, cam.eye, cam.at, [0, 1, 0]);
     mul(vp, proj, view);
@@ -724,6 +749,8 @@
       st.joy.z = (keys.arrowdown || keys.s ? 1 : 0) - (keys.arrowup || keys.w ? 1 : 0);
       if (k === ' ' && e.type === 'keydown' && !st.charging) { st.charging = true; st.charge = 0; }
       if (k === ' ' && e.type === 'keyup' && st.charging) { st.charging = false; shoot(st); }
+      if (k === 'p' && e.type === 'keydown') pass(st);
+      if (k === 'shift') st.sprint = e.type === 'keydown';
     }
   }
   function bindInput() {
@@ -748,6 +775,16 @@
     sb.addEventListener('pointerdown', ev => { if (st) { st.charging = true; st.charge = 0; } ev.preventDefault(); });
     sb.addEventListener('pointerup', ev => { if (st && st.charging) { st.charging = false; shoot(st); } ev.preventDefault(); });
     sb.addEventListener('pointercancel', () => { if (st) st.charging = false; });
+    const pb = el.querySelector('#fbPass'), spb = el.querySelector('#fbSprint');
+    if (pb) pb.addEventListener('pointerdown', ev => { if (st && !st.over) pass(st); ev.preventDefault(); });
+    if (spb) {
+      const on = ev => { if (st) st.sprint = true; ev.preventDefault(); };
+      const off = () => { if (st) st.sprint = false; };
+      spb.addEventListener('pointerdown', on);
+      spb.addEventListener('pointerup', off);
+      spb.addEventListener('pointercancel', off);
+      spb.addEventListener('lostpointercapture', off);
+    }
   }
 
   // ---------- تحميل الأصول (كل حاجة لوحدها: لو واحدة فشلت اللعبة بتكمل) ----------
