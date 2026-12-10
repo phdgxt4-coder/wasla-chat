@@ -3481,7 +3481,7 @@ const GAMES = [
   {
     id: 'football',
     name: 'FC 1/2',
-    desc: 'ماتش أركيد واحد ضد واحد',
+    desc: 'ماتش كورة ١١ ضد ١١ — ٢٢ لاعب على الملعب',
     icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4"/><path d="M12 7.6l3.5 2.6-1.3 4.1h-4.4L8.5 10.2z"/><path d="M12 3.6v4M4.1 10.6l4.4-.4M19.9 10.6l-4.4-.4M7 19.1l3.2-4.8M17 19.1l-3.2-4.8"/></svg>',
     open: () => loadGameScript('/games/fc12/football.js').then(() => { if (window.WaslaFootball) window.WaslaFootball.open(); }).catch(() => {}),
   },
