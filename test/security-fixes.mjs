@@ -68,7 +68,12 @@ async function main() {
     ok(anon.status === 200 && anon.data && anon.data.ok === true, 'healthz without diag answers ok');
     const publicKeys = Object.keys(anon.data || {}).sort().join(',');
     const mailKeys = Object.keys(anon.data && anon.data.mail || {}).sort().join(',');
-    ok(publicKeys === 'backup,build,mail,ok' && (anon.data.build === null || (typeof anon.data.build === 'string' && anon.data.build.length <= 12)) && mailKeys === 'lastAt,lastCode,lastDetail,lastOk,mode' && !anon.text.includes(DATA_DIR), 'healthz exposes only the build id, sanitized mail status and backup file names publicly');
+    const fcmKeys = Object.keys(anon.data && anon.data.fcm || {}).sort().join(',');
+    const fcmLastKeys = Object.keys(anon.data && anon.data.fcm && anon.data.fcm.last || {}).sort().join(',');
+    ok(publicKeys === 'backup,build,fcm,mail,ok' && (anon.data.build === null || (typeof anon.data.build === 'string' && anon.data.build.length <= 12)) && mailKeys === 'lastAt,lastCode,lastDetail,lastOk,mode' && !anon.text.includes(DATA_DIR), 'healthz exposes only the build id, sanitized mail status, backup file names and the call-push state publicly');
+    // حالة إشعارات المكالمات: مفاتيحها بس، مفيش توكن ولا مفتاح خدمة ولا نص رسالة
+    ok(fcmKeys === 'last,on,source' && (anon.data.fcm.last === null || fcmLastKeys === 'at,code,ok,status'), 'the public call-push state carries only its own fields: ' + fcmKeys);
+    ok(!/private_key|service_account|client_email|bearer|AIza|BEGIN PRIVATE/i.test(anon.text), 'the public healthz leaks no push credentials');
     const anonDiag = await call('GET', '/healthz?diag=1');
     ok(anonDiag.status === 401, 'healthz diag without a session is refused with 401');
     ok(!/"db"|"files"|"counts"|"mail"|"brevoAccount"|"uploads"|"rail"|"mounts_all"|"cmd"/.test(anonDiag.text), 'anonymous diag request returns no sensitive fields');

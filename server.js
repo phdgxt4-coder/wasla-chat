@@ -621,7 +621,13 @@ app.get('/healthz', async (req, res) => {
         bkState = { at: b.at, files: b.files.map(f => f.file), uploaded: b.uploaded.map(u => u.name), skipped: b.skipped || null, error: b.error || null, dbBytes, uploadsTarBytes: upBytes, uploadsRawBytes: b.uploadsRawBytes ?? null };
       }
     } catch (_) {}
-    return res.json({ ok: true, build: BUILD, mail: mailState, backup: bkState });
+    // حالة إشعارات المكالمات: شغالة ولا لأ، وآخر رد من FCM (كود HTTP بس، مفيش توكن ولا سر).
+    let fcmState = null;
+    try {
+      const f = push.lastFcm ? push.lastFcm() : null;
+      fcmState = { on: !!push.fcmOn, source: push.fcmSource || null, last: f ? { at: f.at, ok: f.ok, status: f.status, code: f.code } : null };
+    } catch (_) {}
+    return res.json({ ok: true, build: BUILD, mail: mailState, backup: bkState, fcm: fcmState });
   }
   const me = currentUser(req);
   if (!me) return res.status(401).json({ error: 'not_signed_in' });
@@ -2907,6 +2913,7 @@ app.post('/api/call/decline', requireUser, (req, res) => {
     try { vcLeaveRoom(call.callee.ws, 'declined', true); } catch (e) { /* ignore */ }
   }
   vcCallDrop(call);
+  vcCallPushCancel(call, isCallee ? 'declined' : 'cancelled', true);
   if (isCallee) vcSay(call.caller, { type: 'call_declined', callId: call.id, by: call.callee.name });
   else vcSay(call.callee, { type: 'call_cancelled', callId: call.id, by: call.caller.name });
   return res.json({ ok: true, action: isCallee ? 'decline' : 'cancel', callId: call.id });
@@ -3404,6 +3411,31 @@ function vcCallDrop(call) {
   clearTimeout(call.navTimer);
   vcCalls.delete(call.id);
 }
+// مكالمة رايحة لجهاز مقفول: بنبعت FCM، والجهاز لما يصحى بيفتح سوكت ويبعت call_accept
+// بنفس callId، والكود تحت بيربط السوكت بالمكالمة زي أي تاب تاني.
+function vcCallPushInvite(call) {
+  if (!call || !call.callee || !call.callee.id) return;
+  try {
+    push.sendCallData(call.callee.id, {
+      t: 'call',
+      call: call.id,
+      u: call.caller.username,
+      title: call.caller.name || call.caller.username,
+      media: call.kind === 'audio' ? 'voice' : 'video',
+    }, { ttlSeconds: 45, priority: 'high', collapseKey: 'call_' + call.id });
+  } catch (e) { /* push مايكسرش مكالمة */ }
+}
+// قفل الرنين على الموبايل: لو الجهاز معندوش سوكت مفتوح، السوكت مش هيوصله الإلغاء
+function vcCallPushCancel(call, reason, force) {
+  if (!call || !call.callee || !call.callee.id) return;
+  if (!force) {
+    const live = [...(sockets.get(call.callee.id) || [])].some((s) => s.readyState === 1);
+    if (live) return;
+  }
+  try {
+    push.sendCallData(call.callee.id, { t: 'call_end', call: call.id, reason: String(reason || '') }, { ttlSeconds: 0, priority: 'high', collapseKey: 'call_' + call.id });
+  } catch (e) { /* push مايكسرش مكالمة */ }
+}
 function vcCallTell(call, msg) { vcSay(call.caller, msg); vcSay(call.callee, msg); }
 function vcCallHandle(ws, me, data) {
   const t = data.type;
@@ -3417,22 +3449,26 @@ function vcCallHandle(ws, me, data) {
     if (vcUserBusy(me.id)) return vcSay({ ws }, { type: 'call_error', code: 'you_busy' });
     if (vcUserBusy(target.id)) return vcSay({ ws }, { type: 'call_error', code: 'busy' });
     const targetWs = [...(sockets.get(target.id) || [])].find(s => s.readyState === 1);
-    if (!targetWs) return vcSay({ ws }, { type: 'call_error', code: 'offline' });
     const kind = data.kind === 'audio' ? 'audio' : 'video';
-    const call = { id: vcCallIdNew(), kind, caller: mine, callee: { id: target.id, ws: targetWs, name: target.name || target.username, username: target.username }, state: 'ringing' };
+    // مفيش سوكت: لو عنده موبايل مسجّل بنرن عليه بإشعار FCM، وإلا زي الأول offline
+    const pushRing = !targetWs && push.fcmOn && push.hasTokens(target.id);
+    if (!targetWs && !pushRing) return vcSay({ ws }, { type: 'call_error', code: 'offline' });
+    const call = { id: vcCallIdNew(), kind, caller: mine, callee: { id: target.id, ws: targetWs || null, name: target.name || target.username, username: target.username }, state: 'ringing', pushed: !!pushRing };
     call.timer = setTimeout(() => {
       if (vcCalls.get(call.id) !== call || call.state !== 'ringing') return;
       vcCallDrop(call);
+      vcCallPushCancel(call, 'timeout');
       vcCallTell(call, { type: 'call_missed', callId: call.id });
     }, VC_RING_MS);
     if (call.timer.unref) call.timer.unref();
     vcCalls.set(call.id, call);
+    if (pushRing) vcCallPushInvite(call);
     // بيرن على كل أجهزة/تابات اللي بيتصل عليه: ممكن يكون فاتح التطبيق في أكتر من مكان
     for (const sock of sockets.get(target.id) || []) {
       if (sock.readyState !== 1) continue;
       try { sock.send(JSON.stringify({ type: 'call_incoming', callId: call.id, from: call.caller.name, username: call.caller.username, kind })); } catch (e) { /* اتقفل */ }
     }
-    return vcSay(call.caller, { type: 'call_ringing', callId: call.id, to: call.callee.name, username: call.callee.username, kind });
+    return vcSay(call.caller, { type: 'call_ringing', callId: call.id, to: call.callee.name, username: call.callee.username, kind, pushed: !!pushRing });
   }
 
   // صفحة الفيديو بتفتح بعد القبول وبتبعت call_join عشان تاخد مكانها في المكالمة
@@ -3473,6 +3509,8 @@ function vcCallHandle(ws, me, data) {
     if (iAmCaller || call.state !== 'ringing') return;
     clearTimeout(call.timer);
     call.state = 'active';
+    // الموبايل اللي رد خلاص: باقي أجهزته لازم تبطل رنين
+    if (call.pushed) vcCallPushCancel(call, 'accepted', true);
     const code = vcCode();
     if (!code) { vcCallDrop(call); return vcCallTell(call, { type: 'call_ended', callId: call.id, reason: 'busy' }); }
     vcLeaveRoom(call.caller.ws, 'new_call', true);
@@ -3498,11 +3536,13 @@ function vcCallHandle(ws, me, data) {
   if (t === 'call_cancel') {
     if (!iAmCaller || call.state !== 'ringing') return;
     vcCallDrop(call);
+    vcCallPushCancel(call, 'cancelled');
     vcSay(call.callee, { type: 'call_cancelled', callId: call.id, by: call.caller.name });
     return vcSay(call.caller, { type: 'call_ended', callId: call.id, reason: 'cancelled' });
   }
   if (t === 'call_hangup') {
     vcCallDrop(call);
+    if (call.state === 'ringing') vcCallPushCancel(call, 'hangup');
     const peer = iAmCaller ? call.callee : call.caller;
     if (call.state === 'active') { try { vcLeaveRoom(ws, 'left', true); } catch (e) { /* اتقفل */ } }
     vcSay(peer, { type: 'call_ended', callId: call.id, reason: 'hangup' });

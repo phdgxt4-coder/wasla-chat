@@ -169,8 +169,12 @@ async function run() {
 
   // 1) اللعبة ظاهرة ككارت في شاشة الألعاب، وكودها لسه مش محمّل.
   const card = await c.evaluate(`(() => {
-    const b = document.querySelector('#gamesGrid .game-card');
-    return b ? { name: b.querySelector('b').textContent, desc: b.querySelector('small').textContent, aria: b.getAttribute('aria-label') } : null;
+    // كارت FC 1/2 بيتلاقى بالاسم مش بالترتيب، لأن شاشة الألعاب فيها كروت لينكات كمان
+    const all = [...document.querySelectorAll('#gamesGrid .game-card')];
+    const b = all.find(x => ((x.querySelector('b') || {}).textContent || '').trim() === 'FC 1/2') || all[0];
+    if (!b) return null;
+    const sm = b.querySelector('small');
+    return { name: (b.querySelector('b') || {}).textContent || '', desc: sm ? sm.textContent : '', aria: b.getAttribute('aria-label') };
   })()`);
   assert.ok(card, 'the games screen shows a game card');
   assert.equal(card.name, 'FC 1/2', 'the card is FC 1/2, written with the slash');
@@ -179,7 +183,7 @@ async function run() {
   assert.equal(await c.evaluate("!!document.querySelector('script[src=\"/games/fc12/football.js\"]')"), false, 'no game script tag in the page before opening');
 
   // 2) دوس الكارت: الكود يتحمّل واللعبة تفتح بملعب حقيقي.
-  await c.evaluate("document.querySelector('#gamesGrid .game-card').click()");
+  await c.evaluate(`[...document.querySelectorAll('#gamesGrid .game-card')].find(x => ((x.querySelector('b') || {}).textContent || '').trim() === 'FC 1/2').click()`);
   assert.ok(await waitFor(c, "!!document.querySelector('#fbOverlay') && !!window.WaslaFootball && !!window.WaslaFootball.state()", 10000), 'the game opens and starts a match');
   assert.equal(await c.evaluate('typeof window.WaslaFootball.snapshot'), 'function', 'the game is loaded by the games screen');
   await c.sleep(500);
@@ -316,7 +320,7 @@ async function run() {
   await c.sleep(300);
   await c.evaluate("document.querySelector('#gamesBtn').click()");
   await waitFor(c, "document.querySelector('#paneGames.on')", 4000);
-  await c.evaluate("document.querySelector('#gamesGrid .game-card').click()");
+  await c.evaluate(`[...document.querySelectorAll('#gamesGrid .game-card')].find(x => ((x.querySelector('b') || {}).textContent || '').trim() === 'FC 1/2').click()`);
   assert.ok(await waitFor(c, "!!document.querySelector('#fbOverlay') && !!window.WaslaFootball.state()", 8000), 'the game opens again at 768');
   await c.sleep(500);
   // 6) الأصول: الموديلات والنجيلة والأصوات بتوصل، واللعبة بالعرض.

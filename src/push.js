@@ -2,6 +2,7 @@
 // Web Push for the browser path only. One row per device endpoint, sender name and nothing else:
 // real chats store ciphertext the server cannot read, so a push can never carry the message text.
 const crypto = require('crypto');
+const fcm = require('./fcm');
 
 let webpush = null;
 try { webpush = require('web-push'); } catch (e) { webpush = null; }
@@ -86,8 +87,21 @@ function mount(app, { db, requireUser, sockets, log }) {
     return db.run('DELETE FROM device_tokens WHERE token = ?', token).changes;
   }
 
-  // The app registers its FCM token after sign-in. Nothing is sent from here yet: the sending side
-  // needs the Firebase service-account key, which is not on this server.
+  // FCM: مفتاح حساب الخدمة من البيئة بس. من غيره كل حاجة بترجع offline زي الأول.
+  const fcmOn = fcm.init(log);
+  const hasTokens = (userId) => !!userId && db.get('SELECT COUNT(*) AS n FROM device_tokens WHERE user_id = ?', userId).n > 0;
+
+  // بيرن على كل أجهزة المستخدم. بيرجع {sent, dead, failed} أو {skipped}.
+  function sendCallData(userId, data, opts) {
+    if (!fcmOn || !userId) return Promise.resolve({ skipped: 'off' });
+    const rows = db.all('SELECT token FROM device_tokens WHERE user_id = ?', userId);
+    if (!rows.length) return Promise.resolve({ skipped: 'no_tokens' });
+    return fcm.send(rows.map((r) => r.token), data, opts)
+      .then((r) => { for (const t of r.dead) dropToken(t); if (r.failed.length && log) log('fcm: ' + r.failed.length + ' failed, first ' + r.failed[0].status + ' ' + r.failed[0].error); return r; })
+      .catch((e) => { if (log) log('fcm send failed ' + String((e && e.message) || e).slice(0, 140)); return { failed: true }; });
+  }
+
+  // The app registers its FCM token after sign-in; the sending side lives in sendCallData above.
   app.post('/api/push/register', requireUser, (req, res) => {
     const b = (req.body && typeof req.body === 'object') ? req.body : {};
     const token = typeof b.token === 'string' ? b.token.trim() : '';
@@ -114,7 +128,7 @@ function mount(app, { db, requireUser, sockets, log }) {
   app.get('/api/push/state', requireUser, (req, res) => {
     const n = db.get('SELECT COUNT(*) AS n FROM push_subs WHERE user_id = ?', req.me.id).n;
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ enabled, devices: n, tokens: countTokens(req.me.id) });
+    res.json({ enabled, devices: n, tokens: countTokens(req.me.id), fcm: fcmOn });
   });
 
   // The socket is the in-app path: if it delivered the message, no push is sent for it.
@@ -149,7 +163,8 @@ function mount(app, { db, requireUser, sockets, log }) {
     }
   }
 
-  return { enabled, afterMessage, dropToken };
+  return { enabled, afterMessage, dropToken, hasTokens, sendCallData, fcmOn, fcmSource: fcm.source(), lastFcm: fcm.lastSend };
 }
 
 module.exports = { mount };
+
