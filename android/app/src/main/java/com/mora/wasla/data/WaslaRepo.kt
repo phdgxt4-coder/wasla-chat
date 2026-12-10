@@ -201,6 +201,30 @@ class WaslaRepo(app: Application) {
         return WaslaCrypto.sealText(k, "{\"t\":" + JSONObject.quote(text) + "}")
     }
 
+    /**
+     * Photos and voice notes in a group are sealed with the room's own epoch key, not a per-file key the
+     * way direct messages do it, because the web client does the same and both must open each other's.
+     */
+    fun groupSealBytes(groupId: Long, epoch: Int, bytes: ByteArray): ByteArray? {
+        val raw = groupRaw[groupId]?.get(epoch) ?: return null
+        return WaslaCrypto.sealBytes(raw, bytes)
+    }
+
+    fun putMedia(name: String, plain: ByteArray) {
+        runCatching { mediaFile(name).writeBytes(plain) }
+    }
+
+    /** Decrypted bytes of a group attachment, downloaded and cached once. Null when this device has no key. */
+    suspend fun groupMediaBytes(groupId: Long, epoch: Int, file: String): ByteArray? {
+        val out = mediaFile(file)
+        if (out.exists() && out.length() > 0) return runCatching { out.readBytes() }.getOrNull()
+        val raw = groupRaw[groupId]?.get(epoch) ?: return null
+        val sealedBytes = runCatching { api.blob(file) }.getOrNull() ?: return null
+        val plain = runCatching { WaslaCrypto.openBytes(raw, sealedBytes) }.getOrNull() ?: return null
+        runCatching { out.writeBytes(plain) }
+        return plain
+    }
+
     fun groupOpen(groupId: Long, epoch: Int, box: String): String? {
         val k = groupAes[groupId]?.get(epoch) ?: return null
         return try { WaslaCrypto.field(WaslaCrypto.openText(k, box), "t") } catch (e: Exception) { null }

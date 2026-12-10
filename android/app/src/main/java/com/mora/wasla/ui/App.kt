@@ -432,61 +432,6 @@ private fun ChatScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
     val state = rememberLazyListState()
     val clipboard = LocalClipboardManager.current
     var timerMenu by remember { mutableStateOf(false) }
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var recording by remember { mutableStateOf(false) }
-    var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
-    var recStart by remember { mutableLongStateOf(0L) }
-    var recFile by remember { mutableStateOf<java.io.File?>(null) }
-
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val bytes = withContext(Dispatchers.IO) { readScaledJpeg(ctx, uri) }
-                if (bytes != null) vm.sendPhoto(bytes, "image/jpeg")
-            }
-        }
-    }
-
-    fun startRecording() {
-        val f = java.io.File(ctx.cacheDir, "voice-" + System.currentTimeMillis() + ".m4a")
-        try {
-            recorder = MediaRecorder(ctx).apply {
-                setAudioSource(MediaRecorder.AudioSource.MIC)
-                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                setAudioSamplingRate(44100)
-                setAudioEncodingBitRate(64000)
-                setOutputFile(f.absolutePath)
-                prepare()
-                start()
-            }
-            recFile = f
-            recStart = System.currentTimeMillis()
-            recording = true
-        } catch (e: Exception) {
-            recorder?.release()
-            recorder = null
-            recording = false
-        }
-    }
-
-    fun stopRecording() {
-        val r = recorder ?: return
-        recording = false
-        recorder = null
-        val dur = ((System.currentTimeMillis() - recStart) / 1000.0)
-        try { r.stop() } catch (e: Exception) { }
-        r.release()
-        val f = recFile
-        if (f != null && f.exists() && dur >= 0.5) {
-            scope.launch {
-                val bytes = withContext(Dispatchers.IO) { f.readBytes() }
-                if (bytes.isNotEmpty()) vm.sendVoice(bytes, "audio/mp4", dur)
-                f.delete()
-            }
-        }
-    }
 
     LaunchedEffect(ui.editing?.id) { ui.editing?.let { draft = it.text } }
     LaunchedEffect(ui.messages.size) {
@@ -561,12 +506,10 @@ private fun ChatScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
                         maxLines = 4,
                     )
                     Spacer(Modifier.width(4.dp))
-                    TextButton(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                        Text("\uD83D\uDCF7", fontSize = 20.sp)
-                    }
-                    TextButton(onClick = { if (recording) stopRecording() else startRecording() }) {
-                        Text(if (recording) "\u23F9" else "\uD83C\uDF99", fontSize = 20.sp)
-                    }
+                    AttachButtons(
+                        onPhoto = { bytes -> vm.sendPhoto(bytes, "image/jpeg") },
+                        onVoice = { bytes, dur -> vm.sendVoice(bytes, "audio/mp4", dur) },
+                    )
                     Button(
                         onClick = { val t = draft; draft = ""; vm.send(t) },
                         enabled = draft.isNotBlank(),
@@ -595,6 +538,80 @@ private fun ChatScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
             vm.closeSheet()
         }
     }
+}
+
+/** The camera and mic buttons the direct-message and group composers share. */
+@Composable
+private fun AttachButtons(onPhoto: (ByteArray) -> Unit, onVoice: (ByteArray, Double) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var recording by remember { mutableStateOf(false) }
+    var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var recStart by remember { mutableLongStateOf(0L) }
+    var recFile by remember { mutableStateOf<java.io.File?>(null) }
+
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val bytes = withContext(Dispatchers.IO) { readScaledJpeg(ctx, uri) }
+                if (bytes != null) onPhoto(bytes)
+            }
+        }
+    }
+
+    fun stop() {
+        val r = recorder ?: return
+        recording = false
+        recorder = null
+        val dur = ((System.currentTimeMillis() - recStart) / 1000.0)
+        try { r.stop() } catch (e: Exception) { }
+        r.release()
+        val f = recFile
+        recFile = null
+        if (f != null && f.exists() && dur >= 0.5) {
+            scope.launch {
+                val bytes = withContext(Dispatchers.IO) { f.readBytes() }
+                if (bytes.isNotEmpty()) onVoice(bytes, dur)
+                f.delete()
+            }
+        }
+    }
+
+    // Leaving the screen mid-recording gives the mic back instead of holding it.
+    DisposableEffect(Unit) {
+        onDispose {
+            try { recorder?.stop() } catch (e: Exception) { }
+            recorder?.release()
+            recorder = null
+        }
+    }
+
+    TextButton(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+        Text("\uD83D\uDCF7", fontSize = 20.sp)
+    }
+    TextButton(onClick = {
+        if (recording) { stop(); return@TextButton }
+        val f = java.io.File(ctx.cacheDir, "voice-" + System.currentTimeMillis() + ".m4a")
+        try {
+            recorder = MediaRecorder(ctx).apply {
+                setAudioSource(MediaRecorder.AudioSource.MIC)
+                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                setAudioSamplingRate(44100)
+                setAudioEncodingBitRate(64000)
+                setOutputFile(f.absolutePath)
+                prepare()
+                start()
+            }
+            recFile = f
+            recStart = System.currentTimeMillis()
+            recording = true
+        } catch (e: Exception) {
+            recorder?.release()
+            recorder = null
+            recording = false
+        }
+    }) { Text(if (recording) "\u23F9" else "\uD83C\uDF99", fontSize = 20.sp) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -674,7 +691,7 @@ private fun Bubble(m: Msg, onLong: () -> Unit) {
                         )
                     } else Text(m.text, color = WaslaText)
                 } else if (m.kind == "voice") {
-                    VoiceRow(m)
+                    VoiceRow(m.localPath, m.durSec)
                 } else {
                     Text(m.text, color = WaslaText)
                 }
@@ -731,6 +748,10 @@ private fun GroupChatScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
                     maxLines = 4,
                 )
                 Spacer(Modifier.width(8.dp))
+                AttachButtons(
+                    onPhoto = { bytes -> vm.sendGroupPhoto(bytes, "image/jpeg") },
+                    onVoice = { bytes, dur -> vm.sendGroupVoice(bytes, "audio/mp4", dur) },
+                )
                 Button(
                     onClick = { val t = draft; draft = ""; vm.sendGroup(t) },
                     enabled = draft.isNotBlank(),
@@ -786,7 +807,21 @@ private fun GroupBubble(m: com.mora.wasla.data.GroupMsg, onLong: () -> Unit) {
         ) {
             Column {
                 if (!m.mine) Text(m.from, fontSize = 11.sp, color = WaslaAccent, fontWeight = FontWeight.SemiBold)
-                Text(m.text, color = WaslaText)
+                if (m.kind == "photo" && m.localPath != null) {
+                    val bmp = remember(m.localPath) { BitmapFactory.decodeFile(m.localPath) }
+                    if (bmp != null) {
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = "صورة",
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)),
+                            contentScale = ContentScale.FillWidth,
+                        )
+                    } else Text(m.text, color = WaslaText)
+                } else if (m.kind == "voice" && m.localPath != null) {
+                    VoiceRow(m.localPath, 0.0)
+                } else {
+                    Text(m.text, color = WaslaText)
+                }
                 if (m.reactions.isNotEmpty()) {
                     Spacer(Modifier.height(3.dp))
                     Text(
@@ -810,10 +845,10 @@ private fun GroupBubble(m: com.mora.wasla.data.GroupMsg, onLong: () -> Unit) {
 
 /** A voice note: plays the decrypted local file, shows its length, and releases the player on leave. */
 @Composable
-private fun VoiceRow(m: Msg) {
+private fun VoiceRow(path: String?, durSec: Double) {
     var playing by remember { mutableStateOf(false) }
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
-    DisposableEffect(m.localPath) {
+    DisposableEffect(path) {
         onDispose { player?.release(); player = null }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -823,10 +858,10 @@ private fun VoiceRow(m: Msg) {
                 player = null
                 playing = false
             } else {
-                val path = m.localPath ?: return@TextButton
+                val p = path ?: return@TextButton
                 try {
                     player = MediaPlayer().apply {
-                        setDataSource(path)
+                        setDataSource(p)
                         prepare()
                         start()
                         setOnCompletionListener { playing = false }
@@ -838,7 +873,7 @@ private fun VoiceRow(m: Msg) {
             }
         }) { Text(if (playing) "\u23F8" else "\u25B6", fontSize = 18.sp) }
         Text(
-            "رسالة صوتية" + if (m.durSec > 0) " · " + m.durSec.toInt() + " ث" else "",
+            "رسالة صوتية" + if (durSec > 0) " · " + durSec.toInt() + " ث" else "",
             color = WaslaText,
         )
     }

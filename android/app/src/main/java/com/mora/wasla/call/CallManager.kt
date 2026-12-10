@@ -54,6 +54,8 @@ class CallManager(private val ctx: Context, private val send: (JSONObject) -> Bo
             listOf(
                 PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer(),
                 PeerConnection.IceServer.builder("stun:stun1.l.google.com:19302").createIceServer(),
+                // Cloudflare's STUN is free, unlimited and needs no account; one more chance at a direct path.
+                PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer(),
             )
         ).apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN }
 

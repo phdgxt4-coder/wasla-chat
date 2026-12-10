@@ -100,12 +100,15 @@ class Api(private val http: Transport) {
         return http.call("GET", q.toString()).optJSONArray("messages") ?: JSONArray()
     }
 
-    suspend fun sendGroup(id: Long, sealed: String, epoch: Int, cid: String): JSONObject =
-        http.call("POST", "/api/groups/" + id + "/messages", JSONObject()
+    suspend fun sendGroup(id: Long, sealed: String, epoch: Int, cid: String, kind: String = "text", file: String? = null): JSONObject {
+        val body = JSONObject()
             .put("text", sealed)
             .put("epoch", epoch)
             .put("cid", cid)
-        )
+        if (kind != "text") body.put("kind", kind)
+        if (file != null) body.put("file", file)
+        return http.call("POST", "/api/groups/" + id + "/messages", body)
+    }
 
     suspend fun putGroupKeys(id: Long, epoch: Int, keys: JSONObject): JSONObject =
         http.call("POST", "/api/groups/" + id + "/keys", JSONObject().put("epoch", epoch).put("keys", keys))

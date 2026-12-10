@@ -539,14 +539,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         loadGroupsNow()
     }
 
-    private fun toGroupMsg(m: JSONObject, gid: Long): GroupMsg {
+    private suspend fun toGroupMsg(m: JSONObject, gid: Long): GroupMsg {
         val deleted = m.optBoolean("deleted")
         val epoch = m.optInt("epoch")
         val kind = m.optString("kind", "text")
         val text = when {
             deleted -> "اتمسحت"
+            kind == "photo" -> "صورة"
+            kind == "voice" -> "رسالة صوتية"
             kind != "text" -> "مرفق"
             else -> repo.groupOpen(gid, epoch, m.optString("text")) ?: "الرسالة دي مش مفتوحة على الجهاز ده"
+        }
+        var file: String? = null
+        var localPath: String? = null
+        if (!deleted && (kind == "photo" || kind == "voice")) {
+            val media = m.optString("media")
+            if (media.isNotEmpty()) {
+                val name = media.substringAfterLast('/')
+                file = name
+                if (repo.groupMediaBytes(gid, epoch, name) != null) localPath = repo.mediaFile(name).absolutePath
+            }
         }
         return GroupMsg(
             id = m.optLong("id"),
@@ -558,6 +570,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             epoch = epoch,
             deleted = deleted,
             reactions = if (deleted) emptyList() else parseReactions(m.optJSONArray("reactions")),
+            kind = kind,
+            file = file,
+            localPath = localPath,
         )
     }
 
@@ -663,6 +678,56 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 _ui.update { s ->
                     s.copy(groupMessages = s.groupMessages.map { if (it.cid == cid) it.copy(pending = false) else it })
+                }
+            } catch (e: Exception) {
+                markGroupFailed(cid)
+            }
+        }
+    }
+
+    /** A photo in a group: sealed with the room key, uploaded as opaque bytes, then a message that points at them. */
+    fun sendGroupPhoto(bytes: ByteArray, mime: String) = sendGroupMedia(bytes, "photo")
+
+    /** A voice note in a group, same path as a photo. */
+    fun sendGroupVoice(bytes: ByteArray, mime: String, durSec: Double) = sendGroupMedia(bytes, "voice")
+
+    private fun sendGroupMedia(bytes: ByteArray, kind: String) {
+        val gid = _ui.value.groupId ?: return
+        if (bytes.isEmpty()) return
+        val cid = (if (kind == "photo") "gp" else "gv") + System.currentTimeMillis()
+        val label = if (kind == "photo") "صورة" else "رسالة صوتية"
+        _ui.update {
+            it.copy(
+                groupMessages = it.groupMessages + GroupMsg(
+                    0, cid, true, repo.displayName, label, System.currentTimeMillis(), it.groupEpoch,
+                    pending = true, kind = kind,
+                ),
+            )
+        }
+        viewModelScope.launch {
+            try {
+                var ep = _ui.value.groupEpoch
+                var sealed = repo.groupSealBytes(gid, ep, bytes)
+                if (sealed == null) {
+                    val d = runCatching { repo.api.group(gid) }.getOrNull()
+                    if (d != null) {
+                        repo.storeGroupKeys(gid, d.optJSONArray("keys"))
+                        ensureGroupKeys(d)
+                        ep = d.optInt("epoch")
+                        sealed = repo.groupSealBytes(gid, ep, bytes)
+                        _ui.update { s -> s.copy(groupEpoch = ep) }
+                    }
+                }
+                if (sealed == null) { markGroupFailed(cid); return@launch }
+                val name = repo.api.uploadVoice(sealed)
+                val marker = repo.groupSeal(gid, ep, "")
+                if (marker == null) { markGroupFailed(cid); return@launch }
+                repo.api.sendGroup(gid, marker, ep, cid, kind = kind, file = name)
+                repo.putMedia(name, bytes)
+                _ui.update { s ->
+                    s.copy(groupMessages = s.groupMessages.map {
+                        if (it.cid == cid) it.copy(pending = false, file = name, localPath = repo.mediaFile(name).absolutePath) else it
+                    })
                 }
             } catch (e: Exception) {
                 markGroupFailed(cid)
