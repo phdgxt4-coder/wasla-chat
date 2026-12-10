@@ -185,6 +185,16 @@ async function main() {
   await fetch(BASE + '/api/me/name', { method: 'POST', headers: { Cookie: A, 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'سلمى' }) });
   await fetch(BASE + '/api/me/name', { method: 'POST', headers: { Cookie: B, 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'كريم نبيل' }) });
   for (const [me, other] of [[A, 'karim_n'], [B, 'salma_k']]) await fetch(BASE + '/api/contacts', { method: 'POST', headers: { Cookie: me, 'Content-Type': 'application/json' }, body: JSON.stringify({ username: other }) });
+  const J = (ck, m, u, b) => fetch(BASE + u, { method: m, headers: { Cookie: ck, 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined });
+  const { readFileSync } = await import('node:fs');
+  const jpg = readFileSync(join(ROOT, 'public/assets/wasla-cafe.jpg'));
+  await J(B, 'PATCH', '/api/me/profile', { name: 'كريم نبيل', bio: 'مهندس في أسيوط، بحب القهوة والتصوير' });
+  await fetch(BASE + '/api/me/cover', { method: 'POST', headers: { Cookie: B, 'Content-Type': 'image/jpeg' }, body: jpg });
+  await fetch(BASE + '/api/posts/photo?caption=' + encodeURIComponent('قعدة الكافيه النهارده'), { method: 'POST', headers: { Cookie: B, 'Content-Type': 'image/jpeg' }, body: jpg });
+  await J(B, 'POST', '/api/posts', { body: 'حد عنده ترشيح لكتاب حلو عن التصوير؟' });
+  await J(B, 'POST', '/api/posts', { body: 'أول يوم في الشغل الجديد، الحمد لله' });
+  await J(A, 'POST', '/api/follow/karim_n');
+  await J(A, 'PATCH', '/api/me/profile', { name: 'سلمى', bio: 'طالبة صيدلة' });
   const browserWs = await startChrome();
   const ta = await openAppOnChat(browserWs, A, 'karim_n', 'A', 'karim');
   const tb = await openAppOnChat(browserWs, B, 'salma_k', 'B', 'salma');
@@ -229,6 +239,16 @@ async function main() {
       await ta.evaluate("window.WaslaGroups.openGroup(" + JSON.stringify(gid) + "); true");
       await waitFor(ta, "document.querySelectorAll('#grpMsgs .row').length >= 4", 10000); await sleep(800);
       await ta.shot('group-' + th + '-' + w);
+    }
+  }
+  for (const th of THEMES) {
+    for (const w of WIDTHS) {
+      await setView(ta, w); await reopen(ta, th);
+      await ta.evaluate("try{window.WaslaGroups.closeGroup()}catch(e){}; window.WaslaApp.showTab('me'); true"); await sleep(1200);
+      await ta.shot('me-' + th + '-' + w);
+      await ta.evaluate("window.WaslaApp.openProfile('karim_n'); true");
+      await waitFor(ta, "!document.querySelector('#profScreen').classList.contains('hidden')", 8000); await sleep(1500);
+      await ta.shot('prof-' + th + '-' + w);
     }
   }
   ok(ta.exceptions.length === 0, 'مفيش أخطاء: ' + ta.exceptions.slice(0, 3).join(' | '));
