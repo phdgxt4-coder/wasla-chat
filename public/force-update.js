@@ -10,6 +10,9 @@
   if (!m) return;
   var installed = m[1] + '.' + m[2];
   var SEEN = 'wasla:newver:' + installed;
+  // من 1.7 وطالع التطبيق نفسه بيسأل "تحديث الآن / بعدين" جواه، فشريط الويب بيبقى تنبيه مكرر —
+  // بنسيبه للتثبيتات القديمة (1.2–1.6) اللي ملهاش برومبت أصلي.
+  var NATIVE_PROMPT_FROM = '1.7';
   try { if (sessionStorage.getItem(SEEN) === '1') return; } catch (e) { /* التخزين مقفول */ }
 
   function parts(v) {
@@ -23,6 +26,8 @@
     }
     return false;
   }
+  if (!older(installed, NATIVE_PROMPT_FROM)) return;
+
   function clean(v) {
     var s = String(v || '');
     return /^\d{1,4}(\.\d{1,4}){0,2}$/.test(s) ? s : '';

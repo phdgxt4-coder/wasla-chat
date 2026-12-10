@@ -146,8 +146,10 @@ async function openTab(browserWs, cookie, url, label, size, ua, blocked) {
 
 
 
-const UA_OLD = 'Mozilla/5.0 (Linux; Android 12; SM-A125F) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0 Mobile Safari/537.36 WaslaAndroid/1.0';
+const UA_OLD = 'Mozilla/5.0 (Linux; Android 12; SM-A125F) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0 Mobile Safari/537.36 WaslaAndroid/1.6';
 const UA_NEW = 'Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/126.0 Mobile Safari/537.36 WaslaAndroid/9.9';
+const UA_17 = 'Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/126.0 Mobile Safari/537.36 WaslaAndroid/1.7';
+const UA_18 = 'Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/126.0 Mobile Safari/537.36 WaslaAndroid/1.8';
 const UA_DESKTOP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
 
 async function run() {
@@ -155,7 +157,7 @@ async function run() {
   const latest = JSON.parse(readFileSync(join(ROOT, 'apk', 'version.json'), 'utf8')).versionName;
   const browserWs = await startChrome();
 
-  // ١) تطبيق قديم (1.0) أقل من آخر نسخة: شريط فوق، مش قفل
+  // ١) تطبيق قديم (1.6) أقل من آخر نسخة (1.7): شريط فوق، مش قفل
   const cookie = await signup('fu' + Math.random().toString(36).slice(2, 7));
   const A = await openTab(browserWs, cookie, BASE + '/', 'A', null, UA_OLD);
   if (await waitFor(A, "!document.querySelector('#unlock').classList.contains('hidden')", 8000)) {
@@ -196,10 +198,18 @@ async function run() {
   await sleep(2500);
   ok(await A.evaluate("!document.getElementById('newVerBar')"), 'الشريط فضل مقفول بعد إعادة التحميل في نفس الجلسة');
 
-  // ٢) تطبيق أحدث من آخر نسخة منشورة: مفيش قفل
-  const B = await openTab(browserWs, null, BASE + '/', 'B', null, UA_NEW);
-  await sleep(3000);
-  ok(await B.evaluate("!document.getElementById('forceUpdate')"), 'التطبيق الحديث مش بيتقفل');
+  // ٢) تطبيق 1.7 أو أحدث: التطبيق نفسه بيسأل عن التحديث، فمفيش شريط ويب
+  const B = await openTab(browserWs, null, BASE + '/', 'B', null, UA_17);
+  await sleep(3500);
+  ok(await B.evaluate("!document.getElementById('newVerBar')"), 'تطبيق 1.7 مش بيشوف شريط الويب (عنده برومبت أصلي)');
+  ok(await B.evaluate("!document.getElementById('forceUpdate')"), 'ومفيش قفل خالص');
+  const B2 = await openTab(browserWs, null, BASE + '/', 'B2', null, UA_18);
+  await sleep(3500);
+  ok(await B2.evaluate("!document.getElementById('newVerBar')"), 'تطبيق 1.8 كمان مش بيشوف شريط الويب');
+  const B3 = await openTab(browserWs, null, BASE + '/', 'B3', null, UA_NEW);
+  await sleep(3500);
+  ok(await B3.evaluate("!document.getElementById('newVerBar')"), 'التطبيق الأحدث من آخر نسخة مفيش شريط');
+  ok(await B3.evaluate("!document.getElementById('forceUpdate')"), 'التطبيق الحديث مش بيتقفل');
 
   // ٣) متصفح عادي: مفيش أي حاجة
   const C = await openTab(browserWs, null, BASE + '/', 'C', null, UA_DESKTOP);
@@ -212,7 +222,7 @@ async function run() {
   await sleep(3500);
   ok(await D.evaluate("!document.getElementById('forceUpdate')"), 'لو /app/version.json مش جاي، التطبيق بيفتح عادي');
 
-  const all = [...A.exceptions, ...B.exceptions, ...C.exceptions, ...D.exceptions];
+  const all = [...A.exceptions, ...B.exceptions, ...B2.exceptions, ...B3.exceptions, ...C.exceptions, ...D.exceptions];
   // خطأ intro.js في التلاشي موجود قبل البوابة دي (بيدور على عنصر الشاشة الافتتاحية بعد ما التطبيق
   // بيعيد بناء الصفحة) — بنفصله عشان منخلطش عيب قديم بعيب في البوابة، وبنسجّله في التقرير.
   const known = /favicon|ResizeObserver|play\(\)|Autoplay|intro\.js/i;
