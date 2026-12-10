@@ -15,7 +15,13 @@
   .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:14px;border:1px solid rgba(231,199,102,.45);background:linear-gradient(180deg,#f0d789,#b8942f);color:#20180a;font-weight:800;font-size:14px;padding:10px 14px;text-decoration:none;white-space:nowrap}
   .btn.ghost{background:rgba(255,255,255,.06);color:#f3e7c8;border-color:rgba(255,255,255,.18);font-weight:700}
   main{flex:1;display:flex;flex-direction:column;min-height:0;padding:10px 12px 12px;gap:10px}
-  .frameWrap{position:relative;flex:1;min-height:260px;border-radius:16px;overflow:hidden;border:1px solid rgba(231,199,102,.22);background:#070d14}
+  .card{background:linear-gradient(180deg,#141c28,#0b1119);border:1px solid rgba(231,199,102,.28);border-radius:18px;padding:18px 16px;display:flex;flex-direction:column;gap:12px}
+  .card h2{margin:0;font-size:17px}
+  .btn.big{font-size:16px;padding:14px 18px;border-radius:16px}
+  .btn.small{font-size:12.5px;padding:8px 12px;font-weight:700;opacity:.9}
+  .hidden{display:none!important}
+  .frameWrap{position:relative;flex:1;min-height:240px;border-radius:16px;overflow:hidden;border:1px solid rgba(231,199,102,.22);background:#070d14}
+  .frameNote{position:absolute;left:8px;right:8px;bottom:8px;background:rgba(6,12,18,.86);border-radius:10px;padding:8px 10px;font-size:12px;color:#cfd9e4}
   iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#070d14}
   .bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   .note{margin:0;color:#9fb0c2;font-size:12.5px;line-height:1.55}
@@ -28,17 +34,27 @@
   <a class="btn" id="newTab" href="https://ome.tv/" target="_blank" rel="noopener noreferrer">افتح في تاب جديد</a>
 </header>
 <main>
-  <div class="frameWrap">
-    <iframe id="omtv" src="https://ome.tv/"
+  <section class="card" id="card">
+    <h2>اتكلم مع ناس بكاميرا وميك</h2>
+    <p class="note">ome.tv مش بتقبل تتحمّل جوّه صفحة تانية — لما بنحطّها في فريم المتصفح بيرجّع صفحة فاضية. فالأسهل إنك تفتحها في تاب لوحدها، وترجع لوصلة بعد ما تخلص.</p>
+    <a class="btn big" href="https://ome.tv/" target="_blank" rel="noopener noreferrer">افتح ome.tv في تاب جديد</a>
+    <button class="btn ghost small" id="tryEmbed" type="button">جرّب تعرضها هنا (غالبًا هتطلع فاضية)</button>
+  </section>
+  <div class="frameWrap hidden" id="wrap">
+    <iframe id="omtv" title="ome.tv"
       allow="camera; microphone; fullscreen; display-capture; autoplay; encrypted-media; clipboard-write"
       allowfullscreen
-      referrerpolicy="no-referrer-when-downgrade"
-      title="ome.tv"></iframe>
-  </div>
-  <div class="bar">
-    <a class="btn" href="https://ome.tv/" target="_blank" rel="noopener noreferrer">افتح في تاب جديد</a>
-    <p class="note">لو الكاميرا أو الميك مشتغلوش جوّه وصلة، افتحه في تاب جديد — المتصفح أحيانًا بيمنع الكاميرا جوّه الفريمات.</p>
+      referrerpolicy="no-referrer-when-downgrade"></iframe>
+    <div class="frameNote">لو الفريم فاضي زي المتوقع: اضغط «افتح ome.tv في تاب جديد» فوق.</div>
   </div>
 </main>
+<script>
+  document.getElementById('tryEmbed').addEventListener('click', function () {
+    var w = document.getElementById('wrap'), f = document.getElementById('omtv');
+    if (!f.src) f.src = 'https://ome.tv/';
+    w.classList.remove('hidden');
+    this.classList.add('hidden');
+  });
+</script>
 </body>
 </html>
