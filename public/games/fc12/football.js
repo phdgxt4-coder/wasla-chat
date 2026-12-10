@@ -5,8 +5,8 @@
   if (window.WaslaFootball) return;
   // نص اللعبة بيتبع لغة التطبيق نفسها (عربي افتراضي، وإنجليزي لو الشخص غيّرها).
   const TXT = {
-    ar: { you: 'أنت', cpu: 'الكمبيوتر', goal: 'هدف!', conceded: 'جول عليك', over: 'انتهت المباراة', again: 'العب تاني', shoot: 'شوط', back: 'رجوع', draw: 'تعادل', win: 'كسبت!', lose: 'خسرت', noGL: 'المتصفح ده مش بيدعم WebGL، جرّب متصفح تاني.', hint: 'حرّك بالعصا وشوط بالزرار — أول واحد يجيب جول يكسب النقطة' },
-    en: { you: 'You', cpu: 'CPU', goal: 'GOAL!', conceded: 'They scored', over: 'Full time', again: 'Play again', shoot: 'Shoot', back: 'Back', draw: 'Draw', win: 'You win!', lose: 'You lost', noGL: 'This browser has no WebGL. Try another browser.', hint: 'Drag the stick to move, tap Shoot to kick — first goal wins the point' },
+    ar: { you: 'أنت', cpu: 'الكمبيوتر', goal: 'هدف!', conceded: 'جول عليك', over: 'انتهت المباراة', again: 'العب تاني', shoot: 'شوط', back: 'رجوع', draw: 'تعادل', win: 'كسبت!', lose: 'خسرت', noGL: 'المتصفح ده مش بيدعم WebGL، جرّب متصفح تاني.', hint: 'حرّك بالعصا وشوط بالزرار — أول واحد يجيب جول يكسب النقطة', turn: 'قلّب الموبايل بالعرض' },
+    en: { you: 'You', cpu: 'CPU', goal: 'GOAL!', conceded: 'They scored', over: 'Full time', again: 'Play again', shoot: 'Shoot', back: 'Back', draw: 'Draw', win: 'You win!', lose: 'You lost', noGL: 'This browser has no WebGL. Try another browser.', hint: 'Drag the stick to move, tap Shoot to kick — first goal wins the point', turn: 'Turn the phone sideways' },
   };
   let T = TXT.ar;
   function syncLang() {
@@ -537,6 +537,9 @@
     + '.fb-shoot:active{transform:scale(.97)}'
     + '.fb-hint{position:absolute;z-index:2;left:0;right:0;top:calc(58px + env(safe-area-inset-top));text-align:center;color:#9fb0c2;font-size:12px;pointer-events:none;padding:0 14px}'
     + '#fbStage{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);transform-origin:center center;overflow:hidden}'
+    + '.fb-turn{position:absolute;z-index:5;left:50%;top:calc(56px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(8,14,22,.88);border:1px solid rgba(231,199,102,.45);color:#f3e7c8;font-size:13px;font-weight:700;padding:8px 14px;border-radius:12px;pointer-events:none;white-space:nowrap}'
+    + '.fb-turn.hidden{display:none}'
+    + '.fb-hint.hidden{display:none}'
     + '.fb-stage.short .fb-joy{width:96px;height:96px}.fb-stage.short .fb-joy i{width:44px;height:44px}'
     + '.fb-stage.short .fb-shoot{width:78px;height:78px;font-size:15px}'
     + '.fb-stage.short .fb-foot{padding:0 14px calc(10px + env(safe-area-inset-bottom))}'
@@ -561,6 +564,7 @@
       + '<div class="fb-hud"><button class="fb-back" type="button" aria-label="' + T.back + '">→</button>'
       + '<div class="fb-score"><span>' + T.you + ' <b id="fbYou">0</b></span><span style="opacity:.5">-</span><span class="ai"><b id="fbAI">0</b> ' + T.cpu + '</span></div>'
       + '<div class="fb-time" id="fbTime">2:00</div></div>'
+      + '<div class="fb-turn hidden" id="fbTurn">' + T.turn + '</div>'
       + '<div class="fb-flash" id="fbFlash"></div>'
       + '<div class="fb-hint">' + T.hint + '</div>'
       + '<div class="fb-foot"><div class="fb-joy" id="fbJoy"><i id="fbKnob"></i></div><button class="fb-shoot" id="fbShoot" type="button">' + T.shoot + '</button></div>'
@@ -815,19 +819,11 @@
     stage.style.height = h + 'px';
     stage.style.transform = 'translate(-50%,-50%)' + (portrait ? ' rotate(90deg)' : '');
     stage.classList.toggle('short', h < 470);
-  }
-  function lockLandscape() {
-    try {
-      if (window.innerHeight > window.innerWidth && el && el.requestFullscreen) {
-        const pr = el.requestFullscreen();
-        if (pr && pr.catch) pr.catch(() => {});
-      }
-    } catch (e) { /* ignore */ }
-    try { if (screen.orientation && screen.orientation.lock) { const pr = screen.orientation.lock('landscape'); if (pr && pr.catch) pr.catch(() => {}); } } catch (e) { /* ignore */ }
-  }
-  function unlockLandscape() {
-    try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) { /* ignore */ }
-    try { if (document.fullscreenElement && document.exitFullscreen) { const pr = document.exitFullscreen(); if (pr && pr.catch) pr.catch(() => {}); } } catch (e) { /* ignore */ }
+    const turn = el.querySelector('#fbTurn');
+    if (turn) turn.classList.toggle('hidden', !portrait);
+    // وهو واقف بنقول له يقلّب بس، ومش بنكدّس سطرين فوق بعض
+    const tip = el.querySelector('.fb-hint');
+    if (tip) tip.classList.toggle('hidden', portrait);
   }
   function onVis() {
     if (!mounted) return;
@@ -844,7 +840,6 @@
     layoutStage();
     window.addEventListener('resize', layoutStage);
     window.addEventListener('orientationchange', layoutStage);
-    lockLandscape();
     try { initGL(el.querySelector('#fbCanvas')); }
     catch (e) {
       el.querySelector('#fbCanvas').outerHTML = '<div class="fb-hint" style="top:45%">' + T.noGL + '</div>';
@@ -872,7 +867,6 @@
     document.removeEventListener('visibilitychange', onVis);
     window.removeEventListener('resize', layoutStage);
     window.removeEventListener('orientationchange', layoutStage);
-    unlockLandscape();
     if (el && el.parentNode) el.parentNode.removeChild(el);
     el = null; gl = null; mounted = false; st = null;
   }
