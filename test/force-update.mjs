@@ -160,24 +160,40 @@ async function run() {
   // ١) تطبيق قديم (1.6) أقل من آخر نسخة (1.7): شريط فوق، مش قفل
   const cookie = await signup('fu' + Math.random().toString(36).slice(2, 7));
   const A = await openTab(browserWs, cookie, BASE + '/', 'A', null, UA_OLD);
-  if (await waitFor(A, "!document.querySelector('#unlock').classList.contains('hidden')", 8000)) {
+  // فتح شاشة التطبيق نفسها. لو الجهاز مشغول الفتح ممكن يتأخر، فبنحاول تاني بدل ما القياس يطلع null ويفشل غلط.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const locked = await A.evaluate("!!document.querySelector('#unlock') && !document.querySelector('#unlock').classList.contains('hidden')");
+    if (!locked) break;
     await A.evaluate("document.querySelector('#unlockPass').value = " + JSON.stringify(PASS) + "; document.querySelector('#unlockGo').click()");
-    await waitFor(A, "document.querySelector('#unlock').classList.contains('hidden')", 20000);
+    if (await waitFor(A, "document.querySelector('#unlock').classList.contains('hidden')", 25000)) break;
+    await sleep(1500);
   }
+  assert.ok(await waitFor(A, "!!document.querySelector('#app') && document.querySelector('#app').getBoundingClientRect().height > 0", 25000), 'شاشة التطبيق فتحت');
   assert.ok(await waitFor(A, "!!document.getElementById('newVerBar')", 12000), 'شريط النسخة الجديدة ظهر للتطبيق القديم');
   const txt = await A.evaluate("document.getElementById('newVerBar').innerText");
   ok(txt.includes('فيه نسخة جديدة من وصلة') && txt.includes('تحديث'), 'نص الشريط زي المطلوب: ' + JSON.stringify(txt.slice(0, 60)));
   ok(await A.evaluate("document.querySelector('#newVerBar a').getAttribute('href') === '/app/wasla.apk'"), 'الشريط بينزّل /app/wasla.apk');
   ok(await A.evaluate("!document.getElementById('forceUpdate')"), 'مفيش أي شاشة قفل خالص');
-  const geo = JSON.parse(await A.evaluate(`(()=>{const b=document.getElementById('newVerBar').getBoundingClientRect();
-    const tb=document.querySelector('#app > .topbar');const bar=document.querySelector('.tabbar');
-    const tbr=tb?tb.getBoundingClientRect():null;const brr=bar?bar.getBoundingClientRect():null;
-    return JSON.stringify({top:Math.round(b.top),h:Math.round(b.height),w:Math.round(b.width),vw:innerWidth,
-      topbarTop:tbr?Math.round(tbr.top):null,tabBottom:brr?Math.round(brr.bottom):null,vh:innerHeight,
-      z:getComputedStyle(document.getElementById('newVerBar')).zIndex,
-      pos:getComputedStyle(document.getElementById('newVerBar')).position});})()`));
+  // القياس بيتكرر لحد ما الصفحة تستقر (الخطوط والأنيميشن بيفرقوا بكسلات في أول ثانية)
+  let geo = null;
+  for (let i = 0; i < 12; i++) {
+    geo = JSON.parse(await A.evaluate(`(()=>{const b=document.getElementById('newVerBar').getBoundingClientRect();
+      const vis=e=>{const r=e.getBoundingClientRect();const cs=getComputedStyle(e);
+        return r.height>0&&r.width>0&&cs.display!=='none'&&cs.visibility!=='hidden'&&Number(cs.opacity||1)>0;};
+      const cand=[...document.querySelectorAll('#app > *, #app .screen')].filter(vis);
+      const tb=document.querySelector('#app > .topbar');const bar=document.querySelector('.tabbar');
+      const tbr=tb?tb.getBoundingClientRect():null;const brr=bar?bar.getBoundingClientRect():null;
+      const tops=cand.map(e=>Math.round(e.getBoundingClientRect().top));
+      return JSON.stringify({top:Math.round(b.top),h:Math.round(b.height),w:Math.round(b.width),vw:innerWidth,
+        topbarTop:tbr&&tbr.height>0?Math.round(tbr.top):null,contentTop:tops.length?Math.min(...tops):null,
+        tabBottom:brr?Math.round(brr.bottom):null,vh:innerHeight,
+        z:getComputedStyle(document.getElementById('newVerBar')).zIndex,
+        pos:getComputedStyle(document.getElementById('newVerBar')).position});})()`));
+    if (geo.contentTop !== null && geo.contentTop >= geo.h - 1) break;
+    await sleep(500);
+  }
   ok(geo.pos === 'fixed' && geo.top === 0 && geo.h > 0 && geo.w === geo.vw, 'الشريط فوق بعرض الشاشة: ' + JSON.stringify(geo));
-  ok(geo.topbarTop !== null && geo.topbarTop >= geo.h - 1, 'الشريط مش مغطّي التوب بار: ' + JSON.stringify(geo));
+  ok(geo.contentTop !== null && geo.contentTop >= geo.h - 1, 'الشريط مش مغطّي التوب بار ولا أي محتوى: ' + JSON.stringify(geo));
   ok(geo.tabBottom !== null && geo.tabBottom <= geo.vh + 1, 'التاب بار كله ظاهر ومش متغطي: ' + JSON.stringify(geo));
   const stack = JSON.parse(await A.evaluate(`(()=>{document.getElementById('callPick').classList.remove('hidden');
     const z=getComputedStyle(document.getElementById('callPick')).zIndex;
