@@ -1,0 +1,3844 @@
+'use strict';
+// وصلة: HTTP API + WebSocket chat server. Serves the client from ./public.
+const http = require('http');
+const net = require('net');
+const fs = require('fs');
+const zlib = require('zlib');
+const path = require('path');
+const { titleOf: TITLE_OF } = require('./src/titles');
+const videoHosts = require('./src/video-hosts');
+const cloudinaryHost = require('./src/video-hosts/cloudinary');
+const crypto = require('crypto');
+const express = require('express');
+const { WebSocketServer, WebSocket } = require('ws');
+const fc12 = require('./src/fc12-rooms.js');
+const { openDatabase } = require('./src/db');
+const { hashPassword, verifyPassword, newToken, tokenHash, makeLimiter } = require('./src/auth');
+const videoFormat = require('./src/video-format');
+const { cleanUsername, validUsername, validPassword, cleanName, cleanText, cleanBody, cleanCode, cleanEmail, cleanCipher, cleanCipherAlbum, cleanKeyJson } = require('./src/validate');
+const uploads = require('./src/uploads');
+const mail = require('./src/mail');
+const accounts = require('./src/accounts');
+const postTags = require('./src/tags');
+const { botAnswer } = require('./src/bot');
+
+// ---------- config (see .env.example) ----------
+const PORT = Number(process.env.PORT) || 3000;
+// Hosts like "[::]" (brackets included) are accepted; anything that is not a bare IP falls back to Node's default.
+const HOST_IP = (process.env.HOST || '').trim().replace(/^\[(.*)\]$/, '$1');
+const HOST = net.isIP(HOST_IP) ? HOST_IP : '';
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+// Photos live here (gitignored). Free hosts may wipe local disks: see README for a persistent disk.
+const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, 'uploads');
+const SESSION_DAYS = Math.min(30, Math.max(1, Number(process.env.SESSION_DAYS) || 30));
+const SESSION_MS = SESSION_DAYS * 86400000;
+const IS_PROD = process.env.NODE_ENV === 'production';
+const COOKIE_SECURE = process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === '1' : IS_PROD;
+const BOT_ENABLED = process.env.BOT_ENABLED !== '0';
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+const COOKIE = 'wasla_sid';
+const BOT_USER = 'wasla_bot';
+const BOT_NAME = 'بوت وصلة';
+const RESERVED = new Set([BOT_USER, 'admin', 'system']);
+// Only this account can publish tracks to the shared Wasla music library.
+// Set MUSIC_ADMIN_USERNAME on Railway to the owner's account username.
+const MUSIC_ADMIN_USERNAME = cleanUsername(process.env.MUSIC_ADMIN_USERNAME || 'admin');
+
+// مين مسموح له ينشر لينك تيك توك في الاستكشاف: حسابين المالك بس.
+// التحقق هنا على السيرفر، وإخفاء الزرار في الواجهة مش الحماية.
+const TIKTOK_LINK_USERS = new Set(String(process.env.TIKTOK_LINK_USERS || 'phdgxt4,phdgxt')
+  .split(',').map(s => String(s || '').trim().toLowerCase().replace(/^@/, '')).filter(Boolean));
+const canTiktokLink = u => !!u && TIKTOK_LINK_USERS.has(String(u).toLowerCase());
+
+const db = openDatabase(path.join(DATA_DIR, 'wasla.db'));
+videoHosts.init(db); // حسابات كلاوديناري: بتتقرا من البيئة وبتتضاف لوحدها
+// Accounts that existed before this release start their inactivity clock now.
+accounts.backfillActivity(db, Date.now());
+const log = (...a) => console.log(new Date().toISOString(), ...a);
+const BOOT_AT = new Date().toISOString();
+
+// Expired sessions are dropped at boot.
+db.run('DELETE FROM sessions WHERE expires_at < ?', Date.now());
+
+// الوسوم: المنشورات القديمة اللي فيها # بتتسجل في جدول الوسوم مرة واحدة بعد التحديث.
+const tagsBackfilled = postTags.backfillTags(db);
+if (tagsBackfilled) log('tags: backfilled ' + tagsBackfilled + ' hashtags from older posts');
+
+// Backfill old photo layout metadata, without changing the original uploads.
+const photoDimensions = require('./src/photo-dimensions').backfillPhotoDimensions(db, UPLOAD_DIR);
+if (photoDimensions.scanned) log('photo dimensions:', JSON.stringify(photoDimensions));
+
+// ---------- rate limits ----------
+const loginByUser = makeLimiter({ limit: 5, windowMs: 15 * 60 * 1000 });
+const loginByIp = makeLimiter({ limit: 40, windowMs: 15 * 60 * 1000 });
+const signupByIp = makeLimiter({ limit: 20, windowMs: 60 * 60 * 1000 });
+const codeByUser = makeLimiter({ limit: 5, windowMs: 15 * 60 * 1000 });   // code requests per member
+const codeTryByUser = makeLimiter({ limit: 5, windowMs: 10 * 60 * 1000 }); // wrong code tries
+const resetByIp = makeLimiter({ limit: 10, windowMs: 60 * 60 * 1000 });
+const linkByIp = makeLimiter({ limit: 10, windowMs: 60 * 60 * 1000 });   // email-link code sends per IP
+const confirmByIp = makeLimiter({ limit: 20, windowMs: 15 * 60 * 1000 }); // reset-code confirm attempts per IP
+const reportByUser = makeLimiter({ limit: 5, windowMs: 60 * 60 * 1000 }); // reports per account
+const reportByIp = makeLimiter({ limit: 25, windowMs: 60 * 60 * 1000 }); // reports per IP
+const deleteByUser = makeLimiter({ limit: 5, windowMs: 15 * 60 * 1000 }); // account delete password tries
+const postByUser = makeLimiter({ limit: 20, windowMs: 10 * 60 * 1000 });
+const uploadByUser = makeLimiter({ limit: 30, windowMs: 60 * 60 * 1000 });
+// حساب الاستيراد بس هو اللي بياخد حدود أعلى، بمتغيرات بيئة، وبيرجع زي ما كان لما تتشال.
+const IMPORT_ACCOUNT = String(process.env.IMPORT_ACCOUNT || '').trim().toLowerCase();
+const importPostLimit = makeLimiter({ limit: Math.max(1, Number(process.env.IMPORT_POST_LIMIT || 20)), windowMs: 10 * 60 * 1000 });
+const importUploadLimit = makeLimiter({ limit: Math.max(1, Number(process.env.IMPORT_UPLOAD_LIMIT || 30)), windowMs: 60 * 60 * 1000 });
+const isImportAccount = (me) => !!IMPORT_ACCOUNT && String((me && me.username) || '').toLowerCase() === IMPORT_ACCOUNT;
+const postLimiterFor = (me) => (isImportAccount(me) ? importPostLimit : postByUser);
+const uploadLimiterFor = (me) => (isImportAccount(me) ? importUploadLimit : uploadByUser);
+const commentByUser = makeLimiter({ limit: 40, windowMs: 10 * 60 * 1000 });
+const likeByUser = makeLimiter({ limit: 120, windowMs: 10 * 60 * 1000 });
+const saveByUser = makeLimiter({ limit: 120, windowMs: 10 * 60 * 1000 });
+const nameByUser = makeLimiter({ limit: 10, windowMs: 60 * 60 * 1000 });
+const CODE_TTL_MS = 10 * 60 * 1000;
+const CODE_MAX_TRIES = 5;
+const STORY_TTL_MS = 24 * 60 * 60 * 1000;
+const STORY_MAX_ACTIVE = 30;
+const STORY_IMAGE_MAX = 3 * 1024 * 1024;
+const STORY_AUDIO_MAX = 5 * 1024 * 1024;
+const STORY_AUDIO_RE = /^[a-f0-9]{32}\.aud$/;
+const MUSIC_MAX = 20 * 1024 * 1024;
+const MUSIC_RE = /^[a-f0-9]{32}\.mus$/;
+const VOICE_MAX = 400 * 1024;       // encrypted voice note (60 s is about 150 KB)
+const VOICE_RE = /^[a-f0-9]{32}\.bin$/;
+const likeMsgByUser = makeLimiter({ limit: 300, windowMs: 10 * 60 * 1000 });
+const voiceByUser = makeLimiter({ limit: 60, windowMs: 60 * 60 * 1000 });
+const PHOTO_MAX = 1536 * 1024;      // encrypted chat photo (the phone shrinks it to about 1 MB first)
+const photoByUser = makeLimiter({ limit: 40, windowMs: 60 * 60 * 1000 });
+// حدود السبام: رسايل الشات لكل حساب (مش لكل اتصال) والمتابعة/إلغاء المتابعة.
+const dmByUser = makeLimiter({ limit: 60, windowMs: 60 * 1000 });
+const followByUser = makeLimiter({ limit: 60, windowMs: 60 * 60 * 1000 });
+const pwChangeByUser = makeLimiter({ limit: 5, windowMs: 15 * 60 * 1000 });
+const REACTIONS = ['\u{1F44D}', '\u2764\uFE0F', '\u{1F602}', '\u{1F62E}', '\u{1F622}', '\u{1F64F}'];
+const TIMERS = new Set([0, 86400, 604800]);   // disappearing messages: off, 24 h, 7 days
+const SWEEP_MS = Number(process.env.SWEEP_MS) || 60 * 1000;
+
+// ---------- bot account ----------
+let botId = null;
+async function ensureBot() {
+  if (!BOT_ENABLED) return;
+  const row = db.get('SELECT id FROM users WHERE username = ?', BOT_USER);
+  if (row) { botId = row.id; return; }
+  // Random password nobody knows: the bot cannot be logged into.
+  const hash = await hashPassword(crypto.randomBytes(24).toString('hex') + 'a1');
+  const info = db.run('INSERT INTO users (username, name, pass_hash, is_bot, created_at) VALUES (?, ?, ?, 1, ?)', BOT_USER, BOT_NAME, hash, Date.now());
+  botId = Number(info.lastInsertRowid);
+  // Everyone already registered gets the bot as a contact.
+  db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) SELECT id, ?, ? FROM users WHERE is_bot = 0', botId, Date.now());
+  db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) SELECT ?, id, ? FROM users WHERE is_bot = 0', botId, Date.now());
+}
+
+// ---------- sessions ----------
+function createSession(userId, ua) {
+  const token = newToken();
+  const now = Date.now();
+  accounts.touchActivity(db, userId, now);
+  db.run('INSERT INTO sessions (token_hash, user_id, expires_at, created_at, ua) VALUES (?, ?, ?, ?, ?)',
+    tokenHash(token), userId, now + SESSION_MS, now, typeof ua === 'string' ? ua.slice(0, 120) : null);
+  return token;
+}
+function userFromToken(token) {
+  if (!token || typeof token !== 'string' || token.length > 100) return null;
+  const row = db.get(
+    'SELECT u.id, u.username, u.name, u.is_bot, s.expires_at, s.token_hash AS session_hash FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?',
+    tokenHash(token)
+  );
+  if (!row || row.expires_at < Date.now()) return null;
+  return { id: row.id, username: row.username, name: row.name, isBot: !!row.is_bot, sessionHash: row.session_hash };
+}
+function parseCookies(header) {
+  const out = {};
+  String(header || '').split(';').forEach(part => {
+    const i = part.indexOf('=');
+    if (i > 0) {
+      const key = part.slice(0, i).trim();
+      const value = part.slice(i + 1).trim();
+      try { out[key] = decodeURIComponent(value); } catch (_) { /* ignore malformed cookies */ }
+    }
+  });
+  return out;
+}
+function setSessionCookie(res, token, remember = false) {
+  const parts = [`${COOKIE}=${encodeURIComponent(token)}`, 'HttpOnly', 'Path=/', 'SameSite=Lax'];
+  if (remember) parts.push(`Max-Age=${Math.floor(SESSION_MS / 1000)}`);
+  if (COOKIE_SECURE) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+function clearSessionCookie(res) {
+  const parts = [`${COOKIE}=`, 'HttpOnly', 'Path=/', 'SameSite=Lax', 'Max-Age=0'];
+  if (COOKIE_SECURE) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+function currentUser(req) { return userFromToken(parseCookies(req.headers.cookie)[COOKIE]); }
+
+const GATE_FREE = [/^\/api\/greeting/, /^\/api\/account\/email/, /^\/api\/me\b/, /^\/api\/logout/, /^\/api\/push/, /^\/api\/version/];
+function requireUser(req, res, next) {
+  const me = currentUser(req);
+  if (!me) return res.status(401).json({ error: 'not_signed_in' });
+  accounts.touchActivity(db, me.id);
+  req.me = me;
+  // بوابة التحية: الحساب مش بيتستخدم قبل ما يسمع التحية. السيرفر هو اللي بيقرر، مش المتصفح.
+  if (/^\/api\//.test(req.path) && !GATE_FREE.some((re) => re.test(req.path))) {
+    const pend = db.get('SELECT id FROM greetings WHERE user_id = ? AND played_at IS NULL LIMIT 1', me.id);
+    if (pend) return res.status(403).json({ error: 'greeting_required' });
+  }
+  next();
+}
+
+// ---------- sockets ----------
+const sockets = new Map(); // userId -> Set<WebSocket>
+function sendTo(userId, payload) {
+  const set = sockets.get(userId);
+  if (!set) return;
+  const data = JSON.stringify(payload);
+  for (const ws of set) if (ws.readyState === WebSocket.OPEN) ws.send(data);
+}
+// ---------- messages ----------
+const MSG_SQL = `SELECT m.id, m.cid, m.text, m.ts, m.kind, m.file, m.enc, m.from_id, m.to_id, m.reply_to, m.edited_at, m.deleted_at, m.expires_at, m.fwd_from, f.username AS from_u, t.username AS to_u, fu.username AS fwd_u,
+  (SELECT COUNT(*) FROM message_likes ml WHERE ml.message_id = m.id) AS likes
+  FROM messages m JOIN users f ON f.id = m.from_id JOIN users t ON t.id = m.to_id LEFT JOIN users fu ON fu.id = m.fwd_from`;
+// Text is plain for the demo bot and ciphertext (enc = 1) for everyone else. The server cannot read enc messages.
+// A deleted message keeps its place in the chat as an empty tombstone (no text, no file, no reactions).
+const viewMsg = r => ({
+  id: r.id, cid: r.cid, from: r.from_u, to: r.to_u, text: r.deleted_at ? '' : r.text, ts: r.ts,
+  kind: r.kind || 'text', voice: r.file && !r.deleted_at ? '/api/voice/' + r.file : null,
+  // ألبوم: كل صور الرسالة بالترتيب، وكل واحدة بتتفك بمفتاحها اللي جوه نص الرسالة المشفر.
+  photos: r.kind === 'photos' && !r.deleted_at ? db.all('SELECT name FROM message_photos WHERE message_id = ? ORDER BY n', r.id).map(x => '/api/voice/' + x.name) : null,
+  enc: !!r.enc, likes: r.likes || 0,
+  replyTo: r.reply_to || null, edited: !!r.edited_at, deleted: !!r.deleted_at, expiresAt: r.expires_at || null, reactions: [],
+  fwdFrom: r.deleted_at ? null : (r.fwd_u || null),
+});
+// Reaction counts per message, plus which ones the viewer added (mine).
+function reactionsFor(ids, viewerId) {
+  const out = new Map(ids.map(id => [id, []]));
+  if (!ids.length) return out;
+  const rows = db.all(`SELECT message_id, emoji, user_id FROM reactions WHERE message_id IN (${ids.map(() => '?').join(',')})`, ...ids);
+  const agg = new Map();
+  for (const r of rows) {
+    if (!agg.has(r.message_id)) agg.set(r.message_id, new Map());
+    const m = agg.get(r.message_id);
+    const e = m.get(r.emoji) || { emoji: r.emoji, count: 0, mine: false };
+    e.count++; if (r.user_id === viewerId) e.mine = true;
+    m.set(r.emoji, e);
+  }
+  for (const [id, m] of agg) out.set(id, [...m.values()]);
+  return out;
+}
+// The view one member gets of a message row (reactions are per viewer).
+function viewFor(row, viewerId) {
+  const v = viewMsg(row);
+  v.reactions = row.deleted_at ? [] : reactionsFor([row.id], viewerId).get(row.id);
+  return v;
+}
+function timerFor(a, b) {
+  const lo = Math.min(a, b), hi = Math.max(a, b);
+  const r = db.get('SELECT seconds FROM chat_timers WHERE lo_id = ? AND hi_id = ?', lo, hi);
+  return r ? r.seconds : 0;
+}
+function unreadCount(userId, peerId) {
+  const cursor = db.get('SELECT last_message_id FROM chat_reads WHERE user_id = ? AND peer_id = ?', userId, peerId);
+  return db.get('SELECT COUNT(*) AS n FROM messages WHERE from_id = ? AND to_id = ? AND deleted_at IS NULL AND id > ?', peerId, userId, cursor ? cursor.last_message_id : 0).n;
+}
+function advanceReadCursor(userId, peerId) {
+  const row = db.get('SELECT MAX(id) AS id FROM messages WHERE from_id = ? AND to_id = ?', peerId, userId);
+  if (!row || !row.id) return 0;
+  db.run(`INSERT INTO chat_reads (user_id, peer_id, last_message_id) VALUES (?, ?, ?)
+    ON CONFLICT(user_id, peer_id) DO UPDATE SET last_message_id = MAX(chat_reads.last_message_id, excluded.last_message_id)`, userId, peerId, row.id);
+  return row.id;
+}
+function removeBlob(name) {
+  if (!name || !VOICE_RE.test(name)) return;
+  db.run('DELETE FROM blobs WHERE name = ?', name);
+  // Removed before the answer goes out, so a deleted file is gone from disk by the time the sender sees the reply.
+  try { fs.rmSync(path.join(UPLOAD_ABS, name), { force: true }); } catch (_) { /* already gone or unreadable */ }
+}
+// True while any chat or group message still points at this file (a file can be attached to more than one message).
+function fileInUse(name) {
+  return !!db.get('SELECT 1 AS x FROM messages WHERE file = ? LIMIT 1', name) || !!db.get('SELECT 1 AS x FROM group_messages WHERE file = ? LIMIT 1', name);
+}
+// Disappearing messages: rows past their expiry are removed (with their file) and both members are told.
+function sweepExpired() {
+  const rows = db.all('SELECT id, from_id, to_id, file FROM messages WHERE expires_at IS NOT NULL AND expires_at <= ?', Date.now());
+  if (!rows.length) return;
+  db.tx(() => rows.forEach(r => { db.run('DELETE FROM messages WHERE id = ?', r.id); db.run('DELETE FROM chat_pins WHERE message_id = ?', r.id); }));
+  rows.forEach(r => removeBlob(r.file));
+  const byUser = new Map();
+  for (const r of rows) for (const u of [r.from_id, r.to_id]) { if (!byUser.has(u)) byUser.set(u, []); byUser.get(u).push(r.id); }
+  for (const [u, ids] of byUser) sendTo(u, { type: 'gone', ids });
+}
+setInterval(sweepExpired, SWEEP_MS).unref();
+
+
+function storeMessage(fromId, toId, text, cid, kind, file, enc, extra = {}) {
+  if (cid) {
+    const dup = db.get('SELECT id FROM messages WHERE from_id = ? AND cid = ?', fromId, cid);
+    if (dup) return { row: db.get(`${MSG_SQL} WHERE m.id = ?`, dup.id), dup: true };
+  }
+  const ts = Date.now();
+  const info = db.run(
+    'INSERT INTO messages (from_id, to_id, text, ts, cid, kind, file, enc, reply_to, expires_at, fwd_from, reel_post_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    fromId, toId, text, ts, cid || null, kind || 'text', file || null, enc ? 1 : 0, extra.replyTo || null, extra.expiresAt || null, extra.fwdFrom || null, extra.reelPostId || null
+  );
+  return { row: db.get(`${MSG_SQL} WHERE m.id = ?`, Number(info.lastInsertRowid)), dup: false };
+}
+
+function isContact(userId, otherId) {
+  return !!db.get('SELECT 1 AS x FROM contacts WHERE user_id = ? AND contact_id = ?', userId, otherId);
+}
+
+// Block works both ways: neither side sees or messages the other.
+function isBlockedEither(a, b) {
+  return !!db.get('SELECT 1 AS x FROM blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)', a, b, b, a);
+}
+
+// In-app notifications. Unread message notifications are merged per sender so a busy chat does not flood the list.
+function notify(userId, actorId, kind, refId) {
+  if (!userId || !actorId || userId === actorId) return;
+  if (kind === 'message') {
+    const open = db.get("SELECT id FROM notifications WHERE user_id = ? AND actor_id = ? AND kind = 'message' AND read = 0", userId, actorId);
+    if (open) return db.run('UPDATE notifications SET created_at = ? WHERE id = ?', Date.now(), open.id);
+  }
+  db.run('INSERT INTO notifications (user_id, actor_id, kind, ref_id, read, created_at) VALUES (?, ?, ?, ?, 0, ?)', userId, actorId, kind, refId || null, Date.now());
+  sendTo(userId, { type: 'notification' });
+}
+
+// ---------- demo bot (server side, optional) ----------
+// Replies come from src/bot.js (rule-based, no outside service).
+function botReply(text) {
+  return botAnswer(text);
+}
+function botHandle(senderId, row) {
+  // Never answer the bot itself or another bot account.
+  if (senderId === botId) return;
+  const sender = db.get('SELECT is_bot FROM users WHERE id = ?', senderId);
+  if (!sender || sender.is_bot) return;
+  setTimeout(() => {
+    sendTo(senderId, { type: 'typing', from: BOT_USER });
+  }, 700);
+  setTimeout(() => {
+    const info = db.run('INSERT INTO messages (from_id, to_id, text, ts, cid) VALUES (?, ?, ?, ?, NULL)', botId, senderId, botReply(row.text), Date.now());
+    const m = viewMsg(db.get(`${MSG_SQL} WHERE m.id = ?`, Number(info.lastInsertRowid)));
+    sendTo(senderId, { type: 'message', msg: m });
+  }, 1500 + Math.random() * 900);
+}
+
+// ---------- express app ----------
+const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1); // behind Render / Docker proxy, so req.ip is the client
+app.use((req, res, next) => {
+  res.setHeader('Content-Security-Policy', [
+    "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
+    "font-src 'self' data:", "img-src 'self' data: blob: https://res.cloudinary.com", "media-src 'self' blob: https://res.cloudinary.com", "connect-src 'self'",
+    "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'self'",
+    "frame-src 'self' https://www.tiktok.com",
+    "worker-src 'self'", "manifest-src 'self'",
+  ].join('; '));
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  // الكاميرا مقفولة على الموقع كله إلا صفحة الفيديو المباشر /vc.
+  const camPage = req.path === '/vc';
+  res.setHeader('Permissions-Policy', `camera=${camPage ? '(self)' : '()'}, microphone=(self), geolocation=(), payment=()`);
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  // Sessions, public keys and ciphertext must never be served from a browser/proxy cache.
+  if (req.path.startsWith('/api')) res.setHeader('Cache-Control', 'no-store');
+  if (COOKIE_SECURE) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
+  next();
+});
+// Story photos/audio arrive as compressed data URLs. The story route still validates
+// the decoded payloads and keeps the regular API bodies small in practice.
+app.use(express.json({ limit: '25mb' }));
+app.use('/api', (req, res, next) => {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+  const origin = req.get('origin');
+  if (!origin) return next(); // non-browser clients; browsers send Origin on state-changing requests
+  let normalized;
+  try { normalized = new URL(origin).origin; } catch (_) { return res.status(403).json({ error: 'csrf_rejected' }); }
+  const ownOrigin = `${req.protocol}://${req.get('host')}`;
+  if (normalized !== ownOrigin && !ALLOWED_ORIGINS.includes(normalized)) return res.status(403).json({ error: 'csrf_rejected' });
+  next();
+});
+
+// Asks Brevo which account the configured key belongs to. Never returns the key, and masks the address.
+async function brevoAccount() {
+  try {
+    const res = await fetch('https://api.brevo.com/v3/account', { headers: { 'api-key': process.env.BREVO_API_KEY, accept: 'application/json' } });
+    const body = await res.text();
+    let j = null; try { j = JSON.parse(body); } catch (_) {}
+    const email = j && (j.email || '');
+    const masked = email ? email.replace(/^(.{2})[^@]*(@.*)$/, '$1***$2') : null;
+    const plans = (j && j.plan) || [];
+    return {
+      status: res.status,
+      email: masked,
+      emailDomain: email ? String(email).split('@')[1] : null,
+      company: (j && j.companyName) || null,
+      firstName: (j && j.firstName) || null,
+      lastName: (j && j.lastName) || null,
+      plan: plans.map(p => ({ type: p.type, credits: p.credits, creditsType: p.creditsType })),
+      relay: (j && j.relayEnabled) || null,
+      marketing: (j && j.marketingAutomation) ? 'on' : null,
+      message: j && j.message ? String(j.message).slice(0, 120) : null,
+      body: j ? null : String(body).replace(/\s+/g, ' ').slice(0, 120),
+    };
+  } catch (e) { return { error: String(e && e.message || e).slice(0, 80) }; }
+}
+
+// صفحة «عن وصلة»
+app.get('/about', (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache');
+  res.sendFile(path.join(__dirname, 'public', 'about.html'));
+});
+
+// نقل مؤقت لملف واحد من المتصفح للسيرفر (محجوب بتوكن الإدارة، ومتشال بعد الإثبات).
+const BLOB_DIR = path.join(DATA_DIR, 'tmp-blobs');
+// المفتاح هنا مش التوكن نفسه: بصمة مشتقة منه، وبتفتح نقل الملفات بس.
+const blobTokOk = (req) => {
+  const secret = String(process.env.ADMIN_PATH || '').trim();
+  if (secret.length < 24) return false;
+  const expect = crypto.createHash('sha256').update(secret + ':blob').digest('hex');
+  const a = Buffer.from(expect, 'utf8');
+  const b = Buffer.from(String(req.get('x-blob-key') || ''), 'utf8');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+};
+app.options('/api/stats/blob', (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'x-blob-key, x-caption, x-src-handle, x-src-id, x-src-batch, content-type');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.status(204).end();
+});
+app.post('/api/stats/blob', express.raw({ type: '*/*', limit: '80mb' }), (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  const buf = req.body;
+  if (!Buffer.isBuffer(buf) || !buf.length) return res.status(400).json({ error: 'empty' });
+  try { fs.mkdirSync(BLOB_DIR, { recursive: true }); } catch (_) {}
+  const name = Date.now().toString(36) + '-' + crypto.randomBytes(4).toString('hex') + '.mp4';
+  fs.writeFileSync(path.join(BLOB_DIR, name), buf);
+  try {
+    fs.writeFileSync(path.join(BLOB_DIR, name + '.txt'), JSON.stringify({
+      caption: String(req.get('x-caption') || '').slice(0, 400),
+      handle: String(req.get('x-src-handle') || '').replace(/^@/, '').slice(0, 60),
+      videoId: String(req.get('x-src-id') || '').replace(/[^0-9]/g, '').slice(0, 30),
+      batch: String(req.get('x-src-batch') || '').slice(0, 40)
+    }));
+  } catch (_) {}
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.json({ ok: true, name, bytes: buf.length, sha256: crypto.createHash('sha256').update(buf).digest('hex') });
+});
+app.get('/api/stats/blob-page', (req, res) => {
+  res.setHeader('content-type', 'text/html; charset=utf-8');
+  res.removeHeader('x-frame-options');
+  res.setHeader('content-security-policy', "default-src 'self'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors *");
+  res.send('<!doctype html><meta charset="utf-8"><script>' +
+    "addEventListener('message', function(e){ var d=e.data; if(!d||!d.buf||!d.buf.byteLength) return;" +
+    " var x=new XMLHttpRequest(); x.open('POST','/api/stats/blob');" +
+    " x.setRequestHeader('x-blob-key', d.key||''); x.setRequestHeader('x-caption', d.caption||''); x.setRequestHeader('x-src-handle', d.handle||''); x.setRequestHeader('x-src-id', d.videoId||''); x.setRequestHeader('x-src-batch', d.batch||''); x.setRequestHeader('content-type','application/octet-stream');" +
+    " x.onload=function(){ parent.postMessage({ok:true, body:String(x.responseText).slice(0,300)}, '*'); };" +
+    " x.onerror=function(){ parent.postMessage({ok:false, err:'xhr', status:x.status}, '*'); };" +
+    " x.send(d.buf); });" +
+    "var K=(location.hash||'').slice(1);" +
+    "addEventListener('message', function(e){ var d=e.data||{};" +
+    " if(d.getFresh){ var g2=new XMLHttpRequest(); g2.open('GET','/api/stats/fresh'); g2.setRequestHeader('x-blob-key',K);" +
+    "  g2.onload=function(){ var f={items:[]}; try{ f=JSON.parse(g2.responseText||'{}'); }catch(err){} parent.postMessage({fresh:f}, '*'); }; g2.send(); }" +
+    " if(d.fresh){ var g3=new XMLHttpRequest(); g3.open('POST','/api/stats/fresh'); g3.setRequestHeader('x-blob-key',K);" +
+    "  g3.setRequestHeader('content-type','application/json'); g3.onload=function(){ parent.postMessage({freshSaved:true}, '*'); }; g3.send(JSON.stringify(d.fresh)); } });" +
+    "if(K){ var g=new XMLHttpRequest(); g.open('GET','/api/stats/queue'); g.setRequestHeader('x-blob-key',K);" +
+    " g.onload=function(){ var q={}; try{ q=JSON.parse(g.responseText||'{}'); }catch(e){} parent.postMessage({queue:q}, '*'); };" +
+    " g.send(); }" +
+  '</script>');
+});
+
+app.post('/api/stats/queue', express.raw({ type: '*/*', limit: '5mb' }), (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  try { fs.mkdirSync(BLOB_DIR, { recursive: true }); fs.writeFileSync(path.join(BLOB_DIR, 'queue.json'), req.body); } catch (e) { return res.status(500).json({ error: 'write_failed' }); }
+  let n = 0; try { n = (JSON.parse(String(req.body)).items || []).length; } catch (_) {}
+  res.json({ ok: true, items: n });
+});
+app.get('/api/stats/queue', (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  try { res.type('application/json').send(fs.readFileSync(path.join(BLOB_DIR, 'queue.json'), 'utf8')); } catch (_) { res.json({ items: [] }); }
+});
+app.post('/api/stats/fresh', express.raw({ type: '*/*', limit: '5mb' }), (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : JSON.stringify(req.body || {});
+  try { fs.mkdirSync(BLOB_DIR, { recursive: true }); fs.writeFileSync(path.join(BLOB_DIR, 'fresh.json'), raw); } catch (e) { return res.status(500).json({ error: 'write_failed', detail: String(e.message).slice(0, 60) }); }
+  let n = 0; try { n = (JSON.parse(raw).items || []).length; } catch (_) {}
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.json({ ok: true, items: n });
+});
+app.get('/api/stats/fresh', (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  try { res.type('application/json').send(fs.readFileSync(path.join(BLOB_DIR, 'fresh.json'), 'utf8')); } catch (_) { res.json({ items: [] }); }
+});
+app.get('/api/stats/imported', (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  const rows = db.all("SELECT source_handle AS handle, source_video_id AS id, COUNT(*) AS n FROM posts WHERE source_video_id IS NOT NULL GROUP BY source_handle, source_video_id");
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.json({ imported: rows });
+});
+app.get('/api/stats/blobs', (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  let names = [];
+  try { names = fs.readdirSync(BLOB_DIR).filter(n2 => n2.endsWith('.mp4')).map(n2 => { let meta = {}; try { meta = JSON.parse(fs.readFileSync(path.join(BLOB_DIR, n2 + '.txt'), 'utf8')); } catch (_) {} return { name: n2, bytes: fs.statSync(path.join(BLOB_DIR, n2)).size, caption: meta.caption || '', handle: meta.handle || '', videoId: meta.videoId || '', batch: meta.batch || '' }; }).sort((a, b) => a.name.localeCompare(b.name)); } catch (_) {}
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.json({ blobs: names });
+});
+app.delete('/api/stats/blob/:name', (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  const name = String(req.params.name || '').replace(/[^a-z0-9.\-]/gi, '');
+  try { fs.unlinkSync(path.join(BLOB_DIR, name)); } catch (_) {}
+  try { fs.unlinkSync(path.join(BLOB_DIR, name + '.txt')); } catch (_) {}
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.json({ ok: true });
+});
+
+app.get('/api/stats/blob/:name', (req, res) => {
+  if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
+  const name = String(req.params.name || '').replace(/[^a-z0-9.\-]/gi, '');
+  const f = path.join(BLOB_DIR, name);
+  if (!fs.existsSync(f)) return res.status(404).json({ error: 'not_found' });
+  res.setHeader('content-type', 'video/mp4');
+  fs.createReadStream(f).pipe(res);
+});
+
+// ---------- تحية أول فتح / تحية من الإدارة ----------
+// البوابة بتتقفل على السيرفر: صف مستني لكل مستخدم، وبيتقفل بس لما التشغيل يوصل لآخره.
+const GREETING_SRC = '/greeting.mp3';
+const GREETING_TITLE = 'دي تحية لعمك مورا';
+
+const GREETING_MS = 21000;
+const GREETING_SCENES = 8;
+app.get('/api/greeting', requireUser, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const row = db.get('SELECT id, title, scene, started_at FROM greetings WHERE user_id = ? AND played_at IS NULL ORDER BY id LIMIT 1', req.me.id);
+  if (!row) return res.json({ pending: null });
+  // المشهد عشوائي لكل مستخدم، وبيتثبت أول مرة عشان الريفريش ما يغيّروش.
+  let scene = row.scene;
+  if (!Number.isInteger(scene) || scene < 0 || scene >= GREETING_SCENES) {
+    scene = crypto.randomInt(GREETING_SCENES);
+    db.run('UPDATE greetings SET scene = ? WHERE id = ?', scene, row.id);
+  }
+  // حساب جديد: النص ثابت. إرسال من الإدارة: النص اللي الأدمن كتبه وقت الإرسال.
+  res.json({ pending: { id: row.id, src: GREETING_SRC, scene: scene, durMs: GREETING_MS, title: (row.title && String(row.title).trim()) || GREETING_TITLE } });
+});
+
+// بداية التشغيل الحقيقية: السيرفر بيبدأ العدّاد هنا، مش وقت فتح الصفحة، عشان النت الضعيف ما يظلمش حد.
+// ولو التشغيل اتوقف لأي سبب (مكالمة، الشاشة اتقفلت)، العدّاد بيقف معاه ويكمّل من نفس المكان.
+app.post('/api/greeting/:id/start', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  const row = Number.isSafeInteger(id) && id > 0 ? db.get('SELECT id, played_at, started_at FROM greetings WHERE id = ? AND user_id = ?', id, req.me.id) : null;
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  if (row.played_at) return res.json({ ok: true, already: true });
+  if (!row.started_at) db.run('UPDATE greetings SET started_at = ? WHERE id = ?', Date.now(), id);
+  res.json({ ok: true, durMs: GREETING_MS });
+});
+
+// إيقاف مؤقت (من غير إيد المستخدم): بنحسب اللي اتسمع فعلًا وبنوقف الساعة.
+app.post('/api/greeting/:id/pause', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  const row = Number.isSafeInteger(id) && id > 0 ? db.get('SELECT id, played_at, started_at, heard_ms FROM greetings WHERE id = ? AND user_id = ?', id, req.me.id) : null;
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  if (row.played_at || !row.started_at) return res.json({ ok: true });
+  const heard = (Number(row.heard_ms) || 0) + Math.max(0, Date.now() - Number(row.started_at));
+  db.run('UPDATE greetings SET heard_ms = ?, started_at = NULL WHERE id = ?', Math.min(heard, GREETING_MS * 4), id);
+  res.json({ ok: true });
+});
+
+app.post('/api/greeting/:id/complete', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  const row = Number.isSafeInteger(id) && id > 0 ? db.get('SELECT id, played_at FROM greetings WHERE id = ? AND user_id = ?', id, req.me.id) : null;
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  if (row.played_at) return res.json({ ok: true, already: true });
+  const pos = Number(req.body && req.body.posMs);
+  const dur = Number(req.body && req.body.durMs);
+  // لازم التشغيل يوصل 95% من المقطع: دوسة تشغيل ووقف فورًا مش بتعدّي.
+  if (!(dur > 1000) || !(pos >= dur * 0.95)) return res.status(400).json({ error: 'not_finished' });
+  // والسيرفر بيحسب بنفسه: لازم يكون عدّى وقت المقطع من لحظة ما التشغيل بدأ فعلًا.
+  const st = db.get('SELECT started_at, heard_ms FROM greetings WHERE id = ?', id);
+  const heard = (Number(st.heard_ms) || 0) + (st.started_at ? Math.max(0, Date.now() - Number(st.started_at)) : 0);
+  if (!st.started_at && !(Number(st.heard_ms) > 0)) return res.status(400).json({ error: 'not_started' });
+  // السيرفر بيجمع الثواني اللي اتسمعت فعلًا، مش الوقت اللي عدّى من أول دوسة.
+  if (heard < GREETING_MS * 0.97) return res.status(400).json({ error: 'not_finished' });
+  db.run('UPDATE greetings SET played_at = ?, played_ms = ? WHERE id = ?', Date.now(), Math.round(pos), id);
+  res.json({ ok: true });
+});
+
+// إحصاءات الموقع: أعداد صافية بس، مش محتوى. محجوبة بتوكن الإدارة في هيدر، ومفيش أي لينك ليها.
+app.get('/api/stats/totals', (req, res) => {
+  const tok = Buffer.from(String(process.env.ADMIN_PATH || '').trim(), 'utf8');
+  const got = Buffer.from(String(req.get('x-admin-token') || ''), 'utf8');
+  if (tok.length < 24 || got.length !== tok.length || !crypto.timingSafeEqual(tok, got)) return res.status(404).json({ error: 'not_found' });
+  const n = (sql) => db.get(sql).n;
+  const byKind = {};
+  for (const r of db.all('SELECT kind, COUNT(*) AS n FROM posts GROUP BY kind')) byKind[r.kind] = r.n;
+  const bySurface = {};
+  for (const r of db.all("SELECT COALESCE(surface, 'feed') AS s, COUNT(*) AS n FROM posts WHERE kind = 'video' GROUP BY s")) bySurface[r.s] = r.n;
+  const byHost = {};
+  for (const r of db.all("SELECT COALESCE(video_host, 'none') AS h, COUNT(*) AS n FROM posts WHERE kind = 'video' GROUP BY h")) byHost[r.h] = r.n;
+  const authors = db.all("SELECT u.username, COUNT(*) AS n FROM posts p JOIN users u ON u.id = p.user_id GROUP BY u.username ORDER BY n DESC LIMIT 10");
+  res.json({
+    posts: n('SELECT COUNT(*) AS n FROM posts'),
+    reels: n("SELECT COUNT(*) AS n FROM posts WHERE kind = 'video' AND COALESCE(surface, 'feed') = 'reels'"),
+    feedVideos: n("SELECT COUNT(*) AS n FROM posts WHERE kind = 'video' AND COALESCE(surface, 'feed') <> 'reels'"),
+    byKind, bySurface, byHost,
+    authors: authors.map(r => r.username + ':' + r.n),
+    blobs: (() => { try { return fs.readdirSync(BLOB_DIR).map(n2 => { const st = fs.statSync(path.join(BLOB_DIR, n2)); return n2 + ':' + st.size; }); } catch (e) { return []; } })(),
+    users: n('SELECT COUNT(*) AS n FROM users'),
+    liveUsers: n("SELECT COUNT(*) AS n FROM users WHERE username <> 'deleted-account'"),
+    stories: n('SELECT COUNT(*) AS n FROM stories')
+  });
+});
+
+app.get('/healthz', async (req, res) => {
+  // Public answer: only that the server is up. Diagnostics (paths, counts, mail and upload details) are for the owner only.
+  // The build id is public on purpose: the repo is public anyway, and it lets anyone confirm which
+  // commit is actually serving. Railway sets RAILWAY_GIT_COMMIT_SHA on every deploy.
+  const BUILD = String(process.env.RAILWAY_GIT_COMMIT_SHA || '').slice(0, 12) || null;
+  if (req.query.diag !== '1') {
+    // حالة البريد العامة: اسم المزوّد وكود آخر خطأ ووقته — من غير أي مفتاح ولا نص الرسالة ولا عنوان.
+    // محتاجة تبان من غير تسجيل دخول أدمن عشان أي حد يقدر يقول ليه الكود مش بيوصل.
+    let mailState = null;
+    try {
+      const e = mail.lastError() || {};
+      // lastDetail = كلام المزوّد نفسه بعد التنقية (من غير عنوان ولا مفتاح)، مقطوع عند 160 حرف.
+      // بيفرق بين «الحساب مش مفعّل» و«المرسل مش متوثّق» و«المفتاح غلط» من غير ما حد يفتح لوحة الأدمن.
+      mailState = { mode: mail.mode(), lastOk: e.ok ? 1 : 0, lastCode: e.code || null, lastAt: e.at || null, lastDetail: e.detail ? String(e.detail).slice(0, 160) : null };
+    } catch (_) {}
+    // حالة النسخ الاحتياطي: أسماء ملفات وأحجام بس — مفيش أي مسار داخلي ولا سر.
+    let bkState = null;
+    try {
+      const b = require('./src/backup').status();
+      if (b) {
+        // أحجام بأرقام بس (بايت) — مفيش أي مسار داخلي على صفحة عامة.
+        const dbBytes = (b.files.find(f => /\.db$/.test(f.file)) || {}).size || 0;
+        const upBytes = (b.files.find(f => /uploads/.test(f.file)) || {}).size || 0;
+        bkState = { at: b.at, files: b.files.map(f => f.file), uploaded: b.uploaded.map(u => u.name), skipped: b.skipped || null, error: b.error || null, dbBytes, uploadsTarBytes: upBytes, uploadsRawBytes: b.uploadsRawBytes ?? null };
+      }
+    } catch (_) {}
+    return res.json({ ok: true, build: BUILD, mail: mailState, backup: bkState });
+  }
+  const me = currentUser(req);
+  if (!me) return res.status(401).json({ error: 'not_signed_in' });
+  // The panel authorises ADMIN_USERS; diagnostics must accept the same people, or the owner
+  // gets admin_only on /healthz?diag=1 while the panel itself works for him.
+  const diagAdmins = String(process.env.ADMIN_USERS || 'phdgxt4').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+  const isDiagAdmin = me.username === MUSIC_ADMIN_USERNAME || diagAdmins.includes(String(me.username || '').toLowerCase());
+  if (!isDiagAdmin) return res.status(403).json({ error: 'admin_only' });
+  const out = { ok: true, host: require('os').hostname(), started: BOOT_AT, pid: process.pid };
+  if (req.query.diag === '1') {
+    try {
+      const f = path.join(DATA_DIR, 'wasla.db'); const st = fs.statSync(f);
+      out.db = { dir: DATA_DIR, size: st.size, born: st.birthtime, modified: st.mtime };
+      out.counts = { users: db.get('SELECT COUNT(*) AS n FROM users').n, stories: db.get('SELECT COUNT(*) AS n FROM stories').n, posts: db.get('SELECT COUNT(*) AS n FROM posts').n,
+        groups: db.get('SELECT COUNT(*) AS n FROM chat_groups').n,
+        groupsEmpty: db.get('SELECT COUNT(*) AS n FROM chat_groups g WHERE NOT EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.pending = 0)').n };
+      try { out.mail = { mode: mail.mode(), last: mail.lastError() }; } catch (_) {}
+      // حصة الفيديو: للمالك بس جوه diag، مش على الرد العام.
+      try { out.video = videoHosts.usage(); } catch (_) {}
+      // Upload volume totals by extension: counts and bytes only, no file names.
+      try {
+        const by = {}; let files = 0, bytes = 0;
+        for (const n of fs.readdirSync(UPLOAD_ABS)) {
+          let st; try { st = fs.statSync(path.join(UPLOAD_ABS, n)); } catch (_) { continue; }
+          if (!st.isFile()) continue;
+          const ext = path.extname(n).slice(1).toLowerCase() || 'none';
+          by[ext] = by[ext] || { files: 0, bytes: 0 }; by[ext].files++; by[ext].bytes += st.size; files++; bytes += st.size;
+        }
+        out.uploads = { dir: UPLOAD_ABS, files, bytes, by };
+      } catch (e) { out.uploads = { error: String(e.message).slice(0, 80) }; }
+      // Whose Brevo key is configured: asks Brevo, prints nothing secret. The address is masked because this page is public.
+      if (req.query.mailacct === '1' && process.env.BREVO_API_KEY) {
+        out.brevoAccount = await brevoAccount();
+      }
+      out.photoDimensions = { boot: photoDimensions, missing: db.get("SELECT COUNT(*) AS n FROM posts WHERE kind = 'photo' AND (COALESCE(photo_w,0) <= 0 OR COALESCE(photo_h,0) <= 0)").n };
+      out.wal = fs.existsSync(f + '-wal') ? fs.statSync(f + '-wal').size : null;
+      out.uid = process.getuid && process.getuid();
+      out.rail = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^RAILWAY_(DEPLOYMENT_ID|REPLICA_ID|REPLICA_REGION|VOLUME_MOUNT_PATH|SERVICE_ID|ENVIRONMENT_ID|GIT_COMMIT_SHA)$/.test(k)));
+      out.files = fs.readdirSync(DATA_DIR).map(n => { try { return n + ':' + fs.statSync(path.join(DATA_DIR, n)).size; } catch (_) { return n; } });
+      try { out.cmd = fs.readFileSync('/proc/1/cmdline', 'utf8').replace(/\0/g, ' ').slice(0, 120); } catch (_) {}
+      out.mounts_all = fs.readFileSync('/proc/self/mountinfo', 'utf8').split('\n').map(l => l.split(' ')[4]).filter(Boolean).slice(0, 40);
+      out.mount = fs.readFileSync('/proc/self/mountinfo', 'utf8').split('\n').filter(l => l.includes(' /app/data ')).map(l => l.split(' ').slice(4, 5).concat((l.split(' - ')[1] || '').split(' ').slice(0, 2)).join(' '));
+    } catch (e) { out.err = e.message; }
+  }
+  res.json(out);
+});
+
+// Name check before sign-up: answers 200 either way, so a taken name is not an error in the browser console.
+const checkByIp = makeLimiter({ limit: 60, windowMs: 10 * 60 * 1000 });
+app.get('/api/signup/check', (req, res) => {
+  if (checkByIp.blocked(req.ip)) return res.status(429).json({ error: 'too_many' });
+  checkByIp.hit(req.ip);
+  const username = cleanUsername(req.query.username);
+  if (!validUsername(username)) return res.status(400).json({ error: 'bad_username' });
+  const taken = RESERVED.has(username) || !!db.get('SELECT 1 AS x FROM users WHERE username = ?', username);
+  res.json({ available: !taken });
+});
+
+app.post('/api/signup', async (req, res) => {
+  if (!req.body || typeof req.body !== 'object') return res.status(400).json({ error: 'bad_request' });
+  if (signupByIp.blocked(req.ip)) return res.status(429).json({ error: 'too_many' });
+  const username = cleanUsername(req.body.username);
+  // The display name is required: an account cannot be created without one.
+  const name = cleanName(req.body.name);
+  const password = req.body.password;
+  const pub = cleanKeyJson(req.body.publicKey);
+  const wrapped = cleanKeyJson(req.body.wrappedKey);
+  if (!validUsername(username)) return res.status(400).json({ error: 'bad_username' });
+  if (!name) return res.status(400).json({ error: 'bad_name' });
+  if (!validPassword(password)) return res.status(400).json({ error: 'bad_password' });
+  if (RESERVED.has(username) || db.get('SELECT 1 AS x FROM users WHERE username = ?', username)) {
+    // Same time as a real sign-up, so a taken name cannot be told apart by how fast the answer comes back.
+    await hashPassword(password);
+    return res.status(409).json({ error: 'username_taken' });
+  }
+  signupByIp.hit(req.ip);
+  const hash = await hashPassword(password);
+  const recovery = cleanKeyJson(req.body.recovery);
+  let id;
+  try {
+    const info = db.run('INSERT INTO users (username, name, named, pass_hash, is_bot, created_at, pub_key, wrapped_key, recovery_key) VALUES (?, ?, 1, ?, 0, ?, ?, ?, ?)',
+      username, name, hash, Date.now(), pub && wrapped ? pub : null, pub && wrapped ? wrapped : null, pub && wrapped && recovery ? recovery : null);
+    id = Number(info.lastInsertRowid);
+    log(`signup ok id=${id} pid=${process.pid} users_now=${db.get('SELECT COUNT(*) AS n FROM users').n}`);
+  } catch (e) {
+    return res.status(409).json({ error: 'username_taken' });
+  }
+  if (botId) {
+    db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?)', id, botId, Date.now());
+    db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?)', botId, id, Date.now());
+  }
+  // الجلسة بتفضل مفتوحة بعد قفل المتصفح أو التطبيق: الكوكي بتعيش نفس عمر الجلسة على السيرفر.
+  // تحية أول فتح: صف مستني، بيتعرض مرة واحدة أول ما صاحب الحساب يفتح التطبيق.
+  try {
+    const sid = Number(db.run("INSERT INTO greeting_sends (created_by, kind, mode, recipients, created_at) VALUES (NULL, 'first_open', 'auto', 1, ?)", Date.now()).lastInsertRowid);
+    db.run("INSERT INTO greetings (user_id, send_id, kind, created_by, created_at) VALUES (?, ?, 'first_open', NULL, ?)", id, sid, Date.now());
+  } catch (e) { log('greeting row failed: ' + (e && e.message)); }
+  // Remember Me on sign-up: the checkbox value decides the cookie length (missing = remembered, as before).
+  setSessionCookie(res, createSession(id, req.headers['user-agent']), req.body.remember !== false);
+  res.status(201).json({ user: meView(id) });
+});
+
+app.post('/api/login', async (req, res) => {
+  if (!req.body || typeof req.body !== 'object') return res.status(400).json({ error: 'bad_request' });
+  const username = cleanUsername(req.body.username);
+  const password = typeof req.body.password === 'string' ? req.body.password : '';
+  const userKey = 'u:' + username, ipKey = 'ip:' + req.ip;
+  const row = db.get('SELECT id, username, name, pass_hash FROM users WHERE username = ? AND is_bot = 0', username);
+  // Always run one hash check so unknown usernames take as long as wrong passwords.
+  const ok = password.length > 0 && password.length <= 128 && await verifyPassword(password, row ? row.pass_hash : 'scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAA');
+  // A correct password always gets in: الحظر بيمنع التخمين، مش بيمنع صاحب الحساب اللي فاكر باسورده.
+  if (row && ok) {
+    loginByUser.reset(userKey);
+    // تفضيل الجهاز: لو المستخدم شال علامة "تذكرني" بنعمل كوكي للجلسة بس، وغير كده (ومنها تطبيق الموبايل اللي مش بيبعت الحقل) بيفضل داخل 30 يوم.
+    setSessionCookie(res, createSession(row.id, req.headers['user-agent']), req.body.remember !== false);
+    return res.json({ user: meView(row.id) });
+  }
+  const waitSec = Math.max(loginByUser.retryAfterSec(userKey), loginByIp.retryAfterSec(ipKey));
+  if (loginByUser.blocked(userKey) || loginByIp.blocked(ipKey)) {
+    res.setHeader('Retry-After', String(waitSec));
+    return res.status(429).json({ error: 'too_many', retry_after: waitSec });
+  }
+  loginByUser.hit(userKey); loginByIp.hit(ipKey);
+  return res.status(401).json({ error: 'invalid_credentials' });
+});
+
+app.post('/api/logout', (req, res) => {
+  // Logging out only ends this session. It never deletes the account, with or without an email.
+  const token = parseCookies(req.headers.cookie)[COOKIE];
+  if (token && currentUser(req)) db.run('DELETE FROM sessions WHERE token_hash = ?', tokenHash(token));
+  clearSessionCookie(res);
+  res.json({ ok: true });
+});
+
+// What the browser needs after sign-in: name, Gmail state and the end-to-end key blobs (still locked by the password).
+function meView(id) {
+  const r = db.get('SELECT username, name, named, email, pub_key, wrapped_key, recovery_key, title FROM users WHERE id = ?', id);
+  return {
+    id, username: r.username, name: r.name, named: !!r.named, emailLinked: !!r.email,
+    hasRecovery: !!r.recovery_key,
+    title: TITLE_OF(r.title),
+    tiktokImport: canTiktokLink(r.username),
+    keys: r.pub_key && r.wrapped_key ? { publicKey: JSON.parse(r.pub_key), wrapped: JSON.parse(r.wrapped_key) } : null,
+  };
+}
+app.get('/api/me', requireUser, (req, res) => res.json({ user: meView(req.me.id) }));
+
+// An account that has no display name yet picks one here before it can use the app.
+app.post('/api/me/name', requireUser, (req, res) => {
+  const key = 'name:' + req.me.id;
+  if (nameByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const name = cleanName(req.body && req.body.name);
+  if (!name) return res.status(400).json({ error: 'bad_name' });
+  nameByUser.hit(key);
+  db.run('UPDATE users SET name = ?, named = 1 WHERE id = ?', name, req.me.id);
+  res.json({ user: meView(req.me.id) });
+});
+
+// ---------- devices (signed-in sessions) ----------
+app.get('/api/me/sessions', requireUser, (req, res) => {
+  const cur = req.me.sessionHash ? db.get('SELECT rowid AS rid FROM sessions WHERE token_hash = ?', req.me.sessionHash) : null;
+  const curRid = cur ? cur.rid : null;
+  const rows = db.all('SELECT rowid AS rid, ua, created_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY created_at DESC', req.me.id, Date.now());
+  res.json({ sessions: rows.map(r => ({
+    id: r.rid,
+    ua: r.ua || 'جهاز غير معروف',
+    created_at: r.created_at,
+    current: r.rid === curRid,
+  })) });
+});
+app.delete('/api/me/sessions/:id', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  if (!id) return res.status(400).json({ error: 'bad_request' });
+  const r = db.run('DELETE FROM sessions WHERE rowid = ? AND user_id = ?', id, req.me.id);
+  if (!r.changes) return res.status(404).json({ error: 'not_found' });
+  res.json({ ok: true });
+});
+
+// ---------- recovery key (keeps old encrypted messages readable after a password reset) ----------
+app.post('/api/me/recovery-key', requireUser, async (req, res) => {
+  const password = typeof (req.body || {}).password === 'string' ? req.body.password : '';
+  const wrapped = cleanKeyJson((req.body || {}).wrapped);
+  if (!wrapped) return res.status(400).json({ error: 'bad_keys' });
+  if (password.length > 128) return res.status(400).json({ error: 'bad_password' });
+  const u = db.get('SELECT pass_hash FROM users WHERE id = ?', req.me.id);
+  if (!(await verifyPassword(password, u.pass_hash))) return res.status(403).json({ error: 'bad_password' });
+  db.run('UPDATE users SET recovery_key = ? WHERE id = ?', wrapped, req.me.id);
+  res.json({ ok: true });
+});
+
+// المحظورين: قائمة الحسابات اللي أنا حاظرها، عشان أقدر أفك الحظر من الإعدادات.
+app.get('/api/me/blocked', requireUser, (req, res) => {
+  const rows = db.all("SELECT u.username, u.name FROM blocks b JOIN users u ON u.id = b.blocked_id WHERE b.blocker_id = ? AND u.username <> 'deleted-account' ORDER BY b.created_at DESC LIMIT 200", req.me.id);
+  res.json({ blocked: rows });
+});
+
+// متابعين ومتابَعين: قوائم قابلة للدوس، ومن غير الحساب المحذوف.
+function peopleList(req, res, kind) {
+  const u = db.get("SELECT id, is_private FROM users WHERE username = ? AND is_bot = 0 AND username <> 'deleted-account'", cleanUsername(req.params.username));
+  if (!u) return res.status(404).json({ error: 'user_not_found' });
+  if (u.is_private && u.id !== req.me.id && !isFollowing(req.me.id, u.id)) return res.status(403).json({ error: 'locked' });
+  // قوايم المتابعين بتفتح باب الوصول لحسابات مش المستخدم بيدور عليها، فبقت لصاحب الحساب بس.
+  if (u.id !== req.me.id) return res.status(403).json({ error: 'own_list_only' });
+  const rows = kind === 'followers'
+    ? db.all("SELECT u.username, u.name, u.avatar FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND u.is_bot = 0 AND u.username <> 'deleted-account' ORDER BY f.created_at DESC LIMIT 200", u.id)
+    : db.all("SELECT u.username, u.name, u.avatar FROM follows f JOIN users u ON u.id = f.followee_id WHERE f.follower_id = ? AND u.is_bot = 0 AND u.username <> 'deleted-account' ORDER BY f.created_at DESC LIMIT 200", u.id);
+  res.json({ people: rows.map(r => ({ username: r.username, name: r.name, avatar: photoUrl(r.avatar) })) });
+}
+app.get('/api/profile/:username/followers', requireUser, (req, res) => peopleList(req, res, 'followers'));
+app.get('/api/profile/:username/following', requireUser, (req, res) => peopleList(req, res, 'following'));
+
+// End-to-end keys. The server stores the public key and the password-wrapped private key, never the private key.
+app.put('/api/keys', requireUser, (req, res) => {
+  const pub = cleanKeyJson(req.body && req.body.publicKey);
+  const wrapped = cleanKeyJson(req.body && req.body.wrappedKey);
+  if (!pub || !wrapped) return res.status(400).json({ error: 'bad_keys' });
+  const r = db.run('UPDATE users SET pub_key = ?, wrapped_key = ? WHERE id = ? AND pub_key IS NULL', pub, wrapped, req.me.id);
+  if (!r.changes) return res.status(409).json({ error: 'keys_exist' });
+  res.json({ ok: true });
+});
+app.get('/api/keys/:username', requireUser, (req, res) => {
+  const r = db.get('SELECT pub_key FROM users WHERE username = ? AND is_bot = 0', cleanUsername(req.params.username));
+  if (!r) return res.status(404).json({ error: 'user_not_found' });
+  res.json({ publicKey: r.pub_key ? JSON.parse(r.pub_key) : null });
+});
+
+app.get('/api/users', requireUser, (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 40);
+  if ([...q].length < 2) return res.json({ users: [] });
+  const like = '%' + q.replace(/[\\%_]/g, c => '\\' + c) + '%';
+  const rows = db.all(
+    `SELECT u.id, u.username, u.name FROM users u WHERE u.is_bot = 0 AND u.username <> 'deleted-account' AND u.id != ?
+     AND (u.username LIKE ? ESCAPE '\\' OR u.name LIKE ? ESCAPE '\\')
+     AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
+     ORDER BY u.username LIMIT 20`,
+    req.me.id, like, like, req.me.id, req.me.id
+  );
+  res.json({ users: rows.map(r => ({ username: r.username, name: r.name, isContact: isContact(req.me.id, r.id), following: isFollowing(req.me.id, r.id) })) });
+});
+
+app.get('/api/contacts', requireUser, (req, res) => {
+  const rows = db.all(
+    `SELECT u.id, u.username, u.name, u.avatar, u.is_bot FROM contacts c JOIN users u ON u.id = c.contact_id WHERE c.user_id = ? ORDER BY u.is_bot DESC, u.username`,
+    req.me.id
+  );
+  const out = rows.map(c => {
+    // A blocked pair sees only the name: no unread count or last message.
+    if (isBlockedEither(req.me.id, c.id)) {
+      return { username: c.username, name: c.name, avatar: photoUrl(c.avatar), isBot: !!c.is_bot, unread: 0, last: null };
+    }
+    const last = db.get(`${MSG_SQL} WHERE ((m.from_id = ? AND m.to_id = ?) OR (m.from_id = ? AND m.to_id = ?)) AND NOT EXISTS (SELECT 1 FROM hidden_messages h WHERE h.user_id = ? AND h.kind = 'p' AND h.message_id = m.id) ORDER BY m.id DESC LIMIT 1`, req.me.id, c.id, c.id, req.me.id, req.me.id);
+    const unread = unreadCount(req.me.id, c.id);
+    return {
+      username: c.username, name: c.name, avatar: photoUrl(c.avatar), isBot: !!c.is_bot, unread,
+      last: last ? { text: last.text, ts: last.ts, mine: last.from_id === req.me.id, enc: !!last.enc, kind: last.kind || 'text' } : null,
+    };
+  });
+  res.json({ contacts: out });
+});
+
+app.post('/api/contacts', requireUser, (req, res) => {
+  const username = cleanUsername(req.body && req.body.username);
+  if (!validUsername(username) && username !== BOT_USER) return res.status(400).json({ error: 'bad_username' });
+  if (username === req.me.username) return res.status(400).json({ error: 'self' });
+  const other = db.get('SELECT id, username, name, is_bot FROM users WHERE username = ?', username);
+  // A blocked pair gets the same answer as an unknown name, so a block cannot be detected this way.
+  if (!other || (other.id !== req.me.id && isBlockedEither(req.me.id, other.id))) return res.status(404).json({ error: 'user_not_found' });
+  const now = Date.now();
+  db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?)', req.me.id, other.id, now);
+  db.run('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?)', other.id, req.me.id, now);
+  res.json({ contact: { username: other.username, name: other.name, isBot: !!other.is_bot } });
+});
+
+app.get('/api/messages', requireUser, (req, res) => {
+  const withU = cleanUsername(req.query.with);
+  const other = db.get('SELECT id FROM users WHERE username = ?', withU);
+  // Message history is private even when a member guesses another username.
+  // A missing user, a non-contact and a blocked pair all get the same answer.
+  if (!other || (other.id !== req.me.id && (!isContact(req.me.id, other.id) || isBlockedEither(req.me.id, other.id)))) return res.status(404).json({ error: 'not_found' });
+  const before = Number(req.query.before) || Number.MAX_SAFE_INTEGER;
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
+  const rows = db.all(
+    `${MSG_SQL} WHERE ((m.from_id = ? AND m.to_id = ?) OR (m.from_id = ? AND m.to_id = ?)) AND m.id < ? AND NOT EXISTS (SELECT 1 FROM hidden_messages h WHERE h.user_id = ? AND h.kind = 'p' AND h.message_id = m.id) AND (m.expires_at IS NULL OR m.expires_at > ?) ORDER BY m.id DESC LIMIT ?`,
+    req.me.id, other.id, other.id, req.me.id, before, req.me.id, Date.now(), limit
+  );
+  const liked = new Set(rows.length ? db.all(`SELECT message_id FROM message_likes WHERE user_id = ? AND message_id IN (${rows.map(() => '?').join(',')})`, req.me.id, ...rows.map(r => r.id)).map(r => r.message_id) : []);
+  const lo = Math.min(req.me.id, other.id), hi = Math.max(req.me.id, other.id);
+  const pinRow = db.get('SELECT message_id AS id FROM chat_pins WHERE lo_id = ? AND hi_id = ?', lo, hi);
+  const pinMsg = pinRow ? db.get(`${MSG_SQL} WHERE m.id = ?`, pinRow.id) : null;
+  res.json({
+    messages: rows.reverse().map(r => ({ ...viewFor(r, req.me.id), liked: liked.has(r.id) })),
+    timer: timerFor(req.me.id, other.id),
+    pinned: pinMsg && !pinMsg.deleted_at ? { id: pinMsg.id, text: pinMsg.text, kind: pinMsg.kind || 'text', enc: !!pinMsg.enc } : null,
+  });
+});
+
+// Advances the reader's unread cursor. Only the unread count is kept; no read receipt is sent to the other person.
+app.post('/api/chats/:username/read', requireUser, (req, res) => {
+  const other = db.get('SELECT id FROM users WHERE username = ?', cleanUsername(req.params.username));
+  if (!other || other.id === req.me.id || !isContact(req.me.id, other.id) || isBlockedEither(req.me.id, other.id)) return res.status(404).json({ error: 'not_found' });
+  advanceReadCursor(req.me.id, other.id);
+  res.json({ ok: true, unread: unreadCount(req.me.id, other.id) });
+});
+
+// ---------- uploads, profile, stories, feed, Gmail link and password reset ----------
+// Every route below needs a signed-in member, except the two password-reset steps.
+const rawImage = express.raw({ type: () => true, limit: uploads.MAX_BYTES });
+// A story is either a raw image body or a JSON body (text story, image data URL, music).
+const storyBody = (req, res, next) => (/^application\/json\b/i.test(String(req.headers['content-type'] || ''))
+  ? express.json({ limit: '256kb' })(req, res, next)
+  : rawImage(req, res, next));
+const UPLOAD_ABS = path.resolve(UPLOAD_DIR);
+const photoUrl = f => (f ? '/uploads/' + f : null);
+const maskEmail = e => e.split('@')[0].slice(0, 2) + '***@' + e.split('@')[1];
+const newCode = () => String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+const hashCode = (userId, purpose, code) => tokenHash(`${userId}|${purpose}|${code}`);
+const validId = v => { const n = Number(v); return Number.isSafeInteger(n) && n > 0 ? n : 0; };
+const userBrief = r => ({ username: r.username, name: r.name, avatar: photoUrl(r.avatar), title: TITLE_OF(r.title) });
+
+function uploadError(res, e) {
+  const map = { empty_file: [400, 'empty_file'], too_large: [413, 'too_large'], not_image: [415, 'not_image'] };
+  const m = map[e.code];
+  if (m) return res.status(m[0]).json({ error: m[1] });
+  log('upload failed', e.message);
+  return res.status(500).json({ error: 'server_error' });
+}
+
+// Checks a typed code against the newest unused code of that purpose. Wrong tries are counted;
+// after CODE_MAX_TRIES the code is void and a new one must be requested.
+function checkCode(userId, purpose, code, keyOverride) {
+  const key = keyOverride || 'try:' + purpose + ':' + userId;
+  if (codeTryByUser.blocked(key)) return { err: 429, error: 'too_many', retryAfterSec: codeTryByUser.retryAfterSec(key) };
+  const r = db.get(
+    'SELECT id, code_hash, target, attempts FROM email_codes WHERE user_id = ? AND purpose = ? AND used = 0 AND expires_at > ? ORDER BY id DESC LIMIT 1',
+    userId, purpose, Date.now()
+  );
+  if (!r || r.attempts >= CODE_MAX_TRIES) {
+    if (r) db.run('UPDATE email_codes SET used = 1 WHERE id = ?', r.id);
+    return { err: 400, error: 'code_expired' };
+  }
+  if (r.code_hash === hashCode(userId, purpose, code)) return { ok: true, row: r };
+  codeTryByUser.hit(key);
+  const attempts = r.attempts + 1;
+  db.run('UPDATE email_codes SET attempts = ?, used = ? WHERE id = ?', attempts, attempts >= CODE_MAX_TRIES ? 1 : 0, r.id);
+  const left = Math.max(0, CODE_MAX_TRIES - attempts);
+  return { err: 400, error: left ? 'bad_code' : 'code_expired', left };
+}
+function storeCode(userId, purpose, code, target) {
+  db.tx(() => {
+    db.run("UPDATE email_codes SET used = 1 WHERE user_id = ? AND purpose = ? AND used = 0", userId, purpose);
+    db.run(
+      'INSERT INTO email_codes (user_id, purpose, code_hash, target, attempts, expires_at, used, created_at) VALUES (?, ?, ?, ?, 0, ?, 0, ?)',
+      userId, purpose, hashCode(userId, purpose, code), target, Date.now() + CODE_TTL_MS, Date.now()
+    );
+  });
+}
+
+app.get('/uploads/:name', requireUser, (req, res) => {
+  const p = uploads.filePath(UPLOAD_ABS, req.params.name);
+  if (!p || !fs.existsSync(p)) return res.status(404).json({ error: 'not_found' });
+  const name = path.basename(p);
+  let allowed = false;
+  const profileOwner = db.get('SELECT id, is_private FROM users WHERE avatar = ? OR cover = ? LIMIT 1', name, name);
+  if (profileOwner) {
+    allowed = profileOwner.id === req.me.id || (!isBlockedEither(req.me.id, profileOwner.id) && (!profileOwner.is_private || isFollowing(req.me.id, profileOwner.id)));
+  }
+  if (!allowed) {
+    const post = db.get('SELECT id FROM posts WHERE file = ? LIMIT 1', name);
+    if (post) allowed = canViewPost(post.id, req.me.id);
+  }
+  if (!allowed) {
+    // صور الألبوم: الملف مربوط بالبوست في post_photos، فبنسمح بيه بنفس قواعد البوست.
+    const album = db.get('SELECT post_id FROM post_photos WHERE file = ? LIMIT 1', name);
+    if (album) allowed = canViewPost(album.post_id, req.me.id);
+  }
+  if (!allowed) {
+    const story = db.get('SELECT s.user_id, s.audience, u.is_private FROM stories s JOIN users u ON u.id = s.user_id WHERE s.file = ? AND s.expires_at > ? LIMIT 1', name, Date.now());
+    if (story) allowed = storyAudienceAllows(story.user_id, req.me.id, story.audience);
+  }
+  if (!allowed) return res.status(404).json({ error: 'not_found' });
+  res.setHeader('Content-Type', uploads.MIME[path.extname(p).slice(1)]);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.sendFile(p);
+});
+
+// اسم العرض والنبذة: بيتعدلوا من الإعدادات وبيظهروا في البروفايل وفي أي مكان بيظهر فيه الاسم.
+app.patch('/api/me/profile', requireUser, (req, res) => {
+  const name = cleanBody(req.body && req.body.name, 40);
+  const bio = cleanBody(req.body && req.body.bio, 160);
+  if (!name) return res.status(400).json({ error: 'bad_name' });
+  db.run('UPDATE users SET name = ?, bio = ? WHERE id = ?', name, bio || null, req.me.id);
+  res.json({ name, bio: bio || '' });
+});
+
+// Account: Gmail link (optional) and password reset by emailed code.
+app.get('/api/account', requireUser, (req, res) => {
+  const r = db.get('SELECT email FROM users WHERE id = ?', req.me.id);
+  res.json({ username: req.me.username, name: req.me.name, emailLinked: !!(r && r.email), email: r && r.email ? maskEmail(r.email) : null, mailReady: mail.configured() });
+});
+
+app.post('/api/account/email/start', requireUser, async (req, res) => {
+  const email = cleanEmail(req.body && req.body.email);
+  if (!email) return res.status(400).json({ error: 'bad_email' });
+  const key = 'link:' + req.me.id;
+  if (linkByIp.blocked(req.ip) || codeByUser.blocked(key)) return res.status(429).json({ error: 'too_many', retryAfterSec: codeByUser.retryAfterSec(key) });
+  if (db.get('SELECT 1 AS x FROM users WHERE email = ? AND id != ?', email, req.me.id)) return res.status(409).json({ error: 'email_taken' });
+  linkByIp.hit(req.ip);
+  codeByUser.hit(key);
+  const code = newCode();
+  storeCode(req.me.id, 'link', code, email);
+  try {
+    await mail.sendCode({ to: email, code, purpose: 'link', log });
+  } catch (e) {
+    log('mail failed', e.code || 'unknown');
+    return res.status(502).json({ error: 'mail_failed' });
+  }
+  res.json({ sent: true, expiresInSec: CODE_TTL_MS / 1000 });
+});
+
+app.post('/api/account/email/confirm', requireUser, (req, res) => {
+  if (confirmByIp.blocked(req.ip)) return res.status(429).json({ error: 'too_many' });
+  confirmByIp.hit(req.ip);
+  const code = cleanCode(req.body && req.body.code);
+  if (!code) return res.status(400).json({ error: 'bad_code' });
+  const r = checkCode(req.me.id, 'link', code);
+  if (!r.ok) return res.status(r.err).json({ error: r.error, left: r.left, retryAfterSec: r.retryAfterSec });
+  try {
+    db.tx(() => {
+      db.run('UPDATE users SET email = ?, email_at = ? WHERE id = ?', r.row.target, Date.now(), req.me.id);
+      db.run('UPDATE email_codes SET used = 1 WHERE id = ?', r.row.id);
+    });
+  } catch (e) {
+    return res.status(409).json({ error: 'email_taken' });
+  }
+  res.json({ emailLinked: true, email: maskEmail(r.row.target) });
+});
+
+app.post('/api/password/reset/start', async (req, res) => {
+  if (resetByIp.blocked(req.ip)) return res.status(429).json({ error: 'too_many' });
+  resetByIp.hit(req.ip);
+  const username = cleanUsername(req.body && req.body.username);
+  const u = username ? db.get('SELECT id, email FROM users WHERE username = ? AND is_bot = 0 AND email IS NOT NULL', username) : null;
+  if (u) {
+    const key = 'reset:' + u.id;
+    if (!codeByUser.blocked(key)) {
+      codeByUser.hit(key);
+      const code = newCode();
+      storeCode(u.id, 'reset', code, u.email);
+      // Sent in the background so a real account and an unknown name take the same time to answer.
+      // A failed send is logged only; the member sees the same answer either way.
+      mail.sendCode({ to: u.email, code, purpose: 'reset', log }).catch(e => log('mail failed', (e && e.code) || 'unknown'));
+    }
+  }
+  // Unknown usernames and accounts without a linked email get the same answer as a real send.
+  res.json({ sent: true, expiresInSec: CODE_TTL_MS / 1000 });
+});
+
+app.post('/api/password/reset/confirm', async (req, res) => {
+  if (resetByIp.blocked(req.ip) || confirmByIp.blocked(req.ip)) return res.status(429).json({ error: 'too_many' });
+  confirmByIp.hit(req.ip);
+  const username = cleanUsername(req.body && req.body.username);
+  const code = cleanCode(req.body && req.body.code);
+  const password = req.body && req.body.password;
+  if (!validPassword(password)) return res.status(400).json({ error: 'bad_password' });
+  // Tries are counted per username whether or not the account exists, and every failure gets the same answer.
+  const tryKey = 'try:reset:' + username;
+  if (codeTryByUser.blocked(tryKey)) return res.status(429).json({ error: 'too_many', retryAfterSec: codeTryByUser.retryAfterSec(tryKey) });
+  const u = username && code ? db.get('SELECT id, recovery_key FROM users WHERE username = ? AND is_bot = 0 AND email IS NOT NULL', username) : null;
+  const r = u ? checkCode(u.id, 'reset', code, tryKey) : { err: 400, error: 'bad_code' };
+  if (!u) codeTryByUser.hit(tryKey);
+  if (!r.ok) return res.status(400).json({ error: 'bad_code' });
+  const hash = await hashPassword(password);
+  // With a valid recovery key the same private key is re-wrapped with the new password,
+  // so every old encrypted message stays readable. Without it the key is lost by design.
+  const recoveryKey = typeof (req.body || {}).recoveryKey === 'string' ? req.body.recoveryKey.trim() : '';
+  if (recoveryKey && u.recovery_key && recoveryKey.length <= 64) {
+    let nextWrapped = null;
+    try {
+      const wrap = require('./public/keywrap.js').WaslaWrap;
+      nextWrapped = JSON.stringify(await wrap.rewrap(recoveryKey, password, JSON.parse(u.recovery_key)));
+    } catch (e) { nextWrapped = null; }
+    if (!nextWrapped) return res.status(400).json({ error: 'bad_recovery_key' });
+    db.tx(() => {
+      db.run('UPDATE users SET pass_hash = ?, wrapped_key = ? WHERE id = ?', hash, nextWrapped, u.id);
+      db.run('UPDATE email_codes SET used = 1 WHERE id = ?', r.row.id);
+      db.run('DELETE FROM sessions WHERE user_id = ?', u.id); // signed-in devices must log in again
+    });
+    return res.json({ ok: true, keys_kept: true });
+  }
+  db.tx(() => {
+    db.run('UPDATE users SET pass_hash = ?, pub_key = NULL, wrapped_key = NULL WHERE id = ?', hash, u.id); // old private key is lost with the old password
+    db.run('UPDATE email_codes SET used = 1 WHERE id = ?', r.row.id);
+    db.run('DELETE FROM sessions WHERE user_id = ?', u.id); // signed-in devices must log in again
+  });
+  res.json({ ok: true });
+});
+
+// Profile: name, profile photo and cover photo.
+app.get('/api/profile/:username', requireUser, (req, res) => {
+  const u = db.get('SELECT id, username, name, bio, avatar, cover, created_at, is_private, title FROM users WHERE username = ? AND is_bot = 0 AND username <> \'deleted-account\'', cleanUsername(req.params.username));
+  if (!u) return res.status(404).json({ error: 'user_not_found' });
+  const posts = db.get('SELECT COUNT(*) AS n FROM posts WHERE user_id = ?', u.id).n;
+  const items = db.all(`${FEED_SQL} WHERE p.user_id = ? AND ${PLAYABLE_VIDEO} ORDER BY p.id DESC LIMIT 30`, req.me.id, u.id).map(r => viewPost(r, req.me.id));
+  const isMe = u.id === req.me.id;
+  const followers = db.get('SELECT COUNT(*) AS n FROM follows WHERE followee_id = ?', u.id).n;
+  const following = db.get('SELECT COUNT(*) AS n FROM follows WHERE follower_id = ?', u.id).n;
+  const blockedByMe = !isMe && !!db.get('SELECT 1 AS x FROM blocks WHERE blocker_id = ? AND blocked_id = ?', req.me.id, u.id);
+  const blockedMe = !isMe && !blockedByMe && isBlockedEither(req.me.id, u.id);
+  const followed = !isMe && isFollowing(req.me.id, u.id);
+  const locked = !isMe && !!u.is_private && !followed;
+  const requested = !isMe && !followed && !!db.get('SELECT 1 AS x FROM follow_requests WHERE requester_id = ? AND target_id = ?', req.me.id, u.id);
+  const visibleItems = blockedByMe || blockedMe || locked ? [] : items;
+  // A member who was blocked by the viewer sees only the name: no photos and no counts.
+  const hide = blockedMe;
+  res.json({ profile: { username: u.username, name: u.name, avatar: hide ? null : photoUrl(u.avatar), cover: hide ? null : photoUrl(u.cover),
+    name: u.name || u.username, bio: u.bio || '', title: hide ? null : TITLE_OF(u.title),
+    posts: hide ? 0 : posts, isMe, joined: hide ? null : u.created_at,
+    followers: hide ? 0 : followers, following: hide ? 0 : following, followed, blocked: blockedByMe, private: !!u.is_private, locked, requested }, items: visibleItems });
+});
+
+function photoRoute(column) {
+  return (req, res) => {
+    const key = 'up:' + req.me.id;
+    if (uploadByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+    let saved;
+    try { saved = uploads.saveImage(UPLOAD_ABS, req.body); } catch (e) { return uploadError(res, e); }
+    uploadByUser.hit(key);
+    db.run(`UPDATE users SET ${column} = ? WHERE id = ?`, saved.name, req.me.id);
+    res.json({ url: photoUrl(saved.name) });
+  };
+}
+app.post('/api/me/avatar', requireUser, rawImage, photoRoute('avatar'));
+app.post('/api/me/cover', requireUser, rawImage, photoRoute('cover'));
+
+// Stories: a first-class Wasla moment can be a photo or a short text card. The
+// original photo-only rows remain readable, while new rows carry audience and view state.
+function storyAudioPath(name) {
+  return typeof name === 'string' && STORY_AUDIO_RE.test(name) ? path.join(UPLOAD_ABS, name) : null;
+}
+function musicPath(name) {
+  return typeof name === 'string' && MUSIC_RE.test(name) ? path.join(UPLOAD_ABS, name) : null;
+}
+function saveStoryAudio(buf, mime) {
+  if (!Buffer.isBuffer(buf) || !buf.length) throw Object.assign(new Error('empty audio'), { code: 'empty_file' });
+  if (buf.length > STORY_AUDIO_MAX) throw Object.assign(new Error('large audio'), { code: 'too_large' });
+  if (!/^audio\/[a-z0-9.+-]+$/i.test(String(mime || ''))) throw Object.assign(new Error('bad audio'), { code: 'bad_audio' });
+  fs.mkdirSync(UPLOAD_ABS, { recursive: true });
+  const name = crypto.randomBytes(16).toString('hex') + '.aud';
+  fs.writeFileSync(path.join(UPLOAD_ABS, name), buf, { flag: 'wx', mode: 0o640 });
+  return { name, type: String(mime).slice(0, 80) };
+}
+function storyDataUrl(value, maxBytes, pattern) {
+  if (typeof value !== 'string') return null;
+  const m = value.match(pattern);
+  if (!m) return null;
+  const buf = Buffer.from(value.slice(m[0].length), 'base64');
+  return buf.length && buf.length <= maxBytes ? { type: m[1], buf } : null;
+}
+function saveMusic(buf, mime) {
+  if (!Buffer.isBuffer(buf) || !buf.length) throw Object.assign(new Error('empty music'), { code: 'empty_file' });
+  if (buf.length > MUSIC_MAX) throw Object.assign(new Error('large music'), { code: 'too_large' });
+  if (!/^audio\/[a-z0-9.+-]+$/i.test(String(mime || ''))) throw Object.assign(new Error('bad music'), { code: 'bad_audio' });
+  fs.mkdirSync(UPLOAD_ABS, { recursive: true });
+  const name = crypto.randomBytes(16).toString('hex') + '.mus';
+  fs.writeFileSync(path.join(UPLOAD_ABS, name), buf, { flag: 'wx', mode: 0o640 });
+  return { name, type: String(mime).slice(0, 80) };
+}
+function musicAdmin(req) { return req.me && req.me.username === MUSIC_ADMIN_USERNAME; }
+
+// ---------- music library seeding from the repo ----------
+// The owner publishes songs by committing audio files to the "music/" folder in
+// this repository (see music/README.md). Every deploy imports them into the
+// shared library automatically: no admin login or upload from the site needed.
+const MUSIC_SEED_DIR = process.env.MUSIC_SEED_DIR || path.join(__dirname, 'music');
+const MUSIC_SEED_MIME = { '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.wav': 'audio/wav', '.aac': 'audio/aac', '.flac': 'audio/flac', '.opus': 'audio/ogg', '.weba': 'audio/webm', '.webm': 'audio/webm', '.mka': 'audio/x-matroska', '.mp2': 'audio/mpeg', '.mpga': 'audio/mpeg', '.3gp': 'audio/3gpp', '.amr': 'audio/amr', '.aif': 'audio/aiff', '.aiff': 'audio/aiff', '.wma': 'audio/x-ms-wma', '.caf': 'audio/x-caf', '.ac3': 'audio/ac3' };
+function seedGitMusic() {
+  try {
+    if (!fs.existsSync(MUSIC_SEED_DIR)) return;
+    const manifestPath = path.join(MUSIC_SEED_DIR, 'tracks.json');
+    let entries = null;
+    let manifestList = null;
+    try { if (fs.existsSync(manifestPath)) { const pj = JSON.parse(fs.readFileSync(manifestPath, 'utf8')); manifestList = Array.isArray(pj) ? pj : (pj && Array.isArray(pj.tracks) ? pj.tracks : []); } } catch (_) { manifestList = null; }
+    // An empty manifest ([]) means "no manual list": import every audio file.
+    if (manifestList && manifestList.length) {
+      const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      const list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.tracks) ? parsed.tracks : []);
+      entries = list.map(t => ({
+        file: path.basename(String((t && t.file) || '')),
+        title: String((t && t.title) || '').trim().slice(0, 120),
+        artist: String((t && t.artist) || '').trim().slice(0, 120),
+        lyrics: String((t && t.lyrics) || '').trim().slice(0, 10000),
+      })).filter(t => t.file);
+    } else {
+      // No manifest: import every audio file in the folder, title from the filename.
+      entries = fs.readdirSync(MUSIC_SEED_DIR)
+        .filter(f => MUSIC_SEED_MIME[path.extname(f).toLowerCase()])
+        .map(f => ({ file: f, title: '', artist: '', lyrics: '' }));
+    }
+    // Filename "Artist - Title.mp3" gives artist and title; a sibling .lrc or .txt
+    // with the same base name gives the lyrics. tracks.json values win when present.
+    for (const e of entries) {
+      const base = e.file.replace(/\.[^.]+$/, '');
+      if (!e.title) {
+        const m = base.split(/\s+[-\u2013\u2014]\s+/);
+        if (m.length >= 2) { if (!e.artist) e.artist = m[0].trim().slice(0, 120); e.title = m.slice(1).join(' - ').trim().slice(0, 120); }
+        else e.title = base.replace(/[_]+/g, ' ').trim().slice(0, 120);
+      }
+      if (!e.artist) e.artist = 'وصلة';
+      if (!e.lyrics) {
+        for (const ext of ['.lrc', '.txt']) {
+          try { const hit = fs.readdirSync(MUSIC_SEED_DIR).find(n => n.toLowerCase() === (base + ext).toLowerCase()); const lp = hit ? path.join(MUSIC_SEED_DIR, hit) : null; if (lp && fs.existsSync(lp)) { e.lyrics = fs.readFileSync(lp, 'utf8').replace(/^\uFEFF/, '').trim().slice(0, 10000); break; } } catch (_) {}
+        }
+      }
+    }
+    let added = 0;
+    const wantedNames = new Set();
+    for (const e of entries) {
+      if (!e.title) e.title = e.file.replace(/\.[^.]+$/, '');
+      const src = path.join(MUSIC_SEED_DIR, e.file);
+      if (!fs.existsSync(src)) { log('music seed: ملف مش موجود', e.file); continue; }
+      const mime = MUSIC_SEED_MIME[path.extname(e.file).toLowerCase()] || 'audio/mpeg';
+      const name = crypto.createHash('md5').update(e.file).digest('hex') + '.mus';
+      wantedNames.add(name);
+      const existing = db.get('SELECT id, active FROM music_tracks WHERE title = ? AND artist = ?', e.title, e.artist)
+        || db.get('SELECT id, active FROM music_tracks WHERE file = ?', name);
+      if (existing) {
+        if (!existing.active) db.run('UPDATE music_tracks SET active = 1 WHERE id = ?', existing.id);
+        if (e.lyrics) db.run('UPDATE music_tracks SET lyrics = ? WHERE id = ? AND lyrics <> ?', e.lyrics, existing.id, e.lyrics);
+        continue;
+      }
+      const buf = fs.readFileSync(src);
+      if (!buf.length || buf.length > MUSIC_MAX) { log('music seed: ملف فاضي أو أكبر من الحد', e.file); continue; }
+      fs.mkdirSync(UPLOAD_ABS, { recursive: true });
+      try { fs.writeFileSync(path.join(UPLOAD_ABS, name), buf, { flag: 'wx', mode: 0o640 }); }
+      catch (err) { if (err.code !== 'EEXIST') throw err; }
+      db.run('INSERT INTO music_tracks (title, artist, lyrics, file, mime, created_at, active, from_repo) VALUES (?, ?, ?, ?, ?, ?, 1, 1)',
+        e.title, e.artist, e.lyrics, name, mime, Date.now());
+      added++;
+    }
+    // A song that came from the repo folder is hidden when its line leaves tracks.json (or its file is gone),
+    // and shown again when the line comes back. Songs the admin published on the site are never touched:
+    // their file names are random, and they are not marked from_repo.
+    const folderNames = new Set(fs.readdirSync(MUSIC_SEED_DIR).filter(f => MUSIC_SEED_MIME[path.extname(f).toLowerCase()])
+      .map(f => crypto.createHash('md5').update(f).digest('hex') + '.mus'));
+    for (const r of db.all('SELECT id, file, from_repo FROM music_tracks WHERE active = 1')) {
+      if ((r.from_repo || folderNames.has(r.file)) && !wantedNames.has(r.file)) {
+        db.run('UPDATE music_tracks SET active = 0 WHERE id = ?', r.id);
+      }
+    }
+    if (added) log(`music seed: اتضافت ${added} أغنية من مجلد music`);
+  } catch (e) {
+    log('music seed failed:', e.message);
+  }
+}
+function storyAudienceAllows(ownerId, viewerId, audience = 'all') {
+  if (ownerId === viewerId) return true;
+  if (isBlockedEither(ownerId, viewerId)) return false;
+  const owner = db.get('SELECT is_private FROM users WHERE id = ?', ownerId);
+  return !!owner && !owner.is_private && audience !== 'followers' || !!owner && isFollowing(viewerId, ownerId);
+}
+function removeStoryFiles(row) {
+  if (row && row.file) fs.rm(path.join(UPLOAD_ABS, row.file), { force: true }, () => {});
+  const audio = row && !row.music_track_id && storyAudioPath(row.audio_file);
+  if (audio) fs.rm(audio, { force: true }, () => {});
+}
+function storyView(row, viewerId) {
+  const media = row.file ? photoUrl(row.file) : null;
+  const musicUrl = row.music_track_id || row.audio_file ? '/api/stories/' + row.id + '/audio' : null;
+  return {
+    id: String(row.id), kind: row.kind || (row.file ? 'photo' : 'text'), bg: Math.max(0, Math.min(5, Number(row.bg_idx) || 0)),
+    text: row.text || null, caption: row.caption || null, audience: row.audience === 'followers' ? 'followers' : 'all',
+    expires_at: row.expires_at || null, media, music_name: row.music_name || null, music_lyrics: row.music_lyrics || null, music_url: musicUrl, music_start: Math.max(0, Math.min(7200, Number(row.music_start) || 0)), music_len: Math.max(1, Math.min(30, Number(row.music_len) || 30)), created_at: row.created_at,
+    viewed: row.user_id === viewerId || !!row.viewed, view_count: row.user_id === viewerId ? Number(row.view_count || 0) : undefined,
+  };
+}
+
+app.get('/api/stories/music', requireUser, (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 80);
+  const like = `%${q}%`;
+  const rows = db.all(`SELECT id, title, artist, lyrics, created_at FROM music_tracks
+    WHERE active = 1 AND (? = '' OR title LIKE ? OR artist LIKE ? OR lyrics LIKE ?)
+    ORDER BY created_at DESC LIMIT 100`, q, like, like, like);
+  res.json({ can_manage: musicAdmin(req), preview_seconds: 30, tracks: rows.map(r => ({
+    id: String(r.id), name: r.title, title: r.title, artist: r.artist, lyrics: r.lyrics,
+    url: '/api/music/' + r.id, preview_seconds: 30, created_at: r.created_at,
+  })) });
+});
+
+app.get('/api/music/:id', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  const row = id ? db.get('SELECT * FROM music_tracks WHERE id = ? AND active = 1', id) : null;
+  const file = row && musicPath(row.file);
+  if (!file || !fs.existsSync(file)) return res.status(404).json({ error: 'not_found' });
+  res.set({ 'Content-Type': row.mime || 'audio/mpeg', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+  res.sendFile(file);
+});
+
+// ---------- بوستر الفيديو ----------
+// صورة كارت الفيديو: السيرفر بيبني رابط أول فريم على كلاوديناري وبيحوّل له (302)، والمتصفح بيجيبه منهم مباشرة.
+// وبنكاشه على الديسك، وبيرجّع بلاسهولدر لو حصل أي خطأ — عشان الكارت مايفضلش أسود أبدًا.
+// كنس مجلد الكاش القديم بتاع البوسترات لو موجود من نسخة سابقة — مفيش كاش قدام كلاوديناري خلاص.
+try { fs.rmSync(path.join(UPLOAD_ABS, '.posters'), { recursive: true, force: true }); } catch (e) { /* ignore */ }
+
+// بوستر الفيديو: بنرجّع تحويل (302) لرابط أول فريم على كلاوديناري نفسه.
+// مفيش سحب ولا كاش على سيرفرنا — المتصفح بيجيب الصورة من الـCDN بتاعهم مباشرة.
+app.get('/api/poster/:id', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  const row = id ? db.get('SELECT video_url FROM posts WHERE id = ?', id) : null;
+  const url = row ? cloudinaryHost.posterUrlFor(row.video_url) : null;
+  if (!url) return res.status(404).json({ error: 'no_poster' });
+  res.set('Cache-Control', 'private, max-age=3600');
+  res.redirect(302, url);
+});
+
+app.post('/api/stories/music', requireUser, (req, res) => {
+  if (!musicAdmin(req)) return res.status(403).json({ error: 'music_admin_only' });
+  const b = req.body || {};
+  const title = String(b.title || '').trim().slice(0, 120);
+  const artist = String(b.artist || '').trim().slice(0, 120);
+  const lyrics = String(b.lyrics || '').trim().slice(0, 10000);
+  const audio = storyDataUrl(b.audio, MUSIC_MAX, /^data:(audio\/[a-z0-9.+-]+)(?:;[^,]*)?;base64,/i);
+  if (!title || !audio) return res.status(400).json({ error: 'title_and_audio_required' });
+  let saved;
+  try { saved = saveMusic(audio.buf, audio.type); } catch (e) { return res.status(e.code === 'too_large' ? 413 : 400).json({ error: e.code || 'bad_audio' }); }
+  const now = Date.now();
+  const info = db.run('INSERT INTO music_tracks (title, artist, lyrics, file, mime, created_at, active) VALUES (?, ?, ?, ?, ?, ?, 1)', title, artist, lyrics, saved.name, saved.type, now);
+  res.status(201).json({ track: { id: String(info.lastInsertRowid), title, artist, lyrics, preview_seconds: 30 } });
+});
+
+app.post('/api/stories', requireUser, storyBody, (req, res) => {
+  const key = 'up:' + req.me.id;
+  if (uploadByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const legacyImage = Buffer.isBuffer(req.body);
+  // صورة خام + أغنية في الـ query: نفس اللي بييجي في الـ JSON.
+  const b = legacyImage
+    ? { kind: 'photo', music_id: req.query.music_id, music_start: req.query.music_start, music_len: req.query.music_len }
+    : (req.body || {});
+  const kind = b.kind === 'text' ? 'text' : 'photo';
+  const audience = b.audience === 'followers' ? 'followers' : 'all';
+  const active = db.get('SELECT COUNT(*) AS n FROM stories WHERE user_id = ? AND expires_at > ?', req.me.id, Date.now());
+  if (active.n >= STORY_MAX_ACTIVE) return res.status(429).json({ error: 'story_limit' });
+  let saved = null, text = null, caption = null, bg = 0, trackId = null, musicName = null, musicType = null, musicStart = 0, musicLen = 30;
+  if (kind === 'text') {
+    text = String(b.text || '').trim().slice(0, 300);
+    if (!text) return res.status(400).json({ error: 'bad_text' });
+    bg = Math.max(0, Math.min(5, Number(b.bg) || 0));
+  } else {
+    const image = legacyImage ? { buf: req.body } : storyDataUrl(b.image, STORY_IMAGE_MAX, /^data:(image\/(?:jpeg|png|webp));base64,/i);
+    if (!image) return res.status(400).json({ error: 'not_image' });
+    try { saved = uploads.saveImage(UPLOAD_ABS, image.buf); } catch (e) { return uploadError(res, e); }
+    caption = String(b.caption || '').trim().slice(0, 200) || null;
+  }
+  if (b.audio) return res.status(400).json({ error: 'library_only' });
+  if (b.music_id) {
+    const track = db.get('SELECT id, title, mime FROM music_tracks WHERE id = ? AND active = 1', validId(b.music_id));
+    if (!track) return res.status(400).json({ error: 'music_not_found' });
+    trackId = track.id; musicName = track.title; musicType = track.mime;
+    musicStart = Math.max(0, Math.min(7200, Math.floor(Number(b.music_start) || 0)));
+    musicLen = Math.max(1, Math.min(30, Math.floor(Number(b.music_len) || 30)));
+  }
+  uploadByUser.hit(key);
+  const now = Date.now();
+  const info = db.run(`INSERT INTO stories (user_id, file, kind, bg_idx, text, caption, audience, audio_file, audio_type, music_name, music_track_id, music_start, music_len, created_at, expires_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)`,
+    req.me.id, saved ? saved.name : '', kind, bg, text, caption, audience, musicType, musicName, trackId, musicStart, musicLen, now, now + STORY_TTL_MS);
+  const id = Number(info.lastInsertRowid);
+  const story = { id, url: saved ? photoUrl(saved.name) : null, ts: now, expiresAt: now + STORY_TTL_MS };
+  res.status(201).json(legacyImage ? { story } : { id: String(id) });
+});
+
+app.get('/api/stories', requireUser, (req, res) => {
+  const rows = db.all(`
+    SELECT s.id, s.user_id, s.file, s.kind, s.bg_idx, s.text, s.caption, s.audience, s.audio_file, s.music_name, s.music_track_id, s.music_start, s.music_len, s.created_at, s.expires_at,
+      (SELECT m.lyrics FROM music_tracks m WHERE m.id = s.music_track_id) AS music_lyrics,
+      u.username, u.name, u.avatar, u.is_private,
+      (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id) AS view_count,
+      EXISTS(SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.viewer_id = ?) AS viewed
+    FROM stories s JOIN users u ON u.id = s.user_id
+    WHERE s.expires_at > ? AND u.is_bot = 0 ORDER BY s.created_at ASC LIMIT 300`, req.me.id, Date.now());
+  const visible = rows.filter(r => storyAudienceAllows(r.user_id, req.me.id, r.audience));
+  const grouped = new Map();
+  for (const r of visible) {
+    const uid = String(r.user_id);
+    if (!grouped.has(uid)) grouped.set(uid, { user: { id: uid, ...userBrief(r) }, stories: [] });
+    grouped.get(uid).stories.push(storyView(r, req.me.id));
+  }
+  const groups = [...grouped.values()].sort((a, b) => {
+    const am = String(a.user.id) === String(req.me.id), bm = String(b.user.id) === String(req.me.id);
+    return Number(bm) - Number(am) || new Date(b.stories[b.stories.length - 1].created_at) - new Date(a.stories[a.stories.length - 1].created_at);
+  });
+  // Keep the old response shape for existing clients and tests while the new glass UI uses groups.
+  const stories = groups.map(g => ({ ...g.user, mine: String(g.user.id) === String(req.me.id), items: g.stories.map(s => ({ id: Number(s.id), url: s.media, ts: s.created_at, expiresAt: Date.parse(s.expires_at) || Number(s.expires_at) || Date.parse(s.created_at) || s.created_at })) }));
+  res.json({ me: String(req.me.id), groups, stories });
+});
+
+app.get('/api/stories/:id/audio', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  const row = id ? db.get('SELECT s.*, u.is_private FROM stories s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND s.expires_at > ?', id, Date.now()) : null;
+  const track = row && row.music_track_id ? db.get('SELECT file, mime FROM music_tracks WHERE id = ? AND active = 1', row.music_track_id) : null;
+  const file = row && storyAudienceAllows(row.user_id, req.me.id, row.audience) ? (track ? musicPath(track.file) : storyAudioPath(row.audio_file)) : null;
+  if (!file || !fs.existsSync(file)) return res.status(404).json({ error: 'not_found' });
+  res.set({ 'Content-Type': (track && track.mime) || row.audio_type || 'audio/mpeg', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Accept-Ranges': 'bytes' });
+  res.sendFile(file);
+});
+
+app.post('/api/stories/:id/view', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  const row = id ? db.get('SELECT * FROM stories WHERE id = ? AND expires_at > ?', id, Date.now()) : null;
+  if (!row || !storyAudienceAllows(row.user_id, req.me.id, row.audience)) return res.sendStatus(404);
+  if (row.user_id !== req.me.id) db.run('INSERT OR IGNORE INTO story_views (story_id, viewer_id, viewed_at) VALUES (?, ?, ?)', id, req.me.id, Date.now());
+  res.sendStatus(204);
+});
+
+app.get('/api/stories/:id/viewers', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  const own = id ? db.get('SELECT user_id FROM stories WHERE id = ?', id) : null;
+  if (!own || own.user_id !== req.me.id) return res.sendStatus(403);
+  const rows = db.all(`SELECT v.viewed_at, u.id, u.username, u.name, u.avatar FROM story_views v JOIN users u ON u.id = v.viewer_id WHERE v.story_id = ? ORDER BY v.viewed_at DESC LIMIT 200`, id);
+  res.json({ viewers: rows.map(r => ({ user: { id: String(r.id), ...userBrief(r) }, viewed_at: r.viewed_at })) });
+});
+
+app.delete('/api/stories/:id', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  const row = id ? db.get('SELECT file, audio_file, music_track_id FROM stories WHERE id = ? AND user_id = ?', id, req.me.id) : null;
+  if (!row) return res.sendStatus(404);
+  db.run('DELETE FROM stories WHERE id = ?', id);
+  removeStoryFiles(row);
+  res.sendStatus(204);
+});
+
+// Feed: public text posts and photo posts. Likes and comments on both.
+// بوست الفيديو اللي لينكه مش فيديو (ملف صوت اتحمّل بالغلط وقت الاستيراد) مايظهرش في أي قايمة.
+// مفيش حاجة بتتمسح: الصف بيفضل مكانه وبيظهر تاني أول ما اللينك يتصلح.
+// لينك تيك توك بيتخزن كـ kind='video' من غير ملف عندنا، فبيلعب من مشغل تيك توك نفسه.
+const PLAYABLE_VIDEO = "(p.kind <> 'video' OR p.video_host = 'tiktok' OR p.video_url LIKE '%.mp4' OR p.video_url LIKE '%.m4v' OR p.video_url LIKE '%.mov' OR p.video_url LIKE '%.webm')";
+const FEED_SQL = `SELECT p.id, p.user_id, p.kind, p.body, p.file, p.photo_w AS pw, p.photo_h AS ph, p.video_url, p.video_host, p.audio_dur AS adur, p.shares, p.created_at, u.username, u.name, u.avatar, p.music_start AS mstart, p.music_len AS mlen, p.source_handle, p.source_video_id,
+  m.id AS mid, m.title AS mtitle, m.artist AS martist, m.lyrics AS mlyrics,
+  (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id) AS likes,
+  (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id AND l.user_id = ?) AS liked,
+  (SELECT COUNT(*) FROM post_comments c WHERE c.post_id = p.id) AS comments
+  FROM posts p JOIN users u ON u.id = p.user_id LEFT JOIN music_tracks m ON m.id = p.music_track_id AND m.active = 1`;
+const viewPost = (r, meId) => ({
+  // المنشور الصوتي بيستخدم نفس عمود رابط الميديا، والمدة في audio_dur.
+  audio: r.kind === 'audio' && r.video_url ? { url: r.video_url, dur: Number(r.adur) || 0 } : null,
+  video: r.kind === 'video' ? (r.video_url || null) : null,
+  videoHost: r.video_host || null,
+  // لينك تيك توك: الفيديو بيتعرض من مشغّل تيك توك الرسمي، مفيش ملف عندنا.
+  tiktok: r.source_video_id ? { id: String(r.source_video_id), handle: r.source_handle || null } : null,
+  // ألبوم: كل صور البوست بالترتيب، والعميل بيحمّلها lazy.
+  photos: r.kind === 'photos' ? db.all('SELECT file, w, h FROM post_photos WHERE post_id = ? ORDER BY n', r.id).map(x => ({ url: photoUrl(x.file), w: x.w || null, h: x.h || null })) : [],
+  id: r.id, kind: r.kind, body: r.body, photo: photoUrl(r.file), photoW: r.pw || null, photoH: r.ph || null, ts: r.created_at,
+  author: { ...userBrief(r), following: isFollowing(meId, r.user_id) },
+  likes: r.likes, liked: r.liked > 0, comments: r.comments, mine: r.user_id === meId,
+  saves: db.get('SELECT COUNT(*) AS n FROM post_saves WHERE post_id = ?', r.id).n,
+  saved: !!db.get('SELECT 1 AS x FROM post_saves WHERE post_id = ? AND user_id = ?', r.id, meId),
+  shares: r.shares || 0,
+  music: r.mid ? { id: String(r.mid), name: r.mtitle, artist: r.martist, lyrics: r.mlyrics || '', url: '/api/music/' + r.mid, start: Number(r.mstart) || 0, len: Number(r.mlen) || 30 } : null,
+});
+function postMusicId(v) {
+  const id = validId(v);
+  return id && db.get('SELECT id FROM music_tracks WHERE id = ? AND active = 1', id) ? id : null;
+}
+const postExists = id => db.get('SELECT id FROM posts WHERE id = ?', id);
+function canViewPost(postId, viewerId) {
+  const post = db.get('SELECT p.user_id, p.kind, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?', postId);
+  if (!post || isBlockedEither(viewerId, post.user_id)) return false;
+  // الفيديوهات عامة للكل (لايك وكومنت وريبوست)، حتى لو صاحبها حسابه مقفول.
+  if (post.kind === 'video') return true;
+  return post.user_id === viewerId || !post.is_private || isFollowing(viewerId, post.user_id);
+}
+
+app.get('/api/feed', requireUser, (req, res) => {
+  // الريلز مش جزء من الاستكشاف: أي فيديو على سطح 'reels' (والاستيراد بينزله كده افتراضيًا) بيفضل في تبويب الريلز وبصفحته /p/:id، ومابيظهرش هنا.
+  const before = validId(req.query.before) || Number.MAX_SAFE_INTEGER;
+  const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 15));
+  // scope=following keeps only my own posts and posts from people I follow; anything else is the For you feed.
+  const following = req.query.scope === 'following';
+  const scopeSql = following ? ' AND (u.id = ? OR EXISTS (SELECT 1 FROM follows f2 WHERE f2.follower_id = ? AND f2.followee_id = u.id))' : '';
+  // الفيديو اللي اتفرج عليه في جلسة قديمة مابيرجعش في الفيد الافتراضي. جوه نفس الجلسة بيرجع عادي.
+  const session = String(req.me.sessionHash || '');
+  const args = [req.me.id, before, req.me.id, req.me.id, req.me.id, session, req.me.id, req.me.id];
+  if (following) args.push(req.me.id, req.me.id);
+  args.push(limit);
+  const rows = db.all(`${FEED_SQL} WHERE p.id < ? AND ${PLAYABLE_VIDEO} AND u.is_bot = 0 AND COALESCE(p.surface, 'feed') <> 'reels' AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) AND NOT EXISTS (SELECT 1 FROM watched_videos w WHERE w.user_id = ? AND w.post_id = p.id AND w.session <> ?) AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))${scopeSql} ORDER BY p.id DESC LIMIT ?`, ...args);
+  res.json({ posts: rows.map(r => viewPost(r, req.me.id)), watched: watchedCount(req.me.id) });
+});
+
+// فيديوهات الفيد العامودي (ريلز): كل فيديو بيظهر لكل الناس، مش للمتابعين بس.
+// الاستثناء الوحيد هو الحظر المتبادل، وبرضه مش بنستبعد الحسابات المقفولة (is_private)
+// لأن صاحب الموقع طلب إن أي فيديو ينزل يبان للكل.
+// ترتيب الريلز بيتلخبط لكل حساب: كل واحد بيشوف ترتيب مختلف، والترتيب بيثبت في نفس الجلسة
+// (مش بيتغير مع كل تحديث للصفحة) لأنه متبني على رقم الحساب + بصمة الجلسة.
+function reelsSeed(me) {
+  const base = String(me.id) + '|' + String(me.sessionHash || '');
+  let h = 2166136261;
+  for (let i = 0; i < base.length; i++) { h ^= base.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+function reelsShuffle(rows, seed) {
+  const out = rows.slice();
+  let s = seed >>> 0;
+  for (let i = out.length - 1; i > 0; i--) {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    const j = s % (i + 1);
+    const t = out[i]; out[i] = out[j]; out[j] = t;
+  }
+  return out;
+}
+app.get('/api/videos', requireUser, (req, res) => {
+  const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 20));
+  // الفيديو اللي اتفرج عليه في جلسة قديمة مابيرجعش في الريلز برضه، ولكل حساب لوحده.
+  const session = String(req.me.sessionHash || '');
+  // تبويب "المتابَعون": فيديوهات الناس اللي بتتابعهم بس (وشغلي).
+  const following = req.query.scope === 'following';
+  const scopeSql = following ? ' AND (u.id = ? OR EXISTS (SELECT 1 FROM follows f2 WHERE f2.follower_id = ? AND f2.followee_id = u.id))' : '';
+  const poolArgs = [req.me.id, req.me.id, req.me.id];
+  if (following) poolArgs.push(req.me.id, req.me.id);
+  const pool = db.all(`${FEED_SQL} WHERE p.kind = 'video' AND ${PLAYABLE_VIDEO} AND COALESCE(p.surface, 'feed') = 'reels' AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))${scopeSql} ORDER BY p.id DESC LIMIT 400`, ...poolArgs);
+  // اللي اتشاف قبل كده بيروح ورا: الجديد الأول (ترتيب ثابت للجلسة)، وبعده المتشاف من الأقدم مشاهدة للأحدث.
+  // لو كله اتشاف الفيد مابيفضلش فاضي، بيبدأ من أقدم واحد اتشاف.
+  const seenAt = new Map(db.all('SELECT post_id, watched_at FROM watched_videos WHERE user_id = ?', req.me.id).map(r => [r.post_id, r.watched_at]));
+  const fresh = reelsShuffle(pool, reelsSeed(req.me)).filter(r => !seenAt.has(r.id));
+  const seen = pool.filter(r => seenAt.has(r.id)).sort((a, b) => seenAt.get(a.id) - seenAt.get(b.id));
+  const rows = fresh.concat(seen).slice(0, limit);
+  res.json({ videos: rows.map(r => viewPost(r, req.me.id)) });
+});
+
+// ريلز تيك توك: بتتعرض من مشغّل تيك توك الرسمي برابط كل فيديو، مش من ملف عندنا.
+// مفيش تحميل ولا تخزين ولا إعادة استضافة: القايمة أرقام فيديوهات بس (data/tiktok-reels.json).
+let tiktokReels = null;
+let tiktokReelsErr = '';
+function loadTiktokReels() {
+  if (tiktokReels) return tiktokReels;
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(__dirname, 'src', 'tiktok-reels.json'), 'utf8'));
+    tiktokReels = Array.isArray(raw) ? raw.filter((x) => x && /^\d{6,25}$/.test(String(x.id))) : [];
+  } catch (e) { tiktokReels = []; tiktokReelsErr = String((e && e.message) || e).slice(0, 120); }
+  return tiktokReels;
+}
+app.get('/api/reels/tiktok', requireUser, (req, res) => {
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  const items = loadTiktokReels();
+  const limit = Math.min(60, Math.max(1, Number(req.query.limit) || 30));
+  // ترتيب مختلف لكل حساب، وثابت في نفس الجلسة — نفس فكرة ترتيب الريلز عندنا.
+  const order = reelsShuffle(items.map((_, i) => i), reelsSeed(req.me)).slice(0, limit);
+  res.json({ total: items.length, items: order.map((i) => items[i]), note: items.length ? undefined : tiktokReelsErr });
+});
+
+// الوسوم: الترند من آخر ٧ أيام، وصفحة الوسم بمنشوراته.
+const TAG_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+app.get('/api/tags/trends', requireUser, (req, res) => {
+  const since = Date.now() - TAG_WINDOW_MS;
+  const rows = db.all(`SELECT t.tag AS tag, COUNT(*) AS n, MAX(p.id) AS last
+    FROM post_tags t JOIN posts p ON p.id = t.post_id JOIN users u ON u.id = p.user_id
+    WHERE p.created_at >= ? AND u.is_bot = 0 AND u.username <> 'deleted-account' AND u.is_private = 0
+      AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
+    GROUP BY t.tag ORDER BY n DESC, last DESC LIMIT 12`, since, req.me.id, req.me.id);
+  res.json({ tags: rows.map(r => ({ tag: r.tag, posts: r.n })) });
+});
+
+app.get('/api/tags/:tag', requireUser, (req, res) => {
+  const tag = postTags.norm(req.params.tag);
+  if (!tag) return res.status(404).json({ error: 'bad_tag' });
+  const before = validId(req.query.before) || Number.MAX_SAFE_INTEGER;
+  const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 15));
+  const rows = db.all(`${FEED_SQL} JOIN post_tags tg ON tg.post_id = p.id AND tg.tag = ?
+    WHERE ${PLAYABLE_VIDEO} AND p.id < ? AND u.is_bot = 0 AND u.username <> 'deleted-account'
+      AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
+      AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))
+    ORDER BY p.id DESC LIMIT ?`, req.me.id, tag, before, req.me.id, req.me.id, req.me.id, req.me.id, limit);
+  const total = db.get(`SELECT COUNT(*) AS n FROM post_tags t JOIN posts p ON p.id = t.post_id JOIN users u ON u.id = p.user_id
+    WHERE t.tag = ? AND u.is_bot = 0 AND u.username <> 'deleted-account'`, tag).n;
+  res.json({ tag, total, posts: rows.map(r => viewPost(r, req.me.id)) });
+});
+
+// المقطع المختار من الأغنية: البداية بالثانية والطول (٣٠ ثانية كحد أقصى).
+const postClip = (start, len) => ({
+  start: Math.max(0, Math.min(3600, Math.round(Number(start) || 0))),
+  len: Math.max(1, Math.min(30, Math.round(Number(len) || 30))),
+});
+
+app.post('/api/posts', requireUser, (req, res) => {
+  const key = 'post:' + req.me.id;
+  if (postByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const body = cleanBody(req.body && req.body.body);
+  const musicId = req.body && req.body.music_id ? postMusicId(req.body.music_id) : null;
+  if (req.body && req.body.music_id && !musicId) return res.status(400).json({ error: 'music_not_found' });
+  if (!body && !musicId) return res.status(400).json({ error: 'bad_text' });
+  postByUser.hit(key);
+  const clip = postClip(req.body && req.body.music_start, req.body && req.body.music_len);
+  const info = db.run("INSERT INTO posts (user_id, kind, body, file, created_at, music_track_id, music_start, music_len) VALUES (?, 'text', ?, NULL, ?, ?, ?, ?)", req.me.id, body || '', Date.now(), musicId, clip.start, clip.len);
+  postTags.saveTags(db, Number(info.lastInsertRowid), body || '');
+  res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
+});
+
+// إلغاء الرفع: العميل بيبعت توكن مع الرفع، ولو دوّس إلغاء بينادي /api/uploads/:token/cancel.
+// الرفع نفسه بياخد وقت (كلاوديناري)، فالتوكن بيوصل قبل ما البوست يتعمل وبنمنع إنشاؤه.
+const cancelledUploads = new Map();
+setInterval(() => {
+  const cut = Date.now() - 10 * 60 * 1000;
+  for (const [k, t] of cancelledUploads) if (t < cut) cancelledUploads.delete(k);
+}, 60 * 1000).unref();
+const uploadToken = (req) => String(req.headers['x-upload-token'] || '').slice(0, 64);
+app.post('/api/uploads/:token/cancel', requireUser, (req, res) => {
+  const t = String(req.params.token || '').slice(0, 64);
+  if (t) cancelledUploads.set(t, Date.now());
+  res.json({ ok: true });
+});
+
+// ---------- ألبوم صور: رفع متسلسل بصورة واحدة في كل طلب، وسقف بايت للبوست كله ----------
+// السقف مقصود: الفوليوم 500 ميجا، فبوست واحد كبير ما ياكلش المساحة كلها.
+const POST_MAX_BYTES = Number(process.env.POST_MAX_BYTES) || 40 * 1024 * 1024;
+const FREE_RESERVE_BYTES = Number(process.env.FREE_RESERVE_BYTES) || 40 * 1024 * 1024;
+const PHOTOS_MAX = 150;
+function freeBytes(dir) { try { const st = fs.statfsSync(dir); return Number(st.bavail) * Number(st.bsize); } catch (e) { return null; } }
+const photoBatches = new Map(); // id -> { userId, bytes, files:[{file,w,h}], created }
+setInterval(() => { const cut = Date.now() - 60 * 60 * 1000; for (const [k, b] of photoBatches) if (b.created < cut) photoBatches.delete(k); }, 10 * 60 * 1000).unref();
+const photoBatch = (req) => { const id = String((req.body && req.body.batch) || req.query.batch || ''); const b = photoBatches.get(id); return b && b.userId === req.me.id ? { id, b } : null; };
+app.post('/api/posts/photos/start', requireUser, (req, res) => {
+  const free = freeBytes(DATA_DIR);
+  if (free !== null && free < FREE_RESERVE_BYTES) return res.status(507).json({ error: 'storage_full', free });
+  const key = 'up:' + req.me.id;
+  if (uploadByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const id = crypto.randomBytes(16).toString('hex');
+  photoBatches.set(id, { userId: req.me.id, bytes: 0, files: [], created: Date.now() });
+  res.json({ batch: id, cap: POST_MAX_BYTES, max: PHOTOS_MAX, free });
+});
+app.post('/api/posts/photos/part', requireUser, express.raw({ type: () => true, limit: uploads.MAX_BYTES }), (req, res) => {
+  const got = photoBatch(req);
+  if (!got) return res.status(404).json({ error: 'no_batch' });
+  const buf = req.body;
+  if (!Buffer.isBuffer(buf) || !buf.length) return res.status(400).json({ error: 'empty_file' });
+  if (got.b.files.length >= PHOTOS_MAX) return res.status(400).json({ error: 'too_many_photos', max: PHOTOS_MAX });
+  if (got.b.bytes + buf.length > POST_MAX_BYTES) return res.status(413).json({ error: 'post_too_large', cap: POST_MAX_BYTES });
+  const free = freeBytes(DATA_DIR);
+  if (free !== null && free - buf.length < FREE_RESERVE_BYTES) return res.status(507).json({ error: 'storage_full', free });
+  let saved;
+  try { saved = uploads.saveImage(UPLOAD_ABS, buf); } catch (e) { return uploadError(res, e); }
+  const dims = uploads.imageSize(buf, saved.ext) || { w: null, h: null };
+  got.b.files.push({ file: saved.name, w: dims.w, h: dims.h });
+  got.b.bytes += buf.length;
+  res.json({ ok: true, n: got.b.files.length, bytes: got.b.bytes, cap: POST_MAX_BYTES });
+});
+app.post('/api/posts/photos/finish', requireUser, (req, res) => {
+  const got = photoBatch(req);
+  if (!got) return res.status(404).json({ error: 'no_batch' });
+  if (!got.b.files.length) return res.status(400).json({ error: 'no_photos' });
+  const caption = cleanBody(String((req.body && req.body.caption) || ''), 200);
+  if (caption === null) return res.status(400).json({ error: 'bad_text' });
+  const key = 'up:' + req.me.id;
+  if (uploadByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const info = db.run("INSERT INTO posts (user_id, kind, body, file, created_at) VALUES (?, 'photos', ?, NULL, ?)", req.me.id, caption || '', Date.now());
+  const pid = Number(info.lastInsertRowid);
+  got.b.files.forEach((f, i) => db.run('INSERT INTO post_photos (post_id, n, file, w, h) VALUES (?, ?, ?, ?, ?)', pid, i, f.file, f.w, f.h));
+  photoBatches.delete(got.id);
+  uploadByUser.hit(key);
+  postTags.saveTags(db, pid, caption || '');
+  res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, pid), req.me.id) });
+});
+
+app.post('/api/posts/photo', requireUser, rawImage, (req, res) => {
+  const key = 'up:' + req.me.id;
+  if (uploadByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const caption = cleanBody(typeof req.query.caption === 'string' ? req.query.caption : '', 200);
+  if (caption === null) return res.status(400).json({ error: 'bad_text' });
+  const musicId = req.query.music_id ? postMusicId(req.query.music_id) : null;
+  if (req.query.music_id && !musicId) return res.status(400).json({ error: 'music_not_found' });
+  let saved;
+  try { saved = uploads.saveImage(UPLOAD_ABS, req.body); } catch (e) { return uploadError(res, e); }
+  uploadByUser.hit(key);
+  const clip = postClip(req.query.music_start, req.query.music_len);
+  const pt = uploadToken(req);
+  if (pt && cancelledUploads.has(pt)) { cancelledUploads.delete(pt); return log('photo upload cancelled by client, post skipped: ' + req.me.id); }
+  const dims = uploads.imageSize(req.body, saved.ext) || { w: null, h: null };
+  const info = db.run("INSERT INTO posts (user_id, kind, body, file, photo_w, photo_h, created_at, music_track_id, music_start, music_len) VALUES (?, 'photo', ?, ?, ?, ?, ?, ?, ?, ?)", req.me.id, caption, saved.name, dims.w, dims.h, Date.now(), musicId, clip.start, clip.len);
+  postTags.saveTags(db, Number(info.lastInsertRowid), caption);
+  res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
+});
+
+// فيديو: السيرفر بياخده من المتصفح ويرفعه لمستضيف خارجي (Cloudinary...)، والبوست بيحفظ اللينك بس.
+// ---------- رفع بالقطع: الملفات الكبيرة بتتبعت أجزاء، ولو النت قطع بيكمّل من آخر جزء وصل ----------
+// الأجزاء بتتكتب على الديسك تحت DATA_DIR/chunks، وبتتجمع في الآخر في بافر واحد وبعدها نفس مسار النشر القديم.
+const CHUNK_SIZE = 2 * 1024 * 1024;
+const CHUNK_MAX_PARTS = 200;
+const CHUNK_TTL = 6 * 60 * 60 * 1000;
+const CHUNK_DIR = path.join(DATA_DIR, 'chunks');
+const chunked = new Map(); // id -> { userId, size, mime, parts: Map<index, bytes>, created }
+function chunkId() { return crypto.randomBytes(16).toString('hex'); }
+function chunkPath(id, n) { return path.join(CHUNK_DIR, id, String(n) + '.part'); }
+function chunkOwned(req) {
+  const id = String(req.params.id || '');
+  const up = chunked.get(id);
+  if (!up || up.userId !== req.me.id) return null;
+  return { id, up };
+}
+function chunkDrop(id) {
+  chunked.delete(id);
+  try { fs.rmSync(path.join(CHUNK_DIR, id), { recursive: true, force: true }); } catch (e) { /* already gone */ }
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, up] of chunked) if (now - up.created > CHUNK_TTL) chunkDrop(id);
+}, 30 * 60 * 1000).unref();
+
+app.post('/api/uploads/init', requireUser, (req, res) => {
+  const size = Number(req.body && req.body.size);
+  if (!Number.isSafeInteger(size) || size <= 0) return res.status(400).json({ error: 'bad_size' });
+  if (size > 50 * 1024 * 1024) return res.status(413).json({ error: 'too_large' });
+  const key = 'chunk:' + req.me.id;
+  if (uploadByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  // نفس المقاس لنفس المستخدم؟ نكمّل عليه بدل ما نبدأ من الأول.
+  for (const [id, up] of chunked) {
+    if (up.userId === req.me.id && up.size === size && Date.now() - up.created < CHUNK_TTL) {
+      return res.json({ id, chunk: CHUNK_SIZE, size, have: [...up.parts.keys()] });
+    }
+  }
+  const id = chunkId();
+  fs.mkdirSync(path.join(CHUNK_DIR, id), { recursive: true });
+  chunked.set(id, { userId: req.me.id, size, mime: String((req.body && req.body.mime) || '').slice(0, 60), parts: new Map(), created: Date.now() });
+  uploadByUser.hit(key);
+  res.json({ id, chunk: CHUNK_SIZE, size, have: [] });
+});
+
+app.get('/api/uploads/:id', requireUser, (req, res) => {
+  const got = chunkOwned(req);
+  if (!got) return res.status(404).json({ error: 'not_found' });
+  res.json({ id: got.id, size: got.up.size, chunk: CHUNK_SIZE, have: [...got.up.parts.keys()] });
+});
+
+const rawChunk = express.raw({ type: () => true, limit: CHUNK_SIZE + 1024 * 1024 });
+app.put('/api/uploads/:id/:n', requireUser, rawChunk, (req, res) => {
+  const got = chunkOwned(req);
+  if (!got) return res.status(404).json({ error: 'not_found' });
+  const n = Number(req.params.n);
+  if (!Number.isSafeInteger(n) || n < 0 || n >= CHUNK_MAX_PARTS) return res.status(400).json({ error: 'bad_part' });
+  const buf = req.body;
+  if (!Buffer.isBuffer(buf) || !buf.length) return res.status(400).json({ error: 'empty_part' });
+  if (got.up.parts.size * CHUNK_SIZE + buf.length > 50 * 1024 * 1024 + CHUNK_SIZE) return res.status(413).json({ error: 'too_large' });
+  try {
+    fs.mkdirSync(path.join(CHUNK_DIR, got.id), { recursive: true });
+    fs.writeFileSync(chunkPath(got.id, n), buf, { mode: 0o640 });
+  } catch (e) { return res.status(500).json({ error: 'chunk_write_failed' }); }
+  got.up.parts.set(n, buf.length);
+  res.json({ ok: true, got: [...got.up.parts.keys()].sort((a, b) => a - b) });
+});
+
+// بيجمع الأجزاء في بافر واحد بالترتيب، ويتأكد إن كل الأجزاء موجودة والمقاس مضبوط.
+function assembleChunks(id) {
+  const up = chunked.get(id);
+  if (!up) throw Object.assign(new Error('gone'), { code: 'upload_gone' });
+  const need = Math.ceil(up.size / CHUNK_SIZE);
+  const out = Buffer.allocUnsafe(up.size);
+  let at = 0;
+  for (let n = 0; n < need; n++) {
+    if (!up.parts.has(n)) throw Object.assign(new Error('missing part ' + n), { code: 'incomplete' });
+    const part = fs.readFileSync(chunkPath(id, n));
+    part.copy(out, at);
+    at += part.length;
+  }
+  if (at !== up.size) throw Object.assign(new Error('size mismatch'), { code: 'incomplete' });
+  return out;
+}
+
+const rawVideo = express.raw({ type: ['video/mp4', 'video/webm', 'video/quicktime', 'application/octet-stream'], limit: '60mb' });
+app.post('/api/posts/video', requireUser, rawVideo, async (req, res) => {
+  const key = 'vid:' + req.me.id;
+  if (postLimiterFor(req.me).blocked(key)) return res.status(429).json({ error: 'too_many' });
+  // مسارين لنفس النشر: جسم واحد زي الأول، أو أجزاء اترفعت قبل كده (رفع قابل للاستكمال).
+  let buf = req.body;
+  const chunkIdParam = String(req.query.upload || '');
+  if (chunkIdParam) {
+    const up = chunked.get(chunkIdParam);
+    if (!up || up.userId !== req.me.id) return res.status(404).json({ error: 'upload_not_found' });
+    try { buf = assembleChunks(chunkIdParam); } catch (e) { return res.status(400).json({ error: e.code || 'incomplete' }); }
+  }
+  if (!Buffer.isBuffer(buf) || buf.length < 2048) return res.status(400).json({ error: 'bad_video' });
+  if (buf.length > 50 * 1024 * 1024) return res.status(413).json({ error: 'too_large' });
+  const videoMime = videoFormat.sniffVideo(buf);
+  if (!videoMime) return res.status(415).json({ error: 'bad_video' });
+  const caption = cleanBody(typeof req.query.caption === 'string' ? req.query.caption : '', 200);
+  if (caption === null) return res.status(400).json({ error: 'bad_text' });
+  // الفيديو بيترفع لمكان واحد بس: الريلز (surface=reels) أو الفيد/استكشاف (feed).
+  const surface = req.query.surface === 'reels' ? 'reels' : 'feed';
+  let up;
+  try {
+    up = await videoHosts.upload(buf, { mimetype: videoMime, filename: videoFormat.filenameFor(videoMime) });
+  } catch (e) {
+    if (e && e.code === 'no_video_host') return res.status(503).json({ error: 'video_host_missing' });
+    log('video upload failed: ' + ((e && (e.detail || e.message)) || 'unknown'));
+    return res.status(502).json({ error: 'video_upload_failed' });
+  }
+  postLimiterFor(req.me).hit(key);
+  const musicId = req.query.music_id ? postMusicId(req.query.music_id) : null;
+  if (req.query.music_id && !musicId) return res.status(400).json({ error: 'music_not_found' });
+  const clip = postClip(req.query.music_start, req.query.music_len);
+  const vt = uploadToken(req);
+  if (vt && cancelledUploads.has(vt)) { cancelledUploads.delete(vt); return log('video upload cancelled by client, post skipped: ' + req.me.id); }
+  // مصدر الفيديو (حساب تيك توك ورقم الفيديو والدفعة) بيتسجل على صف المنشور نفسه.
+  const srcHandle = String(req.query.src_handle || '').slice(0, 60).replace(/^@/, '');
+  const srcId = String(req.query.src_id || '').replace(/[^0-9]/g, '').slice(0, 30);
+  const srcBatch = String(req.query.src_batch || '').slice(0, 40);
+  const info = db.run("INSERT INTO posts (user_id, kind, body, file, video_url, video_host, surface, created_at, music_track_id, music_start, music_len, source_handle, source_video_id, source_batch) VALUES (?, 'video', ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", req.me.id, caption || '', up.url, up.provider, surface, Date.now(), musicId, clip.start, clip.len, srcHandle || null, srcId || null, srcBatch || null);
+  postTags.saveTags(db, Number(info.lastInsertRowid), caption || '');
+  if (chunkIdParam) chunkDrop(chunkIdParam);
+  res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
+});
+
+// ---------- لينك تيك توك: حسابين المالك بس، والفيديو بيتعرض من تيك توك نفسه ----------
+async function tiktokTarget(url) {
+  const s = String(url || '').trim();
+  if (!/^https?:\/\/([a-z0-9-]+\.)?tiktok\.com\//i.test(s)) return null;
+  const grab = u => ({
+    id: (String(u).match(/\/video\/(\d{6,25})/) || [])[1] || null,
+    user: (String(u).match(/\/@([A-Za-z0-9_.]{2,24})\//) || [])[1] || null,
+  });
+  let got = grab(s);
+  if (!got.id) {
+    // رابط قصير (vt. / vm. / أي شكل مختصر): بنمشي ورا التحويل لحد الرابط الكامل.
+    try {
+      const r = await fetch(s, { redirect: 'follow', headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(9000) });
+      const fin = r.url || '';
+      if (fin) got = { id: (fin.match(/\/video\/(\d{6,25})/) || [])[1] || null, user: got.user || (fin.match(/\/@([A-Za-z0-9_.]{2,24})\//) || [])[1] || null };
+    } catch (_) { /* التحويل مش بيتفتح */ }
+  }
+  return got.id ? got : null;
+}
+
+// المعاينة في الكومبوزر بتسأل هنا: بترجّع رقم الفيديو اللي هيتخزن بالظبط.
+app.post('/api/posts/tiktok/resolve', requireUser, async (req, res) => {
+  if (!canTiktokLink(req.me.username)) return res.status(403).json({ error: 'not_allowed' });
+  const target = await tiktokTarget(req.body && req.body.url);
+  if (!target) return res.status(400).json({ error: 'bad_link' });
+  res.json({ id: target.id, handle: target.user || null });
+});
+
+app.post('/api/posts/tiktok', requireUser, async (req, res) => {
+  if (!canTiktokLink(req.me.username)) return res.status(403).json({ error: 'not_allowed' });
+  const body = req.body || {};
+  // المعاينة بتبعت نفس الـ id اللي اتشاف، فالمعاينة والمنشور ما يختلفوش أبدًا.
+  let id = /^\d{6,25}$/.test(String(body.id || '')) ? String(body.id) : null;
+  let handle = String(body.handle || '').slice(0, 24).replace(/[^A-Za-z0-9_.]/g, '') || null;
+  if (!id) {
+    const target = await tiktokTarget(body.url);
+    if (!target) return res.status(400).json({ error: 'bad_link' });
+    id = target.id; handle = target.user || null;
+  }
+  const caption = cleanBody(String(body.caption || ''), 200);
+  if (caption === null) return res.status(400).json({ error: 'bad_text' });
+  const info = db.run("INSERT INTO posts (user_id, kind, body, file, video_url, video_host, surface, created_at, source_handle, source_video_id) VALUES (?, 'video', ?, NULL, NULL, 'tiktok', 'feed', ?, ?, ?)",
+    req.me.id, caption || '', Date.now(), handle, id);
+  postTags.saveTags(db, Number(info.lastInsertRowid), caption || '');
+  res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
+});
+
+// ---------- منشور صوتي: تسجيل أو ملف صوتي بيظهر لكل الناس في الفيد والبروفايل ----------
+// نفس مستضيف الفيديو (Cloudinary) بيشيل الصوت، والحد 10 ميجا / 5 دقايق.
+const rawAudio = express.raw({ type: ['audio/mp4', 'audio/mpeg', 'audio/webm', 'audio/ogg', 'application/octet-stream'], limit: '12mb' });
+app.post('/api/posts/audio', requireUser, rawAudio, async (req, res) => {
+  const key = 'aud:' + req.me.id;
+  if (postLimiterFor(req.me).blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const buf = req.body;
+  if (!Buffer.isBuffer(buf) || buf.length < 1024) return res.status(400).json({ error: 'bad_audio' });
+  if (buf.length > 10 * 1024 * 1024) return res.status(413).json({ error: 'too_large' });
+  const dur = Math.round(Number(req.query.dur) || 0);
+  if (!dur || dur < 1 || dur > 300) return res.status(400).json({ error: 'bad_duration' });
+  const caption = cleanBody(typeof req.query.caption === 'string' ? req.query.caption : '', 200);
+  if (caption === null) return res.status(400).json({ error: 'bad_text' });
+  const ct = String(req.get('content-type') || '').toLowerCase();
+  const mime = ct.includes('mpeg') ? 'audio/mpeg' : ct.includes('webm') ? 'audio/webm' : ct.includes('ogg') ? 'audio/ogg' : 'audio/mp4';
+  let up;
+  try {
+    up = await videoHosts.upload(buf, { mimetype: mime, filename: 'audio-' + Date.now() + (mime === 'audio/mpeg' ? '.mp3' : '.m4a') });
+  } catch (e) {
+    if (e && e.code === 'no_video_host') return res.status(503).json({ error: 'video_host_missing' });
+    log('audio upload failed: ' + ((e && (e.detail || e.message)) || 'unknown'));
+    return res.status(502).json({ error: 'audio_upload_failed' });
+  }
+  postLimiterFor(req.me).hit(key);
+  const info = db.run("INSERT INTO posts (user_id, kind, body, file, video_url, video_host, surface, created_at, audio_dur) VALUES (?, 'audio', ?, NULL, ?, ?, 'feed', ?, ?)", req.me.id, caption || '', up.url, up.provider, Date.now(), dur);
+  postTags.saveTags(db, Number(info.lastInsertRowid), caption || '');
+  res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, Number(info.lastInsertRowid)), req.me.id) });
+});
+
+// ---------- الاستيراد: مسار نشر واحد بحساب واحد (amr) بيتأمّن بتوكن طويل في متغير بيئة ----------
+// التوكن عمره ما بيتكتب في الكود ولا في الريبو، ومن غيره المسار كله مش موجود (404).
+// المسار ده بيعمل حاجة واحدة بس: ينشر بوست. مفيش مسح ولا تعديل ولا أي حاجة إدارية.
+const IMPORT_TOKEN = String(process.env.WASLA_IMPORT_TOKEN || '');
+const IMPORT_USER = cleanUsername(process.env.WASLA_IMPORT_USER || 'amr');
+const importByToken = makeLimiter({ limit: 1200, windowMs: 60 * 60 * 1000 });
+function importAuth(req, res, next) {
+  if (IMPORT_TOKEN.length < 32) return res.status(404).json({ error: 'not_found' });
+  const given = Buffer.from(String(req.headers['x-import-token'] || ''));
+  const want = Buffer.from(IMPORT_TOKEN);
+  if (given.length !== want.length || !crypto.timingSafeEqual(given, want)) return res.status(401).json({ error: 'bad_token' });
+  if (importByToken.blocked('t')) return res.status(429).json({ error: 'too_many' });
+  const user = db.get('SELECT id FROM users WHERE username = ? AND is_bot = 0', IMPORT_USER);
+  if (!user) return res.status(503).json({ error: 'import_user_missing' });
+  importByToken.hit('t');
+  req.importUserId = user.id;
+  next();
+}
+
+// صورة: نفس مسار نشر الصور، بس بالتوكن وعلى حساب amr.
+app.post('/api/import/photo', importAuth, rawImage, (req, res) => {
+  const caption = cleanBody(typeof req.query.caption === 'string' ? req.query.caption : '', 200);
+  if (caption === null) return res.status(400).json({ error: 'bad_text' });
+  let saved;
+  try { saved = uploads.saveImage(UPLOAD_ABS, req.body); } catch (e) { return uploadError(res, e); }
+  const info = db.run("INSERT INTO posts (user_id, kind, body, file, created_at, music_start, music_len) VALUES (?, 'photo', ?, ?, ?, 0, 30)", req.importUserId, caption, saved.name, Date.now());
+  postTags.saveTags(db, Number(info.lastInsertRowid), caption);
+  res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.importUserId, Number(info.lastInsertRowid)), req.importUserId) });
+});
+
+// فيديو: بيرفع على مستضيف الفيديو وبيرجع لينك البوست (الريلز افتراضيًا).
+// إصلاح فيديو موجود: نفس التوكن، وبيغير لينك الفيديو بس. البوست ونمرته وتعليقاته ولايكاته مابتتلمسش.
+app.post('/api/import/video', importAuth, rawVideo, async (req, res) => {
+  const buf = req.body;
+  const repairId = validId(req.query.post);
+  let repair = null;
+  if (repairId) {
+    repair = db.get("SELECT id, user_id, kind FROM posts WHERE id = ?", repairId);
+    if (!repair || repair.kind !== 'video' || repair.user_id !== req.importUserId) return res.status(404).json({ error: 'not_found' });
+  }
+  if (!Buffer.isBuffer(buf) || buf.length < 2048) return res.status(400).json({ error: 'bad_video' });
+  if (buf.length > 50 * 1024 * 1024) return res.status(413).json({ error: 'too_large' });
+  const videoMime = videoFormat.sniffVideo(buf);
+  if (!videoMime) return res.status(415).json({ error: 'bad_video' });
+  const caption = cleanBody(typeof req.query.caption === 'string' ? req.query.caption : '', 200);
+  if (caption === null) return res.status(400).json({ error: 'bad_text' });
+  const surface = req.query.surface === 'feed' ? 'feed' : 'reels';
+  let up;
+  try {
+    // الاستيراد بالجملة بياخد من غير النسبة المحفوظة للناس العاديين.
+    up = await videoHosts.upload(buf, { mimetype: videoMime, filename: videoFormat.filenameFor(videoMime), reserve: true });
+  } catch (e) {
+    if (e && e.code === 'no_video_host') return res.status(503).json({ error: 'video_host_missing' });
+    log('import video upload failed: ' + ((e && (e.detail || e.message)) || 'unknown'));
+    return res.status(502).json({ error: 'video_upload_failed' });
+  }
+  if (repair) {
+    db.run("UPDATE posts SET video_url = ?, video_host = ? WHERE id = ?", up.url, up.provider, repair.id);
+    log('import video repaired: post ' + repair.id + ' -> ' + up.provider);
+    return res.json({ repaired: repair.id, post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.importUserId, repair.id), req.importUserId) });
+  }
+  const info = db.run("INSERT INTO posts (user_id, kind, body, file, video_url, video_host, surface, created_at) VALUES (?, 'video', ?, NULL, ?, ?, ?, ?)", req.importUserId, caption || '', up.url, up.provider, surface, Date.now());
+  postTags.saveTags(db, Number(info.lastInsertRowid), caption || '');
+  res.status(201).json({ post: viewPost(db.get(`${FEED_SQL} WHERE p.id = ?`, req.importUserId, Number(info.lastInsertRowid)), req.importUserId) });
+});
+
+// جرد الفيديوهات المستوردة: أي بوست مش رابط فيديو حقيقي بيتطلع بالاسم عشان يتصلح (قراءة بس).
+const VIDEO_URL_RE = /\.(mp4|m4v|mov|webm|ogv)(\?|$)/i;
+app.get('/api/import/audit', importAuth, (req, res) => {
+  const rows = db.all("SELECT id, kind, video_url, video_host, body, created_at FROM posts WHERE user_id = ? AND kind = 'video' ORDER BY id", req.importUserId);
+  const bad = rows.filter(r => !VIDEO_URL_RE.test(String(r.video_url || '')));
+  const hosts = {};
+  rows.forEach(r => { const h = String(r.video_host || 'none'); hosts[h] = (hosts[h] || 0) + 1; });
+  res.json({ videos: rows.length, hosts, bad: bad.map(r => ({ id: r.id, video_url: r.video_url, body: r.body, created_at: r.created_at })) });
+});
+
+// Save (bookmark) a post into the person's saved list. Tapping again removes it.
+app.post('/api/posts/:id/save', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  if (!id || !postExists(id) || !canViewPost(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
+  const key = 'save:' + req.me.id;
+  if (saveByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  saveByUser.hit(key);
+  let saved = false;
+  db.tx(() => {
+    const had = db.get('SELECT 1 AS x FROM post_saves WHERE post_id = ? AND user_id = ?', id, req.me.id);
+    if (had) db.run('DELETE FROM post_saves WHERE post_id = ? AND user_id = ?', id, req.me.id);
+    else db.run('INSERT INTO post_saves (post_id, user_id, created_at) VALUES (?, ?, ?)', id, req.me.id, Date.now());
+    saved = !had;
+  });
+  const saves = db.get('SELECT COUNT(*) AS n FROM post_saves WHERE post_id = ?', id).n;
+  res.json({ saved, saves });
+});
+
+app.get('/api/saved', requireUser, (req, res) => {
+  const rows = db.all(`${FEED_SQL} JOIN post_saves sv ON sv.post_id = p.id AND sv.user_id = ? WHERE ${PLAYABLE_VIDEO} ORDER BY sv.created_at DESC LIMIT 50`, req.me.id, req.me.id);
+  res.json({ posts: rows.map(r => viewPost(r, req.me.id)) });
+});
+
+// الفيديوهات اللي اتفرج عليها: بتتسجل بالجلسة، فبتختفي في الجلسة اللي بعدها وبتفضل ظاهرة جوه نفس الجلسة.
+const watchedCount = userId => db.get('SELECT COUNT(*) AS n FROM watched_videos WHERE user_id = ?', userId).n;
+
+app.post('/api/posts/:id/watched', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  if (!id || !postExists(id) || !canViewPost(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
+  const session = String(req.me.sessionHash || '');
+  db.run(`INSERT INTO watched_videos (user_id, post_id, session, watched_at) VALUES (?, ?, ?, ?)
+    ON CONFLICT(user_id, post_id) DO UPDATE SET session = excluded.session, watched_at = excluded.watched_at`,
+    req.me.id, id, session, Date.now());
+  res.json({ ok: true, watched: watchedCount(req.me.id) });
+});
+
+// قايمة اللي اتفرج عليه، عشان يتفرج تاني براحته لما الجديد يخلص.
+app.get('/api/watched', requireUser, (req, res) => {
+  const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 20));
+  const rows = db.all(`${FEED_SQL} JOIN watched_videos wv ON wv.post_id = p.id AND wv.user_id = ?
+    WHERE u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
+    ORDER BY wv.watched_at DESC LIMIT ?`, req.me.id, req.me.id, req.me.id, req.me.id, limit);
+  res.json({ posts: rows.map(r => viewPost(r, req.me.id)), watched: watchedCount(req.me.id) });
+});
+
+app.post('/api/posts/:id/like', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  if (!id || !postExists(id) || !canViewPost(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
+  const key = 'like:' + req.me.id;
+  if (likeByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  likeByUser.hit(key);
+  let liked = false;
+  db.tx(() => {
+    const had = db.get('SELECT 1 AS x FROM post_likes WHERE post_id = ? AND user_id = ?', id, req.me.id);
+    if (had) db.run('DELETE FROM post_likes WHERE post_id = ? AND user_id = ?', id, req.me.id);
+    else db.run('INSERT INTO post_likes (post_id, user_id, created_at) VALUES (?, ?, ?)', id, req.me.id, Date.now());
+    liked = !had;
+    if (liked) { const owner = db.get('SELECT user_id FROM posts WHERE id = ?', id); if (owner) notify(owner.user_id, req.me.id, 'like', id); exploreSignal(req.me.id, 'like', 'post', id); }
+  });
+  res.json({ liked, likes: db.get('SELECT COUNT(*) AS n FROM post_likes WHERE post_id = ?', id).n });
+});
+
+// بوست واحد بالـid: بيستخدمه كارت الفيديو اللي بيتبعت في الشات.
+app.get('/api/posts/:id', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  if (!id) return res.status(404).json({ error: 'not_found' });
+  const row = db.get(`${FEED_SQL} WHERE p.id = ?`, req.me.id, id);
+  if (!row || !canViewPost(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
+  res.json({ post: viewPost(row, req.me.id) });
+});
+
+// مشغّل صفحة المنشور: نفس شكل مشغّل الريلز (زر دايرة، شريط تقدم رفيع، وقت، كتم، تكبير) بدل أدوات المتصفح.
+const POST_PLAYER_CSS = '.plr{position:relative;margin:12px 0 0;border-radius:12px;overflow:hidden;background:#000}' +
+  '.plr video{display:block;width:100%;max-height:70vh;background:#000}' +
+  '.plr-big{position:absolute;inset:0;margin:auto;width:64px;height:64px;border-radius:50%;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.14);color:#fff;font-size:22px;display:grid;place-items:center;cursor:pointer}' +
+  '.plr.playing .plr-big{display:none}' +
+  '.plr-bar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:10px;padding:8px 10px;background:linear-gradient(transparent,rgba(0,0,0,.62))}' +
+  '.plr-bar button{width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.12);color:#fff;font-size:13px;display:grid;place-items:center;cursor:pointer;padding:0}' +
+  '.plr-time{color:#e9eef2;font-size:12px;font-variant-numeric:tabular-nums;min-width:38px;text-align:center;direction:ltr;unicode-bidi:isolate}' +
+  '.plr-seek{flex:1;height:4px;border-radius:99px;background:rgba(255,255,255,.26);position:relative;cursor:pointer}' +
+  '.plr-seek i{position:absolute;top:0;bottom:0;left:0;width:0;background:#2dd4bf;border-radius:99px}' +
+  '.plr-seek::after{content:"";position:absolute;top:-8px;bottom:-8px;left:0;right:0}';
+// صفحة منشور قابلة للمشاركة: عرض للقراءة فقط للأعضاء، وبتدعم فتح اللينك من برة التطبيق.
+app.get('/p/:id', (req, res) => {
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const page = (title, inner, status) => res.status(status || 200).type('html').send(
+    '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<meta name="robots" content="noindex">' +
+    '<title>' + esc(title) + ' - وصلة</title><style>' +
+    'body{margin:0;background:#0B1220;color:#F1F5F9;font-family:system-ui,Tahoma,sans-serif;line-height:1.85}' +
+    'main{max-width:640px;margin:0 auto;padding:28px 18px 60px}' +
+    'h1{color:#2DD4BF;font-size:22px;margin:0 0 14px}' +
+    '.card{background:#0F172A;border:1px solid #334155;border-radius:16px;padding:16px;margin:14px 0}' +
+    '.who{color:#E9C46A;font-weight:700;margin:0 0 6px}' +
+    '.txt{color:#E2E8F0;font-size:16px;white-space:pre-wrap;word-wrap:break-word;margin:0}' +
+    '.ts{color:#94A3B8;font-size:12.5px;margin:10px 0 0}' +
+    'img,video{max-width:100%;border-radius:12px;margin:12px 0 0;display:block}' +
+    'audio{width:100%;margin:12px 0 0}' +
+    '.meta{color:#94A3B8;font-size:13px;margin:8px 0 0}' +
+    'a{color:#2DD4BF}' +
+    '.card-act{margin:14px 0 0}' +
+    POST_PLAYER_CSS +
+    '.btn{display:inline-block;background:#2DD4BF;color:#062B27;font-weight:700;text-decoration:none;padding:10px 18px;border-radius:999px}' +
+    '</style></head><body><main><h1>وصلة</h1>' + inner +
+    '<p class="meta"><a href="/">افتح وصلة</a></p></main><script src="/post-player.js" defer></script></body></html>'
+  );
+  const id = validId(req.params.id);
+  const exists = id && db.get('SELECT 1 AS x FROM posts WHERE id = ?', id);
+  const me = currentUser(req);
+  // اللينك اللي مش منشور أصلاً بيقول كده لأي حد، بدل ما يقول "لأعضاء" لواحد و"مش موجود" لواحد تاني.
+  if (!exists) return page('غير موجود', '<div class="card"><p class="txt">المنشور ده مش موجود.</p></div>', 404);
+  if (!me) return page('تسجيل الدخول', '<div class="card"><p class="txt">المنشور ده متاح لأعضاء وصلة. سجّل دخولك وشوفه.</p>' +
+    '<p class="card-act"><a class="btn" href="/?next=' + encodeURIComponent('/p/' + id) + '">سجّل دخولك</a></p></div>', 401);
+  const row = db.get(`${FEED_SQL} WHERE p.id = ?`, me.id, id);
+  if (!row || !canViewPost(id, me.id)) return page('غير متاح', '<div class="card"><p class="txt">المنشور ده مش موجود أو مش متاح لك.</p></div>', 404);
+  const p = viewPost(row, me.id);
+  let media = '';
+  if (p.photo) media += '<img src="' + esc(p.photo) + '" alt="">';
+  if (p.video) media += '<div class="plr"><video playsinline preload="metadata" src="' + esc(p.video) + '"' +
+    ' poster="/api/poster/' + Number(p.id) + '"' + '></video>' +
+    '<button class="plr-big" type="button" aria-label="تشغيل الفيديو">\u25B6</button>' +
+    '<div class="plr-bar"><button class="plr-play" type="button" aria-label="تشغيل">\u25B6</button>' +
+    '<span class="plr-time">0:00 / 0:00</span><div class="plr-seek"><i></i></div>' +
+    '<button class="plr-mute" type="button" aria-label="كتم الصوت">\uD83D\uDD0A</button>' +
+    '<button class="plr-fs" type="button" aria-label="تكبير">\u26F6</button></div></div>';
+  if (p.audio) media += '<audio controls preload="metadata" src="' + esc(p.audio.url) + '"></audio>';
+  const who = (p.author && (p.author.name || p.author.username)) || 'مستخدم';
+  const handle = p.author && p.author.username ? '@' + p.author.username : '';
+  const when = p.ts ? new Date(p.ts).toLocaleString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' }) : '';
+  const inner = '<div class="card"><p class="who">' + esc(who) + (handle ? ' · <span dir="ltr">' + esc(handle) + '</span>' : '') + '</p>' +
+    (p.body ? '<p class="txt">' + esc(p.body) + '</p>' : '') + media +
+    '<p class="ts">' + esc(when) + ' · ' + Number(p.likes || 0) + ' إعجاب · ' + Number(p.comments || 0) + ' تعليق</p></div>';
+  page('منشور', inner, 200);
+});
+
+app.get('/api/posts/:id/comments', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  if (!id || !postExists(id) || !canViewPost(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
+  const rows = db.all(
+    `SELECT c.id, c.user_id, c.body, c.created_at, u.username, u.name, u.avatar,
+      (SELECT COUNT(*) FROM comment_likes cl WHERE cl.comment_id = c.id) AS likes,
+      (SELECT COUNT(*) FROM comment_likes cl WHERE cl.comment_id = c.id AND cl.user_id = ?) AS liked
+     FROM post_comments c JOIN users u ON u.id = c.user_id WHERE c.post_id = ? ORDER BY c.id ASC LIMIT 200`, req.me.id, id
+  );
+  res.json({ comments: rows.map(r => ({ id: r.id, body: r.body, ts: r.created_at, author: userBrief(r), mine: r.user_id === req.me.id, likes: r.likes, liked: r.liked > 0 })) });
+});
+
+// Like toggle on a comment: click once to like, again to remove.
+app.post('/api/comments/:id/like', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  const comment = id ? db.get('SELECT post_id FROM post_comments WHERE id = ?', id) : null;
+  if (!comment || !canViewPost(comment.post_id, req.me.id)) return res.status(404).json({ error: 'not_found' });
+  const key = 'like:' + req.me.id;
+  if (likeByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  likeByUser.hit(key);
+  let liked = false;
+  db.tx(() => {
+    const had = db.get('SELECT 1 AS x FROM comment_likes WHERE comment_id = ? AND user_id = ?', id, req.me.id);
+    if (had) db.run('DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?', id, req.me.id);
+    else db.run('INSERT INTO comment_likes (comment_id, user_id, created_at) VALUES (?, ?, ?)', id, req.me.id, Date.now());
+    liked = !had;
+  });
+  res.json({ liked, likes: db.get('SELECT COUNT(*) AS n FROM comment_likes WHERE comment_id = ?', id).n });
+});
+
+// Like toggle on a private message (only the two people in the chat can like it).
+app.post('/api/messages/:id/like', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  const m = id ? db.get('SELECT id, from_id, to_id FROM messages WHERE id = ?', id) : null;
+  if (!m || (m.from_id !== req.me.id && m.to_id !== req.me.id)) return res.status(404).json({ error: 'not_found' });
+  const key = 'mlike:' + req.me.id;
+  if (likeMsgByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  likeMsgByUser.hit(key);
+  let liked = false;
+  db.tx(() => {
+    const had = db.get('SELECT 1 AS x FROM message_likes WHERE message_id = ? AND user_id = ?', id, req.me.id);
+    if (had) db.run('DELETE FROM message_likes WHERE message_id = ? AND user_id = ?', id, req.me.id);
+    else db.run('INSERT INTO message_likes (message_id, user_id, created_at) VALUES (?, ?, ?)', id, req.me.id, Date.now());
+    liked = !had;
+  });
+  const likes = db.get('SELECT COUNT(*) AS n FROM message_likes WHERE message_id = ?', id).n;
+  const other = m.from_id === req.me.id ? m.to_id : m.from_id;
+  sendTo(other, { type: 'mlike', id, likes });
+  sendTo(req.me.id, { type: 'mlike', id, likes });
+  res.json({ liked, likes });
+});
+
+// Encrypted voice note: the browser encrypts the audio, the server stores opaque bytes.
+const rawVoice = express.raw({ type: () => true, limit: VOICE_MAX });
+app.post('/api/voice', requireUser, rawVoice, (req, res) => {
+  const key = 'voice:' + req.me.id;
+  if (voiceByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const buf = req.body;
+  if (!Buffer.isBuffer(buf) || buf.length < 16) return res.status(400).json({ error: 'empty_file' });
+  const name = crypto.randomBytes(16).toString('hex') + '.bin';
+  fs.mkdirSync(UPLOAD_ABS, { recursive: true });
+  fs.writeFileSync(path.join(UPLOAD_ABS, name), buf, { flag: 'wx', mode: 0o640 });
+  voiceByUser.hit(key);
+  db.run('INSERT INTO blobs (name, user_id, attached, created_at) VALUES (?, ?, 0, ?)', name, req.me.id, Date.now());
+  res.status(201).json({ name });
+});
+// ---------- photos, edit, delete, reactions, disappearing messages, privacy, password change ----------
+const rawPhoto = express.raw({ type: () => true, limit: PHOTO_MAX });
+// Chat photos arrive already encrypted by the browser, so the server stores opaque bytes and only checks size and count.
+// ألبوم صور في الشات: تذكرة بعدد الصور، عشان 150 صورة تبقى عملية واحدة مش 150 عملية.
+// السقف مش مفتوح: ألبومين في الساعة كحد أقصى، و300 صورة في الساعة، والصورة الواحدة لسه عليها 40 في الساعة.
+const albumByUser = makeLimiter({ limit: 2, windowMs: 60 * 60 * 1000 });
+const albumPhotosByUser = makeLimiter({ limit: 300, windowMs: 60 * 60 * 1000 });
+const photoTickets = new Map();
+setInterval(() => { const cut = Date.now() - 30 * 60 * 1000; for (const [k, t] of photoTickets) if (t.created < cut) photoTickets.delete(k); }, 5 * 60 * 1000).unref();
+app.post('/api/photo/ticket', requireUser, (req, res) => {
+  const n = Math.floor(Number(req.body && req.body.n) || 0);
+  if (!(n >= 2 && n <= 150)) return res.status(400).json({ error: 'bad_count' });
+  if (albumByUser.blocked('al:' + req.me.id)) return res.status(429).json({ error: 'too_many_albums' });
+  if (albumPhotosByUser.blocked('ap:' + req.me.id)) return res.status(429).json({ error: 'too_many' });
+  const id = crypto.randomBytes(12).toString('hex');
+  photoTickets.set(id, { userId: req.me.id, left: n, created: Date.now() });
+  albumByUser.hit('al:' + req.me.id);
+  res.json({ ticket: id, n });
+});
+app.post('/api/photo', requireUser, rawPhoto, (req, res) => {
+  const key = 'photo:' + req.me.id;
+  const tid = String(req.headers['x-photo-ticket'] || req.query.ticket || '');
+  const ticket = tid ? photoTickets.get(tid) : null;
+  const inAlbum = !!(ticket && ticket.userId === req.me.id && ticket.left > 0);
+  if (!inAlbum && photoByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  if (inAlbum && albumPhotosByUser.blocked('ap:' + req.me.id)) return res.status(429).json({ error: 'too_many' });
+  const buf = req.body;
+  if (!Buffer.isBuffer(buf) || buf.length < 16) return res.status(400).json({ error: 'empty_file' });
+  const name = crypto.randomBytes(16).toString('hex') + '.bin';
+  fs.mkdirSync(UPLOAD_ABS, { recursive: true });
+  fs.writeFileSync(path.join(UPLOAD_ABS, name), buf, { flag: 'wx', mode: 0o640 });
+  if (inAlbum) { ticket.left -= 1; albumPhotosByUser.hit('ap:' + req.me.id); } else photoByUser.hit(key);
+  db.run('INSERT INTO blobs (name, user_id, attached, created_at) VALUES (?, ?, 0, ?)', name, req.me.id, Date.now());
+  res.status(201).json({ name });
+});
+
+// Only the sender may edit or delete. Edit is for encrypted text messages only.
+function ownMessage(req, res) {
+  const id = validId(req.params.id);
+  const m = id ? db.get(`${MSG_SQL} WHERE m.id = ?`, id) : null;
+  if (!m || m.from_id !== req.me.id) { res.status(404).json({ error: 'not_found' }); return null; }
+  return m;
+}
+app.patch('/api/messages/:id', requireUser, (req, res) => {
+  const m = ownMessage(req, res);
+  if (!m) return;
+  if (m.deleted_at) return res.status(409).json({ error: 'deleted' });
+  if ((m.kind || 'text') !== 'text' || !m.enc) return res.status(400).json({ error: 'not_editable' });
+  const text = cleanCipher(req.body && req.body.text);
+  if (!text) return res.status(400).json({ error: 'bad_text' });
+  db.run('UPDATE messages SET text = ?, edited_at = ? WHERE id = ?', text, Date.now(), m.id);
+  const row = db.get(`${MSG_SQL} WHERE m.id = ?`, m.id);
+  sendTo(row.from_id, { type: 'edit', msg: viewFor(row, row.from_id) });
+  sendTo(row.to_id, { type: 'edit', msg: viewFor(row, row.to_id) });
+  res.json({ msg: viewFor(row, req.me.id) });
+});
+// Delete for everyone: either person in the chat can do it (like Telegram private chats).
+app.delete('/api/messages/:id', requireUser, (req, res) => {
+  const did = validId(req.params.id);
+  const m = did ? db.get(`${MSG_SQL} WHERE m.id = ?`, did) : null;
+  if (!m || (m.from_id !== req.me.id && m.to_id !== req.me.id)) return res.status(404).json({ error: 'not_found' });
+  // Delete for everyone is the sender's right only. The receiver can still hide the message for themselves.
+  if (m.from_id !== req.me.id) return res.status(403).json({ error: 'sender_only' });
+  if (m.deleted_at) return res.json({ ok: true });
+  db.tx(() => {
+    db.run('UPDATE messages SET text = ?, file = NULL, deleted_at = ?, edited_at = NULL WHERE id = ?', '', Date.now(), m.id);
+    db.run('DELETE FROM reactions WHERE message_id = ?', m.id);
+    db.run('DELETE FROM message_likes WHERE message_id = ?', m.id);
+    db.run('DELETE FROM chat_pins WHERE message_id = ?', m.id);
+  });
+  if (m.file && !fileInUse(m.file)) removeBlob(m.file);
+  const row = db.get(`${MSG_SQL} WHERE m.id = ?`, m.id);
+  const peerName = otherId => (db.get('SELECT username FROM users WHERE id = ?', otherId) || {}).username;
+  [row.from_id, row.to_id].forEach(u => {
+    sendTo(u, { type: 'deleted', msg: viewFor(row, u) });
+    sendTo(u, { type: 'pin', with: peerName(u === row.from_id ? row.to_id : row.from_id), id: null });
+  });
+  res.json({ ok: true });
+});
+
+// Delete for me: hides one message from my own view only. The other person keeps it.
+app.post('/api/messages/:id/hide', requireUser, (req, res) => {
+  const hid = validId(req.params.id);
+  const m = hid ? db.get('SELECT id, from_id, to_id FROM messages WHERE id = ?', hid) : null;
+  if (!m || (m.from_id !== req.me.id && m.to_id !== req.me.id)) return res.status(404).json({ error: 'not_found' });
+  db.run("INSERT OR IGNORE INTO hidden_messages (user_id, kind, message_id) VALUES (?, 'p', ?)", req.me.id, m.id);
+  res.json({ ok: true });
+});
+
+// Pinned message per chat: one message both members see at the top. Toggling replaces or removes it.
+app.post('/api/messages/:id/pin', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  const m = id ? db.get('SELECT id, from_id, to_id, deleted_at FROM messages WHERE id = ?', id) : null;
+  if (!m || (m.from_id !== req.me.id && m.to_id !== req.me.id)) return res.status(404).json({ error: 'not_found' });
+  if (m.deleted_at) return res.status(409).json({ error: 'deleted' });
+  const lo = Math.min(m.from_id, m.to_id), hi = Math.max(m.from_id, m.to_id);
+  const cur = db.get('SELECT message_id FROM chat_pins WHERE lo_id = ? AND hi_id = ?', lo, hi);
+  const same = !!cur && cur.message_id === m.id;
+  if (same) db.run('DELETE FROM chat_pins WHERE lo_id = ? AND hi_id = ?', lo, hi);
+  else db.run(`INSERT INTO chat_pins (lo_id, hi_id, message_id, pinned_by, created_at) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(lo_id, hi_id) DO UPDATE SET message_id = excluded.message_id, pinned_by = excluded.pinned_by, created_at = excluded.created_at`,
+    lo, hi, m.id, req.me.id, Date.now());
+  const pinnedId = same ? null : m.id;
+  const peerName = otherId => (db.get('SELECT username FROM users WHERE id = ?', otherId) || {}).username;
+  for (const u of [m.from_id, m.to_id]) sendTo(u, { type: 'pin', with: peerName(u === m.from_id ? m.to_id : m.from_id), id: pinnedId });
+  res.json({ pinned: pinnedId });
+});
+
+// One reaction per member per message. The same emoji again removes it; a different one replaces it.
+app.post('/api/messages/:id/react', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  const m = id ? db.get('SELECT id, from_id, to_id, deleted_at FROM messages WHERE id = ?', id) : null;
+  if (!m || (m.from_id !== req.me.id && m.to_id !== req.me.id)) return res.status(404).json({ error: 'not_found' });
+  if (m.deleted_at) return res.status(409).json({ error: 'deleted' });
+  const emoji = req.body && req.body.emoji;
+  if (!REACTIONS.includes(emoji)) return res.status(400).json({ error: 'bad_emoji' });
+  db.tx(() => {
+    const mine = db.get('SELECT emoji FROM reactions WHERE message_id = ? AND user_id = ?', m.id, req.me.id);
+    if (mine && mine.emoji === emoji) db.run('DELETE FROM reactions WHERE message_id = ? AND user_id = ?', m.id, req.me.id);
+    else db.run('INSERT OR REPLACE INTO reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)', m.id, req.me.id, emoji, Date.now());
+  });
+  for (const u of [m.from_id, m.to_id]) sendTo(u, { type: 'reaction', id: m.id, reactions: reactionsFor([m.id], u).get(m.id) });
+  res.json({ id: m.id, reactions: reactionsFor([m.id], req.me.id).get(m.id) });
+});
+
+// Disappearing messages for one chat: off, 24 hours or 7 days. Applies to messages sent from now on.
+app.put('/api/chats/:username/timer', requireUser, (req, res) => {
+  const other = db.get('SELECT id, username FROM users WHERE username = ? AND is_bot = 0', cleanUsername(req.params.username));
+  if (!other || !isContact(req.me.id, other.id)) return res.status(404).json({ error: 'user_not_found' });
+  const seconds = req.body && req.body.seconds;
+  if (!TIMERS.has(seconds)) return res.status(400).json({ error: 'bad_timer' });
+  const lo = Math.min(req.me.id, other.id), hi = Math.max(req.me.id, other.id);
+  db.run('INSERT INTO chat_timers (lo_id, hi_id, seconds) VALUES (?, ?, ?) ON CONFLICT(lo_id, hi_id) DO UPDATE SET seconds = excluded.seconds', lo, hi, seconds);
+  sendTo(req.me.id, { type: 'timer', with: other.username, seconds });
+  sendTo(other.id, { type: 'timer', with: req.me.username, seconds });
+  res.json({ seconds });
+});
+
+// Private account. Turning it off accepts every waiting request.
+// تغيير اسم المستخدم نفسه (مش اسم العرض). بيتطلب الباسورد الحالي، والاسم لازم يكون فاضي ومش محجوز.
+const usernameByUser = makeLimiter({ limit: 5, windowMs: 60 * 60 * 1000 });
+app.post('/api/me/username', requireUser, async (req, res) => {
+  const key = 'un:' + req.me.id;
+  if (usernameByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const next = cleanUsername(body.username);
+  const password = typeof body.password === 'string' ? body.password : '';
+  if (!password || password.length > 128) return res.status(403).json({ error: 'wrong_password' });
+  usernameByUser.hit(key);
+  const row = db.get('SELECT pass_hash FROM users WHERE id = ?', req.me.id);
+  if (!row || !(await verifyPassword(password, row.pass_hash))) return res.status(403).json({ error: 'wrong_password' });
+  if (!validUsername(next) || next === BOT_USER) return res.status(400).json({ error: 'bad_username' });
+  if (next === String(req.me.username).toLowerCase()) return res.status(400).json({ error: 'same' });
+  // Reserved names (system, admin, the bot and the owner's login name) are never handed out by a name change.
+  if (RESERVED.has(next) || next === MUSIC_ADMIN_USERNAME) return res.status(409).json({ error: 'taken' });
+  if (db.get('SELECT id FROM users WHERE username = ?', next)) return res.status(409).json({ error: 'taken' });
+  try { db.run('UPDATE users SET username = ? WHERE id = ?', next, req.me.id); }
+  catch (e) { return res.status(409).json({ error: 'taken' }); }
+  usernameByUser.reset(key);
+  res.json({ user: meView(req.me.id) });
+});
+
+app.put('/api/me/privacy', requireUser, (req, res) => {
+  const priv = req.body && req.body.private;
+  if (typeof priv !== 'boolean') return res.status(400).json({ error: 'bad_value' });
+  db.tx(() => {
+    db.run('UPDATE users SET is_private = ? WHERE id = ?', priv ? 1 : 0, req.me.id);
+    if (!priv) {
+      const waiting = db.all('SELECT requester_id FROM follow_requests WHERE target_id = ?', req.me.id);
+      for (const r of waiting) db.run('INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at) VALUES (?, ?, ?)', r.requester_id, req.me.id, Date.now());
+      db.run('DELETE FROM follow_requests WHERE target_id = ?', req.me.id);
+    }
+  });
+  res.json({ private: priv });
+});
+app.get('/api/follow-requests', requireUser, (req, res) => {
+  const rows = db.all('SELECT u.username, u.name, u.avatar, r.created_at FROM follow_requests r JOIN users u ON u.id = r.requester_id WHERE r.target_id = ? ORDER BY r.created_at DESC LIMIT 200', req.me.id);
+  res.json({ requests: rows.map(r => ({ ...userBrief(r), ts: r.created_at })) });
+});
+function waitingFrom(req) {
+  const u = targetUser(req);
+  if (!u) return null;
+  return db.get('SELECT 1 AS x FROM follow_requests WHERE requester_id = ? AND target_id = ?', u.id, req.me.id) ? u : null;
+}
+app.post('/api/follow-requests/:username/approve', requireUser, (req, res) => {
+  const u = waitingFrom(req);
+  if (!u) return res.status(404).json({ error: 'not_found' });
+  db.tx(() => {
+    db.run('DELETE FROM follow_requests WHERE requester_id = ? AND target_id = ?', u.id, req.me.id);
+    db.run('INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at) VALUES (?, ?, ?)', u.id, req.me.id, Date.now());
+  });
+  res.json({ ok: true });
+});
+app.post('/api/follow-requests/:username/deny', requireUser, (req, res) => {
+  const u = waitingFrom(req);
+  if (!u) return res.status(404).json({ error: 'not_found' });
+  db.run('DELETE FROM follow_requests WHERE requester_id = ? AND target_id = ?', u.id, req.me.id);
+  res.json({ ok: true });
+});
+
+// Change password. The browser sends the private key re-wrapped with the new password; the server stores it and
+// signs out every other device. The old password must match.
+app.post('/api/password/change', requireUser, async (req, res) => {
+  const key = 'pw:' + req.me.id;
+  if (pwChangeByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const body = req.body || {};
+  if (!validPassword(body.newPassword)) return res.status(400).json({ error: 'bad_password' });
+  if (typeof body.oldPassword !== 'string' || !body.oldPassword) return res.status(400).json({ error: 'bad_password' });
+  const row = db.get('SELECT pass_hash, pub_key FROM users WHERE id = ?', req.me.id);
+  const wrapped = body.wrappedKey ? cleanKeyJson(body.wrappedKey) : '';
+  if (row && row.pub_key && !wrapped) return res.status(400).json({ error: 'bad_keys' });
+  pwChangeByUser.hit(key);
+  if (!row || !(await verifyPassword(body.oldPassword, row.pass_hash))) return res.status(403).json({ error: 'wrong_password' });
+  const hash = await hashPassword(body.newPassword);
+  const tok = parseCookies(req.headers.cookie)[COOKIE];
+  db.tx(() => {
+    if (row.pub_key) db.run('UPDATE users SET pass_hash = ?, wrapped_key = ? WHERE id = ?', hash, wrapped, req.me.id);
+    else db.run('UPDATE users SET pass_hash = ? WHERE id = ?', hash, req.me.id);
+    db.run('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?', req.me.id, tok ? tokenHash(tok) : '');
+  });
+  res.json({ ok: true });
+});
+
+app.get('/api/voice/:name', requireUser, (req, res) => {
+  const name = req.params.name;
+  if (!VOICE_RE.test(name)) return res.status(404).json({ error: 'not_found' });
+  const ok = db.get('SELECT 1 AS x FROM messages WHERE file = ? AND (from_id = ? OR to_id = ?) LIMIT 1', name, req.me.id, req.me.id)
+    // صور الألبوم: كل صورة ليها صف في message_photos، وصاحب الرسالة أو اللي اتبعتت له بس اللي يشوفها.
+    || db.get('SELECT 1 AS x FROM message_photos mp JOIN messages m ON m.id = mp.message_id WHERE mp.name = ? AND m.deleted_at IS NULL AND (m.from_id = ? OR m.to_id = ?) LIMIT 1', name, req.me.id, req.me.id);
+  // صور وفويس الجروبات: بيشوفها بس أعضاء الجروب الحاليين.
+  const inGroup = ok ? null : db.get('SELECT 1 AS x FROM group_messages gm JOIN group_members m ON m.group_id = gm.group_id WHERE gm.file = ? AND m.user_id = ? AND m.pending = 0 LIMIT 1', name, req.me.id);
+  const p = path.join(UPLOAD_ABS, name);
+  if ((!ok && !inGroup) || !fs.existsSync(p)) return res.status(404).json({ error: 'not_found' });
+  res.setHeader('Content-Type', 'application/octet-stream');
+  res.setHeader('Cache-Control', 'private, max-age=3600');
+  res.sendFile(p);
+});
+
+// Files removed from disk after a deletion (the database rows are already gone).
+function removeFiles(files) {
+  for (const f of files) {
+    const p = f.endsWith('.bin') ? (VOICE_RE.test(f) ? path.join(UPLOAD_ABS, f) : null) : f.endsWith('.aud') ? storyAudioPath(f) : uploads.filePath(UPLOAD_ABS, f);
+    if (p) fs.rm(p, { force: true }, () => {});
+  }
+}
+function closeSockets(userId) {
+  for (const ws of sockets.get(userId) || []) ws.close();
+}
+// Deletes an account and everything it owns, posts included, then its files and open sockets.
+function removeAccountData(userId) {
+  // بناخد جروبات الحساب قبل المسح، وبعدها نمسح اللي فضل منها من غير أعضاء — وبس دي.
+  let mine = [];
+  try { mine = db.all('SELECT DISTINCT group_id FROM group_members WHERE user_id = ?', userId).map(r => r.group_id); } catch (_) {}
+  removeFiles(accounts.deleteAccount(db, userId));
+  closeSockets(userId);
+  // A deleted account must not keep receiving pushes: drop its device subscriptions too.
+  try { db.run('DELETE FROM push_subs WHERE user_id = ?', userId); } catch (e) { /* table not created yet */ }
+  try { db.run('DELETE FROM device_tokens WHERE user_id = ?', userId); } catch (e) { /* table not created yet */ }
+  try { require('./src/groups').pruneEmptyGroups(db, mine); } catch (e) { log('groups prune: ' + e.message); }
+}
+
+// Account delete (owner). Live rule: needs the current password; any account with or without an email.
+app.delete('/api/account', requireUser, async (req, res) => {
+  const key = 'del:' + req.me.id;
+  if (deleteByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const u = db.get('SELECT email, is_bot, pass_hash FROM users WHERE id = ?', req.me.id);
+  if (!u || u.is_bot) return res.status(404).json({ error: 'not_found' });
+  // Deleting the account needs the current password, so a stolen session alone cannot do it.
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const password = typeof body.password === 'string' ? body.password : '';
+  if (!password || password.length > 128) return res.status(403).json({ error: 'wrong_password' });
+  deleteByUser.hit(key);
+  if (!(await verifyPassword(password, u.pass_hash))) return res.status(403).json({ error: 'wrong_password' });
+  deleteByUser.reset(key);
+  removeAccountData(req.me.id); // cascades: sessions, contacts, messages, posts, likes, comments, stories
+  clearSessionCookie(res);
+  res.json({ ok: true });
+});
+
+app.post('/api/posts/:id/comments', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  if (!id || !postExists(id) || !canViewPost(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
+  const key = 'comment:' + req.me.id;
+  if (commentByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const body = cleanBody(req.body && req.body.body, 300);
+  if (!body) return res.status(400).json({ error: 'bad_text' });
+  commentByUser.hit(key);
+  const now = Date.now();
+  const info = db.run('INSERT INTO post_comments (post_id, user_id, body, created_at) VALUES (?, ?, ?, ?)', id, req.me.id, body, now);
+  const postOwner = db.get('SELECT user_id FROM posts WHERE id = ?', id);
+  if (postOwner) notify(postOwner.user_id, req.me.id, 'comment', id);
+  exploreSignal(req.me.id, 'comment', 'post', id);
+  const me = db.get('SELECT username, name, avatar FROM users WHERE id = ?', req.me.id);
+  res.status(201).json({ comment: { id: Number(info.lastInsertRowid), body, ts: now, author: userBrief(me), mine: true } });
+});
+
+// ---------- follow, block, report, notifications, delete own content ----------
+function isFollowing(followerId, followeeId) {
+  return !!db.get('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?', followerId, followeeId);
+}
+function targetUser(req) {
+  return db.get('SELECT id, username, is_bot, is_private FROM users WHERE username = ?', cleanUsername(req.params.username));
+}
+
+app.post('/api/follow/:username', requireUser, (req, res) => {
+  // متابعة/إلغاء متابعة بسرعة = سبام؛ ٦٠ حركة في الساعة كفاية لأي استخدام حقيقي.
+  const folKey = 'fol:' + req.me.id;
+  if (followByUser.blocked(folKey)) return res.status(429).json({ error: 'too_many' });
+  followByUser.hit(folKey);
+  const u = targetUser(req);
+  if (!u || u.is_bot) return res.status(404).json({ error: 'user_not_found' });
+  if (u.id === req.me.id) return res.status(400).json({ error: 'bad_target' });
+  if (isBlockedEither(req.me.id, u.id)) return res.status(403).json({ error: 'blocked' });
+  // Following a public account never needs approval. Following a private account is a request, except when the
+  // follower owns a public account: that follow goes through at once.
+  const meRow = db.get('SELECT is_private FROM users WHERE id = ?', req.me.id);
+  const followerIsPublic = !!meRow && !meRow.is_private;
+  let state = 'none'; // followed | requested | none
+  db.tx(() => {
+    if (isFollowing(req.me.id, u.id)) { db.run('DELETE FROM follows WHERE follower_id = ? AND followee_id = ?', req.me.id, u.id); return; }
+    const pending = db.get('SELECT 1 AS x FROM follow_requests WHERE requester_id = ? AND target_id = ?', req.me.id, u.id);
+    if (pending) { db.run('DELETE FROM follow_requests WHERE requester_id = ? AND target_id = ?', req.me.id, u.id); return; }
+    if (u.is_private && !followerIsPublic) { db.run('INSERT INTO follow_requests (requester_id, target_id, created_at) VALUES (?, ?, ?)', req.me.id, u.id, Date.now()); state = 'requested'; }
+    else { db.run('INSERT INTO follows (follower_id, followee_id, created_at) VALUES (?, ?, ?)', req.me.id, u.id, Date.now()); state = 'followed'; }
+  });
+  if (state === 'followed') notify(u.id, req.me.id, 'follow', null);
+  if (state === 'followed') exploreSignal(req.me.id, 'follow', 'user', u.id);
+  if (state === 'requested') notify(u.id, req.me.id, 'follow_request', null);
+  const followers = db.get('SELECT COUNT(*) AS n FROM follows WHERE followee_id = ?', u.id).n;
+  res.json({ followed: state === 'followed', requested: state === 'requested', followers });
+});
+
+app.post('/api/block/:username', requireUser, (req, res) => {
+  const u = targetUser(req);
+  if (!u || u.is_bot) return res.status(404).json({ error: 'user_not_found' });
+  if (u.id === req.me.id) return res.status(400).json({ error: 'bad_target' });
+  let blocked = false;
+  db.tx(() => {
+    const had = db.get('SELECT 1 AS x FROM blocks WHERE blocker_id = ? AND blocked_id = ?', req.me.id, u.id);
+    if (had) db.run('DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ?', req.me.id, u.id);
+    else {
+      db.run('INSERT INTO blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, ?)', req.me.id, u.id, Date.now());
+      db.run('DELETE FROM follows WHERE (follower_id = ? AND followee_id = ?) OR (follower_id = ? AND followee_id = ?)', req.me.id, u.id, u.id, req.me.id);
+    db.run('DELETE FROM follow_requests WHERE (requester_id = ? AND target_id = ?) OR (requester_id = ? AND target_id = ?)', req.me.id, u.id, u.id, req.me.id);
+      blocked = true;
+    }
+  });
+  res.json({ blocked });
+});
+
+app.post('/api/report/:username', requireUser, (req, res) => {
+  const userKey = 'u:' + req.me.id, ipKey = 'ip:' + req.ip;
+  const waitSec = Math.max(reportByUser.retryAfterSec(userKey), reportByIp.retryAfterSec(ipKey));
+  if (reportByUser.blocked(userKey) || reportByIp.blocked(ipKey)) {
+    res.setHeader('Retry-After', String(waitSec));
+    return res.status(429).json({ error: 'too_many', retry_after: waitSec });
+  }
+  const u = targetUser(req);
+  if (!u || u.is_bot) return res.status(404).json({ error: 'user_not_found' });
+  if (u.id === req.me.id) return res.status(400).json({ error: 'bad_target' });
+  const reason = cleanBody(req.body && req.body.reason, 300);
+  if (!reason) return res.status(400).json({ error: 'bad_text' });
+  db.run('INSERT INTO reports (reporter_id, target_id, reason, created_at) VALUES (?, ?, ?, ?)', req.me.id, u.id, reason, Date.now());
+  reportByUser.hit(userKey); reportByIp.hit(ipKey);
+  res.status(201).json({ ok: true });
+});
+
+// ---------- moderation dashboard (site owner only) ----------
+function siteAdmin(req) { return req.me && req.me.username === MUSIC_ADMIN_USERNAME; }
+app.get('/api/admin/reports', requireUser, (req, res) => {
+  if (!siteAdmin(req)) return res.status(403).json({ error: 'admin_only' });
+  const rows = db.all('SELECT r.id, r.reason, r.created_at, r.handled, ru.username AS reporter, tu.username AS target ' +
+    'FROM reports r JOIN users ru ON ru.id = r.reporter_id JOIN users tu ON tu.id = r.target_id ' +
+    'ORDER BY r.handled ASC, r.id DESC LIMIT 200');
+  res.json({ reports: rows.map(r => ({ id: String(r.id), reporter: r.reporter, target: r.target, reason: r.reason, handled: !!r.handled, created_at: r.created_at })) });
+});
+app.post('/api/admin/reports/:id/handle', requireUser, (req, res) => {
+  if (!siteAdmin(req)) return res.status(403).json({ error: 'admin_only' });
+  const id = validId(req.params.id);
+  const row = id ? db.get('SELECT id FROM reports WHERE id = ?', id) : null;
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  db.run('UPDATE reports SET handled = 1 WHERE id = ?', id);
+  res.json({ ok: true });
+});
+
+app.get('/api/notifications', requireUser, (req, res) => {
+  const rows = db.all(
+    `SELECT n.id, n.kind, n.ref_id, n.read, n.created_at, u.username, u.name, u.avatar, p.kind AS ref_kind FROM notifications n
+     JOIN users u ON u.id = n.actor_id LEFT JOIN posts p ON p.id = n.ref_id
+     WHERE n.user_id = ? ORDER BY n.id DESC LIMIT 50`, req.me.id);
+  const unread = db.get('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read = 0', req.me.id).n;
+  res.json({ unread, items: rows.map(r => ({ id: r.id, kind: r.kind, refId: r.ref_id, refKind: r.ref_kind || null, read: !!r.read, ts: r.created_at, actor: userBrief(r) })) });
+});
+
+app.post('/api/notifications/read', requireUser, (req, res) => {
+  db.run('UPDATE notifications SET read = 1 WHERE user_id = ? AND read = 0', req.me.id);
+  res.json({ ok: true });
+});
+
+app.delete('/api/posts/:id', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  const p = id ? db.get('SELECT user_id, file FROM posts WHERE id = ?', id) : null;
+  if (!p) return res.status(404).json({ error: 'not_found' });
+  if (p.user_id !== req.me.id) return res.status(403).json({ error: 'not_yours' });
+  db.run('DELETE FROM posts WHERE id = ?', id); // cascades likes and comments
+  const filePath = p.file ? uploads.filePath(UPLOAD_ABS, p.file) : null;
+  if (filePath) fs.rm(filePath, { force: true }, () => {});
+  res.json({ ok: true });
+});
+
+app.delete('/api/comments/:id', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  const c = id ? db.get('SELECT user_id FROM post_comments WHERE id = ?', id) : null;
+  if (!c) return res.status(404).json({ error: 'not_found' });
+  if (c.user_id !== req.me.id) return res.status(403).json({ error: 'not_yours' });
+  db.run('DELETE FROM post_comments WHERE id = ?', id);
+  res.json({ ok: true });
+});
+
+// Encrypted groups (routes under /api/groups).
+const groupsMod = require('./src/groups');
+groupsMod.mount(app, { db, requireUser, sendTo, isContact, isBlockedEither, removeBlob, fileInUse, makeLimiter });
+// مفيش مسح تلقائي للجروبات الفاضية وقت التشغيل: بنمسح بس جروبات الحساب اللي اتمسح (تحت).
+
+// Static client. Unknown API paths get JSON, not the page.
+// ---------- explore (استكشاف) ----------
+// Discovery reads the same tables the rest of Wasla uses: no second user system, no copy of the posts.
+// Ranking weights can be tuned from the environment without a code change.
+const EXPLORE_WEIGHTS = {
+  interest: Number(process.env.EXPLORE_W_INTEREST || 0.45),
+  recency: Number(process.env.EXPLORE_W_RECENCY || 0.3),
+  engagement: Number(process.env.EXPLORE_W_ENGAGE || 0.25),
+};
+const AR_STOP = new Set(('من في على عن الى إلى ان أن ال هذا هذه ذلك تلك التي الذي كان كانت مع او أو لا ما هو هي هم كل بعد قبل بين حتى لكن يا انت أنت انا أنا احنا إحنا كده كدا دي ده دا مش عشان بس ثم قد لقد لو كيف وين فين ايه إيه ليه ازاي إزاي زي برضو كمان جدا اوي أوي علي عليه عليها فيه فيها عند عندي بقي بقى الله يارب يعني تاني تاني كمان لحد دلوقتي').split(/\s+/).filter(Boolean));
+const EN_STOP = new Set('the and for you are not with this that from have was will can all but out get just your what when who how why now too very our their they them its his her she him one two new old http https www com test'.split(/\s+/));
+
+function exploreTopics(text) {
+  const raw = String(text || '')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/ة/g, 'ه');
+  const out = [], seen = new Set();
+  for (const w of raw.toLowerCase().split(/[^a-z0-9\u0600-\u06FF]+/)) {
+    if (w.length < 3 || w.length > 24) continue;
+    if (/^\d+$/.test(w)) continue;
+    if (AR_STOP.has(w) || EN_STOP.has(w)) continue;
+    if (seen.has(w)) continue;
+    seen.add(w); out.push(w);
+    if (out.length >= 14) break;
+  }
+  return out;
+}
+
+function exploreSignal(userId, kind, refKind, ref) {
+  if (!userId || !kind || !refKind) return;
+  db.run('INSERT INTO explore_signals (user_id, kind, ref_kind, ref, created_at) VALUES (?, ?, ?, ?, ?)', userId, kind, refKind, String(ref), Date.now());
+}
+
+// The interest profile is built from what the member actually did, never from what was merely shown.
+const exploreProfiles = new Map();
+function exploreProfile(userId) {
+  const now = Date.now();
+  const hit = exploreProfiles.get(userId);
+  if (hit && now - hit.at < 60000) return hit.profile;
+  const w = new Map();
+  const bump = (text, k) => { for (const t of exploreTopics(text)) w.set(t, (w.get(t) || 0) + k); };
+  for (const r of db.all('SELECT p.body FROM post_likes l JOIN posts p ON p.id = l.post_id WHERE l.user_id = ? ORDER BY l.created_at DESC LIMIT 80', userId)) bump(r.body, 2);
+  for (const r of db.all('SELECT p.body FROM post_comments c JOIN posts p ON p.id = c.post_id WHERE c.user_id = ? ORDER BY c.created_at DESC LIMIT 80', userId)) bump(r.body, 3);
+  for (const r of db.all('SELECT p.body FROM posts p JOIN follows f ON f.followee_id = p.user_id WHERE f.follower_id = ? ORDER BY p.id DESC LIMIT 100', userId)) bump(r.body, 1);
+  for (const r of db.all('SELECT g.name AS name, g.description AS description FROM group_members m JOIN chat_groups g ON g.id = m.group_id WHERE m.user_id = ? AND m.pending = 0 LIMIT 30', userId)) bump(String(r.name) + ' ' + String(r.description || ''), 2);
+  for (const r of db.all("SELECT ref FROM explore_signals WHERE user_id = ? AND ref_kind = 'query' ORDER BY created_at DESC LIMIT 30", userId)) bump(r.ref, 2);
+  let max = 0;
+  for (const v of w.values()) if (v > max) max = v;
+  const prof = new Map();
+  if (max > 0) for (const [k, v] of w) prof.set(k, v / max);
+  exploreProfiles.set(userId, { at: now, profile: prof });
+  return prof;
+}
+
+function exploreHidden(userId) {
+  const posts = new Set(), users = new Set(), topics = new Set();
+  for (const r of db.all('SELECT kind, ref FROM explore_hidden WHERE user_id = ?', userId)) {
+    if (r.kind === 'post') posts.add(Number(r.ref));
+    else if (r.kind === 'user') users.add(Number(r.ref));
+    else if (r.kind === 'topic') topics.add(String(r.ref));
+  }
+  return { posts, users, topics };
+}
+
+function exploreMatch(text, prof, hiddenTopics) {
+  if (!prof || !prof.size) return 0;
+  const ts = exploreTopics(text).filter(t => !hiddenTopics.has(t));
+  if (!ts.length) return 0;
+  let s = 0;
+  for (const t of ts) s += prof.get(t) || 0;
+  return Math.min(1, s / Math.max(1, Math.sqrt(ts.length)));
+}
+
+function exploreScore(row, prof, hidden, now) {
+  const ageH = Math.max(0, (now - row.created_at) / 3600000);
+  const recency = 1 / (1 + ageH / 36);
+  const engagement = Math.min(1, Math.log10(1 + (row.likes + row.comments * 2)) / 2);
+  const interest = exploreMatch(row.body, prof, hidden.topics);
+  return EXPLORE_WEIGHTS.interest * interest + EXPLORE_WEIGHTS.recency * recency + EXPLORE_WEIGHTS.engagement * engagement;
+}
+
+// Candidate posts the member is allowed to see: public accounts, or private ones they follow, minus blocks and hides.
+function exploreCandidates(meId, limit) {
+  const hidden = exploreHidden(meId);
+  const rows = db.all(`${FEED_SQL}
+    WHERE u.is_bot = 0 AND u.username <> 'deleted-account' AND (p.kind <> 'video' OR p.video_host = 'tiktok') AND p.video_url IS NULL AND COALESCE(p.surface, 'feed') <> 'reels'
+      AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
+      AND (u.is_private = 0 OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))
+      -- صاحب البوست بيشوف ريل تيك توك اللي نشره في الاستكشاف، عشان يتأكد بنفسه إنه اتنشر.
+      AND (u.id != ? OR p.video_host = 'tiktok')
+    ORDER BY p.id DESC LIMIT ?`, meId, meId, meId, meId, meId, limit);
+  return rows.filter(r => !hidden.posts.has(r.id) && !hidden.users.has(r.user_id));
+}
+
+const exploreRate = makeLimiter({ limit: 90, windowMs: 60 * 1000 });
+
+app.get('/api/explore/feed', requireUser, (req, res) => {
+  if (exploreRate.blocked('x:' + req.me.id)) return res.status(429).json({ error: 'too_many' });
+  exploreRate.hit('x:' + req.me.id);
+  const filter = ['all', 'new', 'top', 'images', 'links'].includes(String(req.query.filter)) ? String(req.query.filter) : 'all';
+  const limit = Math.min(20, Math.max(1, Number(req.query.limit) || 8));
+  const offset = Math.max(0, Math.min(400, Number(req.query.offset) || 0));
+  const now = Date.now();
+  let rows = exploreCandidates(req.me.id, 240);
+  if (filter === 'images') rows = rows.filter(r => r.kind === 'photo' || r.file);
+  if (filter === 'links') rows = rows.filter(r => /https?:\/\//i.test(r.body || ''));
+  const hidden = exploreHidden(req.me.id);
+  const prof = exploreProfile(req.me.id);
+  const seenAuthor = new Map();
+  if (filter === 'new') rows.sort((a, b) => b.id - a.id);
+  else if (filter === 'top') rows.sort((a, b) => (b.likes + b.comments * 2) - (a.likes + a.comments * 2) || b.id - a.id);
+  else {
+    for (const r of rows) r._s = exploreScore(r, prof, hidden, now);
+    // A little diversity: the second post from the same author is pushed down so the feed is not one account.
+    rows.sort((a, b) => b._s - a._s || b.id - a.id);
+    rows = rows.filter(r => { const n = (seenAuthor.get(r.user_id) || 0) + 1; seenAuthor.set(r.user_id, n); return n <= 3; });
+  }
+  const page = rows.slice(offset, offset + limit);
+  res.json({ posts: page.map(r => viewPost(r, req.me.id)), filter, next: rows.length > offset + limit ? offset + limit : null, total: rows.length });
+});
+
+app.get('/api/explore/search', requireUser, (req, res) => {
+  if (exploreRate.blocked('s:' + req.me.id)) return res.status(429).json({ error: 'too_many' });
+  exploreRate.hit('s:' + req.me.id);
+  const tab = ['all', 'people', 'posts', 'groups'].includes(String(req.query.tab)) ? String(req.query.tab) : 'all';
+  const raw = String(req.query.q || '').trim().slice(0, 60).replace(/\s+/g, ' ');
+  if (raw.length < 1) return res.json({ q: raw, tab, people: [], posts: [], groups: [], counts: { people: 0, posts: 0, groups: 0 } });
+  const hidden = exploreHidden(req.me.id);
+  const isHandle = raw.startsWith('@');
+  const q = isHandle ? raw.slice(1) : raw;
+  const esc = q.replace(/[\\%_]/g, c => '\\' + c);
+  const like = '%' + esc + '%';
+  const prefix = esc + '%';
+  const wantPeople = tab === 'all' || tab === 'people';
+  const wantPosts = tab === 'all' || tab === 'posts';
+  const wantGroups = tab === 'all' || tab === 'groups';
+
+  const people = (wantPeople && q.length >= 2) ? db.all(
+    `SELECT u.id, u.username, u.name, u.avatar, u.is_private,
+       (SELECT COUNT(*) FROM follows f WHERE f.followee_id = u.id) AS followers,
+       (SELECT COUNT(*) FROM follows f2 WHERE f2.follower_id = ? AND f2.followee_id = u.id) AS followed
+     FROM users u
+     WHERE u.is_bot = 0 AND u.username <> 'deleted-account'
+       AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
+       AND (u.username LIKE ? ESCAPE '\\' OR u.name LIKE ? ESCAPE '\\')
+     ORDER BY (u.username LIKE ? ESCAPE '\\') DESC, (u.username = ? COLLATE NOCASE) DESC, followers DESC
+     LIMIT 20`, req.me.id, req.me.id, req.me.id, like, like, prefix, q
+  ).filter(r => !hidden.users.has(r.id)) : [];
+
+  let posts = [];
+  if (wantPosts) {
+    posts = db.all(`${FEED_SQL}
+      WHERE u.is_bot = 0 AND p.body LIKE ? ESCAPE '\\'
+        AND p.kind <> 'video' AND p.video_url IS NULL
+        AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
+        AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))
+      ORDER BY p.id DESC LIMIT 30`, req.me.id, like, req.me.id, req.me.id, req.me.id, req.me.id)
+      .filter(r => !hidden.posts.has(r.id) && !hidden.users.has(r.user_id));
+  }
+
+  const groups = wantGroups ? db.all(
+    `SELECT g.id, g.name, g.username, g.description, g.created_at,
+       (SELECT COUNT(*) FROM group_members m WHERE m.group_id = g.id AND m.pending = 0) AS members,
+       (SELECT COUNT(*) FROM group_members m2 WHERE m2.group_id = g.id AND m2.user_id = ? AND m2.pending = 0) AS joined,
+       (SELECT COUNT(*) FROM group_members m3 WHERE m3.group_id = g.id AND m3.user_id = ? AND m3.pending = 1) AS pending
+     FROM chat_groups g
+     WHERE g.is_public = 1 AND (g.name LIKE ? ESCAPE '\\' OR g.username LIKE ? ESCAPE '\\' OR g.description LIKE ? ESCAPE '\\')
+     ORDER BY members DESC LIMIT 20`, req.me.id, req.me.id, like, like, like
+  ) : [];
+
+  if (q.length >= 2) {
+    const last = db.get('SELECT q FROM search_history WHERE user_id = ? ORDER BY id DESC LIMIT 1', req.me.id);
+    if (!last || last.q !== q) {
+      db.run('INSERT INTO search_history (user_id, q, created_at) VALUES (?, ?, ?)', req.me.id, q, Date.now());
+      db.run('DELETE FROM search_history WHERE user_id = ? AND id NOT IN (SELECT id FROM search_history WHERE user_id = ? ORDER BY id DESC LIMIT 20)', req.me.id, req.me.id);
+    }
+    exploreSignal(req.me.id, 'search', 'query', q);
+  }
+  res.json({
+    q: raw, tab,
+    people: people.map(r => ({ username: r.username, name: r.name, avatar: photoUrl(r.avatar), followers: r.followers, following: !!r.followed, private: !!r.is_private })),
+    posts: posts.map(r => viewPost(r, req.me.id)),
+    groups: groups.map(exploreGroupView),
+    counts: { people: people.length, posts: posts.length, groups: groups.length },
+  });
+});
+
+function exploreGroupView(g) {
+  return { id: g.id, name: g.name, username: g.username || null, description: g.description || '', members: g.members, joined: !!g.joined, pending: !!g.pending, created: g.created_at };
+}
+
+// أشخاص مقترحين: اتشال بقرار المالك (ديسمبر 2026) — مفيش أي حساب بيوصل لحساب تاني
+// غير لما المستخدم يبحث عنه بنفسه في «استكشف». السكة فاضلة وبترجّع قايمة فاضية عشان
+// أي نسخة قديمة من التطبيق على موبايل حد متكسرش، ومفيش أي استعلام على جدول المستخدمين هنا.
+app.get('/api/explore/people', requireUser, (req, res) => {
+  res.json({ people: [], disabled: 'people_suggestions_off' });
+});
+
+app.get('/api/explore/groups', requireUser, (req, res) => {
+  const limit = Math.min(20, Math.max(1, Number(req.query.limit) || 8));
+  const sort = ['new', 'active', 'members'].includes(String(req.query.sort)) ? String(req.query.sort) : 'smart';
+  const prof = exploreProfile(req.me.id);
+  const hidden = exploreHidden(req.me.id);
+  const rows = db.all(
+    `SELECT g.id, g.name, g.username, g.description, g.created_at,
+       (SELECT COUNT(*) FROM group_members m WHERE m.group_id = g.id AND m.pending = 0) AS members,
+       (SELECT COUNT(*) FROM group_members m2 WHERE m2.group_id = g.id AND m2.user_id = ? AND m2.pending = 0) AS joined,
+       (SELECT COUNT(*) FROM group_members m3 WHERE m3.group_id = g.id AND m3.user_id = ? AND m3.pending = 1) AS pending,
+       (SELECT COUNT(*) FROM group_messages gm WHERE gm.group_id = g.id AND gm.ts > ?) AS recent
+     FROM chat_groups g
+     WHERE g.is_public = 1
+       AND NOT EXISTS (SELECT 1 FROM group_members m4 WHERE m4.group_id = g.id AND m4.user_id = ?)
+     ORDER BY g.id DESC LIMIT 200`, req.me.id, req.me.id, Date.now() - 7 * 24 * 3600 * 1000, req.me.id
+  );
+  const now = Date.now();
+  let list;
+  if (sort === 'new') list = rows.sort((a, b) => b.created_at - a.created_at);
+  else if (sort === 'members') list = rows.sort((a, b) => b.members - a.members);
+  else if (sort === 'active') list = rows.sort((a, b) => b.recent - a.recent || b.members - a.members);
+  else {
+    list = rows.map(g => {
+      const interest = exploreMatch(String(g.name) + ' ' + String(g.description || ''), prof, hidden.topics);
+      const size = Math.min(1, Math.log10(1 + g.members) / 1.5);
+      const active = Math.min(1, g.recent / 20);
+      const fresh = Math.max(0, 1 - (now - g.created_at) / (1000 * 60 * 60 * 24 * 90));
+      return { g, s: 0.4 * interest + 0.25 * active + 0.2 * size + 0.15 * fresh };
+    }).sort((a, b) => b.s - a.s).map(x => x.g);
+  }
+  res.json({ groups: list.slice(0, limit).map(exploreGroupView) });
+});
+
+app.get('/api/explore/history', requireUser, (req, res) => {
+  const rows = db.all('SELECT q FROM search_history WHERE user_id = ? ORDER BY id DESC LIMIT 10', req.me.id);
+  res.json({ history: rows.map(r => r.q) });
+});
+
+app.delete('/api/explore/history', requireUser, (req, res) => {
+  db.run('DELETE FROM search_history WHERE user_id = ?', req.me.id);
+  res.json({ ok: true });
+});
+
+app.get('/api/explore/prefs', requireUser, (req, res) => {
+  const row = db.get('SELECT smart FROM explore_prefs WHERE user_id = ?', req.me.id);
+  res.json({ smart: row ? !!row.smart : true, weights: EXPLORE_WEIGHTS });
+});
+
+app.post('/api/explore/prefs', requireUser, (req, res) => {
+  const smart = req.body && req.body.smart === false ? 0 : 1;
+  db.run('INSERT INTO explore_prefs (user_id, smart, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET smart = excluded.smart, updated_at = excluded.updated_at', req.me.id, smart, Date.now());
+  exploreProfiles.delete(req.me.id);
+  res.json({ smart: !!smart });
+});
+
+app.post('/api/explore/hide', requireUser, (req, res) => {
+  const kind = ['post', 'user', 'topic'].includes(String(req.body && req.body.kind)) ? String(req.body.kind) : '';
+  const ref = String((req.body && req.body.ref) || '').slice(0, 60);
+  if (!kind || !ref) return res.status(400).json({ error: 'bad_ref' });
+  if (kind === 'user' && Number(ref) === req.me.id) return res.status(400).json({ error: 'bad_ref' });
+  db.run('INSERT OR REPLACE INTO explore_hidden (user_id, kind, ref, created_at) VALUES (?, ?, ?, ?)', req.me.id, kind, ref, Date.now());
+  exploreProfiles.delete(req.me.id);
+  res.json({ ok: true });
+});
+
+app.delete('/api/explore/hide', requireUser, (req, res) => {
+  const kind = String(req.query.kind || '');
+  const ref = String(req.query.ref || '');
+  if (!kind || !ref) return res.status(400).json({ error: 'bad_ref' });
+  db.run('DELETE FROM explore_hidden WHERE user_id = ? AND kind = ? AND ref = ?', req.me.id, kind, ref);
+  res.json({ ok: true });
+});
+
+app.get('/api/explore/hidden', requireUser, (req, res) => {
+  const rows = db.all('SELECT kind, ref FROM explore_hidden WHERE user_id = ? ORDER BY created_at DESC LIMIT 100', req.me.id);
+  res.json({ hidden: rows.map(r => ({ kind: r.kind, ref: r.ref })) });
+});
+
+// الجروبات السرية: لازم تتركب قبل رد 404 بتاع /api.
+try { require('./src/secret').mount(app, { db, requireUser }); } catch (e) { log('secret groups: ' + e.message); }
+// Web Push (browser path): subscriptions per device, sender name only.
+// Mounted before the /api 404 below, or every push route answers not_found.
+const push = require('./src/push').mount(app, { db, requireUser, sockets, log });
+
+app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
+// تطبيق أندرويد (APK): تحميل مباشر من غير تسجيل دخول
+const APK_PATH = path.join(__dirname, 'apk', 'wasla.apk');
+app.get('/app/wasla.apk', (req, res) => {
+  res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+  res.setHeader('Content-Disposition', 'attachment; filename="wasla.apk"');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.sendFile(APK_PATH, (err) => {
+    if (err && !res.headersSent) res.status(404).type('text/plain; charset=utf-8').send('غير موجود');
+  });
+});
+
+// مانيفست التحديث: تطبيق الأندرويد بيقرأ منه آخر نسخة (رقم الكود والاسم ولينك التحميل).
+// ملف apk/version.json هو المصدر الوحيد، وبيتحدّث مع كل نسخة جديدة.
+const APK_META_PATH = path.join(__dirname, 'apk', 'version.json');
+app.get('/app/version.json', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  fs.readFile(APK_META_PATH, 'utf8', (err, txt) => {
+    if (err) return res.status(404).json({ error: 'not_found' });
+    let meta;
+    try { meta = JSON.parse(txt); } catch (e) { return res.status(500).json({ error: 'bad_manifest' }); }
+    const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+    if (!meta.apkUrl && host) meta.apkUrl = proto + '://' + host + '/app/wasla.apk';
+    res.send(JSON.stringify(meta));
+  });
+});
+// صفحة تحميل التطبيق (صفحة مستقلة بلينك ثابت) + لينك مباشر للريلز.
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const entryHtml = require('./src/page-shell').pageShell(PUBLIC_DIR);
+const entryBr = zlib.brotliCompressSync(Buffer.from(entryHtml, 'utf8'), { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } });
+const gateHtml = fs.readFileSync(path.join(__dirname, 'public', 'gate.html'));
+const gateBr = zlib.brotliCompressSync(gateHtml, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } });
+// البوابة: أي حساب لسه مسموعش التحية بيتقدّم له تصميم البوابة بدل التطبيق — من أي لينك، وبعد أي ريفريش.
+function sendGate(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  res.type('html');
+  if (/\bbr\b/.test(String(req.headers['accept-encoding'] || ''))) {
+    res.setHeader('Vary', 'Accept-Encoding');
+    res.setHeader('Content-Encoding', 'br');
+    return res.send(gateBr);
+  }
+  res.send(gateHtml);
+}
+function pendingGreeting(req) {
+  const me = currentUser(req);
+  if (!me) return false;
+  try { return !!db.get('SELECT id FROM greetings WHERE user_id = ? AND played_at IS NULL LIMIT 1', me.id); } catch (e) { return false; }
+}
+app.get(['/', '/index.html'], (req, res) => {
+  if (pendingGreeting(req)) return sendGate(req, res);
+  res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+  res.type('html');
+  if (/\bbr\b/.test(String(req.headers['accept-encoding'] || ''))) {
+    res.setHeader('Vary', 'Accept-Encoding');
+    res.setHeader('Content-Encoding', 'br');
+    return res.send(entryBr);
+  }
+  res.send(entryHtml);
+});
+app.get('/app', (req, res) => { if (pendingGreeting(req)) return sendGate(req, res); res.sendFile(path.join(PUBLIC_DIR, 'app.html')); });
+app.get('/download', (req, res) => { if (pendingGreeting(req)) return sendGate(req, res); res.sendFile(path.join(PUBLIC_DIR, 'app.html')); });
+app.get('/reels', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'reels.html')));
+// أوم تي في: صفحة جوّه وصلة بتعمل embed للموقع، ومعاها زرار يفتحه في تاب جديد.
+app.get('/vc', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'vc.html')));
+// صفحة النشر الوحيدة: منشور أو ريل أو قصة، وكل مسارات النشر بتروح عليها.
+// النشر مابقاش صفحة مستقلة: أي لينك دايركت على /publish بيفتح التطبيق وأوفرلاي النشر جواه.
+// الـ iframe بتاع الأوفرلاي هو الوحيد اللي بياخد الصفحة نفسها، وبـ embed=1.
+app.get('/publish', (req, res) => {
+  if (String(req.query.embed) === '1') return res.sendFile(path.join(PUBLIC_DIR, 'publish.html'));
+  const t = String(req.query.type || '').trim();
+  res.redirect(302, '/?publish=1' + (/^(post|reel|story)$/.test(t) ? '&type=' + t : ''));
+});
+// ---------- Brotli for text ----------
+// الـedge بيضغط gzip بس، فبنعمل brotli في السيرفر نفسه وبنبعته للمتصفحات اللي بتقبله،
+// وأي حد تاني بيفضل على مساره القديم (الـedge بيضغطه gzip زي ما كان).
+const BROTLI_EXT = new Set(['.js', '.mjs', '.css', '.html', '.json', '.svg', '.webmanifest', '.txt']);
+const brotliFiles = new Map();
+(function buildBrotli(dir) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) { buildBrotli(p); continue; }
+    if (!BROTLI_EXT.has(path.extname(e.name).toLowerCase())) continue;
+    try {
+      const raw = fs.readFileSync(p);
+      if (raw.length > 1024 * 1024) continue;
+      brotliFiles.set('/' + path.relative(PUBLIC_DIR, p).split(path.sep).join('/'),
+        zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } }));
+    } catch (err) { /* file unreadable: leave it to express.static */ }
+  }
+})(PUBLIC_DIR);
+app.use((req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+  const body = brotliFiles.get(req.path);
+  if (!body) return next();
+  res.setHeader('Vary', 'Accept-Encoding');
+  if (!/\bbr\b/.test(String(req.headers['accept-encoding'] || ''))) return next();
+  const ext = path.extname(req.path).toLowerCase();
+  res.setHeader('Content-Encoding', 'br');
+  if (ext === '.webmanifest') res.type('application/manifest+json; charset=utf-8');
+  else res.type(ext);
+  if (ext === '.html' || req.path === '/app.js' || req.path === '/sw.js') res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+  else res.setHeader('Cache-Control', 'public, max-age=0');
+  if (req.path === '/sw.js') res.setHeader('Service-Worker-Allowed', '/');
+  res.send(body);
+});
+// ---------- AVIF content negotiation ----------
+// نفس اللينك ونفس الشكل: لو المتصفح بيقبل AVIF بنبعت النسخة الأخف اللي جنبها بنفس المقاس،
+// ولو مش بيقبل بيفضل على WebP زي ما هو. مافيش أي تغيير في الـHTML ولا الـCSS.
+const avifFiles = new Set();
+(function scanAvif(dir) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) scanAvif(p);
+    else if (/\.avif$/i.test(e.name)) avifFiles.add('/' + path.relative(PUBLIC_DIR, p).split(path.sep).join('/'));
+  }
+})(PUBLIC_DIR);
+app.use((req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+  if (!/\.webp$/i.test(req.path)) return next();
+  res.setHeader('Vary', 'Accept');
+  if (!/\bimage\/avif\b/.test(String(req.headers.accept || ''))) return next();
+  const avif = req.path.replace(/\.webp$/i, '.avif');
+  if (!avifFiles.has(avif)) return next();
+  req.url = avif + req.url.slice(req.path.length);
+  next();
+});
+app.use(express.static(path.join(__dirname, 'public'), {
+  index: 'index.html', dotfiles: 'ignore', maxAge: 0,
+  setHeaders: (res, file) => {
+    if (file.endsWith('.html') || file.endsWith('/app.js')) res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    if (file.endsWith('/sw.js') || file.endsWith('.webmanifest')) {
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+      res.setHeader('Service-Worker-Allowed', '/');
+    }
+    if (file.endsWith('.webmanifest')) res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+  },
+}));
+// لوحة الإدارة المخفية: بتتركب قبل 404، وأي طلب مش مطابق بيرجع نفس رد 404 بالظبط.
+try { require('./src/admin').mount(app, { db, requireUser, removeAccountData, sendTo }); } catch (e) { log('admin panel: ' + e.message); }
+
+// نسخة احتياطية تلقائية كل 24 ساعة على Firebase (لو المفاتيح موجودة)، ولقطة محلية دايمًا.
+try {
+  const bk = require('./src/backup');
+  // تنظيف نسخ قديمة عند التشغيل: الفوليوم صغير وأي نسخة قديمة بتقفل باب الكتابة على التطبيق.
+  try { fs.rmSync(path.join(DATA_DIR, 'backups'), { recursive: true, force: true }); } catch (e) { /* مش موجودة */ }
+  bk.start({ db, dataDir: DATA_DIR, uploadDir: UPLOAD_DIR, log });
+} catch (e) { log('backup start: ' + e.message); }
+app.use((req, res) => res.status(404).type('text/plain; charset=utf-8').send('غير موجود'));
+app.use((err, req, res, next) => {
+  if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'bad_json' });
+  if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'too_large' });
+  log('error', err && err.message);
+  res.status(500).json({ error: 'server_error' });
+});
+
+// ---------- WebSocket ----------
+const server = http.createServer(app);
+const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+
+function originAllowed(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true; // non-browser clients (tests, scripts); the session cookie still must match
+  try {
+    const host = new URL(origin).host;
+    // Behind a proxy (Render, Hugging Face) the public host may arrive in X-Forwarded-Host.
+    const seen = [req.headers.host, req.headers['x-forwarded-host']]
+      .filter(Boolean).map(h => String(h).split(',')[0].trim());
+    return seen.includes(host) || ALLOWED_ORIGINS.includes(origin);
+  } catch (e) { return false; }
+}
+
+server.on('upgrade', (req, socket, head) => {
+  if (req.url.split('?')[0] !== '/ws') return socket.destroy();
+  if (!originAllowed(req)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); return socket.destroy(); }
+  const me = userFromToken(parseCookies(req.headers.cookie)[COOKIE]);
+  if (!me) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); return socket.destroy(); }
+  // نفس بوابة التحية: مفيش سوكيت قبل ما يسمع التحية
+  try { if (db.get('SELECT id FROM greetings WHERE user_id = ? AND played_at IS NULL LIMIT 1', me.id)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); return socket.destroy(); } } catch (e) { /* الجدول لسه بيتعمل */ }
+  wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req, me));
+});
+
+// ---------- سباق العربيات (RC 1/2): غرفة بكود على نفس السوكيت ----------
+// السيرفر صاحب الغرفة: بيولّد الكود، بيسمح بلاعبين اتنين بس، وبيعدّي حالة كل عربية للتاني.
+// الفيزيا والتحكيم في المتصفح، والسيرفر ماسك الغرفة وترتيب النهاية — من غير أي خدمة زيادة.
+const raceRooms = new Map(); // code -> room
+const RACE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // من غير 0/O و1/I عشان الكود يتقري على التليفون
+const RACE_ROOM_MS = 15 * 60 * 1000;
+function raceCode() {
+  for (let t = 0; t < 50; t++) {
+    let c = '';
+    for (let i = 0; i < 4; i++) c += RACE_ALPHABET[Math.floor(Math.random() * RACE_ALPHABET.length)];
+    if (!raceRooms.has(c)) return c;
+  }
+  return null;
+}
+function raceSay(p, msg) {
+  if (!p || !p.ws) return;
+  try { p.ws.send(JSON.stringify(msg)); } catch (e) { /* اتقفل */ }
+}
+function raceOf(ws) {
+  for (const room of raceRooms.values()) {
+    if (room.host.ws === ws || (room.guest && room.guest.ws === ws)) return room;
+  }
+  return null;
+}
+function raceOther(room, ws) { return room.host.ws === ws ? room.guest : room.host; }
+function raceLeave(ws, why) {
+  const room = raceOf(ws);
+  if (!room) return;
+  const other = raceOther(room, ws);
+  raceRooms.delete(room.code);
+  raceSay(other, { type: 'race_peer_left', code: room.code, reason: why || 'left' });
+}
+function raceStart(room) {
+  room.finished = [];
+  room.ready = new Set();
+  room.startAt = Date.now() + 4000;
+  for (const p of [room.host, room.guest]) {
+    if (!p) continue;
+    const peer = p === room.host ? room.guest : room.host;
+    raceSay(p, { type: 'race_start', code: room.code, startAt: room.startAt, role: p === room.host ? 'host' : 'guest', peer: peer ? peer.name : '' });
+  }
+}
+function raceNum(v, lo, hi) {
+  const n = typeof v === 'number' && isFinite(v) ? v : 0;
+  return Math.max(lo, Math.min(hi, Math.round(n * 100) / 100));
+}
+function raceHandle(ws, me, data) {
+  const name = me.name || me.username;
+  if (data.type === 'race_create') {
+    raceLeave(ws, 'new_room');
+    const code = raceCode();
+    if (!code) return raceSay({ ws }, { type: 'race_error', code: 'busy' });
+    const room = { code, createdAt: Date.now(), host: { id: me.id, ws, name }, guest: null, finished: [], ready: new Set() };
+    raceRooms.set(code, room);
+    raceSay(room.host, { type: 'race_room', code, role: 'host', you: name });
+    return;
+  }
+  if (data.type === 'race_join') {
+    const code = String(data.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+    const room = raceRooms.get(code);
+    if (!room) return raceSay({ ws }, { type: 'race_error', code: 'no_room' });
+    if (room.host.ws === ws) return raceSay({ ws }, { type: 'race_error', code: 'own_room' });
+    if (room.guest) return raceSay({ ws }, { type: 'race_error', code: 'room_full' });
+    raceLeave(ws, 'new_room');
+    room.guest = { id: me.id, ws, name };
+    raceStart(room);
+    return;
+  }
+  const room = raceOf(ws);
+  if (!room) return;
+  const other = raceOther(room, ws);
+  if (data.type === 'race_state') {
+    if (!other) return;
+    raceSay(other, { type: 'race_peer', x: raceNum(data.x, -4000, 4000), z: raceNum(data.z, -4000, 4000),
+      h: raceNum(data.h, -20, 20), v: raceNum(data.v, -50, 120), prog: raceNum(data.prog, -1e6, 1e6), lap: raceNum(data.lap, 0, 99) });
+    return;
+  }
+  if (data.type === 'race_finish') {
+    if (room.finished.some(f => f.id === me.id)) return;
+    room.finished.push({ id: me.id, name, time: raceNum(data.time, 0, 86400) });
+    const place = room.finished.length;
+    raceSay({ ws }, { type: 'race_done', place, time: room.finished[room.finished.length - 1].time });
+    raceSay(other, { type: 'race_peer_done', name, time: room.finished[room.finished.length - 1].time, place });
+    if (room.finished.length >= 2) {
+      const order = room.finished.slice(0, 2);
+      for (const p of [room.host, room.guest]) {
+        if (p) raceSay(p, { type: 'race_result', order: order.map(o => ({ name: o.name, time: o.time })) });
+      }
+    }
+    return;
+  }
+  if (data.type === 'race_ready') {
+    if (!other) return;
+    room.ready.add(ws);
+    if (room.ready.has(other.ws) && room.ready.size >= 2) raceStart(room);
+    return;
+  }
+  if (data.type === 'race_leave') { raceLeave(ws, 'left'); }
+}
+const raceSweep = setInterval(() => {
+  const now = Date.now();
+  for (const [code, room] of raceRooms) if (now - room.createdAt > RACE_ROOM_MS) raceRooms.delete(code);
+}, 60000);
+if (raceSweep.unref) raceSweep.unref();
+
+// ---------- فيديو مباشر (VC): غرفة بكود، ومكالمة مع شخص جديد، على نفس السوكيت ----------
+// السيرفر بيعمل تلات حاجات بس: بيولّد كود الغرفة، بيوصّل الاتنين ببعض، وبيعدّي رسايل
+// الاتفاق (SDP و ICE) والتفاعل بينهم. الصورة والصوت بين الجهازين مباشرة (WebRTC)،
+// مش بيمرّوا من السيرفر ومش بيتسجّلوا في أي مكان.
+const vcRooms = new Map(); // code -> { code, createdAt, host:{id,ws,name}, guest }
+let vcQueue = [];          // [{ id, ws, name, since }] اللي مستنيين حد جديد
+const VC_ROOM_MS = 60 * 60 * 1000;
+const VC_CODE_LEN = 5;
+const VC_EMOJI = new Set(['❤️', '😂', '👍', '😮', '👏', '😡']);
+function vcCode() {
+  for (let t = 0; t < 50; t++) {
+    let c = '';
+    for (let i = 0; i < VC_CODE_LEN; i++) c += RACE_ALPHABET[Math.floor(Math.random() * RACE_ALPHABET.length)];
+    if (!vcRooms.has(c)) return c;
+  }
+  return null;
+}
+function vcSay(p, msg) {
+  if (!p || !p.ws || p.ws.readyState !== 1) return;
+  try { p.ws.send(JSON.stringify(msg)); } catch (e) { /* اتقفل */ }
+}
+function vcRoomOf(ws) {
+  for (const room of vcRooms.values()) {
+    if (room.host.ws === ws || (room.guest && room.guest.ws === ws)) return room;
+  }
+  return null;
+}
+function vcPeerOf(room, ws) { return room.host.ws === ws ? room.guest : room.host; }
+function vcUnqueue(ws) { vcQueue = vcQueue.filter(q => q.ws !== ws); }
+function vcIsBlocked(a, b) {
+  if (!a || !b || a === b) return false;
+  try {
+    return !!db.get('SELECT 1 AS x FROM blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)', a, b, b, a);
+  } catch (e) { return false; }
+}
+// الاتنين بقوا في مكالمة: اللي استنى الأول هو اللي بيبعت العرض (offer)
+function vcStartCall(room) {
+  const host = room.host, guest = room.guest;
+  if (!guest) return;
+  const kind = room.kind || 'video';
+  vcSay(host, { type: 'vc_start', code: room.code, kind, role: 'host', initiator: true, peer: guest.name, peerId: guest.id, you: host.name });
+  vcSay(guest, { type: 'vc_start', code: room.code, kind, role: 'guest', initiator: false, peer: host.name, peerId: host.id, you: guest.name });
+}
+function vcLeaveRoom(ws, why, hard) {
+  const room = vcRoomOf(ws);
+  if (!room) return false;
+  const peer = vcPeerOf(room, ws);
+  // صاحب الغرفة لو خرج الغرفة بتتقفل. الضيف لو خرج، الغرفة بتفضل مفتوحة
+  // بنفس الكود عشان صاحبه يستنى حد تاني أو صاحبه يرجع تاني.
+  if (hard || room.host.ws === ws) vcRooms.delete(room.code);
+  else room.guest = null;
+  vcSay(peer, { type: 'vc_peer_left', code: room.code, reason: why || 'left' });
+  return true;
+}
+// واحد جديد دخل الطابور: لو فيه حد مستني غيره ومش محظورين لبعض، يتجوّزوا على طول
+// اللي لسه اتخطى حد أو حد خطاه مبيتقابلوش تاني على طول — دقيقتين فاصل
+const VC_REPAIR_MS = 2 * 60 * 1000;
+function vcRecentPair(ws, id) {
+  const last = ws.vcLastPeer;
+  return !!last && last.id === id && Date.now() - last.at < VC_REPAIR_MS;
+}
+function vcPairUp(me, ws, name) {
+  for (let i = 0; i < vcQueue.length; i++) {
+    const other = vcQueue[i];
+    if (other.ws === ws) continue;
+    if (!other.ws || other.ws.readyState !== 1) { vcQueue.splice(i, 1); i--; continue; }
+    if (vcIsBlocked(me.id, other.id)) continue;
+    if (vcRecentPair(ws, other.id) || vcRecentPair(other.ws, me.id)) continue;
+    const code = vcCode();
+    if (!code) return false;
+    vcQueue.splice(i, 1);
+    const room = { code, createdAt: Date.now(), host: other, guest: { id: me.id, ws, name } };
+    vcRooms.set(code, room);
+    vcStartCall(room);
+    return true;
+  }
+  return false;
+}
+function vcHandle(ws, me, data) {
+  const name = me.name || me.username;
+  const t = data.type;
+
+  if (t === 'vc_create') {
+    vcLeaveRoom(ws, 'new_room'); vcUnqueue(ws);
+    const code = vcCode();
+    if (!code) return vcSay({ ws }, { type: 'vc_error', code: 'busy' });
+    const room = { code, createdAt: Date.now(), host: { id: me.id, ws, name }, guest: null };
+    vcRooms.set(code, room);
+    vcSay(room.host, { type: 'vc_room', code, role: 'host', you: name });
+    return;
+  }
+
+  if (t === 'vc_join') {
+    const code = String(data.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, VC_CODE_LEN);
+    const room = vcRooms.get(code);
+    if (!room) return vcSay({ ws }, { type: 'vc_error', code: 'no_room' });
+    if (room.host.ws === ws) return vcSay({ ws }, { type: 'vc_error', code: 'own_room' });
+    if (room.guest) return vcSay({ ws }, { type: 'vc_error', code: 'room_full' });
+    if (vcIsBlocked(me.id, room.host.id)) return vcSay({ ws }, { type: 'vc_error', code: 'blocked' });
+    vcLeaveRoom(ws, 'new_room'); vcUnqueue(ws);
+    room.guest = { id: me.id, ws, name };
+    vcStartCall(room);
+    return;
+  }
+
+  // شخص جديد: دخول الطابور. vc_next معناها «تخطي اللي قدامي وهات غيره».
+  if (t === 'vc_wait' || t === 'vc_next') {
+    // الفاصل دقيقتين بيتحسب لما حد يتخطى حد بس، مش لكل مكالمة — وإلا الاتنين
+    // مبيقدروش يتقابلوا تاني بعد ما المكالمة تقفل وهي شغالة.
+    const prevRoom = vcRoomOf(ws);
+    const prevPeer = prevRoom ? vcPeerOf(prevRoom, ws) : null;
+    if (t === 'vc_next' && prevPeer) {
+      ws.vcLastPeer = { id: prevPeer.id, at: Date.now() };
+      if (prevPeer.ws) prevPeer.ws.vcLastPeer = { id: me.id, at: Date.now() };
+    }
+    const wasInCall = vcLeaveRoom(ws, t === 'vc_next' ? 'next' : 'left', true);
+    vcUnqueue(ws);
+    vcQueue.push({ id: me.id, ws, name, since: Date.now() });
+    if (!vcPairUp(me, ws, name)) {
+      vcSay({ ws }, { type: 'vc_waiting', you: name, waiting: vcQueue.length, skipped: !!wasInCall });
+    }
+    return;
+  }
+
+  if (t === 'vc_unwait') { vcUnqueue(ws); vcSay({ ws }, { type: 'vc_idle' }); return; }
+  if (t === 'vc_leave') { vcLeaveRoom(ws, 'left'); vcUnqueue(ws); vcSay({ ws }, { type: 'vc_idle' }); return; }
+
+  const room = vcRoomOf(ws);
+  const peer = room && vcPeerOf(room, ws);
+  if (!peer) return;
+
+  if (t === 'vc_signal') {
+    const d = data.data;
+    if (!d || typeof d !== 'object') return;
+    if (d.sdp && typeof d.sdp === 'object' && typeof d.sdp.sdp === 'string' && d.sdp.sdp.length <= 20000
+      && (d.sdp.type === 'offer' || d.sdp.type === 'answer')) {
+      return vcSay(peer, { type: 'vc_signal', sdp: { type: d.sdp.type, sdp: d.sdp.sdp } });
+    }
+    if (typeof d.candidate === 'string' && d.candidate.length <= 2000) {
+      const mid = typeof d.sdpMid === 'string' ? d.sdpMid.slice(0, 64) : null;
+      const idx = typeof d.sdpMLineIndex === 'number' && isFinite(d.sdpMLineIndex) ? Math.max(0, Math.min(99, Math.round(d.sdpMLineIndex))) : null;
+      return vcSay(peer, { type: 'vc_signal', candidate: d.candidate, sdpMid: mid, sdpMLineIndex: idx });
+    }
+    return;
+  }
+
+  if (t === 'vc_chat') {
+    const text = cleanBody(data.text, 300);
+    if (!text) return;
+    return vcSay(peer, { type: 'vc_chat', text, from: name });
+  }
+
+  if (t === 'vc_react') {
+    const emoji = String(data.emoji || '');
+    if (!VC_EMOJI.has(emoji)) return;
+    return vcSay(peer, { type: 'vc_react', emoji, from: name });
+  }
+
+  if (t === 'vc_report') {
+    const key = 'u:' + me.id;
+    if (reportByUser.blocked(key)) return vcSay({ ws }, { type: 'vc_reported', ok: false, reason: 'too_many' });
+    const reason = cleanBody(data.reason, 300) || 'بلاغ من مكالمة فيديو';
+    try {
+      db.run('INSERT INTO reports (reporter_id, target_id, reason, created_at) VALUES (?, ?, ?, ?)', me.id, peer.id, 'فيديو مباشر: ' + reason, Date.now());
+      reportByUser.hit(key);
+    } catch (e) { return vcSay({ ws }, { type: 'vc_reported', ok: false, reason: 'failed' }); }
+    return vcSay({ ws }, { type: 'vc_reported', ok: true });
+  }
+
+  if (t === 'vc_block') {
+    if (peer.id && peer.id !== me.id) {
+      try {
+        db.run('INSERT OR IGNORE INTO blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, ?)', me.id, peer.id, Date.now());
+        db.run('DELETE FROM follows WHERE (follower_id = ? AND followee_id = ?) OR (follower_id = ? AND followee_id = ?)', me.id, peer.id, peer.id, me.id);
+      } catch (e) { /* البلوك نفسه مش هيفشل المكالمة */ }
+    }
+    vcLeaveRoom(ws, 'blocked'); vcUnqueue(ws);
+    return vcSay({ ws }, { type: 'vc_blocked', ok: true, peer: peer.name });
+  }
+}
+
+// ---------- مكالمة من جوه الشات: رنين، قبول، رفض، ومهلة ----------
+// القبول بيعمل غرفة فيديو عادية بنفس الكود اللي فوق، فالإشارات والتفاعل والشات
+// بيكملوا على نفس المسار من غير أي كود جديد.
+const vcCalls = new Map(); // callId -> { id, caller, callee, state, timer }
+const VC_RING_MS = Number(process.env.VC_RING_MS) > 0 ? Number(process.env.VC_RING_MS) : 30 * 1000;
+function vcCallIdNew() { return 'c' + Math.random().toString(36).slice(2, 10); }
+function vcCallOf(ws) {
+  for (const call of vcCalls.values()) if (call.caller.ws === ws || call.callee.ws === ws) return call;
+  return null;
+}
+function vcUserBusy(id) {
+  for (const call of vcCalls.values()) if (call.caller.id === id || call.callee.id === id) return true;
+  for (const room of vcRooms.values()) {
+    if (room.host.id === id || (room.guest && room.guest.id === id)) return true;
+  }
+  return false;
+}
+function vcCallDrop(call) {
+  if (!call) return;
+  clearTimeout(call.timer);
+  clearTimeout(call.navTimer);
+  vcCalls.delete(call.id);
+}
+// مكالمة رايحة لجهاز مقفول: بنبعت FCM، والجهاز لما يصحى بيفتح سوكت ويبعت call_accept
+// بنفس callId، والكود تحت بيربط السوكت بالمكالمة زي أي تاب تاني.
+function vcCallPushInvite(call) {
+  if (!call || !call.callee || !call.callee.id) return;
+  try {
+    push.sendCallData(call.callee.id, {
+      type: 'call_invite',
+      callId: call.id,
+      caller: call.caller.username,
+      callerName: call.caller.name || call.caller.username,
+      kind: call.kind,
+      ringMs: String(VC_RING_MS),
+      ts: String(Date.now()),
+    }, { ttlSeconds: Math.ceil(VC_RING_MS / 1000) + 5, priority: 'high', collapseKey: 'call:' + call.id });
+  } catch (e) { /* push مايكسرش مكالمة */ }
+}
+// قفل الرنين على الموبايل: لو الجهاز معندوش سوكت مفتوح، السوكت مش هيوصله الإلغاء
+function vcCallPushCancel(call, reason, force) {
+  if (!call || !call.callee || !call.callee.id) return;
+  if (!force) {
+    const live = [...(sockets.get(call.callee.id) || [])].some((s) => s.readyState === 1);
+    if (live) return;
+  }
+  try {
+    push.sendCallData(call.callee.id, { type: 'call_cancel', callId: call.id, reason: String(reason || ''), ts: String(Date.now()) }, { ttlSeconds: 30, priority: 'high', collapseKey: 'call:' + call.id });
+  } catch (e) { /* push مايكسرش مكالمة */ }
+}
+function vcCallTell(call, msg) { vcSay(call.caller, msg); vcSay(call.callee, msg); }
+function vcCallHandle(ws, me, data) {
+  const t = data.type;
+  const mine = { id: me.id, ws, name: me.name || me.username, username: me.username };
+
+  if (t === 'call_invite') {
+    const target = db.get('SELECT id, username, name, is_bot FROM users WHERE username = ?', cleanUsername(data.to));
+    if (!target || target.is_bot) return vcSay({ ws }, { type: 'call_error', code: 'no_user' });
+    if (target.id === me.id) return vcSay({ ws }, { type: 'call_error', code: 'self' });
+    if (vcIsBlocked(me.id, target.id)) return vcSay({ ws }, { type: 'call_error', code: 'blocked' });
+    if (vcUserBusy(me.id)) return vcSay({ ws }, { type: 'call_error', code: 'you_busy' });
+    if (vcUserBusy(target.id)) return vcSay({ ws }, { type: 'call_error', code: 'busy' });
+    const targetWs = [...(sockets.get(target.id) || [])].find(s => s.readyState === 1);
+    const kind = data.kind === 'audio' ? 'audio' : 'video';
+    // مفيش سوكت: لو عنده موبايل مسجّل بنرن عليه بإشعار FCM، وإلا زي الأول offline
+    const pushRing = !targetWs && push.fcmOn && push.hasTokens(target.id);
+    if (!targetWs && !pushRing) return vcSay({ ws }, { type: 'call_error', code: 'offline' });
+    const call = { id: vcCallIdNew(), kind, caller: mine, callee: { id: target.id, ws: targetWs || null, name: target.name || target.username, username: target.username }, state: 'ringing', pushed: !!pushRing };
+    call.timer = setTimeout(() => {
+      if (vcCalls.get(call.id) !== call || call.state !== 'ringing') return;
+      vcCallDrop(call);
+      vcCallPushCancel(call, 'timeout');
+      vcCallTell(call, { type: 'call_missed', callId: call.id });
+    }, VC_RING_MS);
+    if (call.timer.unref) call.timer.unref();
+    vcCalls.set(call.id, call);
+    if (pushRing) vcCallPushInvite(call);
+    // بيرن على كل أجهزة/تابات اللي بيتصل عليه: ممكن يكون فاتح التطبيق في أكتر من مكان
+    for (const sock of sockets.get(target.id) || []) {
+      if (sock.readyState !== 1) continue;
+      try { sock.send(JSON.stringify({ type: 'call_incoming', callId: call.id, from: call.caller.name, username: call.caller.username, kind })); } catch (e) { /* اتقفل */ }
+    }
+    return vcSay(call.caller, { type: 'call_ringing', callId: call.id, to: call.callee.name, username: call.callee.username, kind, pushed: !!pushRing });
+  }
+
+  // صفحة الفيديو بتفتح بعد القبول وبتبعت call_join عشان تاخد مكانها في المكالمة
+  if (t === 'call_join') {
+    const c = vcCalls.get(String(data.callId || ''));
+    if (!c || c.state !== 'active' || !c.code) return vcSay({ ws }, { type: 'call_error', code: 'no_call' });
+    const room = vcRooms.get(c.code);
+    if (!room) return vcSay({ ws }, { type: 'call_error', code: 'no_call' });
+    let side = null, who = null;
+    if (c.caller.id === me.id) { side = 'host'; who = 'caller'; }
+    else if (c.callee.id === me.id) { side = 'guest'; who = 'callee'; }
+    if (!side) return vcSay({ ws }, { type: 'call_error', code: 'no_call' });
+    if (c.navTimer) { clearTimeout(c.navTimer); c.navTimer = null; }
+    room[side].ws = ws;
+    c[who].ws = ws;
+    if (room.host.ws && room.guest && room.guest.ws) return vcStartCall(room);
+    return vcSay({ ws }, { type: 'call_wait', callId: c.id, code: room.code });
+  }
+
+  let call = vcCallOf(ws);
+  if (!call && data.callId) {
+    // الرسالة جاية من تاب/جهاز تاني لنفس المستخدم: بنربط المكالمة بالسوكت ده
+    const byId = vcCalls.get(String(data.callId));
+    if (byId && (byId.caller.id === me.id || byId.callee.id === me.id)) {
+      call = byId;
+      (byId.caller.id === me.id ? byId.caller : byId.callee).ws = ws;
+    }
+  }
+  if (!call || (data.callId && String(data.callId) !== call.id)) {
+    if (t === 'call_accept' || t === 'call_decline' || t === 'call_cancel' || t === 'call_hangup') {
+      return vcSay({ ws }, { type: 'call_error', code: 'no_call' });
+    }
+    return;
+  }
+  const iAmCaller = call.caller.ws === ws;
+
+  if (t === 'call_accept') {
+    if (iAmCaller || call.state !== 'ringing') return;
+    clearTimeout(call.timer);
+    call.state = 'active';
+    // الموبايل اللي رد خلاص: باقي أجهزته لازم تبطل رنين
+    if (call.pushed) vcCallPushCancel(call, 'accepted', true);
+    const code = vcCode();
+    if (!code) { vcCallDrop(call); return vcCallTell(call, { type: 'call_ended', callId: call.id, reason: 'busy' }); }
+    vcLeaveRoom(call.caller.ws, 'new_call', true);
+    vcLeaveRoom(call.callee.ws, 'new_call', true);
+    vcUnqueue(call.caller.ws); vcUnqueue(call.callee.ws);
+    // الغرفة بتتعمل من غير سوكتات: الاتنين بيسيبوا صفحة الشات ويفتحوا صفحة الفيديو،
+    // والصفحة الجديدة هي اللي بتبعت call_join وتاخد مكانها في الغرفة.
+    call.code = code;
+    const room = {
+      code, kind: call.kind || 'video', createdAt: Date.now(), pendingAt: Date.now(),
+      host: { id: call.caller.id, ws: null, name: call.caller.name },
+      guest: { id: call.callee.id, ws: null, name: call.callee.name },
+    };
+    vcRooms.set(code, room);
+    return vcCallTell(call, { type: 'call_active', callId: call.id, code, kind: room.kind });
+  }
+  if (t === 'call_decline') {
+    if (iAmCaller || call.state !== 'ringing') return;
+    vcCallDrop(call);
+    vcSay(call.caller, { type: 'call_declined', callId: call.id, by: call.callee.name });
+    return vcSay(call.callee, { type: 'call_ended', callId: call.id, reason: 'declined' });
+  }
+  if (t === 'call_cancel') {
+    if (!iAmCaller || call.state !== 'ringing') return;
+    vcCallDrop(call);
+    vcCallPushCancel(call, 'cancelled');
+    vcSay(call.callee, { type: 'call_cancelled', callId: call.id, by: call.caller.name });
+    return vcSay(call.caller, { type: 'call_ended', callId: call.id, reason: 'cancelled' });
+  }
+  if (t === 'call_hangup') {
+    vcCallDrop(call);
+    if (call.state === 'ringing') vcCallPushCancel(call, 'hangup');
+    const peer = iAmCaller ? call.callee : call.caller;
+    if (call.state === 'active') { try { vcLeaveRoom(ws, 'left', true); } catch (e) { /* اتقفل */ } }
+    vcSay(peer, { type: 'call_ended', callId: call.id, reason: 'hangup' });
+    return vcSay({ ws }, { type: 'call_ended', callId: call.id, reason: 'hangup' });
+  }
+}
+
+const vcSweep = setInterval(() => {
+  const now = Date.now();
+  for (const [code, room] of vcRooms) {
+    if (now - room.createdAt > VC_ROOM_MS) {
+      vcRooms.delete(code);
+      vcSay(room.host, { type: 'vc_peer_left', code, reason: 'timeout' });
+      if (room.guest) vcSay(room.guest, { type: 'vc_peer_left', code, reason: 'timeout' });
+    } else if (room.pendingAt && !room.host.ws && !(room.guest && room.guest.ws) && now - room.pendingAt > 40000) {
+      // غرفة مكالمة محدش دخلها خلال ٤٠ ثانية (الصفحة مفتحتش) — بنشيلها
+      vcRooms.delete(code);
+      const c = [...vcCalls.values()].find(x => x.code === code);
+      if (c) { vcCallDrop(c); vcCallTell(c, { type: 'call_ended', callId: c.id, reason: 'closed' }); }
+    }
+  }
+  vcQueue = vcQueue.filter(q => q.ws && q.ws.readyState === 1 && now - q.since < 30 * 60 * 1000);
+}, 60000);
+if (vcSweep.unref) vcSweep.unref();
+
+// ---------- FC 1/2: غرف الماتش الأونلاين ----------
+// السيرفر هو اللي بيلعب الماتش (نفس محرّك public/games/fc12/sim.js) وبيبعت سنابشوت،
+// فالنتيجة جاية من السيرفر ومحدش يقدر يزوّرها من العميل.
+function fc12Send(code, payload) {
+  const txt = JSON.stringify(payload);
+  for (const set of sockets.values()) {
+    for (const s of set) if (s.readyState === WebSocket.OPEN && s.fc12 === code) s.send(txt);
+  }
+}
+function fc12Handle(ws, me, data) {
+  const type = String(data.type || '');
+  const who = { userId: me.id, username: me.username };
+  if (type === 'fc12:create') {
+    const r = fc12.create(who);
+    if (r.error) return ws.send(JSON.stringify({ type: 'fc12:error', code: r.error }));
+    ws.fc12 = r.room.code;
+    return ws.send(JSON.stringify({ type: 'fc12:room', code: r.room.code, side: 0, you: me.username }));
+  }
+  if (type === 'fc12:join') {
+    const code = String(data.code || '').trim().toUpperCase();
+    const r = fc12.join(code, who);
+    if (r.error) return ws.send(JSON.stringify({ type: 'fc12:error', code: r.error }));
+    ws.fc12 = r.room.code;
+    ws.send(JSON.stringify({ type: 'fc12:room', code: r.room.code, side: r.side, you: me.username }));
+    fc12Send(r.room.code, { type: 'fc12:start', code: r.room.code, host: (r.room.sides[0] || {}).username, guest: (r.room.sides[1] || {}).username });
+    return;
+  }
+  if (type === 'fc12:input') {
+    if (!ws.fc12) return;
+    fc12.setInput(ws.fc12, me.id, data.i);
+    return;
+  }
+  if (type === 'fc12:leave') {
+    if (!ws.fc12) return;
+    const code = ws.fc12; ws.fc12 = null;
+    fc12.leave(code, me.id);
+    fc12Send(code, { type: 'fc12:left', code: code, who: me.username });
+  }
+}
+const fc12Loop = setInterval(() => {
+  let events;
+  try { events = fc12.tick(Date.now()); } catch (e) { return; }
+  for (const e of events) fc12Send(e.room.code, e.data);
+}, 50);
+if (fc12Loop.unref) fc12Loop.unref();
+
+wss.on('connection', (ws, req, me) => {
+  ws.userId = me.id; ws.username = me.username; ws.alive = true;
+  ws.msgTimes = [];
+  let set = sockets.get(me.id);
+  if (!set) { set = new Set(); sockets.set(me.id, set); }
+  set.add(ws);
+
+  // الخصوصية: مفيش أي حالة اتصال بتتبعت. الهاي بيقول مين انت وبس.
+  ws.send(JSON.stringify({ type: 'hello', me: { username: me.username, name: me.name } }));
+
+  ws.on('pong', () => { ws.alive = true; });
+  ws.on('message', raw => {
+    const now = Date.now();
+    let data;
+    try { data = JSON.parse(String(raw)); } catch (e) { data = null; }
+    // رسايل السباق ليها ميزانية لوحدها: حالة العربية بتبعت ~٨ مرات في الثانية
+    const raceMsg = !!data && typeof data.type === 'string' && data.type.indexOf('race_') === 0;
+    // مدخلات ماتش الكورة بتيجي ١٠–٢٠ مرة في الثانية، فليها ميزانية لوحدها بالثانية
+    const fc12Msg = !!data && typeof data.type === 'string' && data.type.indexOf('fc12:') === 0;
+    // رسايل الفيديو (اتفاق الاتصال والتفاعل) ليها ميزانيتها برضه، منفصلة عن الشات
+    const vcMsg = !!data && typeof data.type === 'string' && data.type.indexOf('vc_') === 0;
+    ws.msgTimes = ws.msgTimes.filter(t => now - t < 10000);
+    if (vcMsg) {
+      ws.vcTimes = (ws.vcTimes || []).filter(t => now - t < 10000);
+      ws.vcTimes.push(now);
+      if (ws.vcTimes.length > 200) return ws.send(JSON.stringify({ type: 'error', code: 'rate_limited' }));
+    } else if (fc12Msg) {
+      ws.fc12Times = (ws.fc12Times || []).filter(t => now - t < 1000);
+      ws.fc12Times.push(now);
+      if (ws.fc12Times.length > 40) return;
+    } else if (raceMsg) {
+      ws.raceTimes = (ws.raceTimes || []).filter(t => now - t < 10000);
+      ws.raceTimes.push(now);
+      if (ws.raceTimes.length > 240) return ws.send(JSON.stringify({ type: 'error', code: 'rate_limited' }));
+    } else {
+      ws.msgTimes.push(now);
+      if (ws.msgTimes.length > 40) return ws.send(JSON.stringify({ type: 'error', code: 'rate_limited' }));
+    }
+    if (!data) return ws.send(JSON.stringify({ type: 'error', code: 'bad_json' }));
+    if (typeof data !== 'object') return;
+
+    if (fc12Msg) { try { fc12Handle(ws, me, data); } catch (e) { /* الغرفة بتتنضف لوحدها */ } return; }
+    if (raceMsg) { try { raceHandle(ws, me, data); } catch (e) { /* الغرفة بتتنضف لوحدها */ } return; }
+    if (vcMsg) { try { vcHandle(ws, me, data); } catch (e) { /* المكالمة بتتقفل لوحدها */ } return; }
+    if (!!data && typeof data.type === 'string' && data.type.indexOf('call_') === 0) { try { vcCallHandle(ws, me, data); } catch (e) { /* المكالمة بتتقفل لوحدها */ } return; }
+
+    if (data.type === 'message') {
+      const toU = cleanUsername(data.to);
+      const cid = typeof data.cid === 'string' && data.cid.length <= 64 ? data.cid : null;
+      // حد الرسايل لكل حساب في الدقيقة: الاتصال الواحد ليه حده، وده بيمنع فتح اتصالات كتير للتحايل.
+      const dmKey = 'dm:' + me.id;
+      if (dmByUser.blocked(dmKey)) return ws.send(JSON.stringify({ type: 'error', code: 'rate_limited', cid }));
+      dmByUser.hit(dmKey);
+      const target = db.get('SELECT id FROM users WHERE username = ?', toU);
+      if (!target || !isContact(me.id, target.id)) return ws.send(JSON.stringify({ type: 'error', code: 'not_contact', cid }));
+      if (isBlockedEither(me.id, target.id)) return ws.send(JSON.stringify({ type: 'error', code: 'blocked', cid }));
+      const isBot = target.id === botId;
+      const enc = data.enc === 1 || data.enc === true;
+      // Humans only receive ciphertext. The demo bot has no key, so it gets plain text.
+      if (isBot === enc) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
+      const voice = data.kind === 'voice';
+      const photo = data.kind === 'photo';
+      const album = data.kind === 'photos';
+      const reel = data.kind === 'reel';
+      // خلفية الشات: زي الصوت والصورة، بايتات مشفرة على السيرفر ومفتاحها جوه الرسالة المشفرة.
+      const wallpaper = data.kind === 'wallpaper';
+      const blobKind = voice || photo || album || wallpaper;
+      const messageKind = reel ? 'reel' : album ? 'photos' : photo ? 'photo' : voice ? 'voice' : wallpaper ? 'wallpaper' : 'text';
+      if (blobKind && (isBot || !enc)) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
+      const text = enc ? (album ? cleanCipherAlbum(data.text) : cleanCipher(data.text)) : cleanText(data.text);
+      if (!text) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
+      let file = blobKind && typeof data.file === 'string' && VOICE_RE.test(data.file) ? data.file : null;
+      // الألبوم: أسماء البلوبات كلها، بنفس تحقق الصورة الواحدة، وسقف 150.
+      let albumFiles = null;
+      if (album) {
+        const raw = Array.isArray(data.files) ? data.files.slice(0, 150) : [];
+        albumFiles = raw.filter(n => typeof n === 'string' && VOICE_RE.test(n));
+        if (!albumFiles.length || albumFiles.length !== raw.length || new Set(albumFiles).size !== albumFiles.length) return ws.send(JSON.stringify({ type: 'error', code: 'bad_voice', cid }));
+        file = albumFiles[0];
+      }
+      let replyTo = null;
+      if (data.replyTo != null) {
+        replyTo = validId(data.replyTo);
+        if (!replyTo) return ws.send(JSON.stringify({ type: 'error', code: 'bad_reply', cid }));
+      }
+      const timerSec = timerFor(me.id, target.id);
+      const expiresAt = timerSec ? Date.now() + timerSec * 1000 : null;
+      // Forwarding: the client re-encrypts the text for this chat and cites the source message.
+      let fwdFrom = null;
+      if (data.fwd != null && !blobKind) {
+        const srcId = validId(data.fwd);
+        const src = srcId ? db.get('SELECT id, from_id, to_id, kind, deleted_at FROM messages WHERE id = ?', srcId) : null;
+        if (src && !src.deleted_at && src.kind === 'text' && (src.from_id === me.id || src.to_id === me.id)) fwdFrom = src.from_id;
+      }
+      const reelPostId = reel ? validId(data.postId) : null;
+      const existing = cid && db.get('SELECT id, to_id, text, kind, file, enc, reply_to, reel_post_id FROM messages WHERE from_id = ? AND cid = ?', me.id, cid);
+      if (existing) {
+        const same = existing.to_id === target.id && existing.text === text && existing.kind === messageKind && existing.file === file && existing.enc === (enc ? 1 : 0) && existing.reply_to === replyTo && existing.reel_post_id === reelPostId;
+        if (!same) return ws.send(JSON.stringify({ type: 'error', code: 'bad_request', cid }));
+        const saved = db.get(`${MSG_SQL} WHERE m.id = ?`, existing.id);
+        sendTo(me.id, { type: 'ack', cid, msg: viewFor(saved, me.id) });
+        return;
+      }
+      if (replyTo) {
+        const parent = db.get('SELECT id FROM messages WHERE id = ? AND deleted_at IS NULL AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?))', replyTo, me.id, target.id, target.id, me.id);
+        if (!parent) return ws.send(JSON.stringify({ type: 'error', code: 'bad_reply', cid }));
+      }
+      if (blobKind) {
+        for (const n of (albumFiles || [file])) {
+          const blob = n ? db.get('SELECT attached FROM blobs WHERE name = ? AND user_id = ?', n, me.id) : null;
+          if (!blob || blob.attached) return ws.send(JSON.stringify({ type: 'error', code: 'bad_voice', cid }));
+        }
+      }
+      const { row, dup } = storeMessage(me.id, target.id, text, cid, messageKind, file, enc, { replyTo, expiresAt, fwdFrom, reelPostId });
+      if (reelPostId && !dup && postExists(reelPostId)) db.run('UPDATE posts SET shares = COALESCE(shares, 0) + 1 WHERE id = ?', reelPostId);
+      if (albumFiles && !dup) albumFiles.forEach((n, i) => db.run('INSERT OR IGNORE INTO message_photos (message_id, n, name) VALUES (?, ?, ?)', row.id, i, n));
+      if (blobKind && !dup) for (const n of (albumFiles || [file])) db.run('UPDATE blobs SET attached = 1 WHERE name = ?', n);
+      sendTo(me.id, { type: 'ack', cid, msg: viewFor(row, me.id) });
+      if (dup) return;
+      if (isBot) return botHandle(me.id, row);
+      notify(target.id, me.id, 'message', row.id);
+      sendTo(target.id, { type: 'message', msg: viewFor(row, target.id) });
+      try { push.afterMessage(target.id, { id: me.id, username: me.username, name: me.name }); } catch (e) { /* push never blocks a message */ }
+      return;
+    }
+    if (data.type === 'group_typing_start' || data.type === 'group_typing_stop') {
+      const groupId = validId(data.groupId);
+      const member = groupId && db.get('SELECT 1 AS x FROM group_members WHERE group_id = ? AND user_id = ? AND pending = 0', groupId, me.id);
+      if (member) {
+        const start = data.type === 'group_typing_start';
+        const members = db.all('SELECT user_id FROM group_members WHERE group_id = ? AND pending = 0', groupId);
+        for (const m of members) if (m.user_id !== me.id) {
+          sendTo(m.user_id, { type: 'group_typing', groupId, from: me.username, active: start });
+        }
+      }
+      return;
+    }
+    if (data.type === 'typing_start' || data.type === 'typing_stop' || data.type === 'typing') {
+      const target = db.get('SELECT id FROM users WHERE username = ?', cleanUsername(data.to));
+      const start = data.type !== 'typing_stop';
+      if (target && target.id !== botId && isContact(me.id, target.id) && !isBlockedEither(me.id, target.id)) {
+        // Keep the original `typing` event for existing clients; stop is explicit.
+        sendTo(target.id, { type: start ? 'typing' : 'typing_stop', from: me.username });
+      }
+      return;
+    }
+    if (data.type === 'ping') ws.send(JSON.stringify({ type: 'pong' }));
+  });
+
+  ws.on('close', () => {
+    try { raceLeave(ws, 'closed'); } catch (e) { /* ignore */ }
+    try { vcLeaveRoom(ws, 'closed'); vcUnqueue(ws); } catch (e) { /* ignore */ }
+    try {
+      const c = vcCallOf(ws);
+      const cRoom = c && c.code ? vcRooms.get(c.code) : null;
+      const cRoomHasWs = !!cRoom && (cRoom.host.ws === ws || (cRoom.guest && cRoom.guest.ws === ws));
+      if (c && c.state === 'active' && cRoom && !cRoomHasWs) {
+        // السوكت ده بتاع صفحة الشات اللي بتتقفل وهم بيدخلوا المكالمة، مش المكالمة نفسها:
+        // بنستنى call_join من صفحة الفيديو بدل ما نقفلها على صاحبهم.
+        c.navTimer = setTimeout(() => {
+          if (vcCalls.get(c.id) !== c) return;
+          vcCallDrop(c);
+          vcCallTell(c, { type: 'call_ended', callId: c.id, reason: 'closed' });
+        }, 25000);
+        if (c.navTimer.unref) c.navTimer.unref();
+      } else if (c) {
+        vcCallDrop(c);
+        vcSay(c.caller.ws === ws ? c.callee : c.caller, { type: 'call_ended', callId: c.id, reason: 'closed' });
+      }
+    } catch (e) { /* ignore */ }
+    try { if (ws.fc12) { const code = ws.fc12; ws.fc12 = null; fc12.leave(code, me.id); fc12Send(code, { type: 'fc12:left', code: code, who: me.username }); } } catch (e) { /* ignore */ }
+    const s = sockets.get(me.id);
+    if (s) {
+      s.delete(ws);
+      if (s.size === 0) sockets.delete(me.id);
+    }
+  });
+  ws.on('error', () => { /* closed by client; close handler does cleanup */ });
+});
+
+// Drop dead connections (phones going to sleep, lost networks).
+const heartbeat = setInterval(() => {
+  for (const set of sockets.values()) for (const ws of set) {
+    if (!ws.alive) { ws.terminate(); continue; }
+    ws.alive = false;
+    ws.ping();
+  }
+}, 25000);
+
+// ---------- start ----------
+const ready = ensureBot().catch(e => log('bot setup failed', e.message));
+seedGitMusic();
+// One-off maintenance for the demo media that ships in music/ (see scripts/demo-media-audit.js).
+// Runs only when DEMO_MEDIA_TASK is set to "audit" or "purge"; it never touches user uploads.
+const demoTask = String(process.env.DEMO_MEDIA_TASK || '').trim();
+if (demoTask === 'audit' || demoTask === 'purge') {
+  try { require('./scripts/demo-media-audit').run({ db, dataDir: DATA_DIR, uploadDir: UPLOAD_ABS, mode: demoTask, log }); }
+  catch (e) { log('demo media task failed:', e.message); }
+}
+
+function start() {
+  const started = () => {
+    const shownHost = !HOST || HOST === '0.0.0.0' ? 'localhost' : net.isIP(HOST) === 6 ? `[${HOST}]` : HOST;
+    log(`boot pid=${process.pid} host=${require('os').hostname()} uid=${process.getuid && process.getuid()} deploy=${process.env.RAILWAY_DEPLOYMENT_ID || ''} replica=${process.env.RAILWAY_REPLICA_ID || ''}`);
+    try {
+      const st = fs.statSync(path.join(DATA_DIR, 'wasla.db'));
+      const mi = fs.readFileSync('/proc/self/mountinfo', 'utf8').split('\n').filter(l => l.includes(' /app/data ') || l.includes(' /app ')).map(l => l.split(' ').slice(4, 5).concat(l.split(' - ')[1] ? l.split(' - ')[1].split(' ').slice(0, 2) : []).join(' '));
+      log(`db file: ${st.size} bytes, born ${st.birthtime.toISOString()}, modified ${st.mtime.toISOString()}; mounts: ${mi.join(' | ') || 'none for /app/data'}`);
+    } catch (e) { log('db file stat failed:', e.message); }
+    try { log(`data on disk: users=${db.get('SELECT COUNT(*) AS n FROM users').n} stories=${db.get('SELECT COUNT(*) AS n FROM stories').n} posts=${db.get('SELECT COUNT(*) AS n FROM posts').n} dir=${DATA_DIR}`); } catch (_) {}
+    log(`وصلة شغالة على http://${shownHost}:${PORT} (db: ${db.engine}, bot: ${BOT_ENABLED ? 'on' : 'off'})`);
+  };
+  if (HOST) server.listen(PORT, HOST, started);
+  else server.listen(PORT, started);
+}
+function shutdown() {
+  try { const st = fs.statSync(path.join(DATA_DIR, 'wasla.db')); log(`shutting down; db ${st.size} bytes, modified ${st.mtime.toISOString()}, users=${db.get('SELECT COUNT(*) AS n FROM users').n}, wal=${fs.existsSync(path.join(DATA_DIR, 'wasla.db-wal')) ? fs.statSync(path.join(DATA_DIR, 'wasla.db-wal')).size : 'none'}`); } catch (e) { log('shutting down'); }
+  clearInterval(heartbeat);
+  for (const set of sockets.values()) for (const ws of set) ws.terminate();
+  wss.close();
+  server.close(() => { db.close(); process.exit(0); });
+  setTimeout(() => process.exit(0), 3000).unref();
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
+
+// Inactivity job. It only logs what would happen: deleting is off inside the code itself, not by an environment
+// variable, so no deploy setting can remove a member's account until the owner decides what he wants.
+const ACCOUNT_SWEEP = 'dry';
+let sweepRunning = false;
+async function accountSweep() {
+  if (ACCOUNT_SWEEP === 'off' || sweepRunning) return;
+  sweepRunning = true;
+  try {
+    const report = await accounts.runInactivitySweep(db, {
+      dryRun: ACCOUNT_SWEEP !== 'on',
+      sendWarning: ({ to, days }) => mail.sendWarning({ to, days }),
+      onDelete: (id, files) => { removeFiles(files); closeSockets(id); },
+      log: msg => log(msg),
+    });
+    log('account check', ACCOUNT_SWEEP, JSON.stringify(report));
+  } catch (e) {
+    log('account check failed');
+  } finally {
+    sweepRunning = false;
+  }
+}
+if (require.main === module) {
+  setTimeout(accountSweep, 60 * 1000).unref();
+  setInterval(accountSweep, accounts.DAY_MS).unref();
+}
+
+if (require.main === module) ready.then(start);
+module.exports = { app, server, start, db };
