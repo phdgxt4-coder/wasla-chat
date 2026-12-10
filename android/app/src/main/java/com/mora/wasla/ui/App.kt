@@ -5,6 +5,8 @@ import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.MediaRecorder
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.VideoView
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -77,6 +79,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.core.content.ContextCompat
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mora.wasla.AppViewModel
@@ -583,6 +586,9 @@ private fun AttachButtons(onPhoto: (ByteArray) -> Unit, onVoice: (ByteArray, Dou
     var recStart by remember { mutableLongStateOf(0L) }
     var recFile by remember { mutableStateOf<java.io.File?>(null) }
 
+    // The mic is asked for when he actually records a voice note, not at first launch.
+    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -624,6 +630,12 @@ private fun AttachButtons(onPhoto: (ByteArray) -> Unit, onVoice: (ByteArray, Dou
     }
     TextButton(onClick = {
         if (recording) { stop(); return@TextButton }
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            askMic.launch(Manifest.permission.RECORD_AUDIO)
+            return@TextButton
+        }
         val f = java.io.File(ctx.cacheDir, "voice-" + System.currentTimeMillis() + ".m4a")
         try {
             recorder = MediaRecorder(ctx).apply {

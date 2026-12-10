@@ -14,7 +14,9 @@ import com.mora.wasla.net.ApiException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 enum class Screen { Boot, Login, Gate, List, Chat, GroupChat, Admin }
@@ -144,6 +146,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         loadContacts()
         loadGroupsNow()
         _ui.update { it.copy(screen = Screen.List, busy = false, error = null, me = repo.displayName) }
+        val deep = pendingChat
+        if (deep != null) {
+            pendingChat = null
+            openChat(deep)
+        }
     }
 
     private suspend fun showGate() {
@@ -164,7 +171,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val user = repo.api.login(username, password)
                 repo.setSession(user)
-                repo.unlockWithPassword(password, user)
+                // PBKDF2 at 600k iterations takes seconds on a phone: never on the UI thread.
+                withContext(Dispatchers.Default) { repo.unlockWithPassword(password, user) }
                 afterAuth()
             } catch (e: Exception) {
                 repo.http.forgetSession()
@@ -181,8 +189,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
             try {
-                val (pub, priv) = com.mora.wasla.crypto.WaslaCrypto.generateIdentity()
-                val wrapped = com.mora.wasla.crypto.WaslaCrypto.wrapPrivateKey(password, priv)
+                val (pub, priv, wrapped) = withContext(Dispatchers.Default) {
+                    val (pub, priv) = com.mora.wasla.crypto.WaslaCrypto.generateIdentity()
+                    Triple(pub, priv, com.mora.wasla.crypto.WaslaCrypto.wrapPrivateKey(password, priv))
+                }
                 val user = repo.api.signup(username, name, password, com.mora.wasla.crypto.WaslaCrypto.publicJwk(pub), wrapped)
                 repo.setSession(user)
                 repo.unlockWithPassword(password, user)
@@ -197,6 +207,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun signOut() {
         runCatching { call.stop() }
         viewModelScope.launch {
+            // Unregister before logging out: logout alone leaves this phone registered, so a
+            // signed-out phone would keep getting pushes for the account.
+            try { PushRegistrar.unregister(getApplication(), repo.api) } catch (e: Exception) { }
             try { repo.api.logout() } catch (e: Exception) { /* the cookie is dropped locally anyway */ }
             repo.signOut()
             _ui.update { Ui(screen = Screen.Login) }
@@ -254,6 +267,61 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refresh() {
         viewModelScope.launch { loadContacts() }
+    }
+
+    /**
+     * Called from the Activity's onStart. After a spell in the background the socket may be dead
+     * and the open chat stale, so both are re-established before he can notice a gap. Nothing is
+     * cleared: a message still sending stays on screen.
+     */
+    fun onForeground() {
+        val s = _ui.value
+        if (s.screen != Screen.List && s.screen != Screen.Chat) return
+        repo.socket.ensureConnected()
+        viewModelScope.launch {
+            loadContacts()
+            val chat = _ui.value.chat
+            if (_ui.value.screen == Screen.Chat && chat != null) refreshOpenChat(chat)
+        }
+    }
+
+    /** Reload the open chat, keeping anything still unsent, so a resume never loses a message. */
+    private suspend fun refreshOpenChat(peer: String) {
+        val page = try { repo.api.chatPage(peer) } catch (e: Exception) { return }
+        val arr = page.optJSONArray("messages") ?: return
+        val fresh = ArrayList<Msg>(arr.length())
+        for (i in 0 until arr.length()) {
+            val m = arr.optJSONObject(i) ?: continue
+            fresh.add(toMsg(m, peer))
+        }
+        fresh.sortBy { it.ts }
+        val quoted = com.mora.wasla.data.Wire.withQuotes(fresh)
+        val pin = page.optJSONObject("pinned")
+        val pinText = pin?.let { p -> if (p.optBoolean("enc")) repo.openText(peer, p.optString("text")) else p.optString("text") }
+        _ui.update { s ->
+            if (s.chat != peer || s.screen != Screen.Chat) s
+            else s.copy(
+                messages = quoted + s.messages.filter { it.pending },
+                loadingChat = false,
+                timer = page.optInt("timer"),
+                pinned = pinText,
+            )
+        }
+        runCatching { repo.api.markRead(peer) }
+    }
+
+    /** A notification tapped while the app was closed: open that chat once the session is ready. */
+    private var pendingChat: String? = null
+
+    fun deepLink(username: String?) {
+        if (username.isNullOrBlank()) return
+        val s = _ui.value
+        if (s.screen == Screen.List || s.screen == Screen.Chat) {
+            if (s.screen == Screen.Chat && s.chat == username) return
+            openChat(username)
+        } else {
+            pendingChat = username
+        }
     }
 
     fun openChat(username: String) {

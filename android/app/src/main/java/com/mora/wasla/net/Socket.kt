@@ -86,6 +86,14 @@ class Socket(private val http: Http) {
         open()
     }
 
+    /** Connect only when there is no live socket, so returning to the app never opens a second one. */
+    fun ensureConnected() {
+        stopped = false
+        if (_connected.value || ws != null) return
+        retry = 0
+        open()
+    }
+
     fun send(obj: JSONObject): Boolean = ws?.send(obj.toString()) ?: false
 
     fun stop() {

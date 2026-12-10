@@ -28,8 +28,8 @@ android {
         applicationId = "com.mora.wasla"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.1"   // stays 0.x until it replaces the WebView shell
+        versionCode = 10
+        versionName = "0.2"   // stays 0.x until it replaces the WebView shell
         resourceConfigurations += listOf("ar", "en")
         // WebRTC ships big native libraries; keep the two phone ABIs that matter (no x86 emulator builds).
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
@@ -56,7 +56,10 @@ android {
         release {
             isMinifyEnabled = false
             isShrinkResources = false
-            signingConfig = signingConfigs.findByName("release")
+            // No release keystore supplied (keystore.properties locally, or the CI secrets): fall
+            // back to the debug key so a test build is still installable. Such a build cannot
+            // install over an app signed with a different key.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
