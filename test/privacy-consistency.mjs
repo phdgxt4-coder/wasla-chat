@@ -1,7 +1,7 @@
 // سياسة الخصوصية لازم تطابق الكود: كل جهة خارجية الكود بيكلمها لازم تكون مذكورة في الصفحة،
 // وقاعدة حذف الحسابات غير النشطة اللي في الصفحة لازم تطابق وضع الفحص في server.js.
 // وصفحات الخصوصية والمساعدة وعن وصلة لازم تمشي على ثيم التطبيق (فاتح وغامق).
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -12,7 +12,8 @@ const ok = (c, m) => { if (!c) { fails++; console.error('FAIL', m); } };
 
 const privacy = read('public/privacy.html');
 const text = privacy.replace(/<[^>]+>/g, ' ');
-const server = read('server.js');
+// server.js + المسارات اللي اتنقلت منه لـsrc/routes (التقسيم التدريجي)
+const server = [read('server.js'), ...readdirSync(join(root, 'src/routes')).filter(f => f.endsWith('.js')).map(f => read('src/routes/' + f))].join('\n');
 const app = read('public/app.js');
 const src = ['src/video-hosts/cloudinary.js', 'src/fcm.js', 'src/backup-offsite.js', 'src/mail.js'].map(read).join('\n');
 

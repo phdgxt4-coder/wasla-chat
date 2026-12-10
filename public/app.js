@@ -1247,10 +1247,19 @@ function addMsg(peer, m) {
   if (m.id) S.byId.set(m.id, m);
 }
 
-async function onIncoming(msg) {
+// الرسايل الجاية بتتعالج بالدور: فك التشفير async، ومن غير الطابور ده رسالة فكّها أبطأ كانت بتتحط بعد اللي بعدها
+// (اتشاف في jump-new-ui تحت الضغط: 1,4,5,6,2,3). الطابور مابيستناش الشبكة، بيستنى فك التشفير بس.
+function onIncoming(msg) {
+  const prev = S.inChain || Promise.resolve();
+  const run = prev.then(() => onIncomingNow(msg)).catch(e => { try { console.warn('incoming', e); } catch (x) {} });
+  S.inChain = run;
+  return run;
+}
+async function onIncomingNow(msg) {
   const peer = msg.from;
   const m = { ...msg, key: 'm' + msg.id, mine: false };
   await ensureDec(m);
+  if (m.id && S.byId.has(m.id)) return; // نفس الرسالة وصلت مرتين (إعادة اتصال): مفيش تكرار
   addMsg(peer, m);
   const info = S.contactInfo.get(peer);
   setLast(peer, m);
