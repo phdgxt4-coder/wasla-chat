@@ -199,6 +199,19 @@ async function run() {
   assert.equal(lay390.shootBig, true, 'the shoot button is a real tap target (44px or more)');
   assert.match(lay390.scoreText, /0/, 'the score board starts at 0');
 
+  // 2b) 11 ضد 11: 22 لاعب على الملعب، كل فريق 11، ومنتشرين مش واقفين في مكان واحد.
+  const squads = await c.evaluate(`(() => {
+    const s = window.WaslaFootball.state();
+    const all = s.team.concat(s.foes);
+    const zs = all.map(p => p.z);
+    return { you: s.team.length, foes: s.foes.length, gk: all.filter(p => p.role === 'gk').length,
+      spread: Math.round(Math.max(...zs) - Math.min(...zs)), owner: s.owner !== undefined };
+  })()`);
+  assert.equal(squads.you, 11, 'the user team has 11 players');
+  assert.equal(squads.foes, 11, 'the computer team has 11 players');
+  assert.equal(squads.gk, 2, 'each team has a goalkeeper');
+  assert.ok(squads.spread > 25, 'the two teams are spread over the pitch, not stacked: ' + squads.spread);
+
   // 3) ماتش حقيقي: الكورة بتتحرك والنتيجة بتتغير.
   let played = await play(c, 20000);
   if (!played || played.y + played.a === 0) {
@@ -207,7 +220,7 @@ async function run() {
       const s = window.WaslaFootball.state();
       s.you.x = 0; s.you.z = -16.5; s.you.face = Math.PI; s.joy.x = 0; s.joy.z = -1;
       s.ball.x = 0; s.ball.y = 0.42; s.ball.z = -17.6; s.ball.vx = 0; s.ball.vy = 0; s.ball.vz = 0;
-      s.charging = true; s.charge = 1;
+      s.owner = null; s.noc = 1; s.charging = true; s.charge = 1;
     })()`);
     await c.sleep(200);
     await c.evaluate('(() => { const s = window.WaslaFootball.state(); s.charging = false; window.WaslaFootball.shoot(); })()');
