@@ -2807,19 +2807,7 @@ app.post('/api/admin/reports/:id/handle', requireUser, (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/notifications', requireUser, (req, res) => {
-  const rows = db.all(
-    `SELECT n.id, n.kind, n.ref_id, n.read, n.created_at, u.username, u.name, u.avatar, p.kind AS ref_kind FROM notifications n
-     JOIN users u ON u.id = n.actor_id LEFT JOIN posts p ON p.id = n.ref_id
-     WHERE n.user_id = ? ORDER BY n.id DESC LIMIT 50`, req.me.id);
-  const unread = db.get('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read = 0', req.me.id).n;
-  res.json({ unread, items: rows.map(r => ({ id: r.id, kind: r.kind, refId: r.ref_id, refKind: r.ref_kind || null, read: !!r.read, ts: r.created_at, actor: userBrief(r) })) });
-});
-
-app.post('/api/notifications/read', requireUser, (req, res) => {
-  db.run('UPDATE notifications SET read = 1 WHERE user_id = ? AND read = 0', req.me.id);
-  res.json({ ok: true });
-});
+require('./src/routes/notifications').mount(app, { db, requireUser, userBrief });
 
 app.delete('/api/posts/:id', requireUser, (req, res) => {
   const id = validId(req.params.id);
@@ -2852,19 +2840,7 @@ const gcalls = require('./src/gcalls').mount({ db, sockets });
 // سيرفرات ICE للمكالمات: STUN مجاني دايماً، و TURN لو اتظبط في المتغيرات (مفيش أي مفتاح في الكود).
 // TURN_URLS = روابط مفصولة بفاصلة. TURN_SECRET = سر coturn (بيدي باسورد مؤقت ٦ ساعات)،
 // أو TURN_USER و TURN_PASS لحساب ثابت (زي الباقة المجانية في Metered).
-app.get('/api/calls/ice', requireUser, (req, res) => {
-  const ice = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
-  const urls = String(process.env.TURN_URLS || '').split(',').map(x => x.trim()).filter(x => /^turns?:/.test(x)).slice(0, 6);
-  let turn = false;
-  if (urls.length && process.env.TURN_SECRET) {
-    const username = Math.floor(Date.now() / 1000 + 6 * 3600) + ':u' + req.me.id;
-    const credential = crypto.createHmac('sha1', String(process.env.TURN_SECRET)).update(username).digest('base64');
-    ice.push({ urls, username, credential }); turn = true;
-  } else if (urls.length && process.env.TURN_USER && process.env.TURN_PASS) {
-    ice.push({ urls, username: String(process.env.TURN_USER), credential: String(process.env.TURN_PASS) }); turn = true;
-  }
-  res.json({ iceServers: ice, turn });
-});
+require('./src/routes/calls').mount(app, { requireUser });
 // مفيش مسح تلقائي للجروبات الفاضية وقت التشغيل: بنمسح بس جروبات الحساب اللي اتمسح (تحت).
 
 // Static client. Unknown API paths get JSON, not the page.

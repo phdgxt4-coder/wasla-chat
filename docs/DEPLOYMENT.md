@@ -22,7 +22,7 @@
 - الأدمن: `ADMIN_PATH` `ADMIN_USERS` `MUSIC_ADMIN_USERNAME`
 - البريد (واحد بس بيشتغل، `MAIL_PROVIDER` بيختار): `GMAIL_USER` `GMAIL_APP_PASSWORD` `BREVO_API_KEY` `MAILJET_API_KEY` `MAILJET_SECRET_KEY` `SMTP2GO_API_KEY` `SENDGRID_API_KEY` `SMTP_HOST` `SMTP_PORT` `SMTP_USER` `SMTP_PASS` `MAIL_FROM`. اللايف دلوقتي: `gmail` (من `/healthz`).
 - الإشعارات: `VAPID_PUBLIC` `VAPID_PRIVATE` `VAPID_SUBJECT` و`FCM_SERVICE_ACCOUNT` (لأندرويد).
-- المكالمات: `TURN_URLS` + (`TURN_SECRET` أو `TURN_USER`/`TURN_PASS`). من غيرهم بيستخدم STUN من Google بس؛ ده بيشتغل على أغلب الشبكات بس مش ورا NAT صعب. محتاج حساب TURN مجاني من صاحب المشروع (مثلاً Metered، خطتها المجانية بحد شهري)؛ مفيش بيانات اتخترعت.
+- المكالمات: `TURN_URLS` + (`TURN_SECRET` أو `TURN_USER`/`TURN_PASS`). من غيرهم بيستخدم STUN من Google بس؛ ده بيشتغل على أغلب الشبكات بس مش ورا NAT صعب. محتاج حساب TURN مجاني من صاحب المشروع (مثلاً Metered، خطتها المجانية بحد شهري)؛ مفيش بيانات اتخترعت. اتأكدنا على اللايف (2026-12-10، بحساب تجربة): `GET /api/calls/ice` بيرجع `turn: false` وسيرفر STUN واحد، يعني مفيش بيانات TURN متسجلة في Railway دلوقتي.
 - النسخ الاحتياطي: `SUPABASE_URL` `SUPABASE_SERVICE_KEY` `BACKUP_BUCKET` `BACKUP_KEEP`.
 - الفيديو: إعدادات Cloudinary في `src/video-hosts/cloudinary.js`.
 

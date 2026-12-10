@@ -12,7 +12,7 @@
 
 ## 2. خريطة الوحدات
 
-### server.js (نقطة التشغيل، ~2700 سطر)
+### server.js (نقطة التشغيل، ~4200 سطر)
 - تركيب Express: هيدرز أمان + CSP + ضغط (brotli) + راوتر `/api` + ملفات ثابتة + صفحات (`/app`, `/reels`, `/publish`, `/download`, `/about`).
 - جلسات بكوكي HttpOnly/SameSite، ومعرّف الجلسة بيتخزن مجزّأً (hashed) في جدول `sessions` بقاعدة SQLite.
 - WebSocket على `/ws`: فحص Origin + مصادقة الكوكي قبل `handleUpgrade`، ويرفض غير المصادقين.
@@ -37,6 +37,13 @@
 | page-shell.js | هيكل الصفحات + أنماط inline لتقليل الطلبات الحاجبة |
 | video-hosts/ + video-format.js | التحقق من مستضيفين الفيديو (Cloudinary وغيره) وتنسيقاته |
 | tiktok-probe.js | فحص روابط الفيديو المستوردة |
+| routes/notifications.js | `GET /api/notifications` و`POST /api/notifications/read` (API بس؛ الواجهة اتشالت بقرار المالك) |
+| routes/calls.js | `GET /api/calls/ice`: STUN دايمًا + TURN من البيئة لو موجود |
+
+### تقسيم server.js تدريجيًا
+كل مجموعة مسارات بتتنقل لـ`src/routes/<اسم>.js` بدالة `mount(app, deps)`، بتتركّب في نفس المكان اللي كانت فيه (الترتيب محفوظ)،
+والاعتماديات بتتبعت صريحة (`db`، `requireUser`، ...). مفيش تغيير في السلوك، والاختبارات بتتشغل بعد كل نقلة.
+المرحلة الأولى (2026-12-10): الإشعارات وICE. اللي جاي بالترتيب: القصص، المحفوظات واللايكات، الاستكشاف، الحساب والباسورد.
 
 ### public/ (الواجهة)
 - `index.html` (~104KB) + `app.js` (~168KB): شيل التطبيق الرئيسي (شات، فيد، بروفايل، إعدادات).
