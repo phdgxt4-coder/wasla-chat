@@ -1405,7 +1405,9 @@ try { fs.rmSync(path.join(UPLOAD_ABS, '.posters'), { recursive: true, force: tru
 app.get('/api/poster/:id', requireUser, (req, res) => {
   const id = validId(req.params.id);
   const row = id ? db.get('SELECT video_url FROM posts WHERE id = ?', id) : null;
-  const url = row ? cloudinaryHost.posterUrlFor(row.video_url) : null;
+  // نفس بوابة رؤية البوست: بوستر فيديو لبوست مقفول أو من حساب محظور مايتسلّمش لحد تاني.
+  // الرد واحد في الحالتين (404) عشان المسار مايبقاش أداة تعرف بيها البوست موجود ولا لأ.
+  const url = (row && id && canViewPost(id, req.me.id)) ? cloudinaryHost.posterUrlFor(row.video_url) : null;
   if (!url) return res.status(404).json({ error: 'no_poster' });
   // البوستر مابيتغيّرش بعد النشر، فالمتصفح مش محتاج يسأل تاني.
   res.set('Cache-Control', 'private, max-age=31536000, immutable');

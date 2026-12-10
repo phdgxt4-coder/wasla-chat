@@ -31,6 +31,8 @@ ok(route.length > 0, 'راوت البوستر موجود');
 ok(/res\.redirect\(302, url\)/.test(route), 'الراوت بيرجّع تحويل لرابط كلاوديناري مش بايتس');
 ok(!/fetchPoster|posterDir/.test(srv), 'السيرفر مابيسحبش البوسترات خلاص');
 ok(/rmSync\(path\.join\(UPLOAD_ABS, '\.posters'\)/.test(srv), 'مجلد الكاش القديم بيتكنس عند التشغيل');
+// البوستر بيمشي بنفس بوابة رؤية البوست، وإلا كان سرب محتوى بوست مقفول.
+ok(/canViewPost\(id, req\.me\.id\)/.test(route), 'بوستر الفيديو محمي بنفس بوابة رؤية البوست');
 
 const sw = readFileSync(join(ROOT, 'public/sw.js'), 'utf8');
 ok(!/res\.cloudinary\.com/.test(sw), 'السيرفس وركر مابيكاشش من كلاوديناري (مفيش طبقة كاش قدام الـCDN)');
