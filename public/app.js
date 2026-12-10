@@ -3477,7 +3477,7 @@ async function pushAlbum(local, list, peer) {
         // السوكت لو كان قافل، الرسالة بترجع للطابور وبتتبعت لوحدها أول ما الاتصال يرجع (نفس الـcid).
         try { if (!S.ws || S.ws.readyState !== 1) S.queue.push(JSON.stringify(local.wire)); } catch (e) { /* retry stays manual */ }
       }
-    }, 12000);
+    }, ACK_MS);
   } catch (e) {
     local.failed = true;
     console.error('album failed', (e && (e.stack || e.message)) || String(e), e && e.status, e && e.data && e.data.error);
@@ -3488,11 +3488,33 @@ async function pushAlbum(local, list, peer) {
   }
 }
 
+// إعادة إرسال ألبوم جاهز: الرسالة ما بتتحولش لـ«اتبعتت» غير لما الـack يوصل فعلاً.
+// قبل كده كانت بتعلّمها ناجحة أول ما ترميها على السوكت، فلو الإطار ضاع كانت بتفضل
+// شكلها متبعتة والسيرفر مفيهوش حاجة — رسالة ضايعة والطرفين فاكرين إنها وصلت.
 async function retryAlbum(m) {
-  if (m._busy || m.wire) { if (m.wire) { wsSend(m.wire); m.failed = false; renderMessages(false); } return; }
+  if (m._busy) return;
+  if (!m.wire) {
+    const e = outboxRead().find(x => x.cid === m.cid);
+    if (e && e.wire) m.wire = e.wire;
+  }
+  if (m.wire) return resendAlbum(m);
   const list = m._src || [];
-  if (!list.length) return;
+  if (!list.length) { toast('الالبوم ده مش محفوظ عندنا، ابعته تاني من الأول'); return; }
   await pushAlbum(m, list, peerOf(m));
+}
+
+function resendAlbum(m) {
+  if (!S.ws || S.ws.readyState !== 1) {
+    m.failed = true;
+    outboxUpdate(m.cid, { state: 'failed' });
+    renderMessages(false);
+    toast('مفيش اتصال دلوقتي. الالبوم لسه ما اتبعتش، اضغط عليه تاني لما الشبكة ترجع.');
+    return;
+  }
+  try { wsSend(m.wire); } catch (e) { m.failed = true; renderMessages(false); return; }
+  m.failed = false;
+  renderMessages(false);
+  armAck(m);   // لو مفيش تأكيد في ACK_MS بيرجع فاشل تاني ويفضل فاشل
 }
 
 // ---------- account sheet ----------
