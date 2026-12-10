@@ -697,9 +697,11 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
         <div id="rStep1">
           <div class="field"><label for="rUser">اسم المستخدم</label><div class="input"><input id="rUser" class="ltr" autocapitalize="none" maxlength="20"></div></div>
           <button id="rGo1" class="btn" type="button">ابعت الكود على الإيميل</button>
+          <button id="rGoKey" class="btn ghost" type="button">معايا مفتاح الاسترجاع</button>
+          <p class="hint-txt">مفيش إيميل على الحساب؟ مفتاح الاسترجاع لوحده بيرجّعلك الحساب والرسايل القديمة.</p>
         </div>
         <div id="rStep2" class="hidden">
-          <div class="field"><label for="rCode">الكود اللي وصلك (6 أرقام)</label><div class="input"><input id="rCode" class="ltr" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div></div>
+          <div id="rCodeF" class="field"><label for="rCode">الكود اللي وصلك (6 أرقام)</label><div class="input"><input id="rCode" class="ltr" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div></div>
           <div class="field"><label for="rPass">الباسورد الجديد</label><div class="input"><input id="rPass" class="ltr" type="password" autocomplete="new-password" maxlength="64"></div></div>
           <div class="field"><label for="rRec">مفتاح الاسترجاع (اختياري)</label><div class="input"><input id="rRec" class="ltr" autocapitalize="characters" maxlength="29" placeholder="XXXXX-XXXXX-XXXXX-XXXXX"></div></div>
           <p class="hint-txt">لو كتبت مفتاح الاسترجاع الصح، رسايلك المشفرة القديمة تفضل مفتوحة. من غيره مش هتتفتح تاني.</p>

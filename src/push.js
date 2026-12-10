@@ -7,7 +7,15 @@ const fcm = require('./fcm');
 let webpush = null;
 try { webpush = require('web-push'); } catch (e) { webpush = null; }
 
-function mount(app, { db, requireUser, sockets, log }) {
+function mount(app, { db, requireUser, sockets, log, sessionHashOf }) {
+  const sidOf = (req) => (typeof sessionHashOf === 'function' ? sessionHashOf(req) : null) || null;
+  // توكن أو اشتراك مملوك لحساب تاني: مينفعش ياخده غير لو الجلسة اللي سجّلته خلصت.
+  // صفوف قديمة من غير جلسة: بتتنقل بس لو صاحبها مالوش أي جلسة شغالة.
+  function heldByOther(row, myId) {
+    if (!row || row.user_id === myId) return false;
+    if (row.session_hash) return !!db.get('SELECT 1 FROM sessions WHERE token_hash = ? AND expires_at > ?', row.session_hash, Date.now());
+    return !!db.get('SELECT 1 FROM sessions WHERE user_id = ? AND expires_at > ?', row.user_id, Date.now());
+  }
   db.run(`CREATE TABLE IF NOT EXISTS push_subs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
@@ -53,9 +61,10 @@ function mount(app, { db, requireUser, sockets, log }) {
     const auth = typeof keys.auth === 'string' && keys.auth.length >= 8 && keys.auth.length <= 100 ? keys.auth : '';
     if (!endpoint || !p256dh || !auth) return res.status(400).json({ error: 'bad_sub' });
     const ua = String(req.headers['user-agent'] || '').slice(0, 200);
-    db.run(`INSERT INTO push_subs (user_id, endpoint, p256dh, auth, ua, created_at, last_used_at) VALUES (?,?,?,?,?,?,NULL)
-            ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, ua = excluded.ua`,
-      req.me.id, endpoint, p256dh, auth, ua, Date.now());
+    if (heldByOther(db.get('SELECT user_id, session_hash FROM push_subs WHERE endpoint = ?', endpoint), req.me.id)) return res.status(409).json({ error: 'token_in_use' });
+    db.run(`INSERT INTO push_subs (user_id, endpoint, p256dh, auth, ua, created_at, last_used_at, session_hash) VALUES (?,?,?,?,?,?,NULL,?)
+            ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, ua = excluded.ua, session_hash = excluded.session_hash`,
+      req.me.id, endpoint, p256dh, auth, ua, Date.now(), sidOf(req));
     res.json({ ok: true });
   });
 
@@ -78,6 +87,17 @@ function mount(app, { db, requireUser, sockets, log }) {
     last_seen_at INTEGER NOT NULL
   )`);
   db.run('CREATE INDEX IF NOT EXISTS device_tokens_user ON device_tokens(user_id)');
+  // عمود إضافي بس (مفيش حذف): الجلسة اللي سجّلت التوكن/الاشتراك.
+  for (const t of ['device_tokens', 'push_subs']) {
+    const cols = db.all(`PRAGMA table_info(${t})`).map((c) => c.name);
+    if (!cols.includes('session_hash')) db.run(`ALTER TABLE ${t} ADD COLUMN session_hash TEXT`);
+  }
+  // الخروج من جهاز بيفك ربط الإشعارات بتاعته، عشان اللي يدخل بعده على نفس الجهاز ياخدها.
+  function releaseSession(hash) {
+    if (!hash) return;
+    db.run('DELETE FROM device_tokens WHERE session_hash = ?', hash);
+    db.run('DELETE FROM push_subs WHERE session_hash = ?', hash);
+  }
 
   const PLATFORMS = new Set(['android', 'ios']);
   const countTokens = (userId) => db.get('SELECT COUNT(*) AS n FROM device_tokens WHERE user_id = ?', userId).n;
@@ -113,9 +133,10 @@ function mount(app, { db, requireUser, sockets, log }) {
     if (!PLATFORMS.has(platform)) return res.status(400).json({ error: 'bad_platform' });
     const ua = String(req.headers['user-agent'] || '').slice(0, 200);
     const now = Date.now();
-    db.run(`INSERT INTO device_tokens (user_id, token, platform, app, ua, created_at, last_seen_at) VALUES (?,?,?,?,?,?,?)
-            ON CONFLICT(token) DO UPDATE SET user_id = excluded.user_id, platform = excluded.platform, app = excluded.app, ua = excluded.ua, last_seen_at = excluded.last_seen_at`,
-      req.me.id, token, platform, appv, ua, now, now);
+    if (heldByOther(db.get('SELECT user_id, session_hash FROM device_tokens WHERE token = ?', token), req.me.id)) return res.status(409).json({ error: 'token_in_use' });
+    db.run(`INSERT INTO device_tokens (user_id, token, platform, app, ua, created_at, last_seen_at, session_hash) VALUES (?,?,?,?,?,?,?,?)
+            ON CONFLICT(token) DO UPDATE SET user_id = excluded.user_id, platform = excluded.platform, app = excluded.app, ua = excluded.ua, last_seen_at = excluded.last_seen_at, session_hash = excluded.session_hash`,
+      req.me.id, token, platform, appv, ua, now, now, sidOf(req));
     res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true, devices: countTokens(req.me.id) });
   });
@@ -197,7 +218,7 @@ function mount(app, { db, requireUser, sockets, log }) {
     }
   }
 
-  return { enabled, afterMessage, afterGroupMessage, dropToken, hasTokens, sendCallData, sendToDevices, fcmOn, fcmSource: fcm.source(), lastFcm: fcm.lastSend };
+  return { enabled, releaseSession, afterMessage, afterGroupMessage, dropToken, hasTokens, sendCallData, sendToDevices, fcmOn, fcmSource: fcm.source(), lastFcm: fcm.lastSend };
 }
 
 module.exports = { mount };

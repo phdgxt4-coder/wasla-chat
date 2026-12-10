@@ -430,6 +430,11 @@ function openDatabase(file) {
   if (!gcols.includes('is_public')) db.exec('ALTER TABLE chat_groups ADD COLUMN is_public INTEGER NOT NULL DEFAULT 0');
   // إعدادات الجروب (من شاشة معلومات الجروب): صلاحية الرابط، الرسايل القديمة للجداد، صورة، رسايل بتختفي.
   if (!gcols.includes('invite_perm')) db.exec("ALTER TABLE chat_groups ADD COLUMN invite_perm TEXT NOT NULL DEFAULT 'admins'");
+  // سجل الجروب للأعضاء الجداد (إضافة بس، من غير مسح): أول رسالة يقدر يقراها العضو، وأول epoch اتسلّم له وقت الانضمام.
+  // NULL = يمشي على joined_at لو الجروب «ماتظهرش». 0 = الأدمن بعت له السجل كله.
+  const mcols = db.prepare('PRAGMA table_info(group_members)').all().map(c => c.name);
+  if (!mcols.includes('history_from')) db.exec('ALTER TABLE group_members ADD COLUMN history_from INTEGER');
+  if (!mcols.includes('join_epoch')) db.exec('ALTER TABLE group_members ADD COLUMN join_epoch INTEGER');
   if (!gcols.includes('history_perm')) db.exec("ALTER TABLE chat_groups ADD COLUMN history_perm TEXT NOT NULL DEFAULT 'all'");
   if (!gcols.includes('avatar')) db.exec('ALTER TABLE chat_groups ADD COLUMN avatar TEXT');
   if (!gcols.includes('ttl')) db.exec('ALTER TABLE chat_groups ADD COLUMN ttl INTEGER NOT NULL DEFAULT 0');

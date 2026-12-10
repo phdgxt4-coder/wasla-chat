@@ -74,6 +74,12 @@ if (photoDimensions.scanned) log('photo dimensions:', JSON.stringify(photoDimens
 // ---------- rate limits ----------
 const loginByUser = makeLimiter({ limit: 5, windowMs: 15 * 60 * 1000 });
 const loginByIp = makeLimiter({ limit: 40, windowMs: 15 * 60 * 1000 });
+// اسم + جهاز: ٥ محاولات غلط وبعدها الطلب بيترفض قبل ما الباسورد يتراجع أصلاً (التخمين بيقف فعلاً).
+const loginByPair = makeLimiter({ limit: 5, windowMs: 15 * 60 * 1000 });
+// سقف للاسم من كل الأجهزة مع بعض: هجوم موزّع على IPs كتير بيقف عند ٥٠ محاولة غلط.
+const LOGIN_USER_CAP = 50;
+// عدّاد عام مش مربوط بأي IP: لو السيرفر كله شاف أكتر من ٣٠٠ فشل في ربع ساعة، الحدود بتضيق للنص.
+const loginFailAll = makeLimiter({ limit: 300, windowMs: 15 * 60 * 1000 });
 const signupByIp = makeLimiter({ limit: 20, windowMs: 60 * 60 * 1000 });
 const codeByUser = makeLimiter({ limit: 5, windowMs: 15 * 60 * 1000 });   // code requests per member
 const codeTryByUser = makeLimiter({ limit: 5, windowMs: 10 * 60 * 1000 }); // wrong code tries
@@ -332,6 +338,12 @@ function botHandle(senderId, row) {
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1); // behind Render / Docker proxy, so req.ip is the client
+// ورا Railway الـreq.ip بيطلع عنوان الـedge اللي بيتغيّر، فالعدّاد ماكانش بيتجمّع. Railway بيحط عنوان العميل في X-Real-IP.
+// لو الهيدر مش موجود أو مش IP سليم بنرجع لـreq.ip. الحماية مش معتمدة عليه لوحده: فيه سقف للاسم وعدّاد عام.
+function clientIp(req) {
+  const real = String(req.headers['x-real-ip'] || '').trim();
+  return net.isIP(real) ? real : (req.ip || '');
+}
 app.use((req, res, next) => {
   res.setHeader('Content-Security-Policy', [
     "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
@@ -354,7 +366,12 @@ app.use((req, res, next) => {
 });
 // Story photos/audio arrive as compressed data URLs. The story route still validates
 // the decoded payloads and keeps the regular API bodies small in practice.
-app.use(express.json({ limit: '25mb' }));
+// جسم JSON العادي صغير. المسارين اللي بيستقبلوا data URL (أغنية المكتبة وصور/خلفيات الجروب) ليهم حد أكبر لوحدهم.
+const bigJson = express.json({ limit: '28mb' });
+app.use('/api/stories/music', bigJson);
+// صورة الستوري بتيجي data URL لحد STORY_IMAGE_MAX (٣ ميجا = ~٤ ميجا base64).
+app.use('/api/stories', (req, res, next) => (req.method === 'POST' && req.path === '/' ? express.json({ limit: '5mb' })(req, res, next) : next()));
+app.use(express.json({ limit: '1mb' }));
 app.use('/api', (req, res, next) => {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
   const origin = req.get('origin');
@@ -432,7 +449,9 @@ app.post('/api/stats/blob', express.raw({ type: '*/*', limit: '80mb' }), (req, r
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.json({ ok: true, name, bytes: buf.length, sha256: crypto.createHash('sha256').update(buf).digest('hex') });
 });
-app.get('/api/stats/blob-page', (req, res) => {
+app.get('/api/stats/blob-page', (req, res, next) => {
+  // أداة رفع قديمة. مقفولة افتراضياً؛ بتشتغل بس لو صاحب السيرفر فتحها بمتغير بيئة.
+  if (process.env.BLOB_PAGE !== '1') return res.status(404).json({ error: 'not_found' });
   res.setHeader('content-type', 'text/html; charset=utf-8');
   res.removeHeader('x-frame-options');
   res.setHeader('content-security-policy', "default-src 'self'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors *");
@@ -723,8 +742,8 @@ app.get('/healthz', async (req, res) => {
 // Name check before sign-up: answers 200 either way, so a taken name is not an error in the browser console.
 const checkByIp = makeLimiter({ limit: 60, windowMs: 10 * 60 * 1000 });
 app.get('/api/signup/check', (req, res) => {
-  if (checkByIp.blocked(req.ip)) return res.status(429).json({ error: 'too_many' });
-  checkByIp.hit(req.ip);
+  if (checkByIp.blocked(clientIp(req))) return res.status(429).json({ error: 'too_many' });
+  checkByIp.hit(clientIp(req));
   const username = cleanUsername(req.query.username);
   if (!validUsername(username)) return res.status(400).json({ error: 'bad_username' });
   const taken = RESERVED.has(username) || !!db.get('SELECT 1 AS x FROM users WHERE username = ?', username);
@@ -733,7 +752,7 @@ app.get('/api/signup/check', (req, res) => {
 
 app.post('/api/signup', async (req, res) => {
   if (!req.body || typeof req.body !== 'object') return res.status(400).json({ error: 'bad_request' });
-  if (signupByIp.blocked(req.ip)) return res.status(429).json({ error: 'too_many' });
+  if (signupByIp.blocked(clientIp(req))) return res.status(429).json({ error: 'too_many' });
   const username = cleanUsername(req.body.username);
   // The display name is required: an account cannot be created without one.
   const name = cleanName(req.body.name);
@@ -748,7 +767,7 @@ app.post('/api/signup', async (req, res) => {
     await hashPassword(password);
     return res.status(409).json({ error: 'username_taken' });
   }
-  signupByIp.hit(req.ip);
+  signupByIp.hit(clientIp(req));
   const hash = await hashPassword(password);
   const recovery = cleanKeyJson(req.body.recovery);
   let id;
@@ -779,30 +798,39 @@ app.post('/api/login', async (req, res) => {
   if (!req.body || typeof req.body !== 'object') return res.status(400).json({ error: 'bad_request' });
   const username = cleanUsername(req.body.username);
   const password = typeof req.body.password === 'string' ? req.body.password : '';
-  const userKey = 'u:' + username, ipKey = 'ip:' + req.ip;
+  const ip = clientIp(req);
+  const userKey = 'u:' + username, ipKey = 'ip:' + ip, pairKey = 'p:' + username + '|' + ip;
+  // تحت هجوم عام الحدود بتضيق: المحاولات المسموحة للاسم من نفس المكان ٢ بدل ٥، وسقف الاسم ٢٠ بدل ٥٠.
+  const storm = loginFailAll.blocked('all');
+  const pairMax = storm ? 2 : 5, userCap = storm ? 20 : LOGIN_USER_CAP;
+  if (loginByPair.count(pairKey) >= pairMax || loginByUser.count(userKey) >= userCap || loginByIp.blocked(ipKey)) {
+    const waitSec = Math.max(loginByPair.retryAfterSec(pairKey), loginByIp.retryAfterSec(ipKey), 60);
+    res.setHeader('Retry-After', String(waitSec));
+    return res.status(429).json({ error: 'too_many', retry_after: waitSec });
+  }
   const row = db.get('SELECT id, username, name, pass_hash FROM users WHERE username = ? AND is_bot = 0', username);
   // Always run one hash check so unknown usernames take as long as wrong passwords.
   const ok = password.length > 0 && password.length <= 128 && await verifyPassword(password, row ? row.pass_hash : 'scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAA');
   // A correct password always gets in: الحظر بيمنع التخمين، مش بيمنع صاحب الحساب اللي فاكر باسورده.
   if (row && ok) {
-    loginByUser.reset(userKey);
+    loginByPair.reset(pairKey);
     // تفضيل الجهاز: لو المستخدم شال علامة "تذكرني" بنعمل كوكي للجلسة بس، وغير كده (ومنها تطبيق الموبايل اللي مش بيبعت الحقل) بيفضل داخل 30 يوم.
     setSessionCookie(res, createSession(row.id, req.headers['user-agent']), req.body.remember !== false);
     return res.json({ user: meView(row.id) });
   }
-  const waitSec = Math.max(loginByUser.retryAfterSec(userKey), loginByIp.retryAfterSec(ipKey));
-  if (loginByUser.blocked(userKey) || loginByIp.blocked(ipKey)) {
+  loginByPair.hit(pairKey); loginByUser.hit(userKey); loginByIp.hit(ipKey); loginFailAll.hit('all');
+  if (loginByPair.count(pairKey) > pairMax) {
+    const waitSec = loginByPair.retryAfterSec(pairKey);
     res.setHeader('Retry-After', String(waitSec));
     return res.status(429).json({ error: 'too_many', retry_after: waitSec });
   }
-  loginByUser.hit(userKey); loginByIp.hit(ipKey);
   return res.status(401).json({ error: 'invalid_credentials' });
 });
 
 app.post('/api/logout', (req, res) => {
   // Logging out only ends this session. It never deletes the account, with or without an email.
   const token = parseCookies(req.headers.cookie)[COOKIE];
-  if (token && currentUser(req)) db.run('DELETE FROM sessions WHERE token_hash = ?', tokenHash(token));
+  if (token && currentUser(req)) { db.run('DELETE FROM sessions WHERE token_hash = ?', tokenHash(token)); push.releaseSession(tokenHash(token)); }
   clearSessionCookie(res);
   res.json({ ok: true });
 });
@@ -1101,9 +1129,9 @@ app.post('/api/account/email/start', requireUser, async (req, res) => {
   const email = cleanEmail(req.body && req.body.email);
   if (!email) return res.status(400).json({ error: 'bad_email' });
   const key = 'link:' + req.me.id;
-  if (linkByIp.blocked(req.ip) || codeByUser.blocked(key)) return res.status(429).json({ error: 'too_many', retryAfterSec: codeByUser.retryAfterSec(key) });
+  if (linkByIp.blocked(clientIp(req)) || codeByUser.blocked(key)) return res.status(429).json({ error: 'too_many', retryAfterSec: codeByUser.retryAfterSec(key) });
   if (db.get('SELECT 1 AS x FROM users WHERE email = ? AND id != ?', email, req.me.id)) return res.status(409).json({ error: 'email_taken' });
-  linkByIp.hit(req.ip);
+  linkByIp.hit(clientIp(req));
   codeByUser.hit(key);
   const code = newCode();
   storeCode(req.me.id, 'link', code, email);
@@ -1117,8 +1145,8 @@ app.post('/api/account/email/start', requireUser, async (req, res) => {
 });
 
 app.post('/api/account/email/confirm', requireUser, (req, res) => {
-  if (confirmByIp.blocked(req.ip)) return res.status(429).json({ error: 'too_many' });
-  confirmByIp.hit(req.ip);
+  if (confirmByIp.blocked(clientIp(req))) return res.status(429).json({ error: 'too_many' });
+  confirmByIp.hit(clientIp(req));
   const code = cleanCode(req.body && req.body.code);
   if (!code) return res.status(400).json({ error: 'bad_code' });
   const r = checkCode(req.me.id, 'link', code);
@@ -1135,8 +1163,8 @@ app.post('/api/account/email/confirm', requireUser, (req, res) => {
 });
 
 app.post('/api/password/reset/start', async (req, res) => {
-  if (resetByIp.blocked(req.ip)) return res.status(429).json({ error: 'too_many' });
-  resetByIp.hit(req.ip);
+  if (resetByIp.blocked(clientIp(req))) return res.status(429).json({ error: 'too_many' });
+  resetByIp.hit(clientIp(req));
   const username = cleanUsername(req.body && req.body.username);
   const u = username ? db.get('SELECT id, email FROM users WHERE username = ? AND is_bot = 0 AND email IS NOT NULL', username) : null;
   if (u) {
@@ -1155,8 +1183,10 @@ app.post('/api/password/reset/start', async (req, res) => {
 });
 
 app.post('/api/password/reset/confirm', async (req, res) => {
-  if (resetByIp.blocked(req.ip) || confirmByIp.blocked(req.ip)) return res.status(429).json({ error: 'too_many' });
-  confirmByIp.hit(req.ip);
+  if (resetByIp.blocked(clientIp(req)) || confirmByIp.blocked(clientIp(req))) return res.status(429).json({ error: 'too_many' });
+  confirmByIp.hit(clientIp(req));
+  // مفتاح الاسترجاع مابقاش بيتبعت للسيرفر خالص. اللي معاه المفتاح بيستعمل /api/password/recovery/* واللفّ بيحصل على الجهاز.
+  if (req.body && req.body.recoveryKey) return res.status(400).json({ error: 'use_device_recovery' });
   const username = cleanUsername(req.body && req.body.username);
   const code = cleanCode(req.body && req.body.code);
   const password = req.body && req.body.password;
@@ -1169,29 +1199,74 @@ app.post('/api/password/reset/confirm', async (req, res) => {
   if (!u) codeTryByUser.hit(tryKey);
   if (!r.ok) return res.status(400).json({ error: 'bad_code' });
   const hash = await hashPassword(password);
-  // With a valid recovery key the same private key is re-wrapped with the new password,
-  // so every old encrypted message stays readable. Without it the key is lost by design.
-  const recoveryKey = typeof (req.body || {}).recoveryKey === 'string' ? req.body.recoveryKey.trim() : '';
-  if (recoveryKey && u.recovery_key && recoveryKey.length <= 64) {
-    let nextWrapped = null;
-    try {
-      const wrap = require('./public/keywrap.js').WaslaWrap;
-      nextWrapped = JSON.stringify(await wrap.rewrap(recoveryKey, password, JSON.parse(u.recovery_key)));
-    } catch (e) { nextWrapped = null; }
-    if (!nextWrapped) return res.status(400).json({ error: 'bad_recovery_key' });
-    db.tx(() => {
-      db.run('UPDATE users SET pass_hash = ?, wrapped_key = ? WHERE id = ?', hash, nextWrapped, u.id);
-      db.run('UPDATE email_codes SET used = 1 WHERE id = ?', r.row.id);
-      db.run('DELETE FROM sessions WHERE user_id = ?', u.id); // signed-in devices must log in again
-    });
-    return res.json({ ok: true, keys_kept: true });
-  }
   db.tx(() => {
     db.run('UPDATE users SET pass_hash = ?, pub_key = NULL, wrapped_key = NULL WHERE id = ?', hash, u.id); // old private key is lost with the old password
     db.run('UPDATE email_codes SET used = 1 WHERE id = ?', r.row.id);
     db.run('DELETE FROM sessions WHERE user_id = ?', u.id); // signed-in devices must log in again
   });
   res.json({ ok: true });
+});
+
+// ---------- استرجاع بمفتاح الاسترجاع (من غير إيميل) ----------
+// السيرفر عمره ما بيشوف المفتاح ولا المفتاح الخاص. الجهاز بيفتح نسخة المفتاح المقفولة بمفتاح الاسترجاع،
+// ويثبت إنه معاه المفتاح الخاص بـECDH مع مفتاح مؤقت من السيرفر، ويبعت المفتاح الخاص ملفوف بالباسورد الجديد.
+const recoveryChallenges = new Map(); // cid -> { userId, priv, nonce, exp }
+const recoveryByIp = makeLimiter({ limit: 20, windowMs: 15 * 60 * 1000 });
+const recoveryByUser = makeLimiter({ limit: 10, windowMs: 60 * 60 * 1000 });
+function fakeRecoveryBlob(username) {
+  // نفس الشكل لأي اسم مش موجود أو مالوش مفتاح، عشان الرد مايكشفش مين عنده حساب.
+  // السر ثابت في القاعدة، فالرد الوهمي لنفس الاسم مابيتغيرش بعد إعادة التشغيل.
+  db.run('CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT)');
+  let sec = db.get("SELECT value FROM app_settings WHERE key = 'recovery_fake_secret'");
+  if (!sec) { db.run("INSERT OR IGNORE INTO app_settings (key, value) VALUES ('recovery_fake_secret', ?)", crypto.randomBytes(32).toString('hex')); sec = db.get("SELECT value FROM app_settings WHERE key = 'recovery_fake_secret'"); }
+  const h = (tag) => crypto.createHmac('sha256', sec.value).update(tag + ':' + username).digest();
+  return { v: 1, it: 600000, salt: h('s').subarray(0, 16).toString('base64'), iv: h('i').subarray(0, 12).toString('base64'), ct: Buffer.concat([h('c1'), h('c2'), h('c3'), h('c4'), h('c5')]).subarray(0, 154).toString('base64') };
+}
+app.post('/api/password/recovery/challenge', (req, res) => {
+  const ip = clientIp(req);
+  const username = cleanUsername(req.body && req.body.username);
+  if (!username) return res.status(400).json({ error: 'bad_username' });
+  if (recoveryByIp.blocked('ip:' + ip) || recoveryByUser.blocked('u:' + username)) return res.status(429).json({ error: 'too_many' });
+  recoveryByIp.hit('ip:' + ip); recoveryByUser.hit('u:' + username);
+  const now = Date.now();
+  for (const [k, v] of recoveryChallenges) if (v.exp < now) recoveryChallenges.delete(k);
+  if (recoveryChallenges.size > 5000) return res.status(503).json({ error: 'busy' });
+  const u = db.get('SELECT id, recovery_key, pub_key FROM users WHERE username = ? AND is_bot = 0', username);
+  let blob = null;
+  if (u && u.recovery_key && u.pub_key) { try { blob = JSON.parse(u.recovery_key); } catch (_) { blob = null; } }
+  const ecdh = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const jwk = ecdh.publicKey.export({ format: 'jwk' });
+  const cid = crypto.randomBytes(18).toString('base64url');
+  const nonce = crypto.randomBytes(24).toString('base64');
+  recoveryChallenges.set(cid, { userId: blob ? u.id : null, priv: ecdh.privateKey, nonce, exp: now + 5 * 60 * 1000 });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ cid, nonce, serverKey: { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y }, blob: blob || fakeRecoveryBlob(username) });
+});
+app.post('/api/password/recovery/confirm', async (req, res) => {
+  const b = req.body || {};
+  const ch = typeof b.cid === 'string' ? recoveryChallenges.get(b.cid) : null;
+  if (ch) recoveryChallenges.delete(b.cid); // كل تحدي بيتجرب مرة واحدة بس
+  if (!validPassword(b.password)) return res.status(400).json({ error: 'bad_password' });
+  const wrapped = cleanKeyJson(b.wrapped);
+  const proof = typeof b.proof === 'string' && /^[A-Za-z0-9+/=]{40,60}$/.test(b.proof) ? Buffer.from(b.proof, 'base64') : null;
+  if (!ch || ch.exp < Date.now() || !ch.userId || !wrapped || !proof || proof.length !== 32) return res.status(400).json({ error: 'bad_recovery_key' });
+  const u = db.get('SELECT id, pub_key FROM users WHERE id = ?', ch.userId);
+  let ok = false;
+  try {
+    const pubJwk = JSON.parse(u.pub_key);
+    const userPub = crypto.createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: pubJwk.x, y: pubJwk.y }, format: 'jwk' });
+    const bits = crypto.diffieHellman({ privateKey: ch.priv, publicKey: userPub });
+    const want = crypto.createHmac('sha256', bits).update('wasla-recovery:' + ch.nonce).digest();
+    ok = crypto.timingSafeEqual(want, proof);
+  } catch (_) { ok = false; }
+  if (!ok) return res.status(400).json({ error: 'bad_recovery_key' });
+  const hash = await hashPassword(b.password);
+  db.tx(() => {
+    db.run('UPDATE users SET pass_hash = ?, wrapped_key = ? WHERE id = ?', hash, wrapped, u.id);
+    db.run("UPDATE email_codes SET used = 1 WHERE user_id = ? AND purpose = 'reset'", u.id);
+    db.run('DELETE FROM sessions WHERE user_id = ?', u.id); // كل الأجهزة لازم تدخل تاني
+  });
+  res.json({ ok: true, keys_kept: true });
 });
 
 // Profile: name, profile photo and cover photo.
@@ -1805,18 +1880,38 @@ setInterval(() => {
   for (const [id, up] of chunked) if (now - up.created > CHUNK_TTL) chunkDrop(id);
 }, 30 * 60 * 1000).unref();
 
+// حدود الرفع بالقطع: الأجزاء بتتكتب على نفس الفوليوم بتاع القاعدة، فحساب جديد مايقدرش يملاه ويوقّع الموقع.
+// - مساحة فاضية: نفس احتياطي مسار ألبوم الصور (FREE_RESERVE_BYTES) + المقاس المعلن.
+// - لكل حساب: رفعتين مفتوحين بالكتير، ومجموع المعلن مايعديش CHUNK_USER_MAX.
+// - للسيرفر كله: مجموع الرفعات المفتوحة مايعديش CHUNK_GLOBAL_MAX.
+const CHUNK_USER_OPEN = 2;
+const CHUNK_USER_MAX = Number(process.env.CHUNK_USER_MAX) || 100 * 1024 * 1024;
+const CHUNK_GLOBAL_MAX = Number(process.env.CHUNK_GLOBAL_MAX) || 400 * 1024 * 1024;
+function chunkTotals(userId) {
+  let userOpen = 0, userBytes = 0, globalBytes = 0;
+  for (const up of chunked.values()) {
+    globalBytes += up.size;
+    if (up.userId === userId) { userOpen++; userBytes += up.size; }
+  }
+  return { userOpen, userBytes, globalBytes };
+}
 app.post('/api/uploads/init', requireUser, (req, res) => {
   const size = Number(req.body && req.body.size);
   if (!Number.isSafeInteger(size) || size <= 0) return res.status(400).json({ error: 'bad_size' });
   if (size > 50 * 1024 * 1024) return res.status(413).json({ error: 'too_large' });
   const key = 'chunk:' + req.me.id;
   if (uploadByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const free = freeBytes(DATA_DIR);
+  if (free !== null && free - size < FREE_RESERVE_BYTES) return res.status(507).json({ error: 'storage_full' });
   // نفس المقاس لنفس المستخدم؟ نكمّل عليه بدل ما نبدأ من الأول.
   for (const [id, up] of chunked) {
     if (up.userId === req.me.id && up.size === size && Date.now() - up.created < CHUNK_TTL) {
       return res.json({ id, chunk: CHUNK_SIZE, size, have: [...up.parts.keys()] });
     }
   }
+  const t = chunkTotals(req.me.id);
+  if (t.userOpen >= CHUNK_USER_OPEN || t.userBytes + size > CHUNK_USER_MAX) return res.status(429).json({ error: 'upload_quota' });
+  if (t.globalBytes + size > CHUNK_GLOBAL_MAX) return res.status(503).json({ error: 'uploads_busy' });
   const id = chunkId();
   fs.mkdirSync(path.join(CHUNK_DIR, id), { recursive: true });
   chunked.set(id, { userId: req.me.id, size, mime: String((req.body && req.body.mime) || '').slice(0, 60), parts: new Map(), created: Date.now() });
@@ -1838,17 +1933,24 @@ app.put('/api/uploads/:id/:n', requireUser, rawChunk, (req, res) => {
   if (!Number.isSafeInteger(n) || n < 0 || n >= CHUNK_MAX_PARTS) return res.status(400).json({ error: 'bad_part' });
   const buf = req.body;
   if (!Buffer.isBuffer(buf) || !buf.length) return res.status(400).json({ error: 'empty_part' });
-  if (got.up.parts.size * CHUNK_SIZE + buf.length > 50 * 1024 * 1024 + CHUNK_SIZE) return res.status(413).json({ error: 'too_large' });
+  // الجزء لازم يكون جوه المقاس المعلن: رقم الجزء جوه العدد المطلوب، وطوله مايعديش حجم الجزء.
+  const need = Math.ceil(got.up.size / CHUNK_SIZE);
+  const expectLen = n === need - 1 ? got.up.size - n * CHUNK_SIZE : CHUNK_SIZE;
+  if (n >= need || buf.length > CHUNK_SIZE || buf.length !== expectLen) { chunkDrop(got.id); return res.status(400).json({ error: 'bad_part' }); }
+  if (got.up.parts.size * CHUNK_SIZE + buf.length > 50 * 1024 * 1024 + CHUNK_SIZE) { chunkDrop(got.id); return res.status(413).json({ error: 'too_large' }); }
+  const free = freeBytes(DATA_DIR);
+  if (free !== null && free - buf.length < FREE_RESERVE_BYTES) { chunkDrop(got.id); return res.status(507).json({ error: 'storage_full' }); }
   try {
     fs.mkdirSync(path.join(CHUNK_DIR, got.id), { recursive: true });
     fs.writeFileSync(chunkPath(got.id, n), buf, { mode: 0o640 });
-  } catch (e) { return res.status(500).json({ error: 'chunk_write_failed' }); }
+  } catch (e) { chunkDrop(got.id); return res.status(500).json({ error: 'chunk_write_failed' }); }
   got.up.parts.set(n, buf.length);
   res.json({ ok: true, got: [...got.up.parts.keys()].sort((a, b) => a - b) });
 });
 
 // بيجمع الأجزاء في بافر واحد بالترتيب، ويتأكد إن كل الأجزاء موجودة والمقاس مضبوط.
-function assembleChunks(id) {
+function assembleChunks(id, res) {
+  if (res) dropChunksOnError(res, id); // أي رد بخطأ بعد كده بيمسح الأجزاء على طول
   const up = chunked.get(id);
   if (!up) throw Object.assign(new Error('gone'), { code: 'upload_gone' });
   const need = Math.ceil(up.size / CHUNK_SIZE);
@@ -1865,6 +1967,8 @@ function assembleChunks(id) {
 }
 
 const rawVideo = express.raw({ type: ['video/mp4', 'video/webm', 'video/quicktime', 'application/octet-stream'], limit: '60mb' });
+// أي رد بخطأ بعد تجميع الأجزاء بيمسحها على طول بدل ما تستنى الـTTL.
+function dropChunksOnError(res, id) { res.on('finish', () => { if (res.statusCode >= 400) chunkDrop(id); }); }
 app.post('/api/posts/video', requireUser, rawVideo, async (req, res) => {
   const key = 'vid:' + req.me.id;
   if (postLimiterFor(req.me).blocked(key)) return res.status(429).json({ error: 'too_many' });
@@ -1874,7 +1978,7 @@ app.post('/api/posts/video', requireUser, rawVideo, async (req, res) => {
   if (chunkIdParam) {
     const up = chunked.get(chunkIdParam);
     if (!up || up.userId !== req.me.id) return res.status(404).json({ error: 'upload_not_found' });
-    try { buf = assembleChunks(chunkIdParam); } catch (e) { return res.status(400).json({ error: e.code || 'incomplete' }); }
+    try { buf = assembleChunks(chunkIdParam, res); } catch (e) { return res.status(400).json({ error: e.code || 'incomplete' }); }
   }
   if (!Buffer.isBuffer(buf) || buf.length < 2048) return res.status(400).json({ error: 'bad_video' });
   if (buf.length > 50 * 1024 * 1024) return res.status(413).json({ error: 'too_large' });
@@ -2168,12 +2272,11 @@ app.get('/p/:id', (req, res) => {
     '<p class="meta"><a href="/">افتح وصلة</a></p></main><script src="/post-player.js" defer></script></body></html>'
   );
   const id = validId(req.params.id);
-  const exists = id && db.get('SELECT 1 AS x FROM posts WHERE id = ?', id);
   const me = currentUser(req);
-  // اللينك اللي مش منشور أصلاً بيقول كده لأي حد، بدل ما يقول "لأعضاء" لواحد و"مش موجود" لواحد تاني.
-  if (!exists) return page('غير موجود', '<div class="card"><p class="txt">المنشور ده مش موجود.</p></div>', 404);
-  if (!me) return page('تسجيل الدخول', '<div class="card"><p class="txt">المنشور ده متاح لأعضاء وصلة. سجّل دخولك وشوفه.</p>' +
-    '<p class="card-act"><a class="btn" href="/?next=' + encodeURIComponent('/p/' + id) + '">سجّل دخولك</a></p></div>', 401);
+  // اللي مش داخل بياخد نفس الصفحة بالظبط سواء المنشور موجود أو لأ، فاللينك مايكشفش وجود منشور.
+  if (!me) return page('تسجيل الدخول', '<div class="card"><p class="txt">المنشورات متاحة لأعضاء وصلة. سجّل دخولك وشوفها.</p>' +
+    '<p class="card-act"><a class="btn" href="/?next=' + encodeURIComponent('/p/' + (id || '')) + '">سجّل دخولك</a></p></div>', 401);
+  if (!id) return page('غير متاح', '<div class="card"><p class="txt">المنشور ده مش موجود أو مش متاح لك.</p></div>', 404);
   const row = db.get(`${FEED_SQL} WHERE p.id = ?`, me.id, id);
   if (!row || !canViewPost(id, me.id)) return page('غير متاح', '<div class="card"><p class="txt">المنشور ده مش موجود أو مش متاح لك.</p></div>', 404);
   const p = viewPost(row, me.id);
@@ -2492,7 +2595,10 @@ app.get('/api/voice/:name', requireUser, (req, res) => {
     // صور الألبوم: كل صورة ليها صف في message_photos، وصاحب الرسالة أو اللي اتبعتت له بس اللي يشوفها.
     || db.get('SELECT 1 AS x FROM message_photos mp JOIN messages m ON m.id = mp.message_id WHERE mp.name = ? AND m.deleted_at IS NULL AND (m.from_id = ? OR m.to_id = ?) LIMIT 1', name, req.me.id, req.me.id);
   // صور وفويس الجروبات: بيشوفها بس أعضاء الجروب الحاليين.
-  const inGroup = ok ? null : db.get('SELECT 1 AS x FROM group_messages gm JOIN group_members m ON m.group_id = gm.group_id WHERE gm.file = ? AND m.user_id = ? AND m.pending = 0 LIMIT 1', name, req.me.id);
+  // ولو الجروب «ماتظهرش للجداد»: الملف لازم يكون من بعد انضمام العضو أو بعد ما الأدمن بعت له السجل.
+  const inGroup = ok ? null : db.get(`SELECT 1 AS x FROM group_messages gm JOIN group_members m ON m.group_id = gm.group_id JOIN chat_groups g ON g.id = gm.group_id
+    WHERE gm.file = ? AND m.user_id = ? AND m.pending = 0
+      AND (COALESCE(g.history_perm, 'all') <> 'none' OR gm.ts >= COALESCE(m.history_from, m.joined_at)) LIMIT 1`, name, req.me.id);
   const p = path.join(UPLOAD_ABS, name);
   if ((!ok && !inGroup) || !fs.existsSync(p)) return res.status(404).json({ error: 'not_found' });
   res.setHeader('Content-Type', 'application/octet-stream');
@@ -2613,7 +2719,7 @@ app.post('/api/block/:username', requireUser, (req, res) => {
 });
 
 app.post('/api/report/:username', requireUser, (req, res) => {
-  const userKey = 'u:' + req.me.id, ipKey = 'ip:' + req.ip;
+  const userKey = 'u:' + req.me.id, ipKey = 'ip:' + clientIp(req);
   const waitSec = Math.max(reportByUser.retryAfterSec(userKey), reportByIp.retryAfterSec(ipKey));
   if (reportByUser.blocked(userKey) || reportByIp.blocked(ipKey)) {
     res.setHeader('Retry-After', String(waitSec));
@@ -2969,7 +3075,7 @@ app.get('/api/explore/hidden', requireUser, (req, res) => {
 try { require('./src/secret').mount(app, { db, requireUser }); } catch (e) { log('secret groups: ' + e.message); }
 // Web Push (browser path): subscriptions per device, sender name only.
 // Mounted before the /api 404 below, or every push route answers not_found.
-const push = require('./src/push').mount(app, { db, requireUser, sockets, log });
+const push = require('./src/push').mount(app, { db, requireUser, sockets, log, sessionHashOf: (req) => { const t = parseCookies(req.headers.cookie)[COOKIE]; return t ? tokenHash(t) : null; } });
 
 // رفض/إلغاء المكالمة من تطبيق أندرويد (من غير ما الصفحة تكون مفتوحة):
 // POST /api/call/decline { callId, action } بالكوكي بتاعة الجلسة

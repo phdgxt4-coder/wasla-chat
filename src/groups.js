@@ -97,6 +97,23 @@ function mount(app, deps) {
   const cleanName = v => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME) : '');
   const gid = v => { const n = Number(v); return Number.isSafeInteger(n) && n > 0 ? n : 0; };
   const member = (groupId, userId) => db.get('SELECT role, pending FROM group_members WHERE group_id = ? AND user_id = ?', groupId, userId);
+  // من أول إمتى العضو ده يقرا رسايل الجروب. «ماتظهرش» = من وقت انضمامه، إلا لو الأدمن بعت له السجل (history_from = 0).
+  // الحماية دي على السيرفر: الفلتر بيتطبق على كل مسار بيرجّع رسايل أو ملفات الجروب.
+  function historyFrom(groupId, userId) {
+    const g = db.get('SELECT history_perm FROM chat_groups WHERE id = ?', groupId);
+    if (!g || (g.history_perm || 'all') !== 'none') return 0;
+    const m = db.get('SELECT joined_at, history_from FROM group_members WHERE group_id = ? AND user_id = ?', groupId, userId);
+    if (!m) return Number.MAX_SAFE_INTEGER;
+    return m.history_from === null || m.history_from === undefined ? Number(m.joined_at) || 0 : Number(m.history_from) || 0;
+  }
+  // أقدم epoch مسموح يتسلّم للعضو: في «ماتظهرش» من epoch انضمامه، إلا لو السجل اتبعت له.
+  function minEpochFor(groupId, userId) {
+    const g = db.get('SELECT history_perm FROM chat_groups WHERE id = ?', groupId);
+    if (!g || (g.history_perm || 'all') !== 'none') return 1;
+    const m = db.get('SELECT history_from, join_epoch FROM group_members WHERE group_id = ? AND user_id = ?', groupId, userId);
+    if (!m || m.history_from === 0) return 1;
+    return Number(m.join_epoch) || 1;
+  }
   const activeMember = (groupId, userId) => { const m = member(groupId, userId); return m && !m.pending ? m : null; };
   // Three levels: admin (the group owner, one only) > mod (مشرف) > member.
   const isAdmin = m => !!m && !m.pending && m.role === 'admin';
@@ -212,7 +229,7 @@ function mount(app, deps) {
        JOIN group_members gm ON gm.group_id = g.id WHERE gm.user_id = ? ORDER BY g.id DESC`, req.me.id);
     res.json({
       groups: rows.map(g => {
-        const last = g.pending ? null : db.get(`${MSG_SQL} WHERE m.group_id = ? AND NOT EXISTS (SELECT 1 FROM hidden_messages h WHERE h.user_id = ? AND h.kind = 'g' AND h.message_id = m.id) ORDER BY m.id DESC LIMIT 1`, g.id, req.me.id);
+        const last = g.pending ? null : db.get(`${MSG_SQL} WHERE m.group_id = ? AND m.ts >= ? AND NOT EXISTS (SELECT 1 FROM hidden_messages h WHERE h.user_id = ? AND h.kind = 'g' AND h.message_id = m.id) ORDER BY m.id DESC LIMIT 1`, g.id, historyFrom(g.id, req.me.id), req.me.id);
         return {
           id: g.id, name: g.name, avatar: g.avatar || null, role: g.role, pending: !!g.pending, epoch: g.key_epoch, needsRotation: !!g.needs_rotation,
           unread: g.pending ? 0 : unread(req.me.id, g.id), last: last ? msgView(last) : null,
@@ -230,9 +247,11 @@ function mount(app, deps) {
     const g = db.get('SELECT id, name, username, description, is_public, is_secret, key_epoch, needs_rotation, invite_perm, history_perm, avatar, ttl, created_at, pinned_id, wallpaper, wallpaper_crop, mod_add_members, mod_pin_messages, mod_delete_messages FROM chat_groups WHERE id = ?', id);
     const myMute = db.get('SELECT muted FROM group_members WHERE group_id = ? AND user_id = ?', id, req.me.id);
     const members = db.all(
-      `SELECT u.username, u.name, gm.role, gm.pending, u.pub_key FROM group_members gm JOIN users u ON u.id = gm.user_id
+      `SELECT u.username, u.name, gm.role, gm.pending, u.pub_key, gm.history_from FROM group_members gm JOIN users u ON u.id = gm.user_id
        WHERE gm.group_id = ? ORDER BY gm.role, u.username`, id)
-      .filter(m => !m.pending || me.role === 'admin');
+      .filter(m => !m.pending || me.role === 'admin')
+      // الأدمن بس بيعرف مين لسه مستلمش السجل (عشان يظهر له زرار «ابعت السجل»). الباقي مابيتبعتلهمش الحقل.
+      .map(({ history_from, ...m }) => (me.role === 'admin' && !m.pending && history_from !== 0 ? { ...m, noHistory: true } : m));
     const keys = me.pending ? [] : db.all('SELECT epoch, wrapped FROM group_keys WHERE group_id = ? AND user_id = ? ORDER BY epoch', id, req.me.id);
     // Members with no wrapped copy of the current epoch key: a member who has the key hands it to them.
     // Every epoch that still exists in the room and a member has no wrapped copy of: the current one, and
@@ -262,7 +281,7 @@ function mount(app, deps) {
     if (!id || !activeMember(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
     const before = Number(req.query.before) || Number.MAX_SAFE_INTEGER;
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || PAGE));
-    const rows = db.all(`${MSG_SQL} WHERE m.group_id = ? AND m.id < ? ORDER BY m.id DESC LIMIT ?`, id, before, limit);
+    const rows = db.all(`${MSG_SQL} WHERE m.group_id = ? AND m.id < ? AND m.ts >= ? ORDER BY m.id DESC LIMIT ?`, id, before, historyFrom(id, req.me.id), limit);
     const hidden = new Set(db.all("SELECT message_id FROM hidden_messages WHERE user_id = ? AND kind = 'g'", req.me.id).map(r => r.message_id));
     const list = rows.reverse().filter(r => !hidden.has(r.id));
     const rx = reactionsFor(list.map(r => r.id), req.me.id);
@@ -377,7 +396,12 @@ function mount(app, deps) {
     const g = db.get('SELECT key_epoch FROM chat_groups WHERE id = ?', groupId);
     if (!keys || typeof keys !== 'object' || Array.isArray(keys)) return 'bad_keys';
     const clean = [];
+    const existing = member(groupId, userId);
+    // أول مرة العضو بياخد مفاتيح: epoch انضمامه هو الحالي. بعد كده بيتقرا من الصف.
+    const minEpoch = existing && !existing.pending ? minEpochFor(groupId, userId)
+      : ((db.get('SELECT history_perm FROM chat_groups WHERE id = ?', groupId) || {}).history_perm === 'none' && !(opts && opts.history) ? g.key_epoch : 1);
     for (let e = 1; e <= g.key_epoch; e++) {
+      if (e < minEpoch && !(opts && opts.history)) continue; // «ماتظهرش»: مفاتيح الفترة اللي قبل انضمامه مابتتسلّمش
       // Epochs the member already has a copy of are kept; an earlier epoch is skipped when it was never wrapped (joined later).
       const w = cleanCipher(keys[String(e)]);
       if (w) clean.push([e, w]);
@@ -389,7 +413,8 @@ function mount(app, deps) {
     if (!clean.length) return 'bad_keys';
     db.tx(() => {
       for (const [e, w] of clean) db.run('INSERT OR REPLACE INTO group_keys (group_id, epoch, user_id, wrapped) VALUES (?, ?, ?, ?)', groupId, e, userId, w);
-      db.run("INSERT INTO group_members (group_id, user_id, role, pending, joined_at) VALUES (?, ?, 'member', 0, ?) ON CONFLICT(group_id, user_id) DO UPDATE SET pending = 0", groupId, userId, Date.now());
+      db.run("INSERT INTO group_members (group_id, user_id, role, pending, joined_at, join_epoch) VALUES (?, ?, 'member', 0, ?, ?) ON CONFLICT(group_id, user_id) DO UPDATE SET pending = 0, join_epoch = COALESCE(group_members.join_epoch, excluded.join_epoch)", groupId, userId, Date.now(), g.key_epoch);
+      if (opts && opts.history) db.run('UPDATE group_members SET history_from = 0 WHERE group_id = ? AND user_id = ?', groupId, userId);
     });
     return null;
   }
@@ -501,6 +526,25 @@ function mount(app, deps) {
     res.json({ ok: true });
   });
 
+  // «ابعت سجل الشات»: الأدمن بيدي عضو جديد صلاحية قراءة السجل من الأول، وجهاز الأدمن بيسلّم مفاتيح الـepochs القديمة
+  // ملفوفة لمفتاح العضو العام. السيرفر مابيشوفش مفتاح ولا رسالة؛ بيخزّن النسخ الملفوفة ويرفع الفلتر بس.
+  app.post('/api/groups/:id/members/:username/history', requireUser, (req, res) => {
+    const id = gid(req.params.id);
+    const me = id ? activeMember(id, req.me.id) : null;
+    if (!me) return res.status(404).json({ error: 'not_found' });
+    if (me.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
+    const u = userByName(req.params.username);
+    const target = u ? activeMember(id, u.id) : null;
+    if (!target) return res.status(404).json({ error: 'not_found' });
+    const keys = req.body && req.body.keys;
+    if (!keys || typeof keys !== 'object' || Array.isArray(keys)) return res.status(400).json({ error: 'bad_keys' });
+    const err = giveKeys(id, u.id, keys, { backfill: true, history: true });
+    if (err) return res.status(400).json({ error: err });
+    sendTo(u.id, { type: 'group_event', groupId: id, event: 'keys' });
+    sendTo(u.id, { type: 'group_event', groupId: id, event: 'history' });
+    res.json({ ok: true });
+  });
+
   app.put('/api/groups/:id', requireUser, (req, res) => {
     const id = gid(req.params.id);
     const me = id ? activeMember(id, req.me.id) : null;
@@ -553,6 +597,8 @@ function mount(app, deps) {
     }
     if (b.public !== undefined) pub = b.public ? 1 : 0;
     if (pub && !uname) return res.status(400).json({ error: 'public_needs_username' });
+    // التحويل لـ«ماتظهرش» مابيسحبش من الأعضاء الحاليين حاجة كانوا شايفينها: بيتعلّموا إن السجل كله متاح لهم.
+    if (hp === 'none' && (cur.history_perm || 'all') !== 'none') db.run('UPDATE group_members SET history_from = 0 WHERE group_id = ? AND pending = 0 AND history_from IS NULL', id);
     db.run('UPDATE chat_groups SET name = ?, description = ?, username = ?, is_public = ?, invite_perm = ?, history_perm = ?, avatar = ?, ttl = ?, wallpaper = ?, wallpaper_crop = ?, mod_add_members = ?, mod_pin_messages = ?, mod_delete_messages = ? WHERE id = ?', name, desc, uname, pub, ip, hp, av, ttl, wp, wpc, modAdd, modPin, modDelete, id);
     wsAll(id, { type: 'group_event', groupId: id, event: 'members' }, req.me.id);
     res.json({ ok: true });
@@ -648,7 +694,7 @@ function mount(app, deps) {
     const already = member(g.id, req.me.id);
     if (already) return res.json({ id: g.id, name: g.name, pending: !!already.pending });
     // A blocked pair between the joiner and any admin does not stop the join, but admins decide on approval.
-    db.run("INSERT INTO group_members (group_id, user_id, role, pending, joined_at) VALUES (?, ?, 'member', 1, ?)", g.id, req.me.id, now);
+    db.run("INSERT INTO group_members (group_id, user_id, role, pending, joined_at, join_epoch) VALUES (?, ?, 'member', 1, ?, (SELECT key_epoch FROM chat_groups WHERE id = ?))", g.id, req.me.id, now, g.id);
     wsAdmins(g.id, { type: 'group_event', groupId: g.id, event: 'join_request' });
     res.json({ id: g.id, name: g.name, pending: true });
   });

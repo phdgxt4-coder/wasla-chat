@@ -43,7 +43,13 @@ const ERR = {
   empty: 'مفيش محتوى',
   bad_value: 'القيمة دي مش مقبولة',
   bad_request: 'الطلب مش مكتمل، جرب تاني',
-  bad_recovery_key: 'مفتاح الاسترجاع مش صح',
+  bad_recovery_key: 'مفتاح الاسترجاع مش صح أو الحساب مالوش مفتاح',
+  use_device_recovery: 'حدّث الصفحة وجرب تاني',
+  storage_full: 'المساحة عندنا مليانة دلوقتي، جرب بعد شوية',
+  upload_quota: 'عندك رفع شغال بالفعل، استنى لما يخلص',
+  uploads_busy: 'فيه رفع كتير دلوقتي، جرب بعد دقيقة',
+  token_in_use: 'الإشعارات على الجهاز ده متربطة بحساب تاني لسه داخل',
+  history_off: 'السجل مقفول في الجروب ده',
   bad_json: 'حصل خطأ في الطلب، جرب تاني',
   admin_only: 'الإجراء ده للإدارة بس',
   music_admin_only: 'الإجراء ده للإدارة بس',
@@ -891,13 +897,48 @@ async function resetStart() {
     toast('لو الحساب متربط بإيميل، الكود هيوصل عليه');
   } catch (e) { authErr(errText(e)); }
 }
+function resetByKeyStart() {
+  const username = $('#rUser').value.trim().toLowerCase();
+  if (!checkUser(username)) return authErr(ERR.bad_username);
+  S.resetUser = username;
+  $('#rStep1').classList.add('hidden');
+  $('#rStep2').classList.remove('hidden');
+  $('#rCodeF').classList.add('hidden');
+  $('#rRec').focus();
+}
+// الاسترجاع بالمفتاح كله على الجهاز: المفتاح والمفتاح الخاص مابيطلعوش منه.
+async function recoverWithKey(username, recoveryKey, password) {
+  const ch = await api('POST', '/api/password/recovery/challenge', { username });
+  let pkcs8;
+  try { pkcs8 = await WaslaWrap.unwrapBytes(recoveryKey, ch.blob); }
+  catch (_) { const e = new Error('bad_recovery_key'); e.data = { error: 'bad_recovery_key' }; throw e; }
+  try {
+    const priv = await crypto.subtle.importKey('pkcs8', pkcs8, ECDH, false, ['deriveBits']);
+    const srv = await crypto.subtle.importKey('jwk', ch.serverKey, ECDH, false, []);
+    const bits = await crypto.subtle.deriveBits({ name: 'ECDH', public: srv }, priv, 256);
+    const hk = await crypto.subtle.importKey('raw', bits, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const proof = b64(new Uint8Array(await crypto.subtle.sign('HMAC', hk, new TextEncoder().encode('wasla-recovery:' + ch.nonce))));
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const wk = await WaslaWrap.wrapKey(password, salt);
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, wk, pkcs8));
+    const wrapped = { v: 1, it: WaslaWrap.iterations, salt: b64(salt), iv: b64(iv), ct: b64(ct) };
+    return await api('POST', '/api/password/recovery/confirm', { cid: ch.cid, proof, password, wrapped });
+  } finally { pkcs8.fill(0); }
+}
 async function resetConfirm() {
   const code = $('#rCode').value.trim();
   const password = $('#rPass').value;
   const recoveryKey = ($('#rRec').value || '').trim().toUpperCase();
   if (!checkPass(password)) return authErr(ERR.bad_password);
+  const btn = $('#rGo2');
+  btn.disabled = true;
   try {
-    const r = await api('POST', '/api/password/reset/confirm', { username: S.resetUser, code, password, recoveryKey: recoveryKey || undefined });
+    const r = recoveryKey
+      ? await recoverWithKey(S.resetUser, recoveryKey, password)
+      : await api('POST', '/api/password/reset/confirm', { username: S.resetUser, code, password });
+    $('#rCodeF').classList.remove('hidden');
+    $('#rRec').value = '';
     if (recoveryKey && r.keys_kept) toast('الباسورد اتغير والرسايل القديمة فاضلة مفتوحة');
     else toast('الباسورد اتغير، ادخل بيه');
     $('#resetBox').classList.add('hidden');
@@ -908,6 +949,7 @@ async function resetConfirm() {
     $('#rStep1').classList.remove('hidden');
     $('#rStep2').classList.add('hidden');
   } catch (e) { authErr(errText(e)); }
+  finally { btn.disabled = false; }
 }
 
 async function submitUnlock(ev) {
@@ -4341,6 +4383,7 @@ function wire() {
   $('#forgotBtn').onclick = () => { $('#resetBox').classList.remove('hidden'); $('#authForm').classList.add('hidden'); $('#forgot').classList.add('hidden'); $('#rUser').value = $('#aUser').value.trim(); };
   $('#rGo1').onclick = resetStart;
   $('#rGo2').onclick = resetConfirm;
+  $('#rGoKey').onclick = resetByKeyStart;
   $('#rBack').onclick = () => { $('#resetBox').classList.add('hidden'); $('#authForm').classList.remove('hidden'); $('#forgot').classList.remove('hidden'); };
   $('#unlockForm').addEventListener('submit', submitUnlock);
   $('#msgs').addEventListener('scroll', onMsgsScroll, { passive: true });

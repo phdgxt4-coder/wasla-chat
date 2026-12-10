@@ -912,6 +912,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       el('b', { class: 'linkish', text: atUser(m.username) + (m.username === S.me ? ' (أنت)' : '') + (m.pending ? ' (طلب انضمام)' : ''), onclick: () => openProfile(m.username) }),
       m.role === 'admin' && !m.pending ? el('span', { class: 'gi-badge admin', text: 'أدمن' }) : null,
       m.role === 'mod' && !m.pending ? el('span', { class: 'gi-badge', text: 'مشرف' }) : null,
+      admin && !m.pending && d.historyPerm === 'none' && m.noHistory && m.username !== S.me ? btn('ابعت سجل الشات', () => sendHistory(m.username), true) : null,
       admin && m.pending ? btn('قبول', () => approve(m)) : null,
       admin && m.pending ? btn('رفض', () => removeMember(m.username), true) : null,
       admin && !m.pending && m.role === 'member' && m.username !== S.me ? btn('خليه مشرف', () => makeAdmin(m.username), true) : null,
@@ -995,6 +996,18 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   async function approve(m) {
     try { await api('POST', `/api/groups/${G.open}/members/${encodeURIComponent(m.username)}/approve`, { keys: await wrapAllEpochs(G.open, m.username) }); await afterChange(); }
     catch (e) { toast(nokeyMsg(e)); }
+  }
+  // «ابعت سجل الشات»: جهاز الأدمن بيلف كل المفاتيح القديمة لمفتاح العضو العام، والسيرفر بيرفع فلتر وقت الانضمام بس.
+  async function sendHistory(username) {
+    if (!confirm('هتبعت لـ ' + atUser(username) + ' كل رسايل الجروب اللي قبل ما ينضم. متأكد؟')) return;
+    try {
+      const keys = {};
+      for (const [epoch, raw] of G.raw.get(G.open) || []) keys[String(epoch)] = await wrapFor(username, raw);
+      if (!Object.keys(keys).length) return toast('مفاتيح الجروب مش جاهزة على الجهاز ده');
+      await api('POST', `/api/groups/${G.open}/members/${encodeURIComponent(username)}/history`, { keys });
+      toast('السجل اتبعت');
+      await afterChange();
+    } catch (e) { toast(nokeyMsg(e)); }
   }
   async function removeMember(username) {
     try { await api('DELETE', `/api/groups/${G.open}/members/${encodeURIComponent(username)}`); await rotate(G.open); await afterChange(); }
@@ -1129,7 +1142,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       if (d.event === 'removed') { if (G.open === d.groupId) closeGroup(); G.detail.delete(d.groupId); }
       await loadList();
       if (G.open === d.groupId && d.event !== 'removed') {
-        try { await loadDetail(d.groupId); if (d.event === 'added' || d.event === 'rotated' || d.event === 'keys') await loadMessages(d.groupId); } catch (e) { /* ignore */ }
+        try { await loadDetail(d.groupId); if (d.event === 'added' || d.event === 'rotated' || d.event === 'keys' || d.event === 'history') await loadMessages(d.groupId); } catch (e) { /* ignore */ }
         if (!$g('grpMembers').classList.contains('hidden')) openMembers();
       }
     }

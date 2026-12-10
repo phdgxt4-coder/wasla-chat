@@ -50,6 +50,7 @@ function makeLimiter({ limit, windowMs }) {
       if (buckets.size > 5000) for (const [k, v] of buckets) if (now >= v.resetAt) buckets.delete(k);
     },
     reset(key) { buckets.delete(key); },
+    count(key) { const b = buckets.get(key); return b && Date.now() < b.resetAt ? b.count : 0; },
     retryAfterSec(key) { const b = buckets.get(key); return b ? Math.max(1, Math.ceil((b.resetAt - Date.now()) / 1000)) : 0; },
   };
 }
