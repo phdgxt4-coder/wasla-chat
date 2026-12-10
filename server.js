@@ -3069,6 +3069,111 @@ server.on('upgrade', (req, socket, head) => {
   wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req, me));
 });
 
+// ---------- سباق العربيات (RC 1/2): غرفة بكود على نفس السوكيت ----------
+// السيرفر صاحب الغرفة: بيولّد الكود، بيسمح بلاعبين اتنين بس، وبيعدّي حالة كل عربية للتاني.
+// الفيزيا والتحكيم في المتصفح، والسيرفر ماسك الغرفة وترتيب النهاية — من غير أي خدمة زيادة.
+const raceRooms = new Map(); // code -> room
+const RACE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // من غير 0/O و1/I عشان الكود يتقري على التليفون
+const RACE_ROOM_MS = 15 * 60 * 1000;
+function raceCode() {
+  for (let t = 0; t < 50; t++) {
+    let c = '';
+    for (let i = 0; i < 4; i++) c += RACE_ALPHABET[Math.floor(Math.random() * RACE_ALPHABET.length)];
+    if (!raceRooms.has(c)) return c;
+  }
+  return null;
+}
+function raceSay(p, msg) {
+  if (!p || !p.ws) return;
+  try { p.ws.send(JSON.stringify(msg)); } catch (e) { /* اتقفل */ }
+}
+function raceOf(ws) {
+  for (const room of raceRooms.values()) {
+    if (room.host.ws === ws || (room.guest && room.guest.ws === ws)) return room;
+  }
+  return null;
+}
+function raceOther(room, ws) { return room.host.ws === ws ? room.guest : room.host; }
+function raceLeave(ws, why) {
+  const room = raceOf(ws);
+  if (!room) return;
+  const other = raceOther(room, ws);
+  raceRooms.delete(room.code);
+  raceSay(other, { type: 'race_peer_left', code: room.code, reason: why || 'left' });
+}
+function raceStart(room) {
+  room.finished = [];
+  room.ready = new Set();
+  room.startAt = Date.now() + 4000;
+  for (const p of [room.host, room.guest]) {
+    if (!p) continue;
+    const peer = p === room.host ? room.guest : room.host;
+    raceSay(p, { type: 'race_start', code: room.code, startAt: room.startAt, role: p === room.host ? 'host' : 'guest', peer: peer ? peer.name : '' });
+  }
+}
+function raceNum(v, lo, hi) {
+  const n = typeof v === 'number' && isFinite(v) ? v : 0;
+  return Math.max(lo, Math.min(hi, Math.round(n * 100) / 100));
+}
+function raceHandle(ws, me, data) {
+  const name = me.name || me.username;
+  if (data.type === 'race_create') {
+    raceLeave(ws, 'new_room');
+    const code = raceCode();
+    if (!code) return raceSay({ ws }, { type: 'race_error', code: 'busy' });
+    const room = { code, createdAt: Date.now(), host: { id: me.id, ws, name }, guest: null, finished: [], ready: new Set() };
+    raceRooms.set(code, room);
+    raceSay(room.host, { type: 'race_room', code, role: 'host', you: name });
+    return;
+  }
+  if (data.type === 'race_join') {
+    const code = String(data.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+    const room = raceRooms.get(code);
+    if (!room) return raceSay({ ws }, { type: 'race_error', code: 'no_room' });
+    if (room.host.ws === ws) return raceSay({ ws }, { type: 'race_error', code: 'own_room' });
+    if (room.guest) return raceSay({ ws }, { type: 'race_error', code: 'room_full' });
+    raceLeave(ws, 'new_room');
+    room.guest = { id: me.id, ws, name };
+    raceStart(room);
+    return;
+  }
+  const room = raceOf(ws);
+  if (!room) return;
+  const other = raceOther(room, ws);
+  if (data.type === 'race_state') {
+    if (!other) return;
+    raceSay(other, { type: 'race_peer', x: raceNum(data.x, -4000, 4000), z: raceNum(data.z, -4000, 4000),
+      h: raceNum(data.h, -20, 20), v: raceNum(data.v, -50, 120), prog: raceNum(data.prog, -1e6, 1e6), lap: raceNum(data.lap, 0, 99) });
+    return;
+  }
+  if (data.type === 'race_finish') {
+    if (room.finished.some(f => f.id === me.id)) return;
+    room.finished.push({ id: me.id, name, time: raceNum(data.time, 0, 86400) });
+    const place = room.finished.length;
+    raceSay({ ws }, { type: 'race_done', place, time: room.finished[room.finished.length - 1].time });
+    raceSay(other, { type: 'race_peer_done', name, time: room.finished[room.finished.length - 1].time, place });
+    if (room.finished.length >= 2) {
+      const order = room.finished.slice(0, 2);
+      for (const p of [room.host, room.guest]) {
+        if (p) raceSay(p, { type: 'race_result', order: order.map(o => ({ name: o.name, time: o.time })) });
+      }
+    }
+    return;
+  }
+  if (data.type === 'race_ready') {
+    if (!other) return;
+    room.ready.add(ws);
+    if (room.ready.has(other.ws) && room.ready.size >= 2) raceStart(room);
+    return;
+  }
+  if (data.type === 'race_leave') { raceLeave(ws, 'left'); }
+}
+const raceSweep = setInterval(() => {
+  const now = Date.now();
+  for (const [code, room] of raceRooms) if (now - room.createdAt > RACE_ROOM_MS) raceRooms.delete(code);
+}, 60000);
+if (raceSweep.unref) raceSweep.unref();
+
 wss.on('connection', (ws, req, me) => {
   ws.userId = me.id; ws.username = me.username; ws.alive = true;
   ws.msgTimes = [];
@@ -3082,12 +3187,23 @@ wss.on('connection', (ws, req, me) => {
   ws.on('pong', () => { ws.alive = true; });
   ws.on('message', raw => {
     const now = Date.now();
-    ws.msgTimes = ws.msgTimes.filter(t => now - t < 10000);
-    ws.msgTimes.push(now);
-    if (ws.msgTimes.length > 40) return ws.send(JSON.stringify({ type: 'error', code: 'rate_limited' }));
     let data;
-    try { data = JSON.parse(String(raw)); } catch (e) { return ws.send(JSON.stringify({ type: 'error', code: 'bad_json' })); }
-    if (!data || typeof data !== 'object') return;
+    try { data = JSON.parse(String(raw)); } catch (e) { data = null; }
+    // رسايل السباق ليها ميزانية لوحدها: حالة العربية بتبعت ~٨ مرات في الثانية
+    const raceMsg = !!data && typeof data.type === 'string' && data.type.indexOf('race_') === 0;
+    ws.msgTimes = ws.msgTimes.filter(t => now - t < 10000);
+    if (raceMsg) {
+      ws.raceTimes = (ws.raceTimes || []).filter(t => now - t < 10000);
+      ws.raceTimes.push(now);
+      if (ws.raceTimes.length > 240) return ws.send(JSON.stringify({ type: 'error', code: 'rate_limited' }));
+    } else {
+      ws.msgTimes.push(now);
+      if (ws.msgTimes.length > 40) return ws.send(JSON.stringify({ type: 'error', code: 'rate_limited' }));
+    }
+    if (!data) return ws.send(JSON.stringify({ type: 'error', code: 'bad_json' }));
+    if (typeof data !== 'object') return;
+
+    if (raceMsg) { try { raceHandle(ws, me, data); } catch (e) { /* الغرفة بتتنضف لوحدها */ } return; }
 
     if (data.type === 'message') {
       const toU = cleanUsername(data.to);
@@ -3193,6 +3309,7 @@ wss.on('connection', (ws, req, me) => {
   });
 
   ws.on('close', () => {
+    try { raceLeave(ws, 'closed'); } catch (e) { /* ignore */ }
     const s = sockets.get(me.id);
     if (s) {
       s.delete(ws);
