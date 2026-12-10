@@ -93,6 +93,7 @@ fun AppRoot(vm: AppViewModel) {
             Screen.Login -> LoginScreen(vm, ui.busy, ui.error)
             Screen.Gate -> GateScreen(vm, ui.gate, ui.error)
             Screen.List -> ListScreen(vm, ui)
+            Screen.GroupChat -> GroupChatScreen(vm, ui)
             Screen.Chat -> ChatScreen(vm, ui)
         }
     }
@@ -293,6 +294,7 @@ private fun rememberRemoteBitmap(url: String): Bitmap? {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ListScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
+    var tab by remember { mutableStateOf(0) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -307,16 +309,78 @@ private fun ListScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
             )
         },
     ) { pad ->
-        LazyColumn(Modifier.fillMaxSize().padding(pad)) {
-            items(ui.contacts, key = { it.username }) { c -> ContactRow(c) { vm.openChat(c.username) } }
-            if (ui.contacts.isEmpty()) {
-                item {
-                    Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
-                        Text("مفيش شاتات لسه", color = WaslaMuted)
+        Column(Modifier.fillMaxSize().padding(pad)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                TextButton(onClick = { tab = 0 }) {
+                    Text(
+                        "الشاتات",
+                        color = if (tab == 0) WaslaText else WaslaMuted,
+                        fontWeight = if (tab == 0) FontWeight.Bold else FontWeight.Normal,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                TextButton(onClick = { tab = 1; vm.loadGroups() }) {
+                    Text(
+                        "الجروبات" + if (ui.groups.isNotEmpty()) " (" + ui.groups.size + ")" else "",
+                        color = if (tab == 1) WaslaText else WaslaMuted,
+                        fontWeight = if (tab == 1) FontWeight.Bold else FontWeight.Normal,
+                    )
+                }
+            }
+            HorizontalDivider(color = WaslaBubbleOther)
+            if (tab == 0) {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    items(ui.contacts, key = { it.username }) { c -> ContactRow(c) { vm.openChat(c.username) } }
+                    if (ui.contacts.isEmpty()) {
+                        item {
+                            Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
+                                Text("مفيش شاتات لسه", color = WaslaMuted)
+                            }
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    items(ui.groups, key = { it.id }) { g -> GroupRowItem(g) { vm.openGroup(g.id) } }
+                    if (ui.groups.isEmpty()) {
+                        item {
+                            Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
+                                Text("مفيش جروبات لسه", color = WaslaMuted)
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun GroupRowItem(g: com.mora.wasla.data.GroupRow, onClick: () -> Unit) {
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).background(WaslaBubbleMine),
+                contentAlignment = Alignment.Center,
+            ) { Text(g.name.take(1), color = WaslaText, fontWeight = FontWeight.Bold) }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(g.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    (g.lastText ?: "جروب جديد") + " · " + g.members + " أعضاء",
+                    color = WaslaMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (g.unread > 0) {
+                Box(Modifier.clip(CircleShape).background(WaslaAccent).padding(horizontal = 7.dp, vertical = 2.dp)) {
+                    Text(g.unread.toString(), color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        HorizontalDivider(color = Color(0xFF16232B))
     }
 }
 
@@ -538,6 +602,114 @@ private fun Bubble(m: Msg, onLong: () -> Unit) {
                         m.failed -> "مش اتبعتت"
                         m.pending -> "بيتبعت…"
                         m.edited -> "اتعدّلت"
+                        else -> ""
+                    },
+                    fontSize = 10.sp,
+                    color = if (m.failed) Color(0xFFFF7A7A) else WaslaMuted,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+private fun GroupChatScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
+    var draft by remember { mutableStateOf("") }
+    var sheet by remember { mutableStateOf<com.mora.wasla.data.GroupMsg?>(null) }
+    val state = rememberLazyListState()
+
+    LaunchedEffect(ui.groupMessages.size) {
+        if (ui.groupMessages.isNotEmpty()) state.animateScrollToItem(ui.groupMessages.lastIndex)
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(ui.groupName, fontWeight = FontWeight.SemiBold) },
+                navigationIcon = { TextButton(onClick = { vm.backFromGroup() }) { Text("رجوع") } },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = WaslaSurface, titleContentColor = WaslaText),
+            )
+        },
+        bottomBar = {
+            Row(
+                Modifier.fillMaxWidth().background(WaslaSurface).padding(8.dp).imePadding(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = draft, onValueChange = { draft = it },
+                    placeholder = { Text("اكتب في الجروب") },
+                    modifier = Modifier.weight(1f),
+                    maxLines = 4,
+                )
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    onClick = { val t = draft; draft = ""; vm.sendGroup(t) },
+                    enabled = draft.isNotBlank(),
+                ) { Text("ابعت") }
+            }
+        },
+    ) { pad ->
+        Box(Modifier.fillMaxSize().padding(pad)) {
+            if (ui.loadingGroup) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = WaslaAccent) }
+            } else {
+                LazyColumn(state = state, modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp)) {
+                    items(ui.groupMessages, key = { it.id.toString() + "-" + (it.cid ?: "") }) { m ->
+                        GroupBubble(m, onLong = { sheet = m })
+                    }
+                }
+            }
+        }
+    }
+
+    val target = sheet
+    if (target != null) {
+        ModalBottomSheet(onDismissRequest = { sheet = null }, containerColor = WaslaSurface) {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    listOf("\uD83D\uDC4D", "\u2764\uFE0F", "\uD83D\uDE02", "\uD83D\uDE2E", "\uD83D\uDE22", "\uD83D\uDE4F").forEach { e ->
+                        TextButton(onClick = { vm.reactGroup(target, e); sheet = null }) { Text(e, fontSize = 20.sp) }
+                    }
+                }
+                HorizontalDivider(color = WaslaBubbleOther)
+                if (!target.deleted) SheetAction("حذف عندي") { vm.deleteGroupForMe(target); sheet = null }
+                if (target.mine && !target.deleted) SheetAction("حذف للجميع") { vm.deleteGroupForAll(target); sheet = null }
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun GroupBubble(m: com.mora.wasla.data.GroupMsg, onLong: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        horizontalArrangement = if (m.mine) Arrangement.Start else Arrangement.End,
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(0.78f)
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (m.mine) WaslaBubbleMine else WaslaBubbleOther)
+                .combinedClickable(onClick = {}, onLongClick = onLong)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            Column {
+                if (!m.mine) Text(m.from, fontSize = 11.sp, color = WaslaAccent, fontWeight = FontWeight.SemiBold)
+                Text(m.text, color = WaslaText)
+                if (m.reactions.isNotEmpty()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        m.reactions.joinToString("  ") { r -> r.emoji + (if (r.count > 1) " " + r.count else "") },
+                        fontSize = 12.sp,
+                    )
+                }
+                Text(
+                    when {
+                        m.failed -> "مش اتبعتت"
+                        m.pending -> "بيتبعت…"
                         else -> ""
                     },
                     fontSize = 10.sp,

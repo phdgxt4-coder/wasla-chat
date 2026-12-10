@@ -88,6 +88,48 @@ class ApiContractTest {
     }
 
     @Test
+    fun groupListAndDetail() = runBlocking {
+        val (t, api) = api()
+        api.groups()
+        assertEquals("GET", t.last().method)
+        assertEquals("/api/groups", t.last().path)
+        api.group(3)
+        assertEquals("/api/groups/3", t.last().path)
+    }
+
+    @Test
+    fun groupMessageSendCarriesTheEpoch() = runBlocking {
+        val (t, api) = api()
+        api.sendGroup(3, "SEALED", 5, "c9")
+        assertEquals("POST", t.last().method)
+        assertEquals("/api/groups/3/messages", t.last().path)
+        assertEquals("SEALED", t.last().body!!.getString("text"))
+        assertEquals(5, t.last().body!!.getInt("epoch"))
+        assertEquals("c9", t.last().body!!.getString("cid"))
+    }
+
+    @Test
+    fun groupKeysGoToTheKeysRoute() = runBlocking {
+        val (t, api) = api()
+        api.putGroupKeys(3, 5, JSONObject().put("bob", "W"))
+        assertEquals("POST", t.last().method)
+        assertEquals("/api/groups/3/keys", t.last().path)
+        assertEquals(5, t.last().body!!.getInt("epoch"))
+        api.putGroupKeysFor(3, "bob", JSONObject().put("5", "W"))
+        assertEquals("/api/groups/3/keys/bob", t.last().path)
+        api.rotateGroup(3, JSONObject().put("bob", "W"))
+        assertEquals("/api/groups/3/rotate", t.last().path)
+    }
+
+    @Test
+    fun groupReaction() = runBlocking {
+        val (t, api) = api()
+        api.reactGroup(3, 9, "\u2764\uFE0F")
+        assertEquals("POST", t.last().method)
+        assertEquals("/api/groups/3/messages/9/react", t.last().path)
+    }
+
+    @Test
     fun loginPostsTheCredentials() = runBlocking {
         val t = FakeTransport(JSONObject().put("user", JSONObject().put("username", "bob")))
         val api = Api(t)

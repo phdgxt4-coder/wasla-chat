@@ -126,6 +126,55 @@ class WaslaRepo(app: Application) {
         null
     }
 
+    // ---------- group keys ----------
+    // One AES key per epoch per group. The server holds only wrapped copies, so a key is opened with the
+    // sender's ECDH box the first time the group is opened on this device.
+
+    private val groupRaw = HashMap<Long, HashMap<Int, ByteArray>>()
+    private val groupAes = HashMap<Long, HashMap<Int, SecretKey>>()
+
+    fun groupKey(groupId: Long, epoch: Int): SecretKey? = groupAes[groupId]?.get(epoch)
+
+    fun putGroupRaw(groupId: Long, epoch: Int, raw: ByteArray) {
+        groupRaw.getOrPut(groupId) { HashMap() }[epoch] = raw
+        groupAes.getOrPut(groupId) { HashMap() }[epoch] = WaslaCrypto.aesKey(raw)
+    }
+
+    fun groupEpochs(groupId: Long): List<Pair<Int, ByteArray>> =
+        groupRaw[groupId]?.map { (e, raw) -> e to raw } ?: emptyList()
+
+    /** Opens every wrapped key this device can, and keeps the rest unopened (another member holds them). */
+    suspend fun storeGroupKeys(groupId: Long, keys: org.json.JSONArray?) {
+        if (keys == null) return
+        for (i in 0 until keys.length()) {
+            val k = keys.optJSONObject(i) ?: continue
+            val epoch = k.optInt("epoch")
+            if (groupAes[groupId]?.containsKey(epoch) == true) continue
+            val wrapped = k.optString("wrapped")
+            if (wrapped.isEmpty()) continue
+            try {
+                val sealer = WaslaCrypto.sealerOf(wrapped) ?: continue
+                val raw = WaslaCrypto.unwrapGroupKey(wrapped, sharedKey(sealer))
+                putGroupRaw(groupId, epoch, raw)
+            } catch (e: Exception) {
+                // This epoch was wrapped for someone else's key, or the peer key is gone.
+            }
+        }
+    }
+
+    suspend fun wrapGroupKeyFor(username: String, raw: ByteArray): String =
+        WaslaCrypto.wrapGroupKeyForMember(this.username, raw, sharedKey(username))
+
+    fun groupSeal(groupId: Long, epoch: Int, text: String): String? {
+        val k = groupAes[groupId]?.get(epoch) ?: return null
+        return WaslaCrypto.sealText(k, "{\"t\":" + JSONObject.quote(text) + "}")
+    }
+
+    fun groupOpen(groupId: Long, epoch: Int, box: String): String? {
+        val k = groupAes[groupId]?.get(epoch) ?: return null
+        return try { WaslaCrypto.field(WaslaCrypto.openText(k, box), "t") } catch (e: Exception) { null }
+    }
+
     // ---------- session ----------
 
     fun setSession(user: JSONObject) {
@@ -136,6 +185,8 @@ class WaslaRepo(app: Application) {
 
     fun signOut() {
         socket.stop()
+        groupRaw.clear()
+        groupAes.clear()
         lock()
         http.forgetSession()
         me = null

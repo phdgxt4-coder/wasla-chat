@@ -5,6 +5,8 @@ import androidx.lifecycle.AndroidViewModel
 import com.mora.wasla.push.PushRegistrar
 import androidx.lifecycle.viewModelScope
 import com.mora.wasla.data.Contact
+import com.mora.wasla.data.GroupMsg
+import com.mora.wasla.data.GroupRow
 import com.mora.wasla.data.Msg
 import com.mora.wasla.data.WaslaRepo
 import com.mora.wasla.net.ApiException
@@ -14,7 +16,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-enum class Screen { Boot, Login, Gate, List, Chat }
+enum class Screen { Boot, Login, Gate, List, Chat, GroupChat }
 
 data class Ui(
     val screen: Screen = Screen.Boot,
@@ -34,6 +36,12 @@ data class Ui(
     val replyTo: Msg? = null,
     val pinned: String? = null,
     val timer: Int = 0,
+    val groups: List<GroupRow> = emptyList(),
+    val groupId: Long? = null,
+    val groupName: String = "",
+    val groupEpoch: Int = 0,
+    val groupMessages: List<GroupMsg> = emptyList(),
+    val loadingGroup: Boolean = false,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -109,6 +117,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         repo.socket.connect()
         runCatching { PushRegistrar.register(getApplication(), repo.api) }   // push is best effort
         loadContacts()
+        loadGroupsNow()
         _ui.update { it.copy(screen = Screen.List, busy = false, error = null, me = repo.displayName) }
     }
 
@@ -319,6 +328,244 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---------- groups ----------
+
+    fun loadGroups() {
+        viewModelScope.launch { loadGroupsNow() }
+    }
+
+    private suspend fun loadGroupsNow() {
+        val arr = try { repo.api.groups() } catch (e: Exception) { return }
+        val out = ArrayList<GroupRow>(arr.length())
+        for (i in 0 until arr.length()) {
+            val g = arr.optJSONObject(i) ?: continue
+            val id = g.optLong("id")
+            val last = g.optJSONObject("last")
+            var preview: String? = null
+            if (last != null) {
+                preview = if (last.optBoolean("deleted")) "اتمسحت"
+                else repo.groupOpen(id, last.optInt("epoch"), last.optString("text")) ?: "رسالة مشفرة"
+            }
+            out.add(
+                GroupRow(
+                    id, g.optString("name"), g.optInt("members"), g.optInt("unread"), preview,
+                    last?.optLong("ts") ?: 0L, g.optBoolean("pending"), g.optInt("epoch"),
+                )
+            )
+        }
+        out.sortWith(compareByDescending<GroupRow> { it.lastTs }.thenBy { it.name })
+        _ui.update { it.copy(groups = out) }
+    }
+
+    fun openGroup(id: Long) {
+        _ui.update {
+            it.copy(
+                screen = Screen.GroupChat, groupId = id,
+                groupName = it.groups.firstOrNull { g -> g.id == id }?.name ?: "",
+                groupMessages = emptyList(), loadingGroup = true, error = null,
+            )
+        }
+        viewModelScope.launch { loadGroupChat(id) }
+    }
+
+    fun backFromGroup() {
+        _ui.update { it.copy(screen = Screen.List, groupId = null, groupMessages = emptyList()) }
+        loadGroups()
+    }
+
+    private suspend fun loadGroupChat(id: Long) {
+        val d = try { repo.api.group(id) } catch (e: Exception) {
+            _ui.update { it.copy(loadingGroup = false, error = text(e)) }
+            return
+        }
+        repo.storeGroupKeys(id, d.optJSONArray("keys"))
+        ensureGroupKeys(d)
+        val arr = try { repo.api.groupMessages(id) } catch (e: Exception) { org.json.JSONArray() }
+        val list = ArrayList<GroupMsg>(arr.length())
+        for (i in 0 until arr.length()) {
+            val m = arr.optJSONObject(i) ?: continue
+            list.add(toGroupMsg(m, id))
+        }
+        list.sortBy { it.ts }
+        _ui.update {
+            it.copy(
+                groupMessages = list, loadingGroup = false,
+                groupName = d.optString("name").ifEmpty { it.groupName },
+                groupEpoch = d.optInt("epoch"),
+            )
+        }
+        runCatching { repo.api.markGroupRead(id) }
+        loadGroupsNow()
+    }
+
+    private fun toGroupMsg(m: JSONObject, gid: Long): GroupMsg {
+        val deleted = m.optBoolean("deleted")
+        val epoch = m.optInt("epoch")
+        val kind = m.optString("kind", "text")
+        val text = when {
+            deleted -> "اتمسحت"
+            kind != "text" -> "مرفق"
+            else -> repo.groupOpen(gid, epoch, m.optString("text")) ?: "الرسالة دي مش مفتوحة على الجهاز ده"
+        }
+        return GroupMsg(
+            id = m.optLong("id"),
+            cid = m.optString("cid").ifEmpty { null },
+            mine = m.optString("from") == repo.username,
+            from = m.optString("fromName").ifEmpty { m.optString("from") },
+            text = text,
+            ts = m.optLong("ts"),
+            epoch = epoch,
+            deleted = deleted,
+            reactions = if (deleted) emptyList() else parseReactions(m.optJSONArray("reactions")),
+        )
+    }
+
+    /**
+     * Keeps the group readable for everyone while the server stays key-blind: with no key for the current
+     * epoch this device makes one and wraps it for every member; when others are missing epochs it holds, it
+     * hands them over; when the room needs a new epoch after someone left, it rotates.
+     */
+    private suspend fun ensureGroupKeys(d: JSONObject) {
+        val id = d.optLong("id")
+        val epoch = d.optInt("epoch")
+        if (id == 0L || d.optBoolean("pending")) return
+        val members = d.optJSONArray("members")
+
+        suspend fun wrapAll(raw: ByteArray): JSONObject {
+            val keys = JSONObject()
+            for (i in 0 until (members?.length() ?: 0)) {
+                val m = members!!.optJSONObject(i) ?: continue
+                if (m.optBoolean("pending") || m.optJSONObject("publicKey") == null) continue
+                val u = m.optString("username")
+                if (u.isEmpty()) continue
+                runCatching { keys.put(u, repo.wrapGroupKeyFor(u, raw)) }
+            }
+            return keys
+        }
+
+        if (d.optBoolean("needsRotation") && repo.groupKey(id, epoch) != null) {
+            val raw = com.mora.wasla.crypto.WaslaCrypto.newGroupKey()
+            val keys = wrapAll(raw)
+            if (keys.length() == 0) return
+            runCatching {
+                val r = repo.api.rotateGroup(id, keys)
+                repo.putGroupRaw(id, r.optInt("epoch", epoch + 1), raw)
+            }
+            return
+        }
+
+        if (repo.groupKey(id, epoch) == null) {
+            val existing = d.optJSONArray("keys")
+            if (existing != null && existing.length() > 0) return   // another member's copy is on its way
+            val raw = com.mora.wasla.crypto.WaslaCrypto.newGroupKey()
+            val keys = wrapAll(raw)
+            if (keys.length() == 0) return
+            runCatching {
+                repo.api.putGroupKeys(id, epoch, keys)
+                repo.putGroupRaw(id, epoch, raw)
+            }
+            return
+        }
+
+        val missing = d.optJSONArray("missing") ?: return
+        for (i in 0 until missing.length()) {
+            val u = missing.optString(i)
+            if (u.isEmpty() || u == repo.username) continue
+            val keys = JSONObject()
+            for ((ep, raw) in repo.groupEpochs(id)) {
+                runCatching { keys.put(ep.toString(), repo.wrapGroupKeyFor(u, raw)) }
+            }
+            if (keys.length() == 0) continue
+            runCatching { repo.api.putGroupKeysFor(id, u, keys) }
+        }
+    }
+
+    fun sendGroup(text: String) {
+        val gid = _ui.value.groupId ?: return
+        val body = text.trim()
+        if (body.isEmpty()) return
+        val cid = "g" + System.currentTimeMillis()
+        _ui.update {
+            it.copy(
+                groupMessages = it.groupMessages + GroupMsg(
+                    0, cid, true, repo.displayName, body, System.currentTimeMillis(), it.groupEpoch, pending = true,
+                ),
+            )
+        }
+        viewModelScope.launch {
+            try {
+                var ep = _ui.value.groupEpoch
+                var sealed = repo.groupSeal(gid, ep, body)
+                if (sealed == null) {
+                    val d = runCatching { repo.api.group(gid) }.getOrNull()
+                    if (d != null) {
+                        repo.storeGroupKeys(gid, d.optJSONArray("keys"))
+                        ensureGroupKeys(d)
+                        ep = d.optInt("epoch")
+                        sealed = repo.groupSeal(gid, ep, body)
+                        _ui.update { it.copy(groupEpoch = ep) }
+                    }
+                }
+                if (sealed == null) { markGroupFailed(cid); return@launch }
+                try {
+                    repo.api.sendGroup(gid, sealed, ep, cid)
+                } catch (e: ApiException) {
+                    if (e.code != "stale_epoch") throw e
+                    val d = repo.api.group(gid)
+                    repo.storeGroupKeys(gid, d.optJSONArray("keys"))
+                    ensureGroupKeys(d)
+                    val ep2 = d.optInt("epoch")
+                    val s2 = repo.groupSeal(gid, ep2, body) ?: throw e
+                    repo.api.sendGroup(gid, s2, ep2, cid)
+                    _ui.update { it.copy(groupEpoch = ep2) }
+                }
+                _ui.update { s ->
+                    s.copy(groupMessages = s.groupMessages.map { if (it.cid == cid) it.copy(pending = false) else it })
+                }
+            } catch (e: Exception) {
+                markGroupFailed(cid)
+            }
+        }
+    }
+
+    private fun markGroupFailed(cid: String) {
+        _ui.update { s -> s.copy(groupMessages = s.groupMessages.map { if (it.cid == cid) it.copy(pending = false, failed = true) else it }) }
+    }
+
+    private fun replaceGroup(id: Long, f: (GroupMsg) -> GroupMsg) {
+        _ui.update { s -> s.copy(groupMessages = s.groupMessages.map { if (it.id == id) f(it) else it }) }
+    }
+
+    fun reactGroup(m: GroupMsg, emoji: String) {
+        val gid = _ui.value.groupId ?: return
+        if (m.id == 0L) return
+        viewModelScope.launch {
+            runCatching {
+                val r = repo.api.reactGroup(gid, m.id, emoji)
+                val rs = parseReactions(r.optJSONArray("reactions"))
+                replaceGroup(m.id) { it.copy(reactions = rs) }
+            }
+        }
+    }
+
+    fun deleteGroupForMe(m: GroupMsg) {
+        val gid = _ui.value.groupId ?: return
+        if (m.id == 0L) return
+        viewModelScope.launch {
+            runCatching { repo.api.hideGroupMessage(gid, m.id) }
+            _ui.update { s -> s.copy(groupMessages = s.groupMessages.filterNot { it.id == m.id }) }
+        }
+    }
+
+    fun deleteGroupForAll(m: GroupMsg) {
+        val gid = _ui.value.groupId ?: return
+        if (m.id == 0L) return
+        viewModelScope.launch {
+            runCatching { repo.api.deleteGroupMessage(gid, m.id) }
+            replaceGroup(m.id) { it.copy(deleted = true, text = "اتمسحت", reactions = emptyList()) }
+        }
+    }
+
     // ---------- message actions ----------
 
     fun openSheet(m: Msg) { _ui.update { it.copy(sheet = m) } }
@@ -483,6 +730,46 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             "timer" -> {
                 if (d.optString("with") == _ui.value.chat) _ui.update { it.copy(timer = d.optInt("seconds")) }
+            }
+            "group_message" -> {
+                val mm = d.optJSONObject("msg") ?: return
+                val gid = mm.optLong("groupId")
+                if (gid == _ui.value.groupId) {
+                    val msg = toGroupMsg(mm, gid)
+                    _ui.update { s ->
+                        if (s.groupMessages.any { it.id == msg.id && msg.id != 0L }) s
+                        else s.copy(groupMessages = s.groupMessages.filterNot { it.cid != null && it.cid == msg.cid } + msg)
+                    }
+                    runCatching { repo.api.markGroupRead(gid) }
+                }
+                loadGroupsNow()
+            }
+            "group_message_deleted" -> {
+                val gid = d.optLong("groupId")
+                if (gid == _ui.value.groupId) {
+                    val id = d.optLong("id")
+                    replaceGroup(id) { it.copy(deleted = true, text = "اتمسحت", reactions = emptyList()) }
+                }
+            }
+            "group_reaction" -> {
+                val gid = d.optLong("groupId")
+                if (gid == _ui.value.groupId) {
+                    val id = d.optLong("id")
+                    val rs = parseReactions(d.optJSONArray("reactions"))
+                    replaceGroup(id) { it.copy(reactions = rs) }
+                }
+            }
+            "group_event" -> {
+                val gid = d.optLong("groupId")
+                if (gid == _ui.value.groupId) {
+                    val det = runCatching { repo.api.group(gid) }.getOrNull()
+                    if (det != null) {
+                        repo.storeGroupKeys(gid, det.optJSONArray("keys"))
+                        ensureGroupKeys(det)
+                        _ui.update { it.copy(groupEpoch = det.optInt("epoch")) }
+                    }
+                }
+                loadGroupsNow()
             }
             "error" -> {
                 val cid = d.optString("cid")

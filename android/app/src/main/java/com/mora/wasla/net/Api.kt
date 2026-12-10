@@ -76,6 +76,47 @@ class Api(private val http: Transport) {
         return http.call("GET", q.toString())
     }
 
+    // ---------- groups ----------
+    // Groups are encrypted with one AES key per epoch; the server only ever stores wrapped copies.
+
+    suspend fun groups(): JSONArray = http.call("GET", "/api/groups").optJSONArray("groups") ?: JSONArray()
+
+    suspend fun group(id: Long): JSONObject = http.call("GET", "/api/groups/" + id)
+
+    suspend fun groupMessages(id: Long, before: Long? = null, limit: Int = 50): JSONArray {
+        val q = StringBuilder("/api/groups/").append(id).append("/messages?limit=").append(limit)
+        if (before != null && before > 0) q.append("&before=").append(before)
+        return http.call("GET", q.toString()).optJSONArray("messages") ?: JSONArray()
+    }
+
+    suspend fun sendGroup(id: Long, sealed: String, epoch: Int, cid: String): JSONObject =
+        http.call("POST", "/api/groups/" + id + "/messages", JSONObject()
+            .put("text", sealed)
+            .put("epoch", epoch)
+            .put("cid", cid)
+        )
+
+    suspend fun putGroupKeys(id: Long, epoch: Int, keys: JSONObject): JSONObject =
+        http.call("POST", "/api/groups/" + id + "/keys", JSONObject().put("epoch", epoch).put("keys", keys))
+
+    suspend fun putGroupKeysFor(id: Long, username: String, keys: JSONObject): JSONObject =
+        http.call("POST", "/api/groups/" + id + "/keys/" + java.net.URLEncoder.encode(username, "UTF-8"),
+            JSONObject().put("keys", keys))
+
+    suspend fun rotateGroup(id: Long, keys: JSONObject): JSONObject =
+        http.call("POST", "/api/groups/" + id + "/rotate", JSONObject().put("keys", keys))
+
+    suspend fun reactGroup(gid: Long, mid: Long, emoji: String): JSONObject =
+        http.call("POST", "/api/groups/" + gid + "/messages/" + mid + "/react", JSONObject().put("emoji", emoji))
+
+    suspend fun hideGroupMessage(gid: Long, mid: Long): JSONObject =
+        http.call("POST", "/api/groups/" + gid + "/messages/" + mid + "/hide")
+
+    suspend fun deleteGroupMessage(gid: Long, mid: Long): JSONObject =
+        http.call("DELETE", "/api/groups/" + gid + "/messages/" + mid)
+
+    suspend fun markGroupRead(gid: Long): JSONObject = http.call("POST", "/api/groups/" + gid + "/read")
+
     suspend fun registerPush(token: String, platform: String): JSONObject =
         http.call("POST", "/api/push/register", JSONObject()
             .put("token", token)
