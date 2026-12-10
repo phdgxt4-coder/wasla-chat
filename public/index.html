@@ -576,6 +576,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 <link rel="stylesheet" href="/palette.css">
 <link rel="stylesheet" href="/auth.css">
 <link rel="stylesheet" href="/chat.css">
+<link rel="stylesheet" href="/report.css">
 <link rel="stylesheet" href="/profile.css">
 <link rel="stylesheet" href="/games.css">
 <link rel="stylesheet" href="/explore.css">
@@ -680,8 +681,8 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
           <label for="aPass">كلمة السر</label>
           <div class="input"><input id="aPass" class="ltr" type="password" name="password" placeholder="••••••••" autocomplete="current-password" maxlength="64" required><button id="togglePass" class="pw-toggle" type="button" aria-label="إظهار كلمة المرور" aria-pressed="false">إظهار</button></div>
         </div>
-        <label id="rememberRow" class="remember-row" for="rememberMe"><input id="rememberMe" type="checkbox" checked><span>تذكرني على هذا الجهاز لمدة 30 يومًا</span></label>
-        <p id="rememberHint" class="hint-txt hidden">على جهاز مشترك أو عام، اترك هذا الخيار مغلقًا.</p>
+        <label id="rememberRow" class="remember-row" for="rememberMe"><input id="rememberMe" type="checkbox" checked><span>افتكرني على الجهاز ده ٣٠ يوم</span></label>
+        <p id="rememberHint" class="hint-txt hidden">لو الجهاز مشترك أو عام، سيب الاختيار ده مقفول.</p>
         <div id="aEmailField" class="field hidden">
           <label for="aEmail">الإيميل (اختياري)</label>
           <div class="input"><input id="aEmail" class="ltr" type="email" name="email" placeholder="name@example.com" autocomplete="email" maxlength="120"></div>
@@ -889,14 +890,14 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
         <div class="seg ex-filters" id="exFilters" role="tablist" aria-label="فلتر المنشورات">
           <button type="button" role="tab" data-efilter="all" class="on" aria-selected="true">مقترح ليك</button>
           <button type="button" role="tab" data-efilter="new" aria-selected="false">الأحدث</button>
-          <button type="button" role="tab" data-efilter="top" aria-selected="false">الأكثر تفاعلاً</button>
+          <button type="button" role="tab" data-efilter="top" aria-selected="false">الأكتر تفاعل</button>
           <button type="button" role="tab" data-efilter="images" aria-selected="false">الصور</button>
           <button type="button" role="tab" data-efilter="links" aria-selected="false">الروابط</button>
         </div>
         <div class="post-wrap">
           <div id="stories-slot" class="stories-shell" aria-label="القصص"></div>
           <div id="feed" class="feed"></div>
-          <p id="feedEmpty" class="muted hidden">لسه مفيش منشورات. كن أول واحد.</p>
+          <p id="feedEmpty" class="muted hidden">لسه مفيش منشورات. خليك أول واحد ينشر.</p>
           <button id="feedMore" class="mini hidden" type="button">منشورات أكتر</button>
           <p id="feedEnd" class="feed-end hidden" role="status">وصلت لآخر المنشورات هنا.</p>
         </div>

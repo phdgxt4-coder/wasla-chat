@@ -369,6 +369,9 @@ function openDatabase(file) {
   // Moderation: reports get a handled flag for the owner dashboard.
   const repHave = new Set(all0(db, 'PRAGMA table_info(reports)').map(r => r.name));
   if (!repHave.has('handled')) db.exec('ALTER TABLE reports ADD COLUMN handled INTEGER NOT NULL DEFAULT 0');
+  // بلاغ على منشور أو تعليق: أعمدة إضافية بس (الصفوف القديمة بتفضل بلاغات على حسابات).
+  if (!repHave.has('post_id')) db.exec('ALTER TABLE reports ADD COLUMN post_id INTEGER');
+  if (!repHave.has('comment_id')) db.exec('ALTER TABLE reports ADD COLUMN comment_id INTEGER');
   db.exec(`
     CREATE TABLE IF NOT EXISTS story_views (
       story_id INTEGER NOT NULL REFERENCES stories(id) ON DELETE CASCADE,

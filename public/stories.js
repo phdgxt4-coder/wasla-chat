@@ -418,7 +418,7 @@
       var draw = function () {
         var q = $('wsQ').value.trim();
         var found = tracks.filter(function (t) { var z = (t.name + ' ' + (t.artist || '') + ' ' + (t.lyrics || '')).toLocaleLowerCase(); return !q || z.indexOf(q.toLocaleLowerCase()) >= 0; });
-        $('wsTL').innerHTML = found.map(function (t, i) { var hit = q ? ' • تطابق في الكلمات' : ''; return item('wsT' + i, '🎶', esc(t.name), esc((t.artist || 'وصلة') + hit)); }).join('') || '<div class="ws-it"><small>لا توجد أغنية مطابقة في مكتبة وصلة.</small></div>';
+        $('wsTL').innerHTML = found.map(function (t, i) { var hit = q ? ' • تطابق في الكلمات' : ''; return item('wsT' + i, '🎶', esc(t.name), esc((t.artist || 'وصلة') + hit)); }).join('') || '<div class="ws-it"><small>مفيش أغنية بالاسم ده في مكتبة وصلة.</small></div>';
         found.forEach(function (t, i) {
           $('wsT' + i).onclick = function () { tr = { id: t.id, name: t.name, url: t.url, lyrics: t.lyrics, start: 0, len: 30 }; closeSh(); paintE(); pickClip(); };
         });
@@ -451,20 +451,20 @@
       function seek(d) { var v = Math.max(0, Math.min(Number(r.max) || 0, (Number(r.value) || 0) + d)); r.value = v; lab(); a.currentTime = v; if (a.paused) pstart(); }
       $('wsCB').onclick = function () { seek(-10); }; $('wsCF').onclick = function () { seek(10); };
       $('wsCP').onclick = function () { a.currentTime = Number(r.value) || 0; pstart(); };
-      $('wsCOk').onclick = function () { tr.start = Number(r.value) || 0; tr.len = Number(l.value) || 30; stop(); closeSh(); paintE(); toast('تم اختيار المقطع'); };
+      $('wsCOk').onclick = function () { tr.start = Number(r.value) || 0; tr.len = Number(l.value) || 30; stop(); closeSh(); paintE(); toast('المقطع اتختار'); };
     });
     $('wsSHD').addEventListener('click', stop, { once: true });
   }
   function publishMusic() {
-    sheet('<h3>نشر أغنية في مكتبة وصلة</h3><input id="wsMTi" placeholder="اسم الأغنية" maxlength="120"><input id="wsMA" placeholder="الفنان" maxlength="120"><textarea id="wsML" placeholder="الصق كلمات الأغنية هنا — يمكن البحث بها لاحقًا" maxlength="10000" style="width:100%;min-height:130px;border-radius:14px;padding:12px;color:#fff;background:#ffffff14;border:1px solid #ffffff2e;outline:0"></textarea><button class="ws-it" id="wsPickFile">🎧 اختر ملف الأغنية من جهازك</button><small id="wsFileName">لم يتم اختيار ملف</small><button class="ws-send" id="wsPublishNow" style="width:100%;margin-top:12px;border-radius:18px">نشر في المكتبة</button>', function () {
+    sheet('<h3>نشر أغنية في مكتبة وصلة</h3><input id="wsMTi" placeholder="اسم الأغنية" maxlength="120"><input id="wsMA" placeholder="الفنان" maxlength="120"><textarea id="wsML" placeholder="الصق كلمات الأغنية هنا — يمكن البحث بها لاحقًا" maxlength="10000" style="width:100%;min-height:130px;border-radius:14px;padding:12px;color:#fff;background:#ffffff14;border:1px solid #ffffff2e;outline:0"></textarea><button class="ws-it" id="wsPickFile">🎧 اختر ملف الأغنية من جهازك</button><small id="wsFileName">لسه مختارتش ملف</small><button class="ws-send" id="wsPublishNow" style="width:100%;margin-top:12px;border-radius:18px">نشر في المكتبة</button>', function () {
       var file = null;
       $('wsPickFile').onclick = function () { $('wsMF').click(); };
-      $('wsMF').onchange = function (e) { file = e.target.files[0] || null; $('wsFileName').textContent = file ? file.name : 'لم يتم اختيار ملف'; };
+      $('wsMF').onchange = function (e) { file = e.target.files[0] || null; $('wsFileName').textContent = file ? file.name : 'لسه مختارتش ملف'; };
       $('wsPublishNow').onclick = function () {
         if (!file || !$('wsMTi').value.trim()) return toast('اكتب اسم الأغنية واختر الملف');
         if (file.size > 20 * 1024 * 1024) return toast('حجم الأغنية أكبر من 20 ميجا');
         var rd = new FileReader(); rd.onload = async function () {
-          try { await api('/music', { method: 'POST', body: JSON.stringify({ title: $('wsMTi').value.trim(), artist: $('wsMA').value.trim(), lyrics: $('wsML').value, audio: rd.result }) }); closeSh(); toast('تم نشر الأغنية في مكتبة وصلة'); }
+          try { await api('/music', { method: 'POST', body: JSON.stringify({ title: $('wsMTi').value.trim(), artist: $('wsMA').value.trim(), lyrics: $('wsML').value, audio: rd.result }) }); closeSh(); toast('الأغنية اتنشرت في مكتبة وصلة'); }
           catch (e) { toast(e.status === 403 ? 'النشر متاح لمدير مكتبة وصلة فقط' : 'تعذر نشر الأغنية'); }
         }; rd.readAsDataURL(file);
       };

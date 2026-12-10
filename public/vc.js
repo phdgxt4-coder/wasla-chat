@@ -295,7 +295,7 @@
       return;
     }
     if (m.type === 'vc_react') { floatEmoji(m.emoji); return; }
-    if (m.type === 'vc_reported') { toast(m.ok ? 'تم البلاغ، شكرًا' : 'البلاغ مش اتبعت، جرّب تاني'); return; }
+    if (m.type === 'vc_reported') { toast(m.ok ? 'البلاغ وصل، شكرًا' : 'البلاغ مش اتبعت، جرّب تاني'); return; }
     if (m.type === 'vc_blocked') { closeSheets(); endCall('blocked'); toast('اتحظر. مش هتتقابلوا تاني'); return; }
     if (m.type === 'vc_error') {
       var map = { no_room: 'الكود ده مش موجود', room_full: 'الغرفة فيها اتنين خلاص', own_room: 'ده كود غرفتك انت', blocked: 'مش متاح', busy: 'السيرفر مشغول، جرّب تاني' };

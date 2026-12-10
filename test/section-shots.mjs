@@ -270,6 +270,11 @@ async function main() {
       await ta.evaluate("(async()=>{const c=document.querySelector('#exFeed .post, .post');if(!c)return false;const b=c.querySelector('.act.cmt');b.click();await new Promise(r=>setTimeout(r,900));const i=c.querySelector('.cmt-in input');if(i&&!c.querySelector('.cmt-row')){i.value='مبروك يا كريم، ربنا يوفقك';c.querySelector('.cmt-send').click();await new Promise(r=>setTimeout(r,1200));}c.scrollIntoView({block:'start'});return true})()");
       await sleep(900);
       await ta.shot('comments-' + th + '-' + w);
+      // لوح البلاغ على منشور كريم: سبب متختار
+      await ta.evaluate("(()=>{const c=document.querySelector('#exFeed .post, .post');const b=c&&c.querySelector('.act.rep');if(!b)return false;b.click();setTimeout(()=>{const k=document.querySelector('.rep-chip[data-k=abuse]');if(k)k.click();},300);return true})()");
+      await sleep(900);
+      await ta.shot('report-' + th + '-' + w);
+      await ta.evaluate("(()=>{const x=document.querySelector('.rep-cancel');if(x)x.click();return true})()");
     }
   }
   // القصص، قايمة المتابعة، النشر، والمحفوظات

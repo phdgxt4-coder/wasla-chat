@@ -197,6 +197,46 @@ function mount(app, { db, requireUser, sockets, log, sessionHashOf }) {
     }
   }
 
+  // مكالمة لمتصفح مقفول: إشعار «بيتصل بيك» بيفتح شيت الرنين (مش قبول أوتوماتيك)،
+  // ولما الرنة تخلص من غير رد بيتبدل بنفس الـtag لـ«مكالمة فائتة». مفيش أي محتوى غير اسم المتصل.
+  const hasWebSubs = (userId) => !!(enabled && userId) && db.get('SELECT COUNT(*) AS n FROM push_subs WHERE user_id = ?', userId).n > 0;
+  function webSend(userId, payload, ttl) {
+    if (!enabled || !userId) return;
+    const subs = db.all('SELECT id, endpoint, p256dh, auth FROM push_subs WHERE user_id = ?', userId);
+    const body = JSON.stringify(payload);
+    for (const s of subs) {
+      Promise.resolve()
+        .then(() => webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, body, { TTL: ttl, urgency: 'high' }))
+        .then(() => db.run('UPDATE push_subs SET last_used_at = ? WHERE id = ?', Date.now(), s.id))
+        .catch((err) => {
+          const code = (err && (err.statusCode || err.status)) || 0;
+          if (code === 404 || code === 410) db.run('DELETE FROM push_subs WHERE id = ?', s.id);
+          else if (log) log('push call failed ' + code);
+        });
+    }
+  }
+  function webCall(userId, call) {
+    const u = String((call && call.from && call.from.username) || '').replace(/^@/, '');
+    const name = String((call && call.from && call.from.name) || ('@' + u));
+    const audio = call && call.kind === 'audio';
+    webSend(userId, {
+      title: name,
+      body: audio ? 'بيتصل بيك… مكالمة صوتية' : 'بيتصل بيك… مكالمة فيديو',
+      url: '/?tab=chat&u=' + encodeURIComponent(u) + '&ring=' + encodeURIComponent(String(call.id)) + '&video=' + (audio ? '0' : '1'),
+      tag: 'call:' + call.id,
+      call: true,
+    }, 45);
+  }
+  function webCallMissed(userId, call) {
+    const u = String((call && call.from && call.from.username) || '').replace(/^@/, '');
+    webSend(userId, {
+      title: String((call && call.from && call.from.name) || ('@' + u)),
+      body: 'مكالمة فائتة',
+      url: '/?tab=chat&u=' + encodeURIComponent(u),
+      tag: 'call:' + call.id,
+    }, 86400);
+  }
+
   // رسالة جروب: كل عضو مش متصل بالسوكيت بياخد FCM (data بس). مفيش Web Push للجروبات.
   function afterGroupMessage(groupId, info) {
     if (!fcmOn || !groupId) return;
@@ -218,7 +258,7 @@ function mount(app, { db, requireUser, sockets, log, sessionHashOf }) {
     }
   }
 
-  return { enabled, releaseSession, afterMessage, afterGroupMessage, dropToken, hasTokens, sendCallData, sendToDevices, fcmOn, fcmSource: fcm.source(), lastFcm: fcm.lastSend };
+  return { enabled, releaseSession, afterMessage, afterGroupMessage, dropToken, hasTokens, hasWebSubs, webCall, webCallMissed, sendCallData, sendToDevices, fcmOn, fcmSource: fcm.source(), lastFcm: fcm.lastSend };
 }
 
 module.exports = { mount };

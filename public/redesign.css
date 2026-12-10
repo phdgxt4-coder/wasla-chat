@@ -1379,3 +1379,14 @@ html[data-theme="rose"] body .composer { background: var(--card) !important; }
 .reels .tabbar .plus-btn { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px; width: 100%; height: 56px; min-height: 56px; align-self: auto; transform: none; border-radius: 15px; background: transparent !important; color: var(--w-muted, #5b6b62) !important; box-shadow: none !important; }
 .reels .tabbar .plus-btn svg { flex: 0 0 32px; width: 32px; height: 32px; padding: 7px; border-radius: 50%; background: var(--w-acc, #27bba9); color: var(--w-acc-ink, #06201c); stroke-width: 2.2; }
 .reels .tabbar .plus-btn:active { transform: scale(.97); }
+
+/* أهداف اللمس: كل حاجة بتتداس عليها 44px على الأقل (فحص screens-audit بـAUDIT_SMALL=1 على 320–1920). */
+html[data-theme] body #rememberRow { min-height: 44px; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+html[data-theme] body #rememberMe { width: 22px; height: 22px; flex: 0 0 22px; margin: 0; }
+html[data-theme] body .ul-teal { display: inline-flex; align-items: center; min-height: 44px; }
+html[data-theme] body p .ul-teal { display: inline; padding: 12px 0; }
+html[data-theme] body #mailNudgeGo, html[data-theme] body #mailNudgeOff { min-height: 44px !important; }
+html[data-theme] body #mailNudgeOff { min-width: 64px; }
+/* فلاتر الاستكشاف اتظبطت في explore.css (44px). */
+html[data-theme] body #reelsClose { width: 44px !important; height: 44px !important; }
+html[data-theme] body #paneChat .chat-filters button { min-height: 44px !important; }

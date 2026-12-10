@@ -46,7 +46,7 @@ html[data-theme] body #paneExplore .seg.feed-tabs {
   background: transparent !important; border: 0 !important; border-bottom: 1px solid var(--w-line) !important; border-radius: 0 !important; box-shadow: none !important;
 }
 html[data-theme] body #paneExplore .seg.feed-tabs button {
-  flex: none !important; width: auto !important; min-width: 0 !important; position: relative; min-height: 46px !important; padding: 0 2px !important; border-radius: 0 !important;
+  flex: none !important; width: auto !important; min-width: 44px !important; position: relative; min-height: 46px !important; padding: 0 2px !important; border-radius: 0 !important;
   background: transparent !important; border: 0 !important; box-shadow: none !important;
   color: var(--w-muted) !important; font-size: 17px !important; font-weight: 800 !important;
 }
@@ -58,7 +58,7 @@ html[data-theme] body #paneExplore .seg.feed-tabs button.on::after {
 /* الفلاتر */
 html[data-theme] body #paneExplore .seg.ex-filters { gap: 8px !important; padding: 10px 2px !important; margin: 0 !important; background: transparent !important; border: 0 !important; box-shadow: none !important; }
 html[data-theme] body #paneExplore .seg.ex-filters button {
-  min-height: 40px !important; padding: 0 14px !important; border-radius: 999px !important; font-size: 14px !important; font-weight: 700 !important;
+  min-height: 44px !important; padding: 0 14px !important; border-radius: 999px !important; font-size: 14px !important; font-weight: 700 !important;
   background: transparent !important; color: var(--w-ink) !important; border: 1px solid var(--w-line) !important; box-shadow: none !important;
 }
 html[data-theme] body #paneExplore .seg.ex-filters button.on { background: var(--w-ink) !important; color: var(--w-bg) !important; border-color: var(--w-ink) !important; }

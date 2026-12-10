@@ -744,6 +744,14 @@ function enterApp() {
     const sh = $('#callSheet');
     if (sh) sh.classList.add('hidden');
   }
+  // إشعار مكالمة من المتصفح (?ring=<id>): بنعرض شيت الرنين والقرار للمستخدم، مش قبول أوتوماتيك.
+  const wantRing = !wantCall && q.get('ring');
+  if (wantRing && wantPeer) {
+    const k = q.get('video') === '0' ? 'audio' : 'video';
+    S.call = { id: String(wantRing).slice(0, 40), peer: wantPeer, dir: 'in', kind: k };
+    showCallSheet({ peer: wantPeer, state: k === 'audio' ? 'مكالمة صوتية واردة' : 'مكالمة فيديو واردة', ring: true, incoming: true, kind: k });
+    ringStart('in');
+  }
   if (q.get('publish')) {
     const ptype = q.get('type');
     try { history.replaceState(null, '', '/'); } catch (e) { /* keep the url */ }
@@ -1670,30 +1678,47 @@ function callAvatar(username) {
     if (a && S.call && S.call.peer === username) box.replaceChildren(el('img', { src: a, alt: '' }));
   }).catch(() => {});
 }
-// رنة بسيطة من غير ملفات صوت: نغمة قصيرة كل ثانية ونص
-function ringStart() {
+// أصوات المكالمة من غير ملفات صوت (Web Audio):
+// - طالع: نغمة الانتظار المصرية 425Hz، ثانية شغالة و٤ ساكتة.
+// - داخل: رنة بنغمتين بتتكرر كل ثانيتين + اهتزاز على الأجهزة اللي بتدعمه.
+// - مشغول/اترفض: 425Hz نص ثانية ونص ثانية سكوت ٤ مرات.
+function ringAC() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  ringCtx = ringCtx || new AC();
+  if (ringCtx.state === 'suspended') { try { ringCtx.resume(); } catch (e) { /* محتاج لمسة */ } }
+  return ringCtx;
+}
+function tone(freq, start, dur, vol) {
+  try {
+    const ac = ringCtx, o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sine'; o.frequency.value = freq;
+    o.connect(g); g.connect(ac.destination);
+    const t = ac.currentTime + start;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.03);
+    g.gain.setValueAtTime(vol, t + Math.max(0.04, dur - 0.05));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.start(t); o.stop(t + dur + 0.02);
+  } catch (e) { /* الصوت اتقفل */ }
+}
+function ringStart(dir) {
   ringStop();
   try {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    ringCtx = ringCtx || new AC();
-    const beep = () => {
-      try {
-        const o = ringCtx.createOscillator(), g = ringCtx.createGain();
-        o.type = 'sine'; o.frequency.value = 640;
-        o.connect(g); g.connect(ringCtx.destination);
-        const t = ringCtx.currentTime;
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.exponentialRampToValueAtTime(0.08, t + 0.05);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
-        o.start(t); o.stop(t + 0.75);
-      } catch (e) { /* الصوت اتقفل */ }
-    };
-    beep();
-    ringTimer = setInterval(beep, 1500);
+    if (!ringAC()) return;
+    const incoming = dir === 'in';
+    const cycle = incoming
+      ? () => { tone(784, 0, 0.35, 0.12); tone(659, 0.4, 0.35, 0.12); try { if (navigator.vibrate) navigator.vibrate([400, 200, 400]); } catch (e) {} }
+      : () => tone(425, 0, 1, 0.07);
+    cycle();
+    ringTimer = setInterval(cycle, incoming ? 2000 : 5000);
   } catch (e) { /* الصوت مش متاح */ }
 }
-function ringStop() { clearInterval(ringTimer); ringTimer = null; }
+function busyTone() {
+  ringStop();
+  try { if (!ringAC()) return; for (let i = 0; i < 4; i++) tone(425, i, 0.5, 0.07); } catch (e) {}
+}
+function ringStop() { clearInterval(ringTimer); ringTimer = null; try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {} }
 function showCallSheet(o) {
   const sh = $('#callSheet');
   if (!sh) return;
@@ -1729,7 +1754,7 @@ function callStart(kind) {
   window.__waslaCall = S.call;
   wsSend({ type: 'call_invite', to: peer, kind: k });
   showCallSheet({ peer, state: k === 'audio' ? 'مكالمة صوتية… بنجرّس' : 'مكالمة فيديو… بنجرّس', ring: true, incoming: false, kind: k });
-  ringStart();
+  ringStart('out');
 }
 // زرار الكاميرا بيسأل الأول: صوتية ولا فيديو
 function callPickOpen() {
@@ -1765,7 +1790,7 @@ function onCallEvent(d) {
       S.call = { id: d.callId, peer: d.username, dir: 'out', kind: k };
       window.__waslaCall = S.call;
       showCallSheet({ peer: d.username, state: k === 'audio' ? 'مكالمة صوتية… بنجرّس' : 'مكالمة فيديو… بنجرّس', ring: true, incoming: false, kind: k });
-      ringStart();
+      if (!ringTimer) ringStart('out');
       return true;
     }
     case 'call_incoming': {
@@ -1774,7 +1799,7 @@ function onCallEvent(d) {
       const k = d.kind === 'audio' ? 'audio' : 'video';
       S.call = { id: d.callId, peer: d.username, dir: 'in', kind: k };
       showCallSheet({ peer: d.username, state: k === 'audio' ? 'مكالمة صوتية واردة' : 'مكالمة فيديو واردة', ring: true, incoming: true, kind: k });
-      ringStart();
+      ringStart('in');
       return true;
     }
     case 'call_active': {
@@ -1790,13 +1815,15 @@ function onCallEvent(d) {
     case 'call_declined': {
       const p = S.call && S.call.peer;
       callHide();
-      callNote(p, 'مش بيرد');
+      busyTone();
+      callNote(p, 'رفض المكالمة');
       return true;
     }
     case 'call_missed': {
-      const p = S.call && S.call.peer;
+      const p = S.call && S.call.peer, inbound = !!(S.call && S.call.dir === 'in');
       callHide();
-      callNote(p, 'لم يرد');
+      callNote(p, inbound ? 'مكالمة فائتة' : 'مردّش');
+      if (inbound && p) toast('فاتتك مكالمة من ' + atUser(p));
       return true;
     }
     case 'call_cancelled': {
@@ -1810,6 +1837,7 @@ function onCallEvent(d) {
       return true;
     case 'call_error':
       callHide();
+      if (d.code === 'busy') busyTone();
       toast(CALL_ERRORS[d.code] || 'المكالمة مش متاحة');
       return true;
     default:
@@ -2310,7 +2338,7 @@ function buildPost(p) {
   card.append(el('div', { class: 'actions' }, [
     el('button', { class: 'act like-post', type: 'button', onclick: () => togglePostLike(card) }, [el('span', { text: '♥ ' }), el('span', { class: 'n', text: fmtCount(p.likes) })]),
     el('button', { class: 'act cmt', type: 'button', onclick: () => toggleComments(card) }, [el('span', { text: 'تعليق ' }), el('span', { class: 'n', text: fmtCount(p.comments) })]),
-    ...(p.mine ? [el('button', { class: 'act del', type: 'button', text: 'امسح', onclick: () => deletePost(card) })] : []),
+    ...(p.mine ? [el('button', { class: 'act del', type: 'button', text: 'امسح', onclick: () => deletePost(card) })] : [el('button', { class: 'act rep', type: 'button', text: 'بلّغ', 'aria-label': 'بلّغ عن المنشور', onclick: () => reportPost(card) })]),
   ]));
   card.append(el('div', { class: 'comments hidden' }));
   return card;
@@ -2387,7 +2415,7 @@ function renderFeed() {
   $('#feedEmpty').classList.toggle('hidden', view.length > 0 || (S.feedBusy && !S.feedLoaded));
   $('#feedEmpty').textContent = S.feed.length && !view.length
     ? 'مفيش منشورات بالفلتر ده.'
-    : (S.feedScope === 'following' ? 'لسه مفيش منشورات من الناس اللي بتتابعهم.' : 'لسه مفيش منشورات. كن أول واحد.');
+    : (S.feedScope === 'following' ? 'لسه مفيش منشورات من الناس اللي بتتابعهم.' : 'لسه مفيش منشورات. خليك أول واحد ينشر.');
 }
 async function loadFeed(first) {
   if (S.feedBusy && !first) return;
@@ -2506,7 +2534,7 @@ async function drawComments(card) {
           await drawComments(card);
         } catch (e) { toast(errText(e)); }
       } }, [el('span', { text: '♥ ' }), el('span', { text: fmtCount(c.likes) })]),
-      ...(c.mine ? [delComment(c)] : [])]),
+      ...(c.mine ? [delComment(c)] : [el('button', { class: 'linkish rep-c', type: 'button', text: 'بلّغ', 'aria-label': 'بلّغ عن التعليق', onclick: () => reportComment(c.id) })])]),
     ]),
   ]));
   box.replaceChildren(el('div', { class: 'cmt-list' }, items.length ? items : [el('p', { class: 'muted cmt-none', text: 'مفيش تعليقات لسه. ابدأ إنت.' })]), el('div', { class: 'cmt-in' }, [input, send]));
@@ -2993,13 +3021,59 @@ async function blockToggle() {
     openProfile(u);
   } catch (e) { toast(errText(e)); }
 }
-async function reportUser() {
-  const u = S.profileUser;
-  const reason = (prompt('اكتب سبب البلاغ عن @' + u) || '').trim();
-  if (!reason) return;
-  try { await api('POST', '/api/report/' + encodeURIComponent(u), { reason }); toast('البلاغ اتسجل'); }
+// لوح البلاغ: أسباب جاهزة + ملاحظة اختيارية، بدل prompt بتاع المتصفح. نفس اللوح للحساب والمنشور والتعليق.
+const REPORT_REASONS = [['spam', 'سبام أو إعلانات'], ['abuse', 'كلام مسيء أو كراهية'], ['harass', 'تحرش أو تنمّر'], ['nudity', 'محتوى خادش'], ['fake', 'انتحال شخصية'], ['other', 'حاجة تانية']];
+function reportReasonText(r) {
+  const s = String(r || ''), m = s.match(/^([a-z]+)(?::\s*([\s\S]*))?$/);
+  const hit = m && REPORT_REASONS.find(x => x[0] === m[1]);
+  return hit ? hit[1] + (m[2] ? ' — ' + m[2] : '') : s;
+}
+function askReport(title) {
+  return new Promise(resolve => {
+    const prev = document.activeElement;
+    let code = '';
+    const note = el('textarea', { class: 'rep-note', rows: '2', maxlength: '300', placeholder: 'تفاصيل زيادة (اختياري)', 'aria-label': 'تفاصيل البلاغ' });
+    const send = el('button', { type: 'button', class: 'rep-send', text: 'ابعت البلاغ', disabled: '' });
+    const cancel = el('button', { type: 'button', class: 'rep-cancel', text: 'إلغاء' });
+    const chips = REPORT_REASONS.map(([k, label]) => el('button', { type: 'button', class: 'rep-chip', 'aria-pressed': 'false', 'data-k': k, text: label, onclick: e => {
+      code = k;
+      chips.forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget)));
+      send.disabled = false;
+    } }));
+    const card = el('div', { class: 'rep-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, [
+      el('div', { class: 'rep-grab', 'aria-hidden': 'true' }),
+      el('h3', { class: 'rep-title', text: title }),
+      el('p', { class: 'rep-sub', text: 'البلاغ بيوصل لإدارة وصلة بس، وصاحب المحتوى مش هيعرف مين بلّغ.' }),
+      el('div', { class: 'rep-chips' }, chips), note,
+      el('div', { class: 'rep-row' }, [send, cancel]),
+    ]);
+    const wrap = el('div', { class: 'rep-sheet' }, [card]);
+    const done = v => { wrap.remove(); document.removeEventListener('keydown', onKey, true); if (prev && prev.isConnected) prev.focus(); resolve(v); };
+    const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); done(null); } };
+    document.addEventListener('keydown', onKey, true);
+    wrap.addEventListener('click', e => { if (e.target === wrap) done(null); });
+    cancel.onclick = () => done(null);
+    send.onclick = () => { if (code) done({ code, reason: note.value.trim().slice(0, 300) }); };
+    document.body.append(wrap);
+    chips[0].focus({ preventScroll: true });
+  });
+}
+async function sendReport(path, title) {
+  const r = await askReport(title);
+  if (!r) return;
+  try { await api('POST', path, r); toast('البلاغ وصل، شكرًا'); }
   catch (e) { toast(errText(e)); }
 }
+async function reportUser() {
+  const u = S.profileUser;
+  if (!u) return;
+  const r = await askReport('بلّغ عن ' + atUser(u));
+  if (!r) return;
+  try { await api('POST', '/api/report/' + encodeURIComponent(u), { reason: r.code + (r.reason ? ': ' + r.reason : '') }); toast('البلاغ وصل، شكرًا'); }
+  catch (e) { toast(errText(e)); }
+}
+const reportPost = card => card && card._p && sendReport('/api/posts/' + encodeURIComponent(card._p.id) + '/report', 'بلّغ عن المنشور ده');
+const reportComment = id => sendReport('/api/comments/' + encodeURIComponent(id) + '/report', 'بلّغ عن التعليق ده');
 
 // Crop step for profile photos: the user drags and zooms inside a circle (picture) or a banner frame (cover),
 // and only that part is uploaded, resized, as a JPEG. Any shape or size of source picture works.
@@ -3737,16 +3811,19 @@ async function loadAdminReports() {
     const r = await api('GET', '/api/admin/reports');
     row.hidden = false;
     const items = r.reports || [];
-    const rows = items.map(q => el('div', { class: 'fr-row' }, [
-      el('div', { class: 'fr-name', text: atUser(q.target) + ' (بلاغ من ' + atUser(q.reporter) + ')' + (q.handled ? ' ✅' : '') }),
-      q.reason ? el('p', { class: 'muted', text: q.reason, style: 'margin:0' }) : null,
-      q.handled ? null : el('button', { type: 'button', class: 'mini', text: 'اتم البلاغ', onclick: () => handleReport(q.id) }),
+    const KIND = { user: 'حساب', post: 'منشور', comment: 'تعليق' };
+    const rows = items.map(q => el('div', { class: 'fr-row rep-row' }, [
+      el('div', { class: 'fr-name', text: (KIND[q.kind] || 'حساب') + ' · ' + atUser(q.target) + ' (بلاغ من ' + atUser(q.reporter) + ')' + (q.handled ? ' · اتقفل' : '') }),
+      q.reason ? el('p', { class: 'muted', text: reportReasonText(q.reason), style: 'margin:0' }) : null,
+      q.snippet ? el('p', { class: 'rep-snip', text: '«' + q.snippet + '»' }) : (q.gone ? el('p', { class: 'muted', text: 'المحتوى اتمسح', style: 'margin:0' }) : null),
+      q.postId && !q.gone ? el('a', { class: 'mini ghost', href: '/p/' + encodeURIComponent(q.postId), target: '_blank', rel: 'noopener', text: 'افتح المنشور' }) : null,
+      q.handled ? null : el('button', { type: 'button', class: 'mini', text: 'خلّصته', onclick: () => handleReport(q.id) }),
     ].filter(Boolean)));
     box.replaceChildren(...(rows.length ? rows : [el('p', { class: 'muted', text: 'مفيش بلاغات لحد دلوقتي', style: 'margin:0' })]));
   } catch (e) { row.hidden = true; }
 }
 async function handleReport(id) {
-  try { await api('POST', '/api/admin/reports/' + encodeURIComponent(id) + '/handle'); toast('اتم البلاغ'); }
+  try { await api('POST', '/api/admin/reports/' + encodeURIComponent(id) + '/handle'); toast('البلاغ اتقفل'); }
   catch (e) { toast(errText(e)); }
   loadAdminReports();
 }

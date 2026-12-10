@@ -32,7 +32,7 @@
       code.textContent = hash;
       info.append(code);
     } else {
-      info.append(document.createElement('br'), document.createTextNode('بصمة SHA-256 غير متاحة لهذا الإصدار.'));
+      info.append(document.createElement('br'), document.createTextNode('بصمة SHA-256 مش متاحة للإصدار ده.'));
     }
   } catch (_) {
     info.textContent = 'تعذر تحميل معلومات الإصدار وبصمته الآن.';

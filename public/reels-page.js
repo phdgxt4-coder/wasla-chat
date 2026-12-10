@@ -249,7 +249,7 @@ async function like(r,s){
 async function save(r,s){
   var d=await api('/api/posts/'+s.id+'/save',{method:'POST'});
   var a=r.querySelector('[data-a="save"]');
-  a.classList.toggle("on",!!d.saved);toast(d.saved?"تم الحفظ":"تم إلغاء الحفظ");
+  a.classList.toggle("on",!!d.saved);toast(d.saved?"اتحفظ":"اتشال من المحفوظات");
 }
 // بنرسم حالة المتابعة على طول (زي اللايك) وبعدين بنأكد من السيرفر، ولو فشل بنرجّعها.
 function paintFollow(r,on,requested){
@@ -280,7 +280,7 @@ function openCm(s,r){
   api('/api/posts/'+s.id+'/comments').then(function(d){
     l.innerHTML="";
     var list=d.comments||[];
-    if(!list.length)l.innerHTML='<div class="c"><div><span>مفيش تعليقات لسه، كن أول واحد.</span></div></div>';
+    if(!list.length)l.innerHTML='<div class="c"><div><span>مفيش تعليقات لسه، خليك أول واحد يعلّق.</span></div></div>';
     list.forEach(function(c){addC(l,(c.author&&(c.author.name||c.author.username))||"",c.body||"")});
     $("#sheet").dataset.pid=s.id;$("#sheet").dataset.ri=r.dataset.i;
   }).catch(function(){l.innerHTML='<div class="c"><div><span>التعليقات مش متاحة دلوقتي.</span></div></div>'});
@@ -298,7 +298,7 @@ function openShare(s,r){
   var l=$("#list");l.innerHTML="";
   var link=location.origin+"/?post="+s.id;
   [["إرسال في الشات",function(){if(EMBED){try{window.parent.postMessage({wasla:"share",id:s.id},location.origin)}catch(e){}closeCm()}else{location.href="/?shareReel="+s.id}}],
-   ["نسخ الرابط",function(){navigator.clipboard.writeText(link).then(function(){toast("تم نسخ الرابط")},function(){toast("تعذّر نسخ الرابط")})}],
+   ["نسخ الرابط",function(){navigator.clipboard.writeText(link).then(function(){toast("اللينك اتنسخ")},function(){toast("تعذّر نسخ الرابط")})}],
    ["بلّغ عن الريل",function(){api('/api/report/'+encodeURIComponent(s.author.username),{method:'POST',body:{reason:'video'}}).then(function(){closeCm();toast("وصلنا بلاغك")},function(){toast("مش متاح دلوقتي")})}],
    ["احظر @"+s.author.username,function(){api('/api/block/'+encodeURIComponent(s.author.username),{method:'POST'}).then(function(){closeCm();toast("اتحظر");setTimeout(function(){load(tab)},400)},function(){toast("مش متاح دلوقتي")})}]
   ].forEach(function(o){var b=document.createElement("button");b.className="opt";b.textContent=o[0];b.onclick=o[1];l.appendChild(b)});

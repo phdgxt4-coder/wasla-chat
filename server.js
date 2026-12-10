@@ -2789,14 +2789,57 @@ app.post('/api/report/:username', requireUser, (req, res) => {
   res.status(201).json({ ok: true });
 });
 
+// بلاغ على منشور أو تعليق: نفس حدود بلاغ الحساب، ولازم المبلّغ يكون شايف المنشور أصلاً
+// (منشور خاص أو محظور بيرجع 404 زي ما هو مش موجود). صاحب المحتوى مايقدرش يبلّغ على نفسه.
+const REPORT_REASONS = new Set(['spam', 'abuse', 'harass', 'fake', 'nudity', 'other']);
+function reportContent(req, res, ownerId, postId, commentId) {
+  const userKey = 'u:' + req.me.id, ipKey = 'ip:' + clientIp(req);
+  if (reportByUser.blocked(userKey) || reportByIp.blocked(ipKey)) {
+    const waitSec = Math.max(reportByUser.retryAfterSec(userKey), reportByIp.retryAfterSec(ipKey));
+    res.setHeader('Retry-After', String(waitSec));
+    return res.status(429).json({ error: 'too_many', retry_after: waitSec });
+  }
+  if (ownerId === req.me.id) return res.status(400).json({ error: 'bad_target' });
+  const b = req.body && typeof req.body === 'object' ? req.body : {};
+  const code = REPORT_REASONS.has(b.code) ? b.code : '';
+  const note = cleanBody(b.reason, 300) || '';
+  if (!code && !note) return res.status(400).json({ error: 'bad_text' });
+  const reason = (code ? code : 'other') + (note ? ': ' + note : '');
+  const dupe = db.get('SELECT id FROM reports WHERE reporter_id = ? AND post_id IS ? AND comment_id IS ? AND handled = 0', req.me.id, postId, commentId);
+  reportByUser.hit(userKey); reportByIp.hit(ipKey);
+  if (dupe) return res.status(200).json({ ok: true, already: true });
+  db.run('INSERT INTO reports (reporter_id, target_id, reason, created_at, post_id, comment_id) VALUES (?, ?, ?, ?, ?, ?)', req.me.id, ownerId, reason, Date.now(), postId, commentId);
+  res.status(201).json({ ok: true });
+}
+app.post('/api/posts/:id/report', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  const p = id ? db.get('SELECT id, user_id FROM posts WHERE id = ?', id) : null;
+  if (!p || !canViewPost(id, req.me.id)) return res.status(404).json({ error: 'not_found' });
+  return reportContent(req, res, p.user_id, p.id, null);
+});
+app.post('/api/comments/:id/report', requireUser, (req, res) => {
+  const id = validId(req.params.id);
+  const c = id ? db.get('SELECT id, user_id, post_id FROM post_comments WHERE id = ?', id) : null;
+  if (!c || !canViewPost(c.post_id, req.me.id)) return res.status(404).json({ error: 'not_found' });
+  return reportContent(req, res, c.user_id, c.post_id, c.id);
+});
+
 // ---------- moderation dashboard (site owner only) ----------
 function siteAdmin(req) { return req.me && req.me.username === MUSIC_ADMIN_USERNAME; }
 app.get('/api/admin/reports', requireUser, (req, res) => {
   if (!siteAdmin(req)) return res.status(403).json({ error: 'admin_only' });
-  const rows = db.all('SELECT r.id, r.reason, r.created_at, r.handled, ru.username AS reporter, tu.username AS target ' +
+  const rows = db.all('SELECT r.id, r.reason, r.created_at, r.handled, r.post_id, r.comment_id, ru.username AS reporter, tu.username AS target, ' +
+    'substr(p.body, 1, 140) AS post_text, substr(c.body, 1, 140) AS comment_text ' +
     'FROM reports r JOIN users ru ON ru.id = r.reporter_id JOIN users tu ON tu.id = r.target_id ' +
+    'LEFT JOIN posts p ON p.id = r.post_id LEFT JOIN post_comments c ON c.id = r.comment_id ' +
     'ORDER BY r.handled ASC, r.id DESC LIMIT 200');
-  res.json({ reports: rows.map(r => ({ id: String(r.id), reporter: r.reporter, target: r.target, reason: r.reason, handled: !!r.handled, created_at: r.created_at })) });
+  res.json({ reports: rows.map(r => ({
+    id: String(r.id), reporter: r.reporter, target: r.target, reason: r.reason, handled: !!r.handled, created_at: r.created_at,
+    kind: r.comment_id ? 'comment' : (r.post_id ? 'post' : 'user'),
+    postId: r.post_id ? String(r.post_id) : null, commentId: r.comment_id ? String(r.comment_id) : null,
+    snippet: r.comment_id ? (r.comment_text || '') : (r.post_id ? (r.post_text || '') : ''),
+    gone: !!((r.post_id && r.post_text == null && !r.comment_id && !db.get('SELECT 1 FROM posts WHERE id = ?', r.post_id)) || (r.comment_id && r.comment_text == null)),
+  })) });
 });
 app.post('/api/admin/reports/:id/handle', requireUser, (req, res) => {
   if (!siteAdmin(req)) return res.status(403).json({ error: 'admin_only' });
@@ -3679,6 +3722,12 @@ function vcCallPushCancel(call, reason, force) {
     push.sendCallData(call.callee.id, { t: 'call_end', call: call.id, reason: String(reason || '') }, { ttlSeconds: 0, priority: 'high', collapseKey: 'call_' + call.id });
   } catch (e) { /* push مايكسرش مكالمة */ }
 }
+// إشعار المتصفح «بيتصل بيك» بيتبدل لـ«مكالمة فائتة» لو المكالمة خلصت من غير رد (مهلة أو المتصل لغى).
+function vcCallWebMissed(call) {
+  if (!call || !call.webPushed || call.webMissedSent || call.state !== 'ringing') return;
+  call.webMissedSent = true;
+  try { push.webCallMissed(call.callee.id, { id: call.id, from: { username: call.caller.username, name: call.caller.name } }); } catch (e) { /* مايكسرش */ }
+}
 function vcCallTell(call, msg) { vcSay(call.caller, msg); vcSay(call.callee, msg); }
 function vcCallHandle(ws, me, data) {
   const t = data.type;
@@ -3694,18 +3743,23 @@ function vcCallHandle(ws, me, data) {
     const targetWs = [...(sockets.get(target.id) || [])].find(s => s.readyState === 1);
     const kind = data.kind === 'audio' ? 'audio' : 'video';
     // مفيش سوكت: لو عنده موبايل مسجّل بنرن عليه بإشعار FCM، وإلا زي الأول offline
-    const pushRing = !targetWs && push.fcmOn && push.hasTokens(target.id);
+    const fcmRing = !targetWs && push.fcmOn && push.hasTokens(target.id);
+    const webRing = !targetWs && typeof push.hasWebSubs === 'function' && push.hasWebSubs(target.id);
+    const pushRing = fcmRing || webRing;
     if (!targetWs && !pushRing) return vcSay({ ws }, { type: 'call_error', code: 'offline' });
     const call = { id: vcCallIdNew(), kind, caller: mine, callee: { id: target.id, ws: targetWs || null, name: target.name || target.username, username: target.username }, state: 'ringing', pushed: !!pushRing };
+    call.webPushed = !!webRing;
     call.timer = setTimeout(() => {
       if (vcCalls.get(call.id) !== call || call.state !== 'ringing') return;
       vcCallDrop(call);
       vcCallPushCancel(call, 'timeout');
+      vcCallWebMissed(call);
       vcCallTell(call, { type: 'call_missed', callId: call.id });
     }, VC_RING_MS);
     if (call.timer.unref) call.timer.unref();
     vcCalls.set(call.id, call);
-    if (pushRing) vcCallPushInvite(call);
+    if (fcmRing) vcCallPushInvite(call);
+    if (webRing) { try { push.webCall(target.id, { id: call.id, kind, from: { username: me.username, name: me.name || me.username } }); } catch (e) { /* push مايكسرش مكالمة */ } }
     // بيرن على كل أجهزة/تابات اللي بيتصل عليه: ممكن يكون فاتح التطبيق في أكتر من مكان
     for (const sock of sockets.get(target.id) || []) {
       if (sock.readyState !== 1) continue;
@@ -3778,6 +3832,7 @@ function vcCallHandle(ws, me, data) {
   }
   if (t === 'call_cancel') {
     if (!iAmCaller || call.state !== 'ringing') return;
+    vcCallWebMissed(call);
     vcCallDrop(call);
     vcCallPushCancel(call, 'cancelled');
     vcSay(call.callee, { type: 'call_cancelled', callId: call.id, by: call.caller.name });
@@ -3787,7 +3842,12 @@ function vcCallHandle(ws, me, data) {
     vcCallDrop(call);
     if (call.state === 'ringing') vcCallPushCancel(call, 'hangup');
     const peer = iAmCaller ? call.callee : call.caller;
-    if (call.state === 'active') { try { vcLeaveRoom(ws, 'left', true); } catch (e) { /* اتقفل */ } }
+    if (call.state === 'active') {
+      // الغرفة لسه مستنية صفحة الفيديو (مفيش سوكت دخل): بتتشال، وإلا الاتنين يفضلوا «مشغولين».
+      const room = call.code ? vcRooms.get(call.code) : null;
+      if (room && !room.host.ws && !(room.guest && room.guest.ws)) vcRooms.delete(call.code);
+      else { try { vcLeaveRoom(ws, 'left', true); } catch (e) { /* اتقفل */ } }
+    }
     vcSay(peer, { type: 'call_ended', callId: call.id, reason: 'hangup' });
     return vcSay({ ws }, { type: 'call_ended', callId: call.id, reason: 'hangup' });
   }
@@ -4061,6 +4121,7 @@ wss.on('connection', (ws, req, me) => {
         }, 25000);
         if (c.navTimer.unref) c.navTimer.unref();
       } else if (c) {
+        if (c.caller.ws === ws) vcCallWebMissed(c);
         vcCallDrop(c);
         vcSay(c.caller.ws === ws ? c.callee : c.caller, { type: 'call_ended', callId: c.id, reason: 'closed' });
       }

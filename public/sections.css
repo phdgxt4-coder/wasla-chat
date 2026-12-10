@@ -126,7 +126,7 @@ html[data-theme] body #paneExplore .seg.ex-filters {
 }
 html[data-theme] body #paneExplore .seg.ex-filters::-webkit-scrollbar { display: none; }
 html[data-theme] body #paneExplore .seg.ex-filters button {
-  flex: none; min-block-size: 40px; padding: 0 16px; border-radius: var(--r-pill, 999px);
+  flex: none; min-block-size: 44px; padding: 0 16px; border-radius: var(--r-pill, 999px);
   border: 1px solid var(--line); background: transparent; scroll-snap-align: start; white-space: nowrap;
 }
 html[data-theme] body #paneExplore .seg.ex-filters button.on,

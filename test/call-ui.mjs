@@ -223,7 +223,7 @@ async function run() {
   assert.ok(await waitFor(A, "location.pathname !== '/vc'", 12000), 'أ: رجع من صفحة الفيديو بعد القفل');
   assert.ok(await waitFor(B, "location.pathname !== '/vc'", 12000), 'ب: رجع كمان');
 
-  // ٥) الرفض بيسيب «مش بيرد» في المحادثة
+  // ٥) الرفض بيسيب «رفض المكالمة» في المحادثة
   await sleep(1500);
   const A2 = A, B2 = B;
   await ensureChat(A2, b);
@@ -231,7 +231,7 @@ async function run() {
   await A2.evaluate("document.querySelector('#callBtn').click(); document.querySelector('#pickVideo').click()");
   assert.ok(await waitFor(B2, "!document.querySelector('#callSheet').classList.contains('hidden')", 8000), 'ب: رن تاني A toast=' + await A2.evaluate("document.querySelector('#toast').textContent") + ' B sheet=' + await B2.evaluate("document.querySelector('#callSheet').className") + ' A sheet=' + await A2.evaluate("document.querySelector('#callSheet').className"));
   await B2.evaluate("document.querySelector('#csDecline').click()");
-  assert.ok(await waitFor(A2, "document.querySelector('#msgs').textContent.includes('مش بيرد')", 8000), 'أ: المحادثة فيها «مش بيرد» بعد الرفض');
+  assert.ok(await waitFor(A2, "document.querySelector('#msgs').textContent.includes('رفض المكالمة')", 8000), 'أ: المحادثة فيها «رفض المكالمة» بعد الرفض');
   ok(await A2.evaluate("document.querySelector('#callSheet').classList.contains('hidden')"), 'أ: شيت الرنين اتقفل');
 
   // ٦) مشغول: ج بيكلم أ وهو في مكالمة
