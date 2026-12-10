@@ -15,6 +15,12 @@
       lap: 'لفة', of: 'من', best: 'أحسن لفة', kmh: 'كم/س', go: 'يلا!', over: 'خلص السباق',
       total: 'الوقت الكلي', again: 'سباق تاني', menu: 'القائمة', back: 'رجوع',
       gas: 'بنزين', brake: 'فرامل', left: 'شمال', right: 'يمين',
+      online: 'العب مع صاحبك', create: 'اعمل غرفة', joinBtn: 'انضم', codePh: 'كود الغرفة',
+      waiting: 'ده كود الغرفة — قوله لصاحبك ومستني يدخل', joining: 'بندخل الغرفة...',
+      noRoom: 'الكود مش موجود، راجع الأربع حروف', roomFull: 'الغرفة فيها اتنين خلاص',
+      ownRoom: 'ده الكود بتاعك، ابعت لصاحبك يدخل بيه', netLost: 'الاتصال قطع',
+      peerLeft: 'خصمك خرج من الغرفة', youDone: 'خلصت — مستني الخصم', pos: 'المركز',
+      peerWord: 'الخصم', rematch: 'سباق تاني', netErr: 'حصلت مشكلة، جرّب تاني', code: 'الكود',
     },
     en: {
       title: 'RC 1/2', sub: 'Car racing', solo: 'Time trial', online: 'Race a friend',
@@ -24,6 +30,12 @@
       lap: 'Lap', of: 'of', best: 'Best lap', kmh: 'km/h', go: 'GO!', over: 'Race finished',
       total: 'Total', again: 'Race again', menu: 'Menu', back: 'Back',
       gas: 'Gas', brake: 'Brake', left: 'Left', right: 'Right',
+      online: 'Race a friend', create: 'Create a room', joinBtn: 'Join', codePh: 'Room code',
+      waiting: 'This is the room code — send it to your friend, waiting for them', joining: 'Joining...',
+      noRoom: 'No room with that code', roomFull: 'That room already has two players',
+      ownRoom: 'That is your own code, send it to your friend', netLost: 'Connection lost',
+      peerLeft: 'Your opponent left the room', youDone: 'Finished — waiting for your opponent', pos: 'Place',
+      peerWord: 'Opponent', rematch: 'Race again', netErr: 'Something went wrong, try again', code: 'Code',
     },
   };
   let T = TXT.ar;
@@ -349,9 +361,16 @@
     if (c.lap >= st.laps) {
       c.finished = true;
       c.time = t;
-      st.over = true;
-      st.running = false;
-      st.result = { total: t, best: c.best };
+      if (st.mode === 'online') {
+        st.youDone = true;
+        netSend({ type: 'race_finish', time: Math.round(t * 100) / 100 });
+        const hint = el && el.querySelector('#rcHint');
+        if (hint) { hint.classList.remove('hidden'); hint.textContent = T.youDone; }
+      } else {
+        st.over = true;
+        st.running = false;
+        st.result = { total: t, best: c.best };
+      }
     }
   }
 
@@ -361,6 +380,7 @@
   let manual = null; // للاختبار: override
   function readInput() {
     if (manual) return manual;
+    if (st && st.youDone) return { gas: 0, brake: 0, steer: 0 };
     const kGas = (keys.arrowup || keys.w) ? 1 : 0;
     const kBrake = (keys.arrowdown || keys.s || keys[' ']) ? 1 : 0;
     const kSteer = ((keys.arrowright || keys.d) ? 1 : 0) - ((keys.arrowleft || keys.a) ? 1 : 0);
@@ -405,6 +425,14 @@
     + '.rc-card p{margin:4px 0 16px;color:#9fb0c2;font-size:13px}'
     + '.rc-card button{width:100%;padding:13px;border-radius:14px;border:0;background:linear-gradient(180deg,#f0d789,#b8942f);color:#20180a;font-weight:800;font-size:15px;font-family:inherit;margin-top:8px}'
     + '.rc-card button.ghost{background:rgba(255,255,255,.08);color:#e8eef6;border:1px solid rgba(255,255,255,.16)}'
+    + '.rc-net{margin-top:10px;padding-top:12px;border-top:1px solid rgba(255,255,255,.1)}'
+    + '.rc-net.hidden{display:none}'
+    + '.rc-joinrow{display:flex;gap:8px;margin-top:8px}'
+    + '.rc-joinrow input{flex:1;min-width:0;padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#f3e7c8;font:inherit;font-size:18px;font-weight:800;letter-spacing:.28em;text-align:center;text-transform:uppercase}'
+    + '.rc-joinrow button{width:auto;margin-top:0;padding:12px 16px}'
+    + '.rc-note{color:#9fb0c2;font-size:12px;margin:10px 0 0;line-height:1.5}'
+    + '.rc-pos{color:#8fb4ff;font-weight:800}'
+    + '.rc-pos.hidden{display:none}'
     + '.rc-over{position:absolute;inset:0;z-index:6;display:grid;place-items:center;background:rgba(4,8,14,.74);backdrop-filter:blur(6px)}'
     + '.rc-over.hidden{display:none}'
     + '.rc-stage-short .rc-left,.rc-stage-short .rc-right{width:62px;height:62px;font-size:19px}'
@@ -428,7 +456,7 @@
     d.id = 'rcOverlay';
     d.innerHTML = '<div id="rcStage" class="rc-stage"><canvas id="rcCanvas"></canvas>'
       + '<div class="rc-hud"><button class="rc-back" id="rcBack" type="button" aria-label="' + T.back + '">→</button>'
-      + '<div class="rc-info"><span id="rcLap">' + T.lap + ' 0/' + LAPS + '</span><span id="rcTime">0:00.0</span><span class="rc-best" id="rcBest">—</span></div>'
+      + '<div class="rc-info"><span id="rcLap">' + T.lap + ' 0/' + LAPS + '</span><span id="rcTime">0:00.0</span><span class="rc-best" id="rcBest">—</span><span class="rc-pos hidden" id="rcPos"></span></div>'
       + '<div class="rc-speed"><b id="rcKmh">0</b><span>' + T.kmh + '</span></div></div>'
       + '<div class="rc-count hidden" id="rcCount">3</div>'
       + '<div class="rc-turn hidden" id="rcTurn">' + T.turn + '</div>'
@@ -441,7 +469,13 @@
       + '</div></div>'
       + '<div class="rc-hint" id="rcHint">' + T.hint + '</div>'
       + '<div class="rc-menu" id="rcMenu"><div class="rc-card"><h3>' + T.title + '</h3><p>' + T.sub + '</p>'
-      + '<button type="button" id="rcSolo">' + T.solo + '</button></div></div>'
+      + '<button type="button" id="rcSolo">' + T.solo + '</button>'
+      + '<button type="button" class="ghost" id="rcOnline">' + T.online + '</button>'
+      + '<div class="rc-net hidden" id="rcNet">'
+      + '<button type="button" id="rcCreate">' + T.create + '</button>'
+      + '<div class="rc-joinrow"><input id="rcCodeIn" type="text" inputmode="latin" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="4" placeholder="' + T.codePh + '" aria-label="' + T.codePh + '">'
+      + '<button type="button" id="rcJoin">' + T.joinBtn + '</button></div>'
+      + '<p class="rc-note" id="rcNetNote"></p></div></div></div>'
       + '<div class="rc-over hidden" id="rcOver"><div class="rc-card"><h3 id="rcOverT">' + T.over + '</h3>'
       + '<p id="rcOverS"></p><button type="button" id="rcAgain">' + T.again + '</button>'
       + '<button type="button" class="ghost" id="rcToMenu">' + T.menu + '</button></div></div>'
@@ -531,6 +565,12 @@
     if (bEl) bEl.textContent = c.best ? fmt(c.best) : '—';
     const kEl = el.querySelector('#rcKmh');
     if (kEl) kEl.textContent = String(Math.round(Math.abs(c.v) * 3.6));
+    const pEl = el.querySelector('#rcPos');
+    if (pEl) {
+      const online = st.mode === 'online';
+      pEl.classList.toggle('hidden', !online);
+      if (online) pEl.textContent = T.pos + ' ' + ((!st.peer || c.prog >= st.peer.prog) ? '1' : '2') + '/2';
+    }
     const cnt = el.querySelector('#rcCount');
     if (cnt) {
       const on = st.count > 0 && !st.menu && !st.over;
@@ -581,11 +621,14 @@
     const h = dt / steps;
     for (let i = 0; i < steps; i++) {
       for (const c of st.cars) {
+        if (c.isRemote) continue; // عربية الخصم بتيجي من الشبكة
         const inp = c.isYou ? readInput() : (c.remoteInput || { gas: 0, brake: 0, steer: 0 });
         stepCar(c, inp, h);
       }
     }
-    for (const c of st.cars) updateTrackInfo(c);
+    for (const c of st.cars) if (!c.isRemote) updateTrackInfo(c);
+    peerUpdate(dt);
+    netTick();
     updateCam(dt);
   }
 
@@ -599,6 +642,131 @@
     step(dt);
     render(cv);
     updateHud();
+  }
+
+  // ---------- اللعب أونلاين: غرفة بكود على سوكيت وصلة ----------
+  // السيرفر ماسك الغرفة والكود وترتيب النهاية؛ الفيزيا هنا في المتصفح، وكل واحد بيبعت حالته ٨ مرات في الثانية.
+  const NET = { ws: null, open: false, room: '', role: '', peerName: '', sendAt: 0 };
+  function netUrl() { return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'; }
+  function netSend(obj) {
+    if (NET.ws && NET.ws.readyState === 1) { try { NET.ws.send(JSON.stringify(obj)); } catch (e) { /* ignore */ } }
+  }
+  function netClose() {
+    if (NET.ws) { try { netSend({ type: 'race_leave' }); NET.ws.close(); } catch (e) { /* ignore */ } }
+    NET.ws = null; NET.open = false; NET.room = ''; NET.role = ''; NET.peerName = '';
+  }
+  function netNote(txt) {
+    const n = el && el.querySelector('#rcNetNote');
+    if (n) n.textContent = txt || '';
+  }
+  function netOpen() {
+    return new Promise((resolve, reject) => {
+      if (NET.ws && NET.open) return resolve(true);
+      let ws;
+      try { ws = new WebSocket(netUrl()); } catch (e) { return reject(e); }
+      NET.ws = ws;
+      const timer = setTimeout(() => { try { ws.close(); } catch (e) { /* ignore */ } reject(new Error('timeout')); }, 9000);
+      ws.onopen = () => { NET.open = true; clearTimeout(timer); resolve(true); };
+      ws.onerror = () => { clearTimeout(timer); reject(new Error('socket')); };
+      ws.onclose = () => {
+        NET.open = false;
+        if (st && st.mode === 'online' && !st.over && !st.youDone) {
+          st.menu = true;
+          showMenu(true);
+          netNote(T.netLost);
+        }
+      };
+      ws.onmessage = ev => { let m; try { m = JSON.parse(String(ev.data)); } catch (e) { return; } try { netOn(m); } catch (e) { /* ignore */ } };
+    });
+  }
+  function netOn(m) {
+    if (!m || typeof m.type !== 'string') return;
+    if (m.type === 'race_room') {
+      NET.room = m.code; NET.role = m.role || 'host';
+      const note = el && el.querySelector('#rcNetNote');
+      if (note) note.innerHTML = T.waiting + ' — <b style="font-size:20px;letter-spacing:.2em">' + String(m.code) + '</b>';
+      return;
+    }
+    if (m.type === 'race_start') {
+      NET.room = m.code || NET.room; NET.role = m.role || NET.role; NET.peerName = m.peer || '';
+      startOnline(m.startAt);
+      return;
+    }
+    if (m.type === 'race_peer') {
+      if (st && st.peer) st.peerTarget = { x: m.x, z: m.z, h: m.h, v: m.v, prog: m.prog, lap: m.lap, t: performance.now() };
+      return;
+    }
+    if (m.type === 'race_done') { if (st) { st.youDone = true; st.myTime = m.time; } return; }
+    if (m.type === 'race_peer_done') { if (st) st.peerDone = { name: m.name, time: m.time }; return; }
+    if (m.type === 'race_result') { showResult(m.order); return; }
+    if (m.type === 'race_peer_left') { if (st) { st.peerLeft = true; st.peer = null; st.cars = [st.you]; } netNote(T.peerLeft); return; }
+    if (m.type === 'race_error') {
+      const map = { no_room: T.noRoom, room_full: T.roomFull, own_room: T.ownRoom };
+      netNote(map[m.code] || T.netErr);
+      return;
+    }
+  }
+  function startOnline(startAt) {
+    st = startState('online');
+    const t0 = tr.tan[tr.m - 2];
+    const head = Math.atan2(t0[0], t0[1]);
+    const a = side(tr, tr.m - 2, 3.4), b = side(tr, tr.m - 2, -3.4);
+    st.you.x = a[0]; st.you.z = a[1]; st.you.h = head; st.you.colKey = 'you';
+    const peer = newCar(b[0], b[1], head, [0.24, 0.44, 0.86], false);
+    peer.colKey = 'peer'; peer.isRemote = true; peer.name = NET.peerName || T.peerWord;
+    st.peer = peer;
+    st.peerTarget = null;
+    st.cars = [st.you, peer];
+    st.menu = false; st.over = false; st.running = false; st.youDone = false;
+    st.count = clamp((Number(startAt) - Date.now()) / 1000, 0.4, 6);
+    if (!isFinite(st.count)) st.count = 3.4;
+    touch = { gas: 0, brake: 0, steer: 0 };
+    manual = null;
+    const over = el.querySelector('#rcOver');
+    if (over) over.classList.add('hidden');
+    showMenu(false);
+    netNote('');
+    cam.eye = [st.you.x - Math.sin(head) * 7.4, 3.2, st.you.z - Math.cos(head) * 7.4];
+    cam.at = [st.you.x + Math.sin(head) * 8, 1.1, st.you.z + Math.cos(head) * 8];
+  }
+  // عربية الخصم بتتحرك على آخر حالة وصلت من الشبكة (مع تعويض التأخير)
+  function peerUpdate(dt) {
+    if (!st || !st.peer || !st.peerTarget) return;
+    const tg = st.peerTarget;
+    const age = Math.min(0.45, Math.max(0, (performance.now() - tg.t) / 1000));
+    const tx = tg.x + Math.sin(tg.h) * tg.v * age;
+    const tz = tg.z + Math.cos(tg.h) * tg.v * age;
+    const k = 1 - Math.exp(-dt * 14);
+    st.peer.x = lerp(st.peer.x, tx, k);
+    st.peer.z = lerp(st.peer.z, tz, k);
+    let dh = tg.h - st.peer.h;
+    while (dh > Math.PI) dh -= Math.PI * 2;
+    while (dh < -Math.PI) dh += Math.PI * 2;
+    st.peer.h += dh * k;
+    st.peer.v = tg.v;
+    st.peer.prog = tg.prog;
+    st.peer.lap = tg.lap;
+  }
+  function netTick() {
+    if (!st || st.mode !== 'online' || !st.running || st.youDone) return;
+    const now = performance.now();
+    if (now - NET.sendAt < 125) return;
+    NET.sendAt = now;
+    const c = st.you;
+    netSend({ type: 'race_state', x: Math.round(c.x * 100) / 100, z: Math.round(c.z * 100) / 100,
+      h: Math.round(c.h * 1000) / 1000, v: Math.round(c.v * 100) / 100,
+      prog: Math.round(c.prog * 10) / 10, lap: c.lap });
+  }
+  function showResult(order) {
+    if (!st) return;
+    st.over = true; st.running = false;
+    st.result = { order: order || [] };
+    const card = el.querySelector('#rcOver');
+    const title = el.querySelector('#rcOverT');
+    const body = el.querySelector('#rcOverS');
+    if (title) title.textContent = T.over;
+    if (body) body.innerHTML = (order || []).map((o, i) => (i + 1) + '. ' + o.name + ' — ' + fmt(o.time)).join('<br>');
+    if (card) card.classList.remove('hidden');
   }
 
   // ---------- الفتح والقفل ----------
@@ -681,6 +849,7 @@
     if (gl) {
       worldMesh = upload(gl, buildWorld(tr));
       carMeshes.you = upload(gl, buildCar([0.85, 0.22, 0.18]));
+      carMeshes.peer = upload(gl, buildCar([0.24, 0.44, 0.86]));
     }
     st = startState('solo');
     st.menu = true;
@@ -689,7 +858,30 @@
     bindInput();
     el.querySelector('#rcBack').onclick = close;
     el.querySelector('#rcSolo').onclick = () => startRace('solo');
-    el.querySelector('#rcAgain').onclick = () => startRace(st ? st.mode : 'solo');
+    el.querySelector('#rcAgain').onclick = () => {
+      const over = el.querySelector('#rcOver');
+      if (over) over.classList.add('hidden');
+      if (st && st.mode === 'online') { netSend({ type: 'race_ready' }); netNote(T.waiting); return; }
+      startRace(st ? st.mode : 'solo');
+    };
+    // أونلاين: غرفة بكود
+    const onlineBtn = el.querySelector('#rcOnline'), netBox = el.querySelector('#rcNet');
+    if (onlineBtn) onlineBtn.onclick = () => {
+      if (netBox) netBox.classList.toggle('hidden');
+      netNote('');
+      netOpen().catch(() => netNote(T.netErr));
+    };
+    const createBtn = el.querySelector('#rcCreate');
+    if (createBtn) createBtn.onclick = () => {
+      netOpen().then(() => { netSend({ type: 'race_create' }); netNote(T.waiting); }).catch(() => netNote(T.netErr));
+    };
+    const codeIn = el.querySelector('#rcCodeIn'), joinBtn = el.querySelector('#rcJoin');
+    if (codeIn) codeIn.addEventListener('input', () => { codeIn.value = codeIn.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4); });
+    if (joinBtn) joinBtn.onclick = () => {
+      const code = ((codeIn && codeIn.value) || '').trim().toUpperCase();
+      if (code.length !== 4) return netNote(T.noRoom);
+      netOpen().then(() => { netSend({ type: 'race_join', code }); netNote(T.joining); }).catch(() => netNote(T.netErr));
+    };
     el.querySelector('#rcToMenu').onclick = () => {
       const over = el.querySelector('#rcOver');
       if (over) over.classList.add('hidden');
@@ -711,6 +903,7 @@
     else if (!raf && el) { last = performance.now(); raf = requestAnimationFrame(frame); }
   }
   function close() {
+    netClose();
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
     document.removeEventListener('keydown', onKey);
@@ -749,6 +942,12 @@
         time: st.time, lap: c.lap, laps: st.laps, best: c.best, kmh: Math.round(Math.abs(c.v) * 3.6),
         x: c.x, z: c.z, h: c.h, prog: c.prog, trackLen: tr ? tr.len : 0, off: c.off,
         cars: st.cars.length, result: st.result,
+        net: { room: NET.room, role: NET.role, connected: !!NET.open },
+        online: st.mode === 'online' ? {
+          room: NET.room, role: NET.role, connected: !!NET.open, youDone: !!st.youDone,
+          peer: st.peer ? { x: st.peer.x, z: st.peer.z, prog: st.peer.prog, lap: st.peer.lap } : null,
+          peerDone: st.peerDone || null, peerLeft: !!st.peerLeft,
+        } : null,
       };
     },
     snapshot,
