@@ -21,8 +21,15 @@
 | المرحلة 2: مكالمة صوتية جماعية (لحد ٦) + مسار ICE/TURN | خلص | phase0-security جزء 8 | `8fc9497` | اتنشر | `/healthz` = `8fc949708309`؛ `/api/calls/ice` و`/api/chatvideo` = 401 من غير جلسة؛ `gcall.js` و`groups.js` الجداد متقدمين |
 | المرحلة 3: تصدير الشات الفردي، صيغة الفويس في الجروب، كارت الإعدادات، خانات 16px، شيل الإنجليزي، اختبارين متصفح جداد | خلص | 66/67 بكروميوم حقيقي + gcall-ui + screens-audit | `69bdcac` | اتنشر | `/healthz` = `69bdcac22ebd`؛ على 390: placeholder عربي، الخط 16px، مفيش سكرول بالعرض، زرار المكالمة والتصدير موجودين |
 | المرحلة 4: زرار «رسايل جديدة ↓»، ترتيب الرسايل السريعة، طابور السيرفر بدل الرفض | خلص | jump-new-ui (٣٠ رسالة ورا بعض: كلهم وصلوا، بالترتيب، ولا واحدة «فشلت») | [1d2319c](https://github.com/phdgxt4-coder/wasla-chat/commit/1d2319cff7ec) | اتنشر، `/healthz` build = 1d2319cff7ec | `jump-new.js` بيتقدم 200 ومتحمّل في الصفحة |
+| تسوية النسخ + فحص الملفات + إصلاح games-screen | خلص | assets-integrity + games-screen + 70/70 | [a51b7f7](https://github.com/phdgxt4-coder/wasla-chat/commit/a51b7f7ce3e1) | اتنشر | `/healthz` = `a51b7f7ce3e1` |
+| هوية لكل قسم (sections.css) + FEATURE_MATRIX | خلص (أول دفعة) | screens-audit + 70/70 | [d86cd41](https://github.com/phdgxt4-coder/wasla-chat/commit/d86cd41789ef) | اتنشر | `/healthz` = `d86cd41789ef`؛ تسجيل حساب اختبار حقيقي، الشات والألعاب والملف بالتصميم الجديد، 0 أخطاء JS |
+| عنوان التحية في الثيمات الملونة + أزرار الملف الثانوية | خلص | screens-audit (فحص جديد للثيمات الست) + games-screen + chat-recovery | [3483b1c](https://github.com/phdgxt4-coder/wasla-chat/commit/3483b1c4040e) | اتنشر | `/healthz` = `3483b1c4040e`؛ في المتصفح على الثيم الدهبي: الإعدادات بس أساسي، وعنوان التحية `background-clip: text` في الست ثيمات |
+| سياسة الخصوصية = الكود + ثيم صفحات الخصوصية والمساعدة وعن وصلة | خلص | privacy-consistency (جديد) + e2e | [bdc7a9d](https://github.com/phdgxt4-coder/wasla-chat/commit/bdc7a9deeb9b) | اتنشر | `/healthz` = `bdc7a9deeb9b` |
+| حدود الدخول + بصمة الـAPK + المستندات (DATABASE, SECURITY, DEPLOYMENT, TESTING, PROJECT_STRUCTURE) | خلص | login-throttle (جديد، 15/15) + assets-integrity (105) | (الـcommit ده) | — | على اللايف: تزوير `X-Real-IP` ماشالش الحظر؛ بصمة `/app/wasla.apk` = `version.json` |
 | إعادة التصميم الجذرية لكل الشاشات | اتعمل فحص آلي (8 شاشات × 8 عروض × فاتح/غامق) واتصلح اللي طلع؛ إعادة رسم كل شاشة من الأول لسه | screens-audit | — | — | — |
 | TURN مجاني (حساب Metered) | محتاج حساب من صاحب المشروع | — | — | — | — |
+| التحية: مفيش زرار تخطي | قرار قديم من صاحب المشروع (gate.js: «الصوت لازم يوصل آخره عشان الحساب يفتح»)، بتقفل لوحدها بعد حوالي 21 ثانية. ده بيتعارض مع «ماتحبسش المستخدم» في الرسالة الأخيرة، فمحتاج قرار: يفضل كده ولا زرار تخطي بعد كام ثانية | — | — | — | — |
+| حذف الحسابات غير النشطة | الكود جاهز (17 يوم + تحذير قبلها بـ7) بس مقفول على `dry` في server.js؛ تفعيله قرار صاحب المشروع | account-rules | — | — | سياسة الخصوصية بتقول إن مفيش حذف تلقائي |
 
 ## 2026-12-10 — سياسة الأمان (CSP) في صفحة الدخول
 

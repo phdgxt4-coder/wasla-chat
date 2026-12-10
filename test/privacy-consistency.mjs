@@ -24,6 +24,7 @@ const providers = [
   ['STUN', /stun:stun\.l\.google\.com/.test(server), 'STUN'],
   ['TikTok player', /tiktok\.com\/player/.test(app), 'TikTok'],
   ['Supabase backup', /SUPABASE_URL/.test(src), 'Supabase'],
+  ['Drive backup pull', existsSync(join(root, 'src/backup-pull.js')), 'Google Drive'],
   ['web push', /VAPID_PUBLIC/.test(server + read('src/push.js')), 'إشعارات المتصفح'],
 ];
 for (const [name, used, word] of providers) {

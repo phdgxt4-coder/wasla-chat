@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 // فحص تطابق الملفات: كل ملف الموقع بيطلبه لازم يكون موجود بنفس الاسم والامتداد.
 // بيقرا صفحات HTML وملفات JS/CSS وملف الـ manifest والـ service worker وقوايم الأغاني والريلز،
 // ويطلّع أي مرجع لملف مش موجود. مفيش سيرفر ولا متصفح: سريع ومابيتخطاش.
@@ -109,6 +110,18 @@ for (const f of files) {
   if (!/\.(mp4|mp3|glb|webm)$/i.test(f)) continue;
   const head = readFileSync(f).subarray(0, 60).toString('utf8');
   ok(!head.startsWith('version https://git-lfs'), 'الملف حقيقي مش مؤشر LFS: ' + rel(f));
+}
+
+// تطبيق أندرويد: البصمة في apk/version.json لازم تطابق الملف اللي بيتقدم من /app/wasla.apk
+{
+  const apk = join(ROOT, 'apk', 'wasla.apk');
+  const ver = JSON.parse(readFileSync(join(ROOT, 'apk', 'version.json'), 'utf8'));
+  const buf = readFileSync(apk);
+  ok(!buf.subarray(0, 60).toString('utf8').startsWith('version https://git-lfs'), 'wasla.apk ملف حقيقي مش مؤشر LFS');
+  ok(buf[0] === 0x50 && buf[1] === 0x4b, 'wasla.apk ملف zip/apk');
+  const sha = createHash('sha256').update(buf).digest('hex');
+  ok(sha === ver.sha256, 'بصمة wasla.apk مطابقة لـ version.json');
+  ok(Number.isInteger(ver.versionCode) && ver.versionCode > 0 && typeof ver.versionName === 'string', 'version.json فيه versionCode وversionName');
 }
 
 if (fails) { console.log(`assets-integrity: FAILED ${fails}/${checks}`); process.exit(1); }
