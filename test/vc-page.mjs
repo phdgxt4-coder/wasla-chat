@@ -44,7 +44,7 @@ ok(/RTCPeerConnection/.test(js) && /stun:stun/.test(js), 'الاتصال WebRTC 
 ok(!/turn:|twilio|agora|xirsys/i.test(js), 'مفيش أي خدمة مدفوعة أو سيرفر وسيط');
 ok(/vc_chat/.test(js) && /vc_react/.test(js), 'شات وإيموجي في المكالمة');
 ok(/vc_report/.test(js) && /vc_block/.test(js), 'بلاغ وحظر من جوه المكالمة');
-ok(/vc_wait|vc_next/.test(server), 'السيرفر جاهز لطابور «شخص جديد»');
+ok(/vc_wait|vc_next/.test(js) && /newBtn/.test(vc) && /nextBtn/.test(vc), 'الصفحة فيها «شخص جديد» و«تخطي»');
 
 // السيرفر: الرسايل والميزانية
 for (const t of ['vc_create', 'vc_join', 'vc_signal', 'vc_leave', 'vc_chat', 'vc_react', 'vc_report', 'vc_block']) {

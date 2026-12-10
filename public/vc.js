@@ -9,7 +9,7 @@
   var S = {
     state: 'boot', ws: null, me: null, code: null, role: null, initiator: false,
     peer: null, peerId: null, pc: null, local: null, pending: [], muted: false, camOff: false,
-    facing: 'user', startedAt: 0, tick: null, unread: 0, reportReason: '', lastError: '',
+    facing: 'user', startedAt: 0, tick: null, unread: 0, reportReason: '', lastError: '', mode: 'room',
   };
   window.__vc = S;
 
@@ -35,6 +35,7 @@
     $('#barCall').style.display = call ? 'flex' : 'none';
     $('#barIdle').classList.toggle('hidden', name !== 'idle');
     $('#barRoom').classList.toggle('hidden', name !== 'room');
+    $('#barQueue').classList.toggle('hidden', name !== 'queue');
     $('#reactions').classList.toggle('hidden', !call);
     $('#chatBtn').classList.toggle('hidden', !call);
     $('#moreBtn').classList.toggle('hidden', !call);
@@ -44,6 +45,13 @@
       $('#stateText').textContent = 'ابعت الكود ده لصاحبك. أول ما يدخله المكالمة تبدأ لوحدها.';
       $('#codeText').textContent = S.code || '-----';
       hdr('مستني صاحبك');
+    } else if (name === 'queue') {
+      $('#stateTitle').textContent = 'بندور على حد…';
+      $('#stateText').textContent = 'أول ما حد يدخل الطابور هتتقابلوا على طول. لو حد مش عاجبك دوس «تخطي» وهات غيره.';
+      hdr('بندور على حد');
+      stopTimer();
+      setTop('بندور على حد…', '');
+      setName('');
     } else if (name === 'idle') {
       $('#stateTitle').textContent = 'شغّل الكاميرا وابدأ';
       $('#stateText').textContent = 'اعمل غرفة وابعت الكود لصاحبك، أو انضم بكود جالك منه. الصورة والصوت بينك وبينه على طول، ومش بيتسجلوا في أي مكان.';
@@ -209,7 +217,10 @@
     closePc();
     stopTimer();
     if (reason === 'blocked') { setState('idle'); return; }
-    if (S.role === 'host' && S.code) { setState('room'); }
+    if (reason === 'self') { setState('idle'); return; }
+    // في الطابور: لو الطرف التاني خرج أو خطى، بترجع تستنى حد تاني على طول
+    if (S.mode === 'random') { send({ type: 'vc_wait' }); setState('queue'); }
+    else if (S.role === 'host' && S.code) { setState('room'); }
     else setState('idle');
     if (!wasCall) return;
     if (reason === 'next') toast('اتخطى. بندور على حد تاني');
@@ -227,7 +238,8 @@
     if (m.type === 'vc_start') { beginCall(m); return; }
     if (m.type === 'vc_signal') { onSignal(m); return; }
     if (m.type === 'vc_peer_left') { endCall(m.reason || 'peer'); return; }
-    if (m.type === 'vc_idle') { endCall('self'); return; }
+    if (m.type === 'vc_idle') { endCall('self'); setState('idle'); return; }
+    if (m.type === 'vc_waiting') { if (S.state !== 'queue') setState('queue'); return; }
     if (m.type === 'vc_chat') {
       addChat(m.text, false);
       if ($('#chatSheet').classList.contains('hidden')) {
@@ -300,6 +312,9 @@
   // ---------- أزرار ----------
   function bind() {
     function on(id, fn) { var el = $(id); if (el) el.addEventListener('click', fn); }
+    on('#newBtn', startRandom);
+    on('#queueCancel', function () { send({ type: 'vc_unwait' }); setState('idle'); });
+    on('#nextBtn', function () { send({ type: 'vc_next' }); setState('queue'); });
     on('#createBtn', createRoom);
     on('#joinBtn', function () { openJoin(); });
     on('#cancelBtn', hangup);
@@ -353,16 +368,27 @@
     on('#moreBtn', function () { $('#reportSheet').classList.remove('hidden'); });
     window.addEventListener('beforeunload', function () { send({ type: 'vc_leave' }); });
   }
+  // لو المستخدم دوس قبل ما السوكيت يفتح، بننفّذ الطلب أول ما يفتح بدل ما نضيّع دوسة
+  function whenReady(fn) {
+    if (S.ws && S.ws.readyState === 1) return fn();
+    var tries = 0;
+    var t = setInterval(function () {
+      if (S.ws && S.ws.readyState === 1) { clearInterval(t); fn(); }
+      else if (++tries > 25) { clearInterval(t); toast('السيرفر مش بارد، جرّب تاني'); }
+    }, 200);
+  }
   function createRoom() {
-    if (!S.ws || S.ws.readyState !== 1) { toast('لسه بنوصل بالسيرفر، جرّب كمان لحظة'); return; }
-    send({ type: 'vc_create' });
+    whenReady(function () { S.mode = 'room'; send({ type: 'vc_create' }); });
+  }
+  function startRandom() {
+    whenReady(function () { S.mode = 'random'; send({ type: 'vc_wait' }); setState('queue'); });
   }
   function openJoin() { $('#joinSheet').classList.remove('hidden'); setTimeout(function () { $('#codeInput').focus(); }, 60); }
   function joinGo() {
     var code = String($('#codeInput').value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (code.length < 4) { toast('الكود ٥ حروف'); return; }
     $('#joinSheet').classList.add('hidden');
-    send({ type: 'vc_join', code: code });
+    whenReady(function () { S.mode = 'room'; send({ type: 'vc_join', code: code }); });
   }
   function hangup() {
     send({ type: 'vc_leave' });

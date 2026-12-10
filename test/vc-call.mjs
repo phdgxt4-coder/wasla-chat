@@ -223,6 +223,31 @@ async function run() {
   ok(await waitFor(B, "document.querySelector('#note').textContent.includes('مش متاح')", 8000), 'ب: شاف رسالة إن ده مش متاح');
   ok(await A.evaluate("window.__vc.state === 'room'"), 'أ: فضل مستني في غرفته');
 
+  // ٩) الترتيب العشوائي: الطابور، ثم التخطي
+  await fetch(BASE + '/api/block/' + b, { method: 'POST', headers: { Cookie: cookieA, 'Content-Type': 'application/json' } }); // فك الحظر عشان الاختبار اللي جاي
+  await A.evaluate("window.location.href = " + JSON.stringify(BASE + '/vc'));
+  await B.evaluate("window.location.href = " + JSON.stringify(BASE + '/vc'));
+  assert.ok(await waitFor(A, "window.__vc && window.__vc.state === 'idle'", 15000), 'أ: الصفحة رجعت');
+  assert.ok(await waitFor(B, "window.__vc && window.__vc.state === 'idle'", 15000), 'ب: الصفحة رجعت');
+  await A.evaluate("document.querySelector('#newBtn').click()");
+  assert.ok(await waitFor(A, "window.__vc.state === 'queue'", 6000), 'أ: دخل طابور «شخص جديد»');
+  ok(await A.evaluate("document.querySelector('#stateTitle').textContent.includes('بندور')"), 'أ: شاشة الانتظار مكتوبة');
+  await A.shot('vc-05-queue-a');
+  await B.evaluate("document.querySelector('#newBtn').click()");
+  assert.ok(await waitFor(A, "window.__vc.state === 'call'", 15000), 'أ: اتقابل مع ب من الطابور');
+  assert.ok(await waitFor(B, "window.__vc.state === 'call'", 15000), 'ب: اتقابل مع أ من الطابور');
+  assert.ok(await waitFor(A, "window.__vc.pc && window.__vc.pc.connectionState === 'connected'", 25000), 'أ: المكالمة العشوائية وصلت');
+  ok(await A.evaluate("document.querySelector('#peerName').textContent.includes(" + JSON.stringify(b) + ")"), 'أ: شايف مين قدامه');
+  await A.shot('vc-06-random-a');
+  await A.evaluate("document.querySelector('#nextBtn').click()");
+  assert.ok(await waitFor(A, "window.__vc.state === 'queue'", 6000), 'أ: بعد «تخطي» رجع يستنى');
+  assert.ok(await waitFor(B, "window.__vc.state === 'queue'", 10000), 'ب: رجع يستنى لوحده بعد ما أ خطاه');
+  await sleep(3000);
+  ok(await A.evaluate("window.__vc.state === 'queue'"), 'أ فضل في الطابور بعد التخطي');
+  ok(await B.evaluate("window.__vc.state === 'queue'"), 'ب فضل في الطابور بعد التخطي');
+  await A.evaluate("document.querySelector('#queueCancel').click()");
+  assert.ok(await waitFor(A, "window.__vc.state === 'idle'", 6000), 'أ: إلغاء الانتظار رجّعه');
+
   const errs = [...A.exceptions, ...B.exceptions].filter(e => !/favicon|ResizeObserver|play\(\)/i.test(e));
   ok(errs.length === 0, 'مفيش أخطاء جافاسكريبت: ' + JSON.stringify(errs.slice(0, 2)));
 

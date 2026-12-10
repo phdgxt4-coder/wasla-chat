@@ -3234,15 +3234,24 @@ function vcLeaveRoom(ws, why, hard) {
   return true;
 }
 // واحد جديد دخل الطابور: لو فيه حد مستني غيره ومش محظورين لبعض، يتجوّزوا على طول
+// اللي لسه اتخطى حد أو حد خطاه مبيتقابلوش تاني على طول — دقيقتين فاصل
+const VC_REPAIR_MS = 2 * 60 * 1000;
+function vcRecentPair(ws, id) {
+  const last = ws.vcLastPeer;
+  return !!last && last.id === id && Date.now() - last.at < VC_REPAIR_MS;
+}
 function vcPairUp(me, ws, name) {
   for (let i = 0; i < vcQueue.length; i++) {
     const other = vcQueue[i];
     if (other.ws === ws) continue;
     if (!other.ws || other.ws.readyState !== 1) { vcQueue.splice(i, 1); i--; continue; }
     if (vcIsBlocked(me.id, other.id)) continue;
+    if (vcRecentPair(ws, other.id) || vcRecentPair(other.ws, me.id)) continue;
     const code = vcCode();
     if (!code) return false;
     vcQueue.splice(i, 1);
+    ws.vcLastPeer = { id: other.id, at: Date.now() };
+    other.ws.vcLastPeer = { id: me.id, at: Date.now() };
     const room = { code, createdAt: Date.now(), host: other, guest: { id: me.id, ws, name } };
     vcRooms.set(code, room);
     vcStartCall(room);
