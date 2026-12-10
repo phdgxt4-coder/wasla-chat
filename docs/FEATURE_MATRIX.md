@@ -16,6 +16,7 @@
 |---|---|---|---|---|---|---|---|---|
 | تسجيل باسم مستخدم وباسورد | `#auth` | `app.js` (`submitAuth`)، `entry.css` | `server.js`، `src/auth.js` (scrypt) | `POST /api/signup` | `users`، `sessions` | حد تسجيل لكل IP (20/ساعة) | e2e، account-rules، sessions | شغالة، لايف |
 | دخول + «تذكرني» 30 يوم | `#auth` | `app.js` | `server.js` | `POST /api/login`، `POST /api/logout` | `sessions` (الرمز متخزن hash) | كوكي HttpOnly/SameSite/Secure؛ ٥ غلط من نفس الجهاز = وقف مؤقت ربع ساعة، سقف ٥٠ للاسم من كل الأجهزة، بيضيق تحت هجوم عام | sessions، phase0-security | شغالة، لايف |
+| الجهاز الموثوق (مايتقفلش بسبب هجوم على الاسم) | `#auth` | — | `server.js` (`rememberDevice`، `loginByDevice`) | `POST /api/login` (كوكي `wasla_td` على `/api`) | `trusted_devices` (جديد، هاش بس، CASCADE) | 10 غلط/ربع ساعة للجهاز؛ كوكي مزوّرة أو لحساب تاني مالهاش تأثير؛ «تذكرني» مقفولة = مش موثوق؛ تغيير الباسورد بيلغي الثقة | login-throttle، sessions | شغالة، لايف |
 | ربط الإيميل والتأكيد | الإعدادات ← الحساب | `app.js` | `src/accounts.js`، `src/mail.js` | `POST /api/account/email/start`، `POST /api/account/email/confirm` | `email_codes` | حد لكل IP ولكل حساب | mail، account-rules | شغالة (Gmail/Brevo من متغيرات البيئة) |
 | نسيت الباسورد | `#resetBox` | `app.js` | `src/accounts.js` | `/api/password/reset/start`، `/api/password/reset/confirm`، `/api/password/change` | `email_codes` | كود مؤقت + حد محاولات | security-fixes | شغالة |
 | مفتاح الاسترجاع | الإعدادات ← الأمان | `app.js`، `keywrap.js` | `src/accounts.js` | `/api/me/recovery-key`، `/api/password/recovery/challenge`، `/api/password/recovery/confirm`، `/api/keys` | `users.recovery_key` (ملفوف على الجهاز) | المفتاح بيتعمل على الجهاز، السيرفر شايل نسخة مقفولة بس | phase0-security | شغالة |
@@ -28,6 +29,7 @@
 |---|---|---|---|---|---|---|---|
 | محادثة لحظية مشفرة | `app.js`، `chat-rows.js`، `chat-ui.css` | `server.js` (ws `/ws`) | ws: `message`، `typing_start/stop`، `ack`، `msg_queued` | `messages` (نص مشفر بس) | المفتاح الخاص على الجهاز؛ السيرفر مابيشوفش النص | e2e، outbox، jump-new-ui | شغالة، لايف |
 | ترتيب الرسايل السريعة + طابور + إعادة | `app.js` (`S.sealChain`، `onSendError`) | `server.js` (`ws.dmQueue`) | `msg_queued`، `rate_limited` + `retryMs` | — | — | jump-new-ui (٣٠ رسالة بالترتيب) | شغالة، لايف |
+| ترتيب الاستلام (فك التشفير بالدور) + منع التكرار | `app.js` (`S.inChain`، `onIncomingNow`) | — | ws: `message` | — | — | jump-new-ui (30 رسالة ورا بعض بالترتيب، كمان تحت ضغط) | شغالة، لايف |
 | «رسايل جديدة ↓» | `jump-new.js` | — | — | — | — | jump-new-ui | شغالة، لايف |
 | رد، تعديل، حذف، تفاعل | `app.js` | `server.js` | `/api/messages/:id`، `/:id/react`، `/:id/like`، `/:id/hide`، `/:id/pin` | `messages`، `reactions`، `hidden_messages` | صاحب الرسالة بس يعدل/يحذف | msg-actions، chat-actions-ui | شغالة |
 | صور مشفرة | `app.js`، `media.js` | `src/uploads.js` | `POST /api/photo/ticket`، `POST /api/photo` | `message_photos`، `blobs` | الصورة بتتشفر على الجهاز قبل الرفع | chat-album، photo-size | شغالة |
@@ -97,3 +99,22 @@
 
 - محرك امتحانات «التفوق»: مش جزء من وصلة (قرار صاحب الموقع 2026-12-10).
 - أي خدمة مدفوعة.
+
+
+## إعادة التصميم (ديسمبر 2026): هوية كل قسم
+
+| القسم | الهوية | الملفات | الاختبارات |
+|---|---|---|---|
+| الدخول | هادي وواثق، كارت واحد | `auth.css` | screens-audit، e2e |
+| الشات الفردي والجروبات | مركّز وسريع: فقاعات واضحة، كبسولة إيموجي، شيبس إجراءات، مرفقات ببلاطات ملونة، نوافذ تأكيد من تحت | `chat.css`، `palette.css` | chat-actions-ui، chat-recovery، jump-new-ui، groups |
+| الاستكشاف (الفيد) | اكتشاف ديناميكي: شريط منقّط، بحث عايم، تابات بخط تحت، شيبس فلتر، تعليقات بفقاعات | `explore.css` | no-hashtags-explore، features، screens-audit |
+| القصص | بصرية ومؤقتة: عارض ملء الشاشة، والصفحة ورا بتغمق على الشاشات العريضة | `stories.js`، `explore.css` | section-shots |
+| الريلز | غامر: مسرح فيديو، والعمود الجانبي لازق في الفيديو بالعرض | `reels.html` | reels، screens-audit |
+| البروفايل | معبّر: غلاف كامل، صورة كبيرة فوق الغلاف، شبكة مربعة، لوح المتابعين | `profile.css` | screens-audit، section-shots |
+| المحفوظات | مجموعة صور مربعة + حالات فاضي/تحميل/خطأ حقيقية | `profile.css`، `app.js` (`openSaved`) | section-shots |
+| النشر | استوديو: بلاطات نوع بأيقونة، ورقة كتابة كبيرة، أدوات شيبس، بيتبع الثيم | `publish.css`، `publish.html` | publish-page |
+| الألعاب | مرح: بلاطات مرسومة (ملعب، أسفلت، نقط) | `games.css` | games-screen |
+| الإعدادات | نضيفة ومنظمة: مجموعات بعنوان، كروت بحد رفيع، خط فاصل واحد | `sections.css` | screens-audit |
+| الإدارة | احترافية وبيانات: شريط جانبي، فاتح/غامق، سجل إجراءات، نسخة احتياطية | `src/admin.js` | admin-ui |
+
+قرار المالك اللي اتساب زي ما هو: جرس الإشعارات الداخلية اتشال في `ca37cd6` ومكانه أيقونة الألعاب؛ الـAPI (`src/routes/notifications.js`) باقي ومفيش بيانات اتمسحت.
