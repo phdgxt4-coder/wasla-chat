@@ -73,3 +73,13 @@ curl -fsS -X POST -H "$H" -H 'content-type: application/json' \
 
 كل نسخة ~٢١٤ ميجا. Drive المجاني ١٥ جيجا مشتركة مع Gmail وDrive، يعني ~٧٠ نسخة كاملة.
 لو المساحة قرّبت تخلص، لازم يتقال للمالك قبلها (الوكيل بيقرا حصة Drive كل يوم من `google-drive about`).
+
+## تشغيل النسخة الاحتياطية (معلومات اتجربت فعليًا في 2026-12-10)
+
+المرجع الكامل في `docs/backup/RUNBOOK.md` والسكربت في `docs/backup/pull-backup.sh`.
+
+1. **التوكن**: `BACKUP_PULL_TOKEN = hex(HMAC_SHA256(key=ADMIN_PATH, msg="wasla-backup-pull-v1"))`. `ADMIN_PATH` متغير بيئة في خدمة Railway، بيتقري بتوكن Railway من الـvault. مفيش أي سر مكتوب في الريبو.
+2. **حد الرفع على Drive**: أداة الرفع بترفض أي ملف أكبر من 26214400 بايت، وأرشيف الميديا 204 ميجا. لازم يتقسم بـ`split -b 20M -d -a 2` ويتكتب `parts-sha256.txt` جنبه.
+3. **بوابة البصمة**: `pull-backup.sh` بيحتفظ بـ`state.json` وبيتخطى أرشيف الميديا لو `listSha256` في المانيفست زي آخر تشغيل. البديل لو الملف ضاع: قارن `files` و`bytes` من المانيفست بـ`offsite.uploadsFiles` و`offsite.uploadsBytes` في `/healthz`.
+4. **مجلدات Drive**: المجلد الأب "Wasla backups" بمعرّف `1RQqgw7PtjWymifCHX7LKBTrNtVJIOWtu`. كل يوم ليه مجلد جديد بتاريخه جواه، و`RESTORE.md` بيتنسخ في مجلد كل يوم.
+5. **حاجتين شكلهما فشل ومش فشل**: `/healthz` بيرجع `backup: null` لحوالي دقيقة بعد كل نشر، وسحب الميديا مرتين في أقل من 30 ثانية بيرجع 429 بالتصميم.
