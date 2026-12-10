@@ -107,6 +107,7 @@ fun AppRoot(vm: AppViewModel) {
                 Screen.GroupChat -> GroupChatScreen(vm, ui)
                 Screen.Chat -> ChatScreen(vm, ui)
                 Screen.Admin -> AdminScreen(vm, ui)
+                Screen.Feed -> com.mora.wasla.feed.FeedRoot(repo = vm.repoForFeed(), onBack = { vm.closeFeed() })
             }
             if (ui.callPhase != CallPhase.None) CallScreen(vm, ui)
         }
@@ -323,6 +324,7 @@ private fun ListScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
                     }
                 },
                 actions = {
+                    TextButton(onClick = { vm.openFeed() }) { Text("فيد", color = WaslaMuted) }
                     if (ui.hasAdmin) TextButton(onClick = { vm.openAdmin() }) { Text("\u2699", color = WaslaMuted) }
                     TextButton(onClick = { vm.signOut() }) { Text("خروج", color = WaslaMuted) }
                 },

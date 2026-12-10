@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-enum class Screen { Boot, Login, Gate, List, Chat, GroupChat, Admin }
+enum class Screen { Boot, Login, Gate, List, Chat, GroupChat, Admin, Feed }
 
 enum class CallPhase { None, Outgoing, Incoming, Active }
 
@@ -69,6 +69,9 @@ data class Ui(
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = WaslaRepo(app)
+
+    /** The feed package needs the repo itself; nothing else about the app is exposed to it. */
+    fun repoForFeed(): WaslaRepo = repo
     private val _ui = MutableStateFlow(Ui())
     val ui: StateFlow<Ui> = _ui
 
@@ -935,6 +938,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeAdmin() = _ui.update { it.copy(screen = Screen.List, adminError = null, adminNotice = "") }
+
+    // The feed screens live in their own package and bring their own state; this is only the door.
+    fun openFeed() = _ui.update { it.copy(screen = Screen.Feed) }
+
+    fun closeFeed() = _ui.update { it.copy(screen = Screen.List) }
 
     fun adminTab(i: Int) {
         _ui.update { it.copy(adminTab = i) }
