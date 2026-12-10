@@ -104,6 +104,13 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .nv svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 /* تابلت: الريل بياخد عرض الشاشة كله بدل عمود 480px في النص، والخلفية المموّهة بتملا الباقي. */
 @media (min-width:761px){.app{max-width:none}.info{max-width:min(100%,620px)}}
+/* شاشة عريضة: عمود الفيديو في النص، والأزرار لازقة في حافته والوصف جوه حافته التانية، زي مسرح عرض بدل ما تتوه في أطراف الشاشة. */
+@media (min-width:900px) and (orientation:landscape){
+  .app{--col:min(calc((100vh - 58px) * 9 / 16), 46vw)}
+  .rail{inset-inline-end:max(10px, calc(50% - var(--col) / 2 - 72px))}
+  .info{inset-inline-start:max(14px, calc(50% - var(--col) / 2 + 14px));inset-inline-end:auto;width:calc(var(--col) - 28px);max-width:none}
+  .top{padding-inline:max(14px, calc(50% - var(--col) / 2 - 72px))}
+}
 .bdg{position:absolute;top:-4px;inset-inline-start:calc(50% + 4px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--acc);color:#04201c;font-size:11px;font-weight:800;display:grid;place-items:center}
 .pill{position:absolute;top:calc(env(safe-area-inset-top,0px) + 60px);left:50%;transform:translateX(-50%);z-index:6;padding:5px 12px;border-radius:99px;background:rgba(4,32,28,.82);color:#dff7f2;font-size:11.5px;font-weight:700;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .3s;max-width:80%}
 .pill.show{opacity:.94}
