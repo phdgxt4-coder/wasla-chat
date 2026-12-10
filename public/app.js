@@ -3995,7 +3995,7 @@ function renderGames() {
     if (g.desc) kids.push(el('span', { class: 'game-desc', text: g.desc }));
     kids.push(el('span', { class: 'game-play', 'aria-hidden': 'true', text: window.WaslaLang ? window.WaslaLang.t('games.play') : 'العب' }));
     if (g.href) return el('a', { class: 'game-card', href: g.href, target: '_blank', rel: 'noopener noreferrer', 'aria-label': g.name }, kids);
-    return el('button', { class: 'game-card', type: 'button', 'aria-label': g.name, onclick: () => { if (typeof g.open === 'function') g.open(); } }, kids);
+    return el('button', { class: 'game-card', type: 'button', 'data-game': g.id, 'aria-label': g.name, onclick: () => { if (typeof g.open === 'function') g.open(); } }, kids);
   });
   grid.replaceChildren(...cards);
   if (empty) empty.classList.toggle('hidden', cards.length > 0);

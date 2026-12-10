@@ -1,0 +1,82 @@
+/* games.css — هوية الألعاب: مرحة وملوّنة.
+   - كل لعبة ليها «أرضية» مرسومة بالـCSS: ملعب نجيلة بخطوطه، أسفلت بحافة حمرا وبيضا، وشاشة كاميرا بنقط.
+   - الكورة بلاطة كبيرة بعرض الشاشة، والاتنين التانيين جنب بعض.
+   - الألوان ثابتة على كل الثيمات عشان دي ألوان اللعبة نفسها، والنص أبيض على أرضية غامقة كفاية في الفاتح والداكن.
+   - العنوان تقيل وكبير، والضغطة بتنط شوية (ومفيش حركة لو الجهاز طالب تقليل الحركة). */
+
+html[data-theme] body #paneGames .ex-title { font-size: 34px !important; font-weight: 800 !important; letter-spacing: -.5px; padding-inline-start: 0 !important; }
+html[data-theme] body #paneGames .ex-title::before, html[data-theme] body #paneGames .ex-title::after { content: none !important; display: none !important; }
+html[data-theme] body #paneGames .sec-sub { font-size: 15px !important; margin-bottom: 18px !important; }
+
+html[data-theme] body #paneGames .games-grid {
+  display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 12px !important; padding: 0 2px !important;
+}
+html[data-theme] body #paneGames .game-card {
+  --g1: #1f7a3c; --g2: #155d2c; --g-ink: #fff; --g-pill: #fff; --g-pill-ink: #0f3d1e;
+  position: relative; isolation: isolate; overflow: hidden;
+  display: flex !important; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 4px;
+  min-block-size: 196px; padding: 16px !important; text-align: start;
+  border: 0 !important; border-radius: 28px !important; box-shadow: 0 14px 30px -18px rgba(0,0,0,.55) !important;
+  background: linear-gradient(160deg, var(--g1), var(--g2)) !important; color: var(--g-ink) !important;
+}
+html[data-theme] body #paneGames .game-card::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+/* بلاطة الكورة: ملعب بخطوط قصّ النجيلة ودايرة السنتر */
+html[data-theme] body #paneGames .game-card[data-game="football"] { grid-column: 1 / -1; min-block-size: 210px; }
+html[data-theme] body #paneGames .game-card[data-game="football"]::before {
+  background:
+    radial-gradient(circle at 70% 50%, transparent 0 46px, rgba(255,255,255,.4) 46px 49px, transparent 49px),
+    linear-gradient(90deg, transparent calc(70% - 1.5px), rgba(255,255,255,.4) calc(70% - 1.5px) calc(70% + 1.5px), transparent calc(70% + 1.5px)),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.06) 0 38px, transparent 38px 76px),
+    linear-gradient(to top, rgba(0,0,0,.45), transparent 62%);
+}
+/* السباق: أسفلت وحافة حمرا وبيضا */
+html[data-theme] body #paneGames .game-card[data-game="racing"] { --g1: #2b2f36; --g2: #17191d; --g-pill: #ff5a36; --g-pill-ink: #fff; }
+html[data-theme] body #paneGames .game-card[data-game="racing"]::before {
+  background:
+    repeating-linear-gradient(90deg, #e63b2e 0 18px, #fff 18px 36px) top / 100% 12px no-repeat,
+    repeating-linear-gradient(90deg, rgba(255,214,0,.85) 0 22px, transparent 22px 44px) 0 30% / 100% 4px no-repeat,
+    linear-gradient(to top, rgba(0,0,0,.5), transparent 60%);
+}
+/* omtv: شاشة كاميرا بنقط */
+html[data-theme] body #paneGames .game-card[data-game="omtv"] { --g1: #6a3df0; --g2: #b03aa8; --g-pill: #fff; --g-pill-ink: #4a1fb8; }
+html[data-theme] body #paneGames .game-card[data-game="omtv"]::before {
+  background:
+    radial-gradient(circle, rgba(255,255,255,.22) 1.4px, transparent 1.6px) 0 0 / 14px 14px,
+    radial-gradient(circle at 82% 14%, #ff4d6d 0 6px, transparent 6.5px),
+    linear-gradient(to top, rgba(0,0,0,.42), transparent 60%);
+}
+
+html[data-theme] body #paneGames .game-card .game-ico {
+  position: absolute; top: 14px; inset-inline-start: 14px; inline-size: 52px !important; block-size: 52px !important;
+  border-radius: 18px !important; display: grid; place-items: center;
+  background: rgba(255,255,255,.16) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.28) !important; color: #fff !important;
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+html[data-theme] body #paneGames .game-card[data-game="football"] .game-ico { inline-size: 60px !important; block-size: 60px !important; }
+html[data-theme] body #paneGames .game-card .game-ico svg { inline-size: 30px !important; block-size: 30px !important; stroke: #fff !important; }
+html[data-theme] body #paneGames .game-card b { font-size: 22px !important; font-weight: 800 !important; line-height: 1.15; color: #fff !important; direction: ltr; unicode-bidi: isolate; }
+html[data-theme] body #paneGames .game-card[data-game="football"] b { font-size: 30px !important; }
+html[data-theme] body #paneGames .game-card .game-desc { color: rgba(255,255,255,.9) !important; font-size: 13.5px !important; line-height: 1.55 !important; text-shadow: 0 1px 6px rgba(0,0,0,.35); }
+html[data-theme] body #paneGames .game-card .game-play {
+  margin-top: 8px !important; min-height: 36px; padding: 0 18px !important; display: inline-flex; align-items: center;
+  border-radius: 999px !important; background: var(--g-pill) !important; color: var(--g-pill-ink) !important;
+  font-size: 14px !important; font-weight: 800 !important; box-shadow: 0 6px 14px -8px rgba(0,0,0,.6);
+}
+html[data-theme] body #paneGames .game-card:focus-visible { outline: 3px solid var(--w-ink, #fff) !important; outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-theme] body #paneGames .game-card { transition: transform .2s cubic-bezier(.34,1.56,.64,1), box-shadow .2s ease !important; }
+  html[data-theme] body #paneGames .game-card:hover { transform: translateY(-3px) rotate(-.4deg) !important; }
+  html[data-theme] body #paneGames .game-card:active { transform: scale(.96) !important; }
+  html[data-theme] body #paneGames .game-card .game-ico { transition: transform .2s cubic-bezier(.34,1.56,.64,1); }
+  html[data-theme] body #paneGames .game-card:hover .game-ico { transform: rotate(-8deg) scale(1.06); }
+}
+@media (max-width: 359px) {
+  html[data-theme] body #paneGames .games-grid { grid-template-columns: 1fr !important; }
+}
+@media (min-width: 900px) {
+  html[data-theme] body #paneGames .ex-wrap { max-width: 980px; margin-inline: auto; }
+  html[data-theme] body #paneGames .ex-title { font-size: 44px !important; }
+  html[data-theme] body #paneGames .games-grid { grid-template-columns: 2fr 1fr 1fr !important; gap: 16px !important; }
+  html[data-theme] body #paneGames .game-card { min-block-size: 280px; }
+  html[data-theme] body #paneGames .game-card[data-game="football"] { grid-column: auto; min-block-size: 280px; }
+}
