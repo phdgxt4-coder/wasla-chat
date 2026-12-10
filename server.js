@@ -2614,7 +2614,9 @@ app.delete('/api/comments/:id', requireUser, (req, res) => {
 
 // Encrypted groups (routes under /api/groups).
 const groupsMod = require('./src/groups');
-groupsMod.mount(app, { db, requireUser, sendTo, isContact, isBlockedEither, removeBlob, fileInUse, makeLimiter });
+groupsMod.mount(app, { db, requireUser, sendTo, isContact, isBlockedEither, removeBlob, fileInUse, makeLimiter,
+  // رسالة جروب لعضو مش متصل: FCM. push بيتعمل بعد كده في الملف، فالنداء بيحصل وقت الطلب.
+  notifyGroup: (groupId, info) => { try { push.afterGroupMessage(groupId, info); } catch (e) { /* push never blocks a message */ } } });
 // مفيش مسح تلقائي للجروبات الفاضية وقت التشغيل: بنمسح بس جروبات الحساب اللي اتمسح (تحت).
 
 // Static client. Unknown API paths get JSON, not the page.
@@ -3742,7 +3744,7 @@ wss.on('connection', (ws, req, me) => {
       if (isBot) return botHandle(me.id, row);
       notify(target.id, me.id, 'message', row.id);
       sendTo(target.id, { type: 'message', msg: viewFor(row, target.id) });
-      try { push.afterMessage(target.id, { id: me.id, username: me.username, name: me.name }); } catch (e) { /* push never blocks a message */ }
+      try { push.afterMessage(target.id, { id: me.id, username: me.username, name: me.name }, { msgId: row.id }); } catch (e) { /* push never blocks a message */ }
       return;
     }
     if (data.type === 'group_typing_start' || data.type === 'group_typing_stop') {

@@ -50,7 +50,8 @@ assert.deepEqual(queue.map(x => JSON.parse(x).cid), ['already-queued', 'lost-ack
 
 assert.equal((html.match(/id="attachBtn"/g) || []).length, 1, 'the chat composer has one attachment button');
 assert.doesNotMatch(html, /id="photoBtn"/, 'the old duplicate photo button is absent');
-assert.match(html, /<script src="\/chat-recovery\.js" defer><\/script>\s*<script src="\/app\.js" defer><\/script>/, 'the recovery helper loads before the chat app');
+// ممكن يبقى فيه سكربتات تانية بينهم (زي بوابة التحديث)، المهم الترتيب: الاسترجاع قبل التطبيق
+assert.match(html, /<script src="\/chat-recovery\.js" defer><\/script>[\s\S]*?<script src="\/app\.js" defer><\/script>/, 'the recovery helper loads before the chat app');
 assert.match(sw, /wasla-v62/, 'the service worker cache version is bumped for the presence removal');
 assert.match(sw, /'\/chat-recovery\.js'/, 'the recovery helper is included in the offline shell');
 

@@ -85,7 +85,7 @@ const SCHEMA = `
 `;
 
 function mount(app, deps) {
-  const { db, requireUser, sendTo, isContact, isBlockedEither, removeBlob, fileInUse, makeLimiter } = deps;
+  const { db, requireUser, sendTo, isContact, isBlockedEither, removeBlob, fileInUse, makeLimiter, notifyGroup } = deps;
   // حد للرسايل في الجروبات (راوت HTTP، مش السوكيت): 60 رسالة في الدقيقة للحساب.
   const groupMsgByUser = typeof makeLimiter === 'function' ? makeLimiter({ limit: 60, windowMs: 60 * 1000 }) : null;
 
@@ -297,6 +297,8 @@ function mount(app, deps) {
     if (groupMsgByUser) groupMsgByUser.hit(gkey);
     const row = db.get(`${MSG_SQL} WHERE m.id = ?`, Number(r.lastInsertRowid));
     wsAll(id, { type: 'group_message', msg: msgView(row) }, req.me.id);
+    // إشعار للأعضاء اللي مش متصلين بالسوكيت (تطبيق مقفول). مابيوقفش الرسالة لو فشل.
+    if (notifyGroup) { try { notifyGroup(id, { msgId: row.id, from: { id: req.me.id, username: req.me.username, name: req.me.name } }); } catch (e) { /* push never blocks a message */ } }
     res.json({ message: msgView(row) });
   });
 

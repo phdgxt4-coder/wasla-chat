@@ -91,8 +91,8 @@ function mount(app, { db, requireUser, sockets, log }) {
   const fcmOn = fcm.init(log);
   const hasTokens = (userId) => !!userId && db.get('SELECT COUNT(*) AS n FROM device_tokens WHERE user_id = ?', userId).n > 0;
 
-  // بيرن على كل أجهزة المستخدم. بيرجع {sent, dead, failed} أو {skipped}.
-  function sendCallData(userId, data, opts) {
+  // بيرن على كل أجهزة المستخدم (رسالة data بس). بيرجع {sent, dead, failed} أو {skipped}.
+  function sendToDevices(userId, data, opts) {
     if (!fcmOn || !userId) return Promise.resolve({ skipped: 'off' });
     const rows = db.all('SELECT token FROM device_tokens WHERE user_id = ?', userId);
     if (!rows.length) return Promise.resolve({ skipped: 'no_tokens' });
@@ -100,6 +100,8 @@ function mount(app, { db, requireUser, sockets, log }) {
       .then((r) => { for (const t of r.dead) dropToken(t); if (r.failed.length && log) log('fcm: ' + r.failed.length + ' failed, first ' + r.failed[0].status + ' ' + r.failed[0].error); return r; })
       .catch((e) => { if (log) log('fcm send failed ' + String((e && e.message) || e).slice(0, 140)); return { failed: true }; });
   }
+  // الاسم القديم، المكالمات بتستعمله.
+  const sendCallData = sendToDevices;
 
   // The app registers its FCM token after sign-in; the sending side lives in sendCallData above.
   app.post('/api/push/register', requireUser, (req, res) => {
@@ -139,12 +141,23 @@ function mount(app, { db, requireUser, sockets, log }) {
     return false;
   };
 
-  function afterMessage(toId, fromUser) {
-    if (!enabled || !toId) return;
+  // رسالة خاصة: المتصفح بياخد Web Push، وتطبيق الأندرويد بياخد رسالة FCM (data بس).
+  // نص الرسالة مشفّر ومش بيسيب الجهاز، فالإشعار بيقول «بعتلك رسالة» وبس.
+  function afterMessage(toId, fromUser, opts) {
+    if (!toId) return;
     if (hasLiveSocket(toId)) return;
+    const uname = String((fromUser && fromUser.username) || '').replace(/^@/, '');
+    if (fcmOn) {
+      sendToDevices(toId, {
+        t: 'msg',
+        u: uname,
+        id: String((opts && opts.msgId) || ''),
+        title: String((fromUser && fromUser.name) || ('@' + uname)),
+      }, { ttlSeconds: 86400, priority: 'high', collapseKey: 'dm_' + ((fromUser && fromUser.id) || uname || 'x') });
+    }
+    if (!enabled) return;
     const subs = db.all('SELECT id, endpoint, p256dh, auth FROM push_subs WHERE user_id = ?', toId);
     if (!subs.length) return;
-    const uname = String((fromUser && fromUser.username) || '').replace(/^@/, '');
     const payload = JSON.stringify({
       title: (fromUser && fromUser.name) || ('@' + uname),
       body: 'بعتلك رسالة',
@@ -163,7 +176,28 @@ function mount(app, { db, requireUser, sockets, log }) {
     }
   }
 
-  return { enabled, afterMessage, dropToken, hasTokens, sendCallData, fcmOn, fcmSource: fcm.source(), lastFcm: fcm.lastSend };
+  // رسالة جروب: كل عضو مش متصل بالسوكيت بياخد FCM (data بس). مفيش Web Push للجروبات.
+  function afterGroupMessage(groupId, info) {
+    if (!fcmOn || !groupId) return;
+    const g = db.get('SELECT id, name FROM chat_groups WHERE id = ?', groupId);
+    if (!g) return;
+    const from = (info && info.from) || {};
+    const uname = String(from.username || '').replace(/^@/, '');
+    const members = db.all('SELECT user_id FROM group_members WHERE group_id = ? AND pending = 0', groupId);
+    for (const m of members) {
+      if (!m.user_id || m.user_id === from.id) continue;
+      if (hasLiveSocket(m.user_id)) continue;
+      sendToDevices(m.user_id, {
+        t: 'gmsg',
+        g: String(groupId),
+        u: uname,
+        id: String((info && info.msgId) || ''),
+        title: String(g.name || ''),
+      }, { ttlSeconds: 86400, priority: 'high', collapseKey: 'g_' + groupId });
+    }
+  }
+
+  return { enabled, afterMessage, afterGroupMessage, dropToken, hasTokens, sendCallData, sendToDevices, fcmOn, fcmSource: fcm.source(), lastFcm: fcm.lastSend };
 }
 
 module.exports = { mount };
