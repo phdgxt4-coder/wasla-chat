@@ -1,0 +1,29 @@
+# Zerops build & run for Wasla. Lives on the zerops-deploy branch only:
+# Railway builds from main and must not see this file.
+zerops:
+  - setup: app
+    build:
+      base: ubuntu/nodejs@22
+      buildCommands:
+        - npm ci --omit=dev
+      deployFiles: ./
+      cache: node_modules
+    run:
+      base: ubuntu/nodejs@22
+      envVariables:
+        NODE_ENV: production
+        HOST: 0.0.0.0
+        PORT: 3000
+        DATA_DIR: /app/data
+        UPLOAD_DIR: /app/data/uploads
+      volume:
+        hostname: vol
+        mountPath: /app/data
+      start: node server.js
+      ports:
+        - port: 3000
+          httpSupport: true
+      healthCheck:
+        httpGet:
+          port: 3000
+          path: /healthz
