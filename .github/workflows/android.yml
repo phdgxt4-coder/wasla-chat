@@ -36,6 +36,11 @@ jobs:
           REPO: ${{ github.workspace }}
           WORK: ${{ runner.temp }}/crypto-work
         run: KOTLINC=/opt/kotlinc/bin/kotlinc ./tools/run-harness.sh
+      - name: JVM tests (API contract and wire frames)
+        working-directory: android
+        run: |
+          chmod +x gradlew || true
+          if [ -x ./gradlew ]; then ./gradlew --no-daemon testDebugUnitTest; else gradle --no-daemon testDebugUnitTest; fi
 
   apk:
     name: Release APK

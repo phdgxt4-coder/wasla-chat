@@ -16,11 +16,16 @@ import java.util.concurrent.TimeUnit
 /** A failure the server named with an `error` code, or a plain HTTP status. */
 class ApiException(val status: Int, val code: String) : Exception(code)
 
+/** The one thing Api needs from the network, so the API layer can be exercised without a device. */
+interface Transport {
+    suspend fun call(method: String, path: String, body: JSONObject? = null): JSONObject
+}
+
 /**
  * The session is a cookie, exactly like the website: no tokens, and no Origin header, so the
  * server's CSRF check (which only guards browser requests that carry Origin) lets us through.
  */
-class Http(private val prefs: SharedPreferences) {
+class Http(private val prefs: SharedPreferences) : Transport {
     companion object {
         const val BASE = "https://wasla-chat-production.up.railway.app"
         private const val SID = "wasla_sid"
@@ -55,7 +60,7 @@ class Http(private val prefs: SharedPreferences) {
         prefs.edit().remove("sid").apply()
     }
 
-    suspend fun call(method: String, path: String, body: JSONObject? = null): JSONObject =
+    override suspend fun call(method: String, path: String, body: JSONObject?): JSONObject =
         withContext(Dispatchers.IO) {
             val payload = when {
                 body != null -> body.toString().toRequestBody(jsonType)

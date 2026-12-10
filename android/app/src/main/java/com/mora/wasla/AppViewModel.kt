@@ -241,8 +241,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 list.add(toMsg(m, username))
             }
             list.sortBy { it.ts }
-            val byId = list.associateBy { it.id }
-            val quoted = list.map { m -> if (m.replyTo != null) m.copy(replyText = byId[m.replyTo]?.text?.take(90)) else m }
+            val quoted = com.mora.wasla.data.Wire.withQuotes(list)
             val pin = page.optJSONObject("pinned")
             val pinText = pin?.let { p -> if (p.optBoolean("enc")) repo.openText(username, p.optString("text")) else p.optString("text") }
             _ui.update { it.copy(messages = quoted, loadingChat = false, timer = page.optInt("timer"), pinned = pinText) }
@@ -254,15 +253,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun nameOf(username: String): String =
         _ui.value.contacts.firstOrNull { it.username == username }?.name ?: username
 
-    private fun parseReactions(arr: org.json.JSONArray?): List<com.mora.wasla.data.Reaction> {
-        if (arr == null) return emptyList()
-        val out = ArrayList<com.mora.wasla.data.Reaction>(arr.length())
-        for (i in 0 until arr.length()) {
-            val r = arr.optJSONObject(i) ?: continue
-            out.add(com.mora.wasla.data.Reaction(r.optString("emoji"), r.optInt("count"), r.optBoolean("mine")))
-        }
-        return out
-    }
+    private fun parseReactions(arr: org.json.JSONArray?) = com.mora.wasla.data.Wire.parseReactions(arr)
 
     private suspend fun toMsg(m: JSONObject, peer: String): Msg {
         val mine = m.optString("from") == repo.username
@@ -318,14 +309,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val sealed = repo.sealText(peer, body)
-                val wire = JSONObject()
-                    .put("type", "message")
-                    .put("to", peer)
-                    .put("text", sealed)
-                    .put("enc", 1)
-                    .put("cid", cid)
-                if (reply?.id != null && reply.id != 0L) wire.put("replyTo", reply.id)
-                val sent = repo.socket.send(wire)
+                val sent = repo.socket.send(
+                    com.mora.wasla.data.Wire.send(peer, sealed, cid, replyTo = reply?.id)
+                )
                 if (!sent) markFailed(cid)
             } catch (e: Exception) {
                 markFailed(cid)
@@ -424,13 +410,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val sealed = repo.sealText(to, body)
-                val sent = repo.socket.send(JSONObject()
-                    .put("type", "message")
-                    .put("to", to)
-                    .put("text", sealed)
-                    .put("enc", 1)
-                    .put("cid", cid)
-                    .put("fwd", m.id)
+                val sent = repo.socket.send(
+                    com.mora.wasla.data.Wire.send(to, sealed, cid, fwd = m.id)
                 )
                 if (sent && to == _ui.value.chat) {
                     _ui.update {

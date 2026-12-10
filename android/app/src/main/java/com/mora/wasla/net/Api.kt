@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** The endpoints milestone 1 needs, named the way the server names them. */
-class Api(private val http: Http) {
+class Api(private val http: Transport) {
 
     suspend fun login(username: String, password: String): JSONObject =
         http.call("POST", "/api/login", JSONObject()
