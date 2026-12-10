@@ -762,7 +762,8 @@
       const max = r.width * 0.3, d = Math.hypot(dx, dy);
       if (d > max) { dx = dx / d * max; dy = dy / d * max; }
       knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
-      if (st) { st.joy.x = dx / max; st.joy.z = dy / max; }
+      // الكاميرا جانبية: يمين/شمال الشاشة = طول الملعب، وفوق/تحت = عرضه
+      if (st) { st.joy.x = dy / max; st.joy.z = -dx / max; }
     };
     joy.addEventListener('pointerdown', ev => { jid = ev.pointerId; try { joy.setPointerCapture(jid); } catch (e) {} setJoy(ev); ev.preventDefault(); });
     joy.addEventListener('pointermove', ev => { if (ev.pointerId === jid) { setJoy(ev); ev.preventDefault(); } });
