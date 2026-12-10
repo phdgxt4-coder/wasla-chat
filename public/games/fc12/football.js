@@ -5,8 +5,8 @@
   if (window.WaslaFootball) return;
   // نص اللعبة بيتبع لغة التطبيق نفسها (عربي افتراضي، وإنجليزي لو الشخص غيّرها).
   const TXT = {
-    ar: { you: 'أنت', cpu: 'الكمبيوتر', goal: 'هدف!', conceded: 'جول عليك', over: 'انتهت المباراة', again: 'العب تاني', shoot: 'شوط', back: 'رجوع', draw: 'تعادل', win: 'كسبت!', lose: 'خسرت', noGL: 'المتصفح ده مش بيدعم WebGL، جرّب متصفح تاني.', hint: 'حرّك بالعصا، مرّر، وامسك زرار الشوط تجمّع قوة', turn: 'قلّب الموبايل بالعرض', pass: 'تمرير', sprint: 'جري' },
-    en: { you: 'You', cpu: 'CPU', goal: 'GOAL!', conceded: 'They scored', over: 'Full time', again: 'Play again', shoot: 'Shoot', back: 'Back', draw: 'Draw', win: 'You win!', lose: 'You lost', noGL: 'This browser has no WebGL. Try another browser.', hint: 'Drag to move, tap Pass, hold Shoot for power', turn: 'Turn the phone sideways', pass: 'Pass', sprint: 'Run' },
+    ar: { you: 'أنت', cpu: 'الكمبيوتر', goal: 'هدف!', conceded: 'جول عليك', over: 'انتهت المباراة', again: 'العب تاني', shoot: 'شوط', back: 'رجوع', draw: 'تعادل', win: 'كسبت!', lose: 'خسرت', noGL: 'المتصفح ده مش بيدعم WebGL، جرّب متصفح تاني.', hint: 'عصا للحركة، تمرير، بينية، جري — وامسك الشوط تجمّع قوة', turn: 'قلّب الموبايل بالعرض', pass: 'تمرير', sprint: 'جري', through: 'بينية' },
+    en: { you: 'You', cpu: 'CPU', goal: 'GOAL!', conceded: 'They scored', over: 'Full time', again: 'Play again', shoot: 'Shoot', back: 'Back', draw: 'Draw', win: 'You win!', lose: 'You lost', noGL: 'This browser has no WebGL. Try another browser.', hint: 'Stick to move, Pass, Through, Sprint — hold Shoot for power', turn: 'Turn the phone sideways', pass: 'Pass', sprint: 'Run', through: 'Through' },
   };
   let T = TXT.ar;
   function syncLang() {
@@ -669,61 +669,72 @@
       playSnd('cheer', 0.6); return;
     }
   }
-  // تمريرة لأقرب زميل قدامك، ولو مفيش حد قدام بتبقى كورة في المساحة
-  function pass(s) {
-    const p = s.you, b = s.ball;
-    if (Math.hypot(b.x - p.x, b.z - p.z) > 2.8) return;
-    let best = null, bs = -1e9;
-    for (const m of s.team) {
-      if (m === p || m.role === 'gk') continue;
-      const forward = -PL - m.z;
-      const sc = forward * 0.5 - Math.hypot(m.x - b.x, m.z - b.z) * 0.8;
-      if (sc > bs) { bs = sc; best = m; }
-    }
-    let tx = 0, tz = -PL;
-    if (best) { tx = best.x + best.vx * 0.25; tz = best.z + best.vz * 0.25; }
-    const dx = tx - b.x, dz = tz - b.z, dl = Math.hypot(dx, dz) || 1;
-    b.vx = dx / dl * 12.5; b.vz = dz / dl * 12.5; b.vy = 0.6;
-    s.lastTouch = 1;
-    playSnd('kick', 0.5);
-  }
+  // شوطة زي بيس: امسك تجمّع قوة، سيب تشوط — القوة بتزوّد السرعة والارتفاع
   function shoot(s) {
     const p = s.you, b = s.ball;
-    if (Math.hypot(b.x - p.x, b.z - p.z) > 2.4) return;
+    if (Math.hypot(b.x - p.x, b.z - p.z) > 2.4) { s.charge = 0; s.charging = false; return; }
     const gz = goalOf(0);
-    // لو واقف في ناحية الجول، الشوته بتتوجه للمرمى بدل ما تروح في أي حتة
     const toGoal = Math.atan2(0 - b.x, gz - b.z);
-    let da = Math.atan2(Math.sin(toGoal - p.face), Math.cos(toGoal - p.face));
-    let aim = p.face;
-    if (Math.abs(da) < 1.15) aim = p.face + da * 0.75;
-    const power = 0.55 + s.charge * 0.45;
-    b.vx = Math.sin(aim) * 19 * power;
-    b.vz = Math.cos(aim) * 19 * power;
-    b.vy = 1.2 + s.charge * 2.6;
+    const da = Math.atan2(Math.sin(toGoal - p.face), Math.cos(toGoal - p.face));
+    const aim = Math.abs(da) < 1.15 ? p.face + da * 0.75 : p.face;
+    const pw = 0.35 + s.charge * 0.65;
+    b.vx = Math.sin(aim) * (13 + 12 * pw);
+    b.vz = Math.cos(aim) * (13 + 12 * pw);
+    b.vy = 0.6 + s.charge * 3.4;
     s.owner = null; s.lastTouch = 1; s.noc = 0.45;
     s.charge = 0; s.charging = false;
-    playSnd('kick', 0.8);
+    playSnd('kick', 0.5 + s.charge * 0.4);
   }
-  // تمريرة لأقرب زميل قدامك، ولو مفيش حد قدام بتبقى كورة في المساحة
-  function pass(s) {
-    const p = s.you, b = s.ball;
-    if (Math.hypot(b.x - p.x, b.z - p.z) > 2.8) return;
+  // اختيار الزميل زي بيس: العصا بتحدد الاتجاه، ولو العصا في النص بنختار الأحسن قدام
+  function pickMate(s, lead) {
+    const b = s.ball, p = s.you;
+    const jx = s.joy.x, jz = s.joy.z, jl = Math.hypot(jx, jz);
+    const useStick = jl > 0.25;
     let best = null, bs = -1e9;
     for (const m of s.team) {
       if (m === p || m.role === 'gk') continue;
-      const forward = -PL - m.z;
-      const d = Math.hypot(m.x - b.x, m.z - b.z);
-      if (d < 4) continue;
-      const sc = forward * 0.5 - d * 0.8;
+      const dx = m.x - b.x, dz = m.z - b.z, d = Math.hypot(dx, dz) || 0.01;
+      if (d < 3.5) continue;
+      let sc;
+      if (useStick) {
+        // زاوية العصا أهم من المسافة: أقرب زميل في اتجاه العصا
+        const dot = (dx * jx + dz * jz) / (d * jl);
+        if (dot < 0.2) continue;
+        sc = dot * 4 - d * 0.06;
+      } else {
+        const forward = -PL - m.z;
+        sc = forward * 0.5 - d * 0.8;
+      }
       if (sc > bs) { bs = sc; best = m; }
     }
-    let tx = 0, tz = -PL;
-    if (best) { tx = best.x + best.vx * 0.25; tz = best.z + best.vz * 0.25; }
+    return best;
+  }
+  function kickTo(s, b, tx, tz, sp, vy) {
     const dx = tx - b.x, dz = tz - b.z, dl = Math.hypot(dx, dz) || 1;
-    const sp = Math.min(20, 8 + dl * 0.7);
-    b.vx = dx / dl * sp; b.vz = dz / dl * sp; b.vy = 0.5 + dl * 0.04;
+    b.vx = dx / dl * sp; b.vz = dz / dl * sp; b.vy = vy;
     s.owner = null; s.lastTouch = 1; s.noc = 0.45;
     playSnd('kick', 0.5);
+  }
+  // تمرير أرضي لأقرب زميل في اتجاه العصا
+  function pass(s) {
+    const p = s.you, b = s.ball;
+    if (Math.hypot(b.x - p.x, b.z - p.z) > 2.8) return;
+    const m = pickMate(s, false);
+    const tx = m ? m.x + m.vx * 0.25 : 0;
+    const tz = m ? m.z + m.vz * 0.25 : -PL;
+    const d = Math.hypot(tx - b.x, tz - b.z);
+    kickTo(s, b, tx, tz, Math.min(20, 8 + d * 0.7), 0.35 + d * 0.03);
+  }
+  // بينية: كورة في المساحة قدام الزميل اللي في اتجاه العصا
+  function through(s) {
+    const p = s.you, b = s.ball;
+    if (Math.hypot(b.x - p.x, b.z - p.z) > 2.8) return;
+    const m = pickMate(s, true);
+    const lead = 8;
+    const tx = m ? m.x + m.vx * 0.4 + (m.x - b.x) * 0.15 : 0;
+    const tz = m ? m.z + m.vz * 0.4 - lead : -PL - 4;
+    const d = Math.hypot(tx - b.x, tz - b.z);
+    kickTo(s, b, tx, tz, Math.min(23, 12 + d * 0.5), 0.3);
   }
   // ---------- الشكل على الشاشة ----------
   const CSS = '#fbOverlay{position:fixed;inset:0;z-index:70;background:radial-gradient(120% 80% at 50% 0%,#0d2a1c 0%,#071019 60%,#050a10 100%);display:flex;flex-direction:column;touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;font-family:inherit}'
@@ -739,22 +750,28 @@
     + '.fb-foot{position:relative;z-index:2;margin-top:auto;display:flex;align-items:flex-end;justify-content:space-between;padding:0 16px calc(18px + env(safe-area-inset-bottom));gap:12px;direction:ltr}'
     + '.fb-joy{width:118px;height:118px;border-radius:50%;border:1px solid rgba(255,255,255,.16);background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.09),rgba(255,255,255,.03));display:grid;place-items:center;touch-action:none}'
     + '.fb-joy i{width:52px;height:52px;border-radius:50%;background:linear-gradient(180deg,#e7c766,#b8942f);box-shadow:0 6px 18px rgba(0,0,0,.45);display:block;transform:translate(0,0)}'
-    + '.fb-pad{display:flex;align-items:flex-end;gap:12px}'
-    + '.fb-btn{border-radius:50%;border:1px solid rgba(231,199,102,.55);color:#20180a;font-weight:900;box-shadow:0 10px 26px rgba(0,0,0,.45);touch-action:none;font-family:inherit}'
+    + '.fb-pad{position:relative;width:196px;height:176px;flex:0 0 auto}'
+    + '.fb-btn{position:absolute;border-radius:50%;border:1px solid rgba(231,199,102,.55);color:#20180a;font-weight:900;box-shadow:0 10px 26px rgba(0,0,0,.45);touch-action:none;font-family:inherit}'
     + '.fb-btn:active{transform:scale(.96)}'
-    + '.fb-shoot{width:92px;height:92px;font-size:17px;background:radial-gradient(circle at 50% 35%,#f0d789,#a9832a)}'
-    + '.fb-pass{width:66px;height:66px;font-size:14px;background:radial-gradient(circle at 50% 35%,#cfe0f2,#7d93ab);border-color:rgba(200,220,240,.5)}'
-    + '.fb-sprint{width:60px;height:60px;font-size:13px;background:radial-gradient(circle at 50% 35%,#b7e6b0,#4f8a52);border-color:rgba(180,230,180,.45);color:#0d1a10}'
+    + '.fb-shoot{right:0;bottom:0;width:88px;height:88px;font-size:17px;background:radial-gradient(circle at 50% 35%,#f0d789,#a9832a)}'
+    + '.fb-pass{right:96px;bottom:2px;width:62px;height:62px;font-size:13px;background:radial-gradient(circle at 50% 35%,#cfe0f2,#7d93ab);border-color:rgba(200,220,240,.5)}'
+    + '.fb-through{right:104px;bottom:76px;width:56px;height:56px;font-size:12px;background:radial-gradient(circle at 50% 35%,#d8e6f6,#6c86a4);border-color:rgba(200,220,240,.45)}'
+    + '.fb-power{position:absolute;right:176px;bottom:4px;width:9px;height:84px;border-radius:5px;background:rgba(6,12,18,.6);border:1px solid rgba(255,255,255,.18);overflow:hidden;opacity:0;transition:opacity .12s}'
+    + '.fb-power.on{opacity:1}'
+    + '.fb-power i{position:absolute;left:0;right:0;bottom:0;height:0%;background:linear-gradient(0deg,#57d47c,#f0d789 55%,#e2604a)}'
+    + '.fb-sprint{right:6px;bottom:96px;width:54px;height:54px;font-size:12px;background:radial-gradient(circle at 50% 35%,#b7e6b0,#4f8a52);border-color:rgba(180,230,180,.45);color:#0d1a10}'
     + '.fb-hint{position:absolute;z-index:2;left:0;right:0;top:calc(58px + env(safe-area-inset-top));text-align:center;color:#9fb0c2;font-size:12px;pointer-events:none;padding:0 14px}'
     + '#fbStage{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);transform-origin:center center;overflow:hidden}'
     + '.fb-turn{position:absolute;z-index:5;left:50%;top:calc(56px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(8,14,22,.88);border:1px solid rgba(231,199,102,.45);color:#f3e7c8;font-size:13px;font-weight:700;padding:8px 14px;border-radius:12px;pointer-events:none;white-space:nowrap}'
     + '.fb-turn.hidden{display:none}'
     + '.fb-hint.hidden{display:none}'
     + '.fb-stage.short .fb-joy{width:96px;height:96px}.fb-stage.short .fb-joy i{width:44px;height:44px}'
-    + '.fb-stage.short .fb-shoot{width:76px;height:76px;font-size:15px}'
-    + '.fb-stage.short .fb-pass{width:56px;height:56px;font-size:13px}'
-    + '.fb-stage.short .fb-sprint{width:50px;height:50px;font-size:12px}'
-    + '.fb-stage.short .fb-pad{gap:9px}'
+    + '.fb-stage.short .fb-pad{width:170px;height:152px}'
+    + '.fb-stage.short .fb-shoot{width:74px;height:74px;font-size:15px}'
+    + '.fb-stage.short .fb-pass{right:82px;width:54px;height:54px;font-size:12px}'
+    + '.fb-stage.short .fb-through{right:88px;bottom:66px;width:48px;height:48px;font-size:11px}'
+    + '.fb-stage.short .fb-sprint{right:4px;bottom:82px;width:46px;height:46px;font-size:11px}'
+    + '.fb-stage.short .fb-power{right:150px;height:70px}'
     + '.fb-stage.short .fb-foot{padding:0 14px calc(10px + env(safe-area-inset-bottom))}'
     + '.fb-stage.short .fb-hint{top:calc(52px + env(safe-area-inset-top));font-size:11px}'
     + '.fb-over{position:absolute;inset:0;z-index:4;display:grid;place-items:center;background:rgba(4,8,14,.72);backdrop-filter:blur(6px)}'
@@ -781,7 +798,9 @@
       + '<div class="fb-flash" id="fbFlash"></div>'
       + '<div class="fb-hint">' + T.hint + '</div>'
       + '<div class="fb-foot"><div class="fb-joy" id="fbJoy"><i id="fbKnob"></i></div>'
-      + '<div class="fb-pad"><button class="fb-btn fb-sprint" id="fbSprint" type="button">' + T.sprint + '</button>'
+      + '<div class="fb-pad"><div class="fb-power" id="fbPower"><i id="fbPowerFill"></i></div>'
+      + '<button class="fb-btn fb-sprint" id="fbSprint" type="button">' + T.sprint + '</button>'
+      + '<button class="fb-btn fb-through" id="fbThrough" type="button">' + T.through + '</button>'
       + '<button class="fb-btn fb-pass" id="fbPass" type="button">' + T.pass + '</button>'
       + '<button class="fb-btn fb-shoot" id="fbShoot" type="button">' + T.shoot + '</button></div></div>'
       + '<div class="fb-over hidden" id="fbOver"><div class="fb-card"><h3 id="fbOverT">' + T.over + '</h3><p id="fbOverS"></p><button type="button" id="fbAgain">' + T.again + '</button></div></div></div>';
@@ -910,6 +929,8 @@
     if (t) { const s = Math.ceil(st.time); t.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
     const f = el.querySelector('#fbFlash');
     if (f) { f.textContent = st.flashT > 0 ? st.flash : ''; f.classList.toggle('on', st.flashT > 0); }
+    const pw = el.querySelector('#fbPower'), pwf = el.querySelector('#fbPowerFill');
+    if (pw && pwf) { pw.classList.toggle('on', !!st.charging); pwf.style.height = Math.round((st.charging ? st.charge : 0) * 100) + '%'; }
     if (st.over) {
       const card = el.querySelector('#fbOver');
       if (card.classList.contains('hidden')) {
@@ -943,6 +964,7 @@
       if (k === ' ' && e.type === 'keydown' && !st.charging) { st.charging = true; st.charge = 0; }
       if (k === ' ' && e.type === 'keyup' && st.charging) { st.charging = false; shoot(st); }
       if (k === 'p' && e.type === 'keydown') pass(st);
+      if (k === 'o' && e.type === 'keydown') through(st);
       if (k === 'shift') st.sprint = e.type === 'keydown';
     }
   }
@@ -969,8 +991,9 @@
     sb.addEventListener('pointerdown', ev => { if (st) { st.charging = true; st.charge = 0; } ev.preventDefault(); });
     sb.addEventListener('pointerup', ev => { if (st && st.charging) { st.charging = false; shoot(st); } ev.preventDefault(); });
     sb.addEventListener('pointercancel', () => { if (st) st.charging = false; });
-    const pb = el.querySelector('#fbPass'), spb = el.querySelector('#fbSprint');
+    const pb = el.querySelector('#fbPass'), spb = el.querySelector('#fbSprint'), tb = el.querySelector('#fbThrough');
     if (pb) pb.addEventListener('pointerdown', ev => { if (st && !st.over) pass(st); ev.preventDefault(); });
+    if (tb) tb.addEventListener('pointerdown', ev => { if (st && !st.over) through(st); ev.preventDefault(); });
     if (spb) {
       const on = ev => { if (st) st.sprint = true; ev.preventDefault(); };
       const off = () => { if (st) st.sprint = false; };
@@ -1117,6 +1140,7 @@
   }
   window.WaslaFootball = {
     open: open, close: close, state: function () { return st; }, snapshot: snapshot,
+    pass: function () { if (st) pass(st); }, through: function () { if (st) through(st); },
     // بيحرّك الماتش من غير رسم — للاختبار السريع بس
     sim: function (secs) { const dt = 1 / 60; for (let t = 0; t < secs && st && !st.over; t += dt) step(st, dt); return st; },
     assets: function () { return { goal: !!A.goal, ball: !!A.ball, grass: !!A.grass, sounds: Object.keys(A.snd) }; },
