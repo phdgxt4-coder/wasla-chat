@@ -131,6 +131,19 @@ async function run() {
   const missB = await B.wait('call_missed', 5000);
   ok(!!missA && !!missB, 'بعد المهلة الاتنين عرفوا إن محدش رد');
 
+  // ٩) رفض من تطبيق أندرويد عبر HTTP من غير صفحة مفتوحة
+  A.clear(); B.clear();
+  A.send({ type: 'call_invite', to: b });
+  const inc3 = await B.wait('call_incoming');
+  assert.ok(inc3, 'رنة رابعة');
+  const dr = await fetch(BASE + '/api/call/decline', { method: 'POST', headers: { Cookie: cb, 'Content-Type': 'application/json' }, body: JSON.stringify({ callId: inc3.callId, action: 'decline' }) });
+  const dbody = await dr.json().catch(() => ({}));
+  ok(dr.status === 200 && dbody.ok === true && dbody.action === 'decline', 'POST /api/call/decline بيرد 200 ويسجل الرفض [' + dr.status + ' ' + JSON.stringify(dbody) + ']');
+  const dA = await A.wait('call_declined');
+  ok(!!dA && dA.by === b, 'المتكلم اتبلّغ بالرفض من غير ما تكون الصفحة مفتوحة');
+  const dr2 = await fetch(BASE + '/api/call/decline', { method: 'POST', headers: { Cookie: cb, 'Content-Type': 'application/json' }, body: JSON.stringify({ callId: inc3.callId, action: 'decline' }) });
+  ok(dr2.status === 404, 'نفس الرفض تاني بيرجع 404 لأن المكالمة اتقفلت');
+
   // ٨) بلوك بيمنع الرنين
   await fetch(BASE + '/api/block/' + b, { method: 'POST', headers: { Cookie: ca, 'Content-Type': 'application/json' } });
   A.clear();

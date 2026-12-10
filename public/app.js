@@ -716,6 +716,15 @@ function enterApp() {
     };
     setTimeout(openWhenReady, 250);
   }
+  // مكالمة جاية من تطبيق أندرويد: /?tab=chat&u=<user>&call=<id>&video=1
+  // التطبيق بيرن بنفسه، والصفحة دي بس بتقبل المكالمة وتفتح الفيديو، فبنطفي رنتنا.
+  const wantCall = q.get('call');
+  if (wantCall) {
+    S.call = { id: String(wantCall).slice(0, 40), peer: wantPeer || '', dir: 'in', kind: q.get('video') === '0' ? 'audio' : 'video', fromUrl: true };
+    ringStop();
+    const sh = $('#callSheet');
+    if (sh) sh.classList.add('hidden');
+  }
   if (q.get('publish')) {
     const ptype = q.get('type');
     try { history.replaceState(null, '', '/'); } catch (e) { /* keep the url */ }
@@ -991,6 +1000,11 @@ function onEvent(d) {
     case 'hello':
       renderContacts();
       if (S.chat) renderChatHead();
+      // مكالمة من لينك التطبيق: بنقبلها أول ما السوكت يفتح
+      if (S.call && S.call.fromUrl && !S.call.joined) {
+        S.call.joined = true;
+        wsSend({ type: 'call_accept', callId: S.call.id });
+      }
       break;
     case 'typing_start':
     case 'typing':
@@ -1450,6 +1464,7 @@ function callStart(kind) {
   const peer = S.chat;
   const k = kind === 'audio' ? 'audio' : 'video';
   S.call = { id: null, peer, dir: 'out', kind: k };
+  window.__waslaCall = S.call;
   wsSend({ type: 'call_invite', to: peer, kind: k });
   showCallSheet({ peer, state: k === 'audio' ? 'مكالمة صوتية… بنجرّس' : 'مكالمة فيديو… بنجرّس', ring: true, incoming: false, kind: k });
   ringStart();
@@ -1486,11 +1501,14 @@ function onCallEvent(d) {
     case 'call_ringing': {
       const k = d.kind === 'audio' ? 'audio' : 'video';
       S.call = { id: d.callId, peer: d.username, dir: 'out', kind: k };
+      window.__waslaCall = S.call;
       showCallSheet({ peer: d.username, state: k === 'audio' ? 'مكالمة صوتية… بنجرّس' : 'مكالمة فيديو… بنجرّس', ring: true, incoming: false, kind: k });
       ringStart();
       return true;
     }
     case 'call_incoming': {
+      // المكالمة دي جاية من لينك التطبيق واتقبلت خلاص: مفيش شيت ومفيش رنة تانية
+      if (S.call && S.call.fromUrl && String(d.callId) === String(S.call.id)) { ringStop(); return true; }
       const k = d.kind === 'audio' ? 'audio' : 'video';
       S.call = { id: d.callId, peer: d.username, dir: 'in', kind: k };
       showCallSheet({ peer: d.username, state: k === 'audio' ? 'مكالمة صوتية واردة' : 'مكالمة فيديو واردة', ring: true, incoming: true, kind: k });

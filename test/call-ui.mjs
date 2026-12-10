@@ -262,6 +262,20 @@ async function run() {
   ok(await A3.evaluate("document.body.classList.contains('audio-call')"), 'أ: الشكل بقى صوتي (صورة/حرف مكان الفيديو)');
   await A3.shot('call-ui-03-audio-a');
 
+  // ٨) لينك التطبيق: /?tab=chat&u=<user>&call=<id>&video=1 بيقبل المكالمة لوحده
+  await A3.evaluate("document.querySelector('#endBtn') && document.querySelector('#endBtn').click()");
+  await sleep(1500);
+  await ensureChat(A3, b);
+  await ensureChat(B3, a);
+  await A3.evaluate("document.querySelector('#callBtn').click(); document.querySelector('#pickVideo').click()");
+  assert.ok(await waitFor(A3, "!!(window.__waslaCall && window.__waslaCall.id)", 8000), 'أ: المكالمة اتعملت وجالها id');
+  const callId = await A3.evaluate("window.__waslaCall.id");
+  const deep = BASE + '/?tab=chat&u=' + encodeURIComponent(a) + '&call=' + encodeURIComponent(callId) + '&video=1';
+  await B3.send('Page.navigate', { url: deep });
+  assert.ok(await waitFor(B3, "!!window.__vc && window.__vc.state === 'call'", 25000), 'ب: لينك التطبيق فتح المكالمة وقبلها لوحده');
+  assert.ok(await waitFor(A3, "window.__vc && window.__vc.state === 'call'", 25000), 'أ: المكالمة بدأت من اللينك');
+  ok(await B3.evaluate("window.__vc.kind === 'video'"), 'ب: video=1 معناها مكالمة فيديو');
+
   const errs = [...A.exceptions, ...B.exceptions, ...C.exceptions].filter(e => !/favicon|ResizeObserver|play\(\)|Autoplay/i.test(e));
   ok(errs.length === 0, 'مفيش أخطاء جافاسكريبت: ' + JSON.stringify(errs.slice(0, 2)));
 

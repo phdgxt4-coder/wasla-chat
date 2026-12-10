@@ -2891,6 +2891,27 @@ try { require('./src/secret').mount(app, { db, requireUser }); } catch (e) { log
 // Mounted before the /api 404 below, or every push route answers not_found.
 const push = require('./src/push').mount(app, { db, requireUser, sockets, log });
 
+// رفض/إلغاء المكالمة من تطبيق أندرويد (من غير ما الصفحة تكون مفتوحة):
+// POST /api/call/decline { callId, action } بالكوكي بتاعة الجلسة
+app.post('/api/call/decline', requireUser, (req, res) => {
+  const id = String((req.body && req.body.callId) || '').slice(0, 40);
+  const action = String((req.body && req.body.action) || 'decline');
+  const call = vcCalls.get(id);
+  if (!call) return res.status(404).json({ error: 'no_call' });
+  const isCaller = call.caller.id === req.me.id;
+  const isCallee = call.callee.id === req.me.id;
+  if (!isCaller && !isCallee) return res.status(404).json({ error: 'no_call' });
+  if (action === 'accept') return res.status(400).json({ error: 'use_ws' });
+  if (call.state === 'active') {
+    try { vcLeaveRoom(call.caller.ws, 'declined', true); } catch (e) { /* ignore */ }
+    try { vcLeaveRoom(call.callee.ws, 'declined', true); } catch (e) { /* ignore */ }
+  }
+  vcCallDrop(call);
+  if (isCallee) vcSay(call.caller, { type: 'call_declined', callId: call.id, by: call.callee.name });
+  else vcSay(call.callee, { type: 'call_cancelled', callId: call.id, by: call.caller.name });
+  return res.json({ ok: true, action: isCallee ? 'decline' : 'cancel', callId: call.id });
+});
+
 app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
 // تطبيق أندرويد (APK): تحميل مباشر من غير تسجيل دخول
 const APK_PATH = path.join(__dirname, 'apk', 'wasla.apk');
