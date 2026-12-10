@@ -7,7 +7,7 @@
   const SIM = window.WaslaFc12Sim;
   // نص اللعبة بيتبع لغة التطبيق نفسها (عربي افتراضي، وإنجليزي لو الشخص غيّرها).
   const TXT = {
-    ar: { you: 'أنت', cpu: 'الكمبيوتر', goal: 'هدف!', conceded: 'جول عليك', over: 'انتهت المباراة', again: 'العب تاني', shoot: 'شوط', back: 'رجوع', draw: 'تعادل', win: 'كسبت!', lose: 'خسرت', noGL: 'المتصفح ده مش بيدعم WebGL، جرّب متصفح تاني.', hint: 'عصا للحركة، تمرير، بينية، جري — وامسك الشوط تجمّع قوة', turn: 'قلّب الموبايل بالعرض', pass: 'تمرير', sprint: 'جري', through: 'بينية', online: 'أونلاين', create: 'اعمل ماتش', joinRoom: 'ادخل', code: 'الكود', waiting: 'استنى صاحبك يدخل بالكود…', host: 'انت صاحب الغرفة', guest: 'انت الضيف', netLost: 'الاتصال قطع', netBusy: 'مش لاقي غرفة، جرّب تاني', leave: 'اطلع من الغرفة' },
+    ar: { you: 'أنت', cpu: 'الكمبيوتر', goal: 'هدف!', conceded: 'جول عليك', over: 'انتهت المباراة', again: 'العب تاني', shoot: 'تسديد', back: 'رجوع', draw: 'تعادل', win: 'كسبت!', lose: 'خسرت', noGL: 'المتصفح ده مش بيدعم WebGL، جرّب متصفح تاني.', hint: 'عصا للحركة، تمرير، بينية، جري — وامسك تسديد تجمّع قوة', turn: 'قلّب الموبايل بالعرض', pass: 'تمرير', sprint: 'جري', through: 'بينية', online: 'أونلاين', create: 'اعمل ماتش', joinRoom: 'ادخل', code: 'الكود', waiting: 'استنى صاحبك يدخل بالكود…', host: 'انت صاحب الغرفة', guest: 'انت الضيف', netLost: 'الاتصال قطع', netBusy: 'مش لاقي غرفة، جرّب تاني', leave: 'اطلع من الغرفة' },
     en: { you: 'You', cpu: 'CPU', goal: 'GOAL!', conceded: 'They scored', over: 'Full time', again: 'Play again', shoot: 'Shoot', back: 'Back', draw: 'Draw', win: 'You win!', lose: 'You lost', noGL: 'This browser has no WebGL. Try another browser.', hint: 'Stick to move, Pass, Through, Sprint — hold Shoot for power', turn: 'Turn the phone sideways', pass: 'Pass', sprint: 'Run', through: 'Through', online: 'Online', create: 'Create match', joinRoom: 'Join', code: 'Code', waiting: 'Waiting for your friend to join…', host: 'You are the host', guest: 'You are the guest', netLost: 'Connection lost', netBusy: 'No room, try again', leave: 'Leave room' },
   };
   let T = TXT.ar;
@@ -923,6 +923,8 @@
     gl.vertexAttribPointer(loc.n, 3, gl.FLOAT, false, st, 12);
     gl.vertexAttribPointer(loc.c, 3, gl.FLOAT, false, st, 48);
   }
+  // ضيف الأونلاين بيشوف الملعب من الجهة التانية، فمحاوره معكوسة
+  function camFlip() { return (net.online && net.side === 1) ? -1 : 1; }
   function render(canvas) {
     const w = canvas.clientWidth || 390, h = canvas.clientHeight || 844;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -933,15 +935,15 @@
     gl.clearColor(0.02, 0.05, 0.08, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const aspect = w / h;
     const fov = 54 * DEG;
-    // كاميرا البث: من على الخط، الملعب ماشي من الشمال لليمين، وبتتحرك مع الكورة.
-    const follow = clamp(st.ball.z * 0.78, -PL * 0.62, PL * 0.62);
-    cam.eye[0] = lerp(cam.eye[0], 22, 0.1);
-    cam.eye[1] = lerp(cam.eye[1], 9.5, 0.1);
-    cam.eye[2] = lerp(cam.eye[2], follow, 0.06);
-    cam.at[0] = lerp(cam.at[0], 0, 0.1);
-    cam.at[1] = lerp(cam.at[1], 0.4, 0.1);
-    cam.at[2] = lerp(cam.at[2], follow + st.ball.z * 0.04, 0.06);
-    cam.eye[0] += aspect > 2.2 ? 0 : 0;
+    // كاميرا من ورا الجول بتاعنا: الطول قدّامك على الشاشة، ففوق = قدّام.
+    const fl = camFlip();
+    const bx = clamp(st.ball.x * 0.5, -PW * 0.7, PW * 0.7);
+    cam.eye[0] = lerp(cam.eye[0], bx * fl, 0.08);
+    cam.eye[1] = lerp(cam.eye[1], 14, 0.1);
+    cam.eye[2] = lerp(cam.eye[2], (PL + 12) * fl, 0.1);
+    cam.at[0] = lerp(cam.at[0], bx * 0.8 * fl, 0.08);
+    cam.at[1] = lerp(cam.at[1], 0.7, 0.1);
+    cam.at[2] = lerp(cam.at[2], clamp(st.ball.z, -PL, PL) * 0.5 * fl, 0.06);
     perspective(proj, fov, aspect, 0.5, 120);
     lookAt(view, cam.eye, cam.at, [0, 1, 0]);
     mul(vp, proj, view);
@@ -1049,8 +1051,9 @@
     if (['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)) e.preventDefault();
     keys[k] = e.type === 'keydown';
     if (st && !st.over) {
-      st.joy.x = (keys.arrowright || keys.d ? 1 : 0) - (keys.arrowleft || keys.a ? 1 : 0);
-      st.joy.z = (keys.arrowdown || keys.s ? 1 : 0) - (keys.arrowup || keys.w ? 1 : 0);
+      const fl = camFlip();
+      st.joy.x = fl * ((keys.arrowright || keys.d ? 1 : 0) - (keys.arrowleft || keys.a ? 1 : 0));
+      st.joy.z = fl * ((keys.arrowdown || keys.s ? 1 : 0) - (keys.arrowup || keys.w ? 1 : 0));
       if (k === ' ' && e.type === 'keydown' && !st.charging) { st.charging = true; st.charge = 0; }
       if (k === ' ' && e.type === 'keyup' && st.charging) { st.charging = false; if (!netTap('shoot', st.charge)) shoot(st); }
       if (k === 'p' && e.type === 'keydown' && !netTap('pass')) pass(st);
@@ -1066,9 +1069,12 @@
       let dx = ev.clientX - (r.left + r.width / 2), dy = ev.clientY - (r.top + r.height / 2);
       const max = r.width * 0.3, d = Math.hypot(dx, dy);
       if (d > max) { dx = dx / d * max; dy = dy / d * max; }
-      knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
-      // الكاميرا جانبية: يمين/شمال الشاشة = طول الملعب، وفوق/تحت = عرضه
-      if (st) { st.joy.x = dy / max; st.joy.z = -dx / max; }
+      // في الوضع الرأسي المسرح بيلف 90 درجة، فبنحوّل حركة الصباع لمحاور المسرح نفسه
+      const portrait = window.innerHeight > window.innerWidth;
+      const lx = portrait ? dy : dx, ly = portrait ? -dx : dy;
+      knob.style.transform = 'translate(' + lx + 'px,' + ly + 'px)';
+      // الكاميرا ورا الجول بتاعنا: فوق = قدّام، يمين = يمين الشاشة
+      if (st) { const fl = camFlip(); st.joy.x = fl * lx / max; st.joy.z = fl * ly / max; }
     };
     joy.addEventListener('pointerdown', ev => { jid = ev.pointerId; try { joy.setPointerCapture(jid); } catch (e) {} setJoy(ev); ev.preventDefault(); });
     joy.addEventListener('pointermove', ev => { if (ev.pointerId === jid) { setJoy(ev); ev.preventDefault(); } });
