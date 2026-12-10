@@ -1,7 +1,7 @@
 {
-  "versionCode": 3,
-  "versionName": "1.2",
-  "publishedAt": "2026-12-05",
-  "sha256": "a0ef0389a76d3117f9c505a3ee29a3ccbdcff87b5afcc1c9a34c49a345d9cc9b",
-  "changelog": "التطبيق بقى يسأل لوحده على أي نسخة جديدة، وينزّلها ويطلب تثبيتها بضغطة واحدة."
+  "versionCode": 5,
+  "versionName": "1.4",
+  "publishedAt": "2026-12-10",
+  "sha256": "c4a589a5cdd4b6a6df6be46e4d7acea55706f4d321defdd355b8980a5944ac77",
+  "changelog": "إشعارات الرسايل بقت توصل، والمكالمات بترن على الموبايل بشاشة كاملة فيها رد ورفض، والكاميرا والميك شغالين جوه التطبيق."
 }
