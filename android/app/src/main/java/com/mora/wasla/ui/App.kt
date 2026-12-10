@@ -1,0 +1,420 @@
+package com.mora.wasla.ui
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.net.Uri
+import android.widget.VideoView
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mora.wasla.AppViewModel
+import com.mora.wasla.Screen
+import com.mora.wasla.data.Contact
+import com.mora.wasla.data.Msg
+import com.mora.wasla.net.Http
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.URL
+
+@Composable
+fun AppRoot(vm: AppViewModel) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    Surface(color = WaslaBg, modifier = Modifier.fillMaxSize()) {
+        when (ui.screen) {
+            Screen.Boot -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = WaslaAccent)
+            }
+            Screen.Login -> LoginScreen(vm, ui.busy, ui.error)
+            Screen.Gate -> GateScreen(vm, ui.gate, ui.error)
+            Screen.List -> ListScreen(vm, ui)
+            Screen.Chat -> ChatScreen(vm, ui)
+        }
+    }
+}
+
+@Composable
+private fun LoginScreen(vm: AppViewModel, busy: Boolean, error: String?) {
+    var username by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var signup by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text("وصلة", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = WaslaAccent)
+        Text("كل ناسك في مكان واحد", color = WaslaMuted)
+        Spacer(Modifier.height(28.dp))
+        OutlinedTextField(
+            value = username, onValueChange = { username = it },
+            label = { Text("اسم المستخدم") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (signup) {
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = name, onValueChange = { name = it },
+                label = { Text("اسمك اللي هيظهر") }, singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = password, onValueChange = { password = it },
+            label = { Text("الباسورد") }, singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (error != null && error.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Text(error, color = Color(0xFFFF7A7A))
+        }
+        Spacer(Modifier.height(18.dp))
+        Button(
+            onClick = { if (signup) vm.createAccount(username, name, password) else vm.login(username, password) },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+        ) {
+            if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.Black, strokeWidth = 2.dp)
+            else Text(if (signup) "اعمل حساب" else "دخول", fontSize = 17.sp)
+        }
+        Spacer(Modifier.height(8.dp))
+        TextButton(onClick = { signup = !signup }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (signup) "عندي حساب بالفعل" else "معندكش حساب؟ اعمل واحد", color = WaslaMuted)
+        }
+        Text(
+            "رسايلك مشفّرة من موبايلك، والسيرفر مش بيقدر يقراها.",
+            color = WaslaMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 18.dp),
+        )
+    }
+}
+
+/** The 21 second greeting the server will not let the account past without. */
+@Composable
+private fun GateScreen(vm: AppViewModel, gate: JSONObject?, error: String?) {
+    if (gate == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = WaslaAccent) }
+        return
+    }
+    val id = gate.optLong("id")
+    val scene = gate.optInt("scene", 0)
+    val title = gate.optString("title").ifEmpty { "دي تحية لعمك مورا" }
+    val durMs = gate.optLong("durMs", 21_000L)
+
+    var ready by remember { mutableStateOf(false) }
+    var playing by remember { mutableStateOf(false) }
+    var pos by remember { mutableLongStateOf(0L) }
+    var done by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+
+    val player = remember {
+        MediaPlayer().apply {
+            setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+        }
+    }
+
+    DisposableEffect(Unit) {
+        try {
+            player.setDataSource(Http.BASE + "/greeting.mp3")
+            player.setOnPreparedListener { ready = true }
+            player.setOnErrorListener { _, _, _ -> failure = "التحية مش راضية تشتغل، جرب تاني"; true }
+            player.prepareAsync()
+        } catch (e: Exception) {
+            failure = "التحية مش راضية تشتغل، جرب تاني"
+        }
+        onDispose {
+            try { if (player.isPlaying) player.pause() } catch (e: Exception) { }
+            if (!done) vm.gatePause(id)
+            player.release()
+        }
+    }
+
+    LaunchedEffect(playing, done) {
+        while (playing && !done) {
+            pos = try { player.currentPosition.toLong() } catch (e: Exception) { pos }
+            if (pos >= durMs - 200) {
+                done = true
+                playing = false
+                vm.gateComplete(id, pos, durMs)
+            }
+            delay(150)
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        // Scene 0 is a clip, the rest are stills; muted either way, the audio is the greeting itself.
+        if (scene == 0) {
+            AndroidView(
+                factory = { ctx ->
+                    VideoView(ctx).apply {
+                        setVideoURI(Uri.parse(Http.BASE + "/gate/scene0.mp4"))
+                        setOnPreparedListener { mp -> mp.isLooping = true; mp.setVolume(0f, 0f); start() }
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            val bmp = rememberRemoteBitmap(Http.BASE + "/gate/scene" + scene + ".jpg")
+            if (bmp != null) {
+                Image(bitmap = bmp.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize())
+            }
+        }
+        Box(Modifier.fillMaxSize().background(Color(0xAA000000)))
+        Column(
+            modifier = Modifier.fillMaxSize().padding(28.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(title, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = WaslaAccent)
+            Spacer(Modifier.height(20.dp))
+            if (!done) {
+                LinearProgressIndicator(
+                    progress = { (pos.toFloat() / durMs.toFloat()).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(6.dp),
+                    color = WaslaAccent,
+                )
+                Spacer(Modifier.height(20.dp))
+                if (!playing) {
+                    Button(
+                        onClick = {
+                            if (ready) {
+                                player.start()
+                                playing = true
+                                vm.gateStart(id)
+                            }
+                        },
+                        enabled = ready,
+                    ) { Text(if (ready) "شغّل التحية" else "بنجهّز…", fontSize = 17.sp) }
+                } else {
+                    Text("اسمعها للآخر…", color = WaslaText)
+                }
+            } else {
+                Text("تمام، اتفضل", color = WaslaText)
+                Spacer(Modifier.height(10.dp))
+                CircularProgressIndicator(color = WaslaAccent, modifier = Modifier.size(24.dp))
+            }
+            if (failure != null) {
+                Spacer(Modifier.height(14.dp))
+                Text(failure!!, color = Color(0xFFFF7A7A))
+            }
+            if (error != null && error.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Text(error, color = Color(0xFFFF7A7A))
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberRemoteBitmap(url: String): Bitmap? {
+    var bmp by remember(url) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(url) {
+        bmp = withContext(Dispatchers.IO) {
+            try { URL(url).openStream().use { BitmapFactory.decodeStream(it) } } catch (e: Exception) { null }
+        }
+    }
+    return bmp
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ListScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("وصلة", fontWeight = FontWeight.Bold)
+                        Text(if (ui.connected) "متصل" else "بنعيد الاتصال…", fontSize = 12.sp, color = WaslaMuted)
+                    }
+                },
+                actions = { TextButton(onClick = { vm.signOut() }) { Text("خروج", color = WaslaMuted) } },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = WaslaSurface, titleContentColor = WaslaText),
+            )
+        },
+    ) { pad ->
+        LazyColumn(Modifier.fillMaxSize().padding(pad)) {
+            items(ui.contacts, key = { it.username }) { c -> ContactRow(c) { vm.openChat(c.username) } }
+            if (ui.contacts.isEmpty()) {
+                item {
+                    Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
+                        Text("مفيش شاتات لسه", color = WaslaMuted)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContactRow(c: Contact, onClick: () -> Unit) {
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).background(WaslaBubbleMine),
+                contentAlignment = Alignment.Center,
+            ) { Text(c.name.take(1), color = WaslaText, fontWeight = FontWeight.Bold) }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(c.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    (if (c.lastMine) "انت: " else "") + (c.lastText ?: "ابدأ الشات"),
+                    color = WaslaMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (c.unread > 0) {
+                Box(Modifier.clip(CircleShape).background(WaslaAccent).padding(horizontal = 7.dp, vertical = 2.dp)) {
+                    Text(c.unread.toString(), color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        HorizontalDivider(color = Color(0xFF1B2A33))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChatScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
+    var draft by remember { mutableStateOf("") }
+    val state = rememberLazyListState()
+
+    LaunchedEffect(ui.messages.size) {
+        if (ui.messages.isNotEmpty()) state.animateScrollToItem(ui.messages.lastIndex)
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(ui.chatName, fontWeight = FontWeight.SemiBold) },
+                navigationIcon = { TextButton(onClick = { vm.backToList() }) { Text("رجوع") } },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = WaslaSurface, titleContentColor = WaslaText),
+            )
+        },
+        bottomBar = {
+            Row(
+                Modifier.fillMaxWidth().background(WaslaSurface).padding(8.dp).imePadding(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = draft, onValueChange = { draft = it },
+                    placeholder = { Text("اكتب رسالة") },
+                    modifier = Modifier.weight(1f),
+                    maxLines = 4,
+                )
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    onClick = { val t = draft; draft = ""; vm.send(t) },
+                    enabled = draft.isNotBlank(),
+                ) { Text("ابعت") }
+            }
+        },
+    ) { pad ->
+        Box(Modifier.fillMaxSize().padding(pad)) {
+            if (ui.loadingChat) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = WaslaAccent) }
+            } else {
+                LazyColumn(state = state, modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp)) {
+                    items(ui.messages, key = { it.id.toString() + "-" + (it.cid ?: "") }) { m -> Bubble(m) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Bubble(m: Msg) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        horizontalArrangement = if (m.mine) Arrangement.Start else Arrangement.End,
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(0.78f)
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (m.mine) WaslaBubbleMine else WaslaBubbleOther)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            Column {
+                Text(m.text, color = WaslaText)
+                Text(
+                    when {
+                        m.failed -> "مش اتبعتت"
+                        m.pending -> "بيتبعت…"
+                        else -> ""
+                    },
+                    fontSize = 10.sp,
+                    color = if (m.failed) Color(0xFFFF7A7A) else WaslaMuted,
+                )
+            }
+        }
+    }
+}
