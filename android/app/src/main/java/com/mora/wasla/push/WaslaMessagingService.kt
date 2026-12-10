@@ -27,16 +27,16 @@ class WaslaMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(msg: RemoteMessage) {
         val d = msg.data
         val kind = d["t"] ?: return
-        val title = d["u"]?.let { "@$it" } ?: getString(R.string.app_name)
+        val sender = d["title"]?.takeIf { it.isNotBlank() } ?: d["u"]?.let { "@$it" } ?: getString(R.string.app_name)
         val body = when (kind) {
             "call" -> getString(R.string.push_call)
             "gmsg" -> getString(R.string.push_group)
             else -> getString(R.string.push_message)
         }
-        show(title, body, d["id"]?.toLongOrNull() ?: 0L)
+        show(sender, body, d["id"]?.toLongOrNull() ?: 0L, d["u"])
     }
 
-    private fun show(title: String, body: String, id: Long) {
+    private fun show(title: String, body: String, id: Long, chat: String?) {
         val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             mgr.createNotificationChannel(
@@ -48,7 +48,10 @@ class WaslaMessagingService : FirebaseMessagingService() {
         }
         val open = PendingIntent.getActivity(
             this, 0,
-            Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP },
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                if (!chat.isNullOrBlank()) putExtra(MainActivity.EXTRA_CHAT, chat)
+            },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val n = NotificationCompat.Builder(this, CHANNEL)

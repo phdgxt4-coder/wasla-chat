@@ -32,10 +32,17 @@ object PushRegistrar {
 
     /** Best effort: a device without push still works, so a failure here never blocks sign-in. */
     suspend fun register(ctx: Context, api: Api) {
+        // No Firebase config in this build (the dev package has none yet): skip silently instead of
+        // asking a Firebase app that was never created for a token.
+        if (!configured(ctx)) return
         val t = token() ?: cached(ctx) ?: return
         stash(ctx, t)
         runCatching { api.registerPush(t, "android") }
     }
+
+    fun configured(ctx: Context): Boolean = runCatching {
+        com.google.firebase.FirebaseApp.getApps(ctx).isNotEmpty()
+    }.getOrDefault(false)
 
     suspend fun unregister(ctx: Context, api: Api) {
         val t = cached(ctx) ?: return

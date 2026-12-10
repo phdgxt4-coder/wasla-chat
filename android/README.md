@@ -56,4 +56,41 @@ Measured on a desktop JVM: PBKDF2 600000 + unwrap takes about 0.8 s. Expect 1.5 
 
 ## Build
 
-Not wired yet. Plan: Gradle app module, minSdk 26 (PBKDF2WithHmacSHA256 and java.util.Base64), GitHub Actions builds the signed APK on the public repo and the artifact is published at `/app/wasla.apk` as today.
+Requirements, all free: JDK 17 (Temurin), the Android SDK with platform 35 and build-tools 35.0.0, and Gradle 8.9 or newer. AGP 8.7.3 refuses to run on JDK 11, so the JDK 17 part is not optional.
+
+```
+cd android
+echo 'sdk.dir=/path/to/android-sdk' > local.properties
+./gradlew assembleRelease      # or assembleDebug, or testDebugUnitTest
+```
+
+`local.properties` and the build directory are gitignored; nothing here writes to the repo.
+
+Memory: a 2 GB machine is enough but the defaults are not. `gradle.properties` is set to
+`-Xmx1200m -XX:MaxMetaspaceSize=512m` with one worker and in-process Kotlin compilation; at
+`-Xmx1000m/-XX:MaxMetaspaceSize=256m` the Kotlin compile dies with `OutOfMemoryError: Metaspace`.
+
+### Push (FCM) and `google-services.json`
+
+The Firebase client config is **supplied out of band at build time and never committed**. It is a
+client config (project id, app id, API key), not a server credential, but it still stays out of git
+per the owner's no-keys-in-the-repo rule, so `app/google-services.json` is in `.gitignore`.
+
+- Put the file at `android/app/google-services.json` before a build that should have push.
+- Without it the app still builds and runs; it just never gets a device token and so never receives
+a push. `PushRegistrar` treats a missing Firebase app as "no push" instead of crashing.
+- The file covers package `com.mora.wasla` only, so the push-enabled build is the **release**
+variant. The debug variant is `com.mora.wasla.dev`, which the google-services plugin rejects, so do
+not run `assembleDebug` while the file is in place.
+- In CI the file comes from the repo secret (`android.yml`), which is how the lead's pipeline builds.
+
+No Firebase server credential ever goes near this app: the server side (service account, FCM send)
+is the lead's, and the app only ever holds a device token that it POSTs to `/api/push/register`.
+
+### Signing
+
+Debug builds are signed with the auto-generated debug key. A release build is signed with
+`keystore.properties` or the `WASLA_*` env vars when they are supplied; otherwise it falls back to
+the debug key so a test build is still installable. An APK signed with a different key than the one
+installed cannot install over it (Android rejects the update), so the shipping build has to be
+signed with the same key as the app already on the phone.
