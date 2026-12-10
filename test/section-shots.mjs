@@ -216,6 +216,11 @@ async function main() {
       await ta.evaluate("(()=>{const d=document.querySelector('#confDlg');document.querySelector('#confText').textContent='تمسح الرسالة دي عند الكل؟';document.querySelector('#confYes').textContent='امسح';d.classList.remove('hidden');return true})()"); await sleep(500);
       await ta.shot('confirm-' + th + '-' + w);
       await ta.evaluate("document.querySelector('#confDlg').classList.add('hidden'); true");
+      await ta.evaluate("(()=>{const rs=[...document.querySelectorAll('#msgs .row')];const r=rs[rs.length-2]||rs[0];if(!r)return false;r.querySelector('.bubble').click();return true})()"); await sleep(700);
+      await ta.shot('msgacts-' + th + '-' + w);
+      await ta.evaluate("document.querySelectorAll('#msgs .row.show-acts').forEach(r=>r.classList.remove('show-acts')); document.querySelector('#attachBtn').click(); true"); await sleep(800);
+      await ta.shot('attach-' + th + '-' + w);
+      await ta.evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); true"); await sleep(400);
       if (w < 1024) {
         await ta.evaluate("document.querySelector('#backBtn').click(); true");
         await sleep(700);

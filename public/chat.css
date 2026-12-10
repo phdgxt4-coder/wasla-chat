@@ -201,3 +201,19 @@ html[data-theme="dark"] body #confYes, html[data-theme="ocean"] body #confYes, h
   html[data-theme] body .fwd-dlg:not(.hidden) .fwd-card { animation: dlgUp .2s ease-out; }
 }
 @keyframes dlgUp { from { transform: translateY(24px); opacity: .4; } to { transform: none; opacity: 1; } }
+
+/* ===== المرفقات: شبكة بلاطات ملوّنة بدل قايمة ===== */
+html[data-theme] body .attach-sheet .attach-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 6px 2px 4px; }
+html[data-theme] body .attach-sheet .sheet-row { display: flex !important; flex-direction: column; align-items: center; justify-content: flex-start; gap: 8px; min-height: 96px; padding: 10px 4px !important; border: 0 !important; border-radius: 18px; background: transparent !important; color: var(--w-ink) !important; font: inherit; font-size: 13.5px; font-weight: 700; text-align: center; }
+html[data-theme] body .attach-sheet .sheet-row:hover, html[data-theme] body .attach-sheet .sheet-row:focus-visible { background: var(--w-field) !important; }
+html[data-theme] body .attach-sheet .at-ico { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--c); font-style: normal; }
+html[data-theme] body .attach-sheet .at-ico svg { width: 26px; height: 26px; stroke: currentColor; fill: none; stroke-width: 2; }
+html[data-theme] body .attach-sheet [data-k="cam"] { --c: #e0465d; }
+html[data-theme] body .attach-sheet [data-k="gal"] { --c: #7c4ddb; }
+html[data-theme] body .attach-sheet [data-k="wp"] { --c: #1f8f7e; }
+html[data-theme] body .attach-sheet [data-k="loc"] { --c: #1f7ae0; }
+@media (prefers-reduced-motion: no-preference) { html[data-theme] body .attach-sheet .sheet-row:active .at-ico { transform: scale(.92); transition: transform .15s ease; } }
+@media (min-width: 700px) {
+  html[data-theme] body .sheet-back { justify-content: center; }
+  html[data-theme] body .sheet-back > .sheet { max-width: 520px; width: 100%; }
+}

@@ -4321,17 +4321,19 @@ const ICO = {
 function openAttachSheet() {
   if (!S.chat) return;
   const back = el('div', { class: 'sheet-back' });
-  const sheet = el('div', { class: 'sheet' });
-  const close = () => back.remove();
+  const sheet = el('div', { class: 'sheet attach-sheet', role: 'dialog', 'aria-label': 'المرفقات' });
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  const close = () => { back.remove(); document.removeEventListener('keydown', onKey); };
   back.addEventListener('click', e => { if (e.target === back) close(); });
+  document.addEventListener('keydown', onKey);
   sheet.append(el('div', { class: 'sheet-grab' }), el('h3', { text: 'المرفقات' }));
-  const row = (label, icon, fn) => el('button', { class: 'sheet-row', type: 'button', onclick: () => { close(); fn(); } }, [svgIcon(icon), el('span', { text: label })]);
-  sheet.append(
-    row('الكاميرا', ICO.cam, () => { const i = $('#chatPhoto'); i.setAttribute('capture', 'environment'); i.click(); }),
-    row('المعرض', ICO.gal, () => { const i = $('#chatPhoto'); i.removeAttribute('capture'); i.click(); }),
-    row('خلفية الشات', ICO.wp, () => openWallpaperSheet()),
-    row('الموقع', ICO.loc, () => sendLocation())
-  );
+  const row = (k, label, icon, fn) => el('button', { class: 'sheet-row', 'data-k': k, type: 'button', onclick: () => { close(); fn(); } }, [el('i', { class: 'at-ico' }, [svgIcon(icon)]), el('span', { text: label })]);
+  sheet.append(el('div', { class: 'attach-grid' }, [
+    row('cam', 'الكاميرا', ICO.cam, () => { const i = $('#chatPhoto'); i.setAttribute('capture', 'environment'); i.click(); }),
+    row('gal', 'المعرض', ICO.gal, () => { const i = $('#chatPhoto'); i.removeAttribute('capture'); i.click(); }),
+    row('wp', 'خلفية الشات', ICO.wp, () => openWallpaperSheet()),
+    row('loc', 'الموقع', ICO.loc, () => sendLocation()),
+  ]));
   back.append(sheet);
   document.body.append(back);
 }
