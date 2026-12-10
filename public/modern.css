@@ -277,9 +277,7 @@ html[data-theme] body #chatCol.open .chat-in{animation:m-slide-in .3s var(--m-ea
 html[data-theme] body .msgs .row:last-child .bubble{animation:m-bubble .28s var(--m-ease) backwards}
 
 /* الشيتات والبوتوم شيت: الخلفية بتتعتّم والكارت بيطلع من تحت */
-html[data-theme] body #notiSheet:not(.hidden),
 html[data-theme] body #listSheet:not(.hidden){animation:m-fade .25s ease backwards}
-html[data-theme] body #notiSheet:not(.hidden) .sheet-card,
 html[data-theme] body #listSheet:not(.hidden) .sheet-card{animation:m-sheet .38s var(--m-ease) backwards}
 html[data-theme] body .cpage:not(.hidden){animation:m-sheet .4s var(--m-ease) backwards}
 html[data-theme] body #reels:not(.hidden){animation:m-fade .3s var(--m-ease) backwards}
@@ -352,7 +350,7 @@ html[data-theme] body #app .tabbar .plus-btn:active svg{transform:scale(.9)}
   /* الإعدادات والشيتات */
   html[data-theme] body #paneSettings .set{max-width:720px}
   html[data-theme] body .sheet-card{max-width:520px;border-radius:28px;border-bottom:1px solid var(--m-line)}
-  html[data-theme] body #notiSheet,html[data-theme] body #listSheet{align-items:center}
+html[data-theme] body #listSheet{align-items:center}
 }
 
 /* تابلت بورتريه تحديداً: الشريط الجانبي أنحف عشان المحتوى ياخد مساحته */
@@ -411,3 +409,16 @@ html[data-theme] body #app .tabbar .plus-btn:active svg{transform:scale(.9)}
 
 /* صف فلاتر الاستكشاف: خمس شيب مش بيسدوا عرض الموبايل، فبدل ما آخر واحدة تتقطع عند حرف الشاشة بيلتفوا على سطر تاني. */
 html[data-theme] body .ex-filters{flex-wrap:wrap;overflow:visible}
+
+/* ---------- ألعاب ---------- */
+html[data-theme] body .topbar .icon-btn.on{border-color:var(--m-accent-line);background:var(--m-accent-soft)}
+html[data-theme] body .games-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:12px;margin:2px 0 18px}
+html[data-theme] body .game-card{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 12px;border:1px solid var(--m-line);border-radius:16px;background:rgba(255,255,255,.04);color:inherit;text-align:center;cursor:pointer;font:inherit}
+html[data-theme] body .game-card:active{transform:scale(.98)}
+html[data-theme] body .game-ico{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:var(--m-accent-soft)}
+html[data-theme] body .game-ico svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+html[data-theme] body .games-empty{display:flex;flex-direction:column;align-items:center;gap:10px;padding:52px 18px;text-align:center;border:1px dashed var(--m-line);border-radius:18px;background:rgba(255,255,255,.02)}
+html[data-theme] body .games-empty .games-ico{display:grid;place-items:center;width:64px;height:64px;border-radius:20px;background:var(--m-accent-soft)}
+html[data-theme] body .games-empty .games-ico svg{width:34px;height:34px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+html[data-theme] body .games-empty b{font-size:1.05rem}
+html[data-theme] body .games-empty p{margin:0;max-width:34ch;font-size:.9rem;line-height:1.6}

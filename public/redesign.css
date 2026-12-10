@@ -555,8 +555,6 @@ body {
 #paneSettings .danger-btn { min-height: 52px; border-color: #ead4d1; border-radius: 13px; background: #fff9f7; color: #ad4d4c; }
 #paneSettings .warn-box { border-color: #e6b8b3; background: #fff3f0; }
 #paneSettings .warn-no { background: #eee9df; color: var(--ink); }
-#notiSheet { background: rgba(24,35,31,.38); }
-#notiSheet .sheet-card { border-color: var(--line); background: #fffdf9; color: var(--ink); box-shadow: 0 20px 60px rgba(20,30,25,.18); }
 #storyView { background: rgba(20,29,25,.96); }
 
 @media (max-width: 760px) {
@@ -886,10 +884,6 @@ html[data-theme="dark"] #paneSettings .sec-h { color: #c1d4cd; }
 html[data-theme="dark"] #paneSettings .danger-btn { border-color: rgba(255, 136, 143, .3); background: rgba(255, 136, 143, .06); color: #ff9ca2; }
 html[data-theme="dark"] #paneSettings .warn-box { border-color: rgba(255, 136, 143, .42); background: rgba(128, 38, 48, .19); color: var(--ink); }
 html[data-theme="dark"] #paneSettings .warn-no { background: var(--surface-raised); color: var(--ink); }
-html[data-theme="dark"] #notiSheet { background: rgba(1, 6, 13, .72); }
-html[data-theme="dark"] #notiSheet .sheet-card { border-color: var(--line); background: var(--card); color: var(--ink); box-shadow: var(--shadow-card); }
-html[data-theme="dark"] #notiSheet .noti-item { color: var(--ink); }
-html[data-theme="dark"] #notiSheet .noti-item.new { background: var(--surface-selected); }
 html[data-theme="dark"] #storyView { background: rgba(3, 8, 15, .97); }
 
 /* Two explicit, keyboard-accessible choices; no additional navigation destination. */

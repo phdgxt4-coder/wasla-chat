@@ -683,8 +683,6 @@ function enterApp() {
     if (window.WaslaGroups) window.WaslaGroups.init();
     loadStories();
     if (!S.feed.length) loadFeed(true);
-    if (!S.chat) renderContacts();
-    refreshBell();
     paintMailNudge();
   };
   if (window.WaslaGate) {
@@ -746,7 +744,7 @@ function enterApp() {
       setTimeout(go, 250);
     } else if (rt.tab === 'reels') {
       setTimeout(() => { try { showTab('reels'); } catch (e) { /* stay */ } }, 400);
-    } else if (rt.tab && /^(explore|chat|me|settings)$/.test(rt.tab)) {
+    } else if (rt.tab && /^(explore|games|chat|me|settings)$/.test(rt.tab)) {
       try { showTab(rt.tab); } catch (e) { /* keep the default tab */ }
     }
   }
@@ -1009,7 +1007,6 @@ function onEvent(d) {
     case 'pin': onPinEvent(d); break;
     case 'error': onSendError(d); break;
     case 'message': onIncoming(d.msg); if (window.WaslaPush) WaslaPush.maybeAsk(); break;
-    case 'notification': refreshBell(); break;
     case 'greeting': showGreetingNow(); break;
     case 'mlike': {
       const m = S.byId.get(d.id);
@@ -1038,8 +1035,6 @@ function showGreetingNow() {
     connect();
     loadContacts();
     loadStories();
-    if (!S.feed.length) loadFeed(true);
-    refreshBell();
   };
   window.WaslaGate.show({ onDone: after });
   setTimeout(() => { if (greetingUp) after(); }, 32000);
@@ -2533,38 +2528,6 @@ async function reportUser() {
   catch (e) { toast(errText(e)); }
 }
 
-// Bell: unread count from the server, refreshed on new events and every 30 seconds.
-const NOTI_TEXT = { like: 'عمل لايك على بوستك', comment: 'علّق على بوستك', follow: 'بدأ يتابعك', message: 'بعتلك رسالة', follow_request: 'طلب متابعة من حساب مقفول' };
-// الريل إشعاره زي أي بوست: نفس الجدول ونفس الشاشة، بس الكلام والنقلة على قد الريل.
-function notiText(n) {
-  if (n.refKind === 'video' && n.kind === 'like') return 'عمل لايك على الريل بتاعك';
-  if (n.refKind === 'video' && n.kind === 'comment') return 'علّق على الريل بتاعك';
-  return NOTI_TEXT[n.kind] || '';
-}
-async function refreshBell() {
-  try {
-    const r = await api('GET', '/api/notifications');
-    const dot = $('#bellDot');
-    dot.textContent = r.unread > 9 ? '9+' : String(r.unread);
-    dot.classList.toggle('hidden', !r.unread);
-  } catch (e) { /* offline or signed out: try again later */ }
-}
-async function openNoti() {
-  $('#notiSheet').classList.remove('hidden');
-  let r;
-  try { r = await api('GET', '/api/notifications'); } catch (e) { toast(errText(e)); return; }
-  const rows = r.items.map(n => el('button', { class: 'noti-item' + (n.read ? '' : ' new'), type: 'button', onclick: () => {
-    $('#notiSheet').classList.add('hidden');
-    if (n.kind === 'message') { showTab('chat'); openChat(n.actor.username); }
-    else if (n.refKind === 'video' && n.refId && window.WaslaReels && window.WaslaReels.openAt) window.WaslaReels.openAt(n.refId);
-    else openProfile(n.actor.username);
-  } }, [avatarNode(n.actor, 'xs'), el('span', { text: atUser(n.actor.username) + ' ' + notiText(n) }), el('small', { text: fmtDay(n.ts) + ' ' + fmtTime(n.ts) })]));
-  $('#notiList').replaceChildren(...(rows.length ? rows : [el('p', { class: 'muted', text: 'مفيش إشعارات لسه' })]));
-  try { await api('POST', '/api/notifications/read'); } catch (e) { /* badge stays until next refresh */ }
-  $('#bellDot').classList.add('hidden');
-}
-
-
 // Crop step for profile photos: the user drags and zooms inside a circle (picture) or a banner frame (cover),
 // and only that part is uploaded, resized, as a JPEG. Any shape or size of source picture works.
 function openCropper(file, mode) {
@@ -3497,6 +3460,24 @@ function paneScroller(name) {
   if (!pane) return null;
   return pane.querySelector(SCROLLERS[name] || '.prof') || pane;
 }
+// ---------- ألعاب ----------
+// أي لعبة جديدة بتتضاف في القايمة دي: { id, name, desc, icon, open() } والشاشة بترسمها لوحدها.
+// مفيش ألعاب لسه، فالشاشة بتعرض الحالة الفاضية.
+const GAMES = [];
+function renderGames() {
+  const grid = $('#gamesGrid'), empty = $('#gamesEmpty');
+  if (!grid) return;
+  const cards = GAMES.map(g => {
+    const ico = el('span', { class: 'game-ico', 'aria-hidden': 'true' });
+    if (g.icon) ico.innerHTML = g.icon;
+    return el('button', { class: 'game-card', type: 'button', 'aria-label': g.name, onclick: () => { if (typeof g.open === 'function') g.open(); } }, [
+      ico, el('b', { text: g.name }), el('small', { class: 'muted', text: g.desc || '' }),
+    ]);
+  });
+  grid.replaceChildren(...cards);
+  if (empty) empty.classList.toggle('hidden', cards.length > 0);
+}
+
 function showTab(name) {
   saveRoute({ tab: name });
   // Reels is an overlay, not a pane. Direct links and tab clicks share this path.
@@ -3519,10 +3500,12 @@ function showTab(name) {
   if (name !== 'settings') S.tab = name;
   for (const b of $$('[data-tab]')) b.classList.toggle('on', b.dataset.tab === name);
   for (const p of $$('.pane')) p.classList.toggle('on', p.id === 'pane' + name[0].toUpperCase() + name.slice(1));
+  const gb = $('#gamesBtn'); if (gb) gb.classList.toggle('on', name === 'games');
   // الشاشة بترجع لنفس المكان اللي سبتها فيه، مش لأول القايمة.
   const nextSc = paneScroller(name);
   if (nextSc && scrollMem[name] != null) requestAnimationFrame(() => { try { nextSc.scrollTop = scrollMem[name]; } catch (e) {} });
   if (name === 'explore') { renderFeed(); if (!S.feed.length) loadFeed(true); }
+  if (name === 'games') renderGames();
   if (name === 'me' && !S.profileUser) openProfile(S.me);
   if (name === 'chat' && S.chat) requestAnimationFrame(() => markChatViewed(S.chat));
 }
@@ -4154,10 +4137,8 @@ function wire() {
   $('#profFollow').onclick = followToggle;
   $('#profBlock').onclick = blockToggle;
   $('#profReport').onclick = reportUser;
-  $('#bellBtn').onclick = openNoti;
-  $('#notiClose').onclick = () => $('#notiSheet').classList.add('hidden');
+  $('#gamesBtn').onclick = () => showTab('games');
   $('#listClose').onclick = () => $('#listSheet').classList.add('hidden');
-  setInterval(() => { if (S.me) refreshBell(); }, 30000);
   $('#timerBtn').addEventListener('click', e => { e.stopPropagation(); toggleTimerMenu(); });
   for (const it of $$('#timerMenu [data-sec]')) it.addEventListener('click', () => changeTimer(it.dataset.sec));
   document.addEventListener('click', e => { if (!e.target.closest('.timer-wrap')) toggleTimerMenu(false); });
@@ -4196,8 +4177,6 @@ function wire() {
       markChatViewed(S.chat);
       if (S.loaded.has(S.chat)) loadHistory(S.chat);
     }
-    if ($('#paneExplore').classList.contains('on')) loadFeed(true);
-    refreshBell();
   });
 }
 
