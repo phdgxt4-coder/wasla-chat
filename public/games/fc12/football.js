@@ -7,8 +7,8 @@
   const SIM = window.WaslaFc12Sim;
   // نص اللعبة بيتبع لغة التطبيق نفسها (عربي افتراضي، وإنجليزي لو الشخص غيّرها).
   const TXT = {
-    ar: { you: 'أنت', cpu: 'الكمبيوتر', goal: 'هدف!', conceded: 'جول عليك', over: 'انتهت المباراة', again: 'العب تاني', shoot: 'شوط', back: 'رجوع', draw: 'تعادل', win: 'كسبت!', lose: 'خسرت', noGL: 'المتصفح ده مش بيدعم WebGL، جرّب متصفح تاني.', hint: 'عصا للحركة، تمرير، بينية، جري — وامسك الشوط تجمّع قوة', turn: 'قلّب الموبايل بالعرض', pass: 'تمرير', sprint: 'جري', through: 'بينية' },
-    en: { you: 'You', cpu: 'CPU', goal: 'GOAL!', conceded: 'They scored', over: 'Full time', again: 'Play again', shoot: 'Shoot', back: 'Back', draw: 'Draw', win: 'You win!', lose: 'You lost', noGL: 'This browser has no WebGL. Try another browser.', hint: 'Stick to move, Pass, Through, Sprint — hold Shoot for power', turn: 'Turn the phone sideways', pass: 'Pass', sprint: 'Run', through: 'Through' },
+    ar: { you: 'أنت', cpu: 'الكمبيوتر', goal: 'هدف!', conceded: 'جول عليك', over: 'انتهت المباراة', again: 'العب تاني', shoot: 'شوط', back: 'رجوع', draw: 'تعادل', win: 'كسبت!', lose: 'خسرت', noGL: 'المتصفح ده مش بيدعم WebGL، جرّب متصفح تاني.', hint: 'عصا للحركة، تمرير، بينية، جري — وامسك الشوط تجمّع قوة', turn: 'قلّب الموبايل بالعرض', pass: 'تمرير', sprint: 'جري', through: 'بينية', online: 'أونلاين', create: 'اعمل ماتش', joinRoom: 'ادخل', code: 'الكود', waiting: 'استنى صاحبك يدخل بالكود…', host: 'انت صاحب الغرفة', guest: 'انت الضيف', netLost: 'الاتصال قطع', netBusy: 'مش لاقي غرفة، جرّب تاني' },
+    en: { you: 'You', cpu: 'CPU', goal: 'GOAL!', conceded: 'They scored', over: 'Full time', again: 'Play again', shoot: 'Shoot', back: 'Back', draw: 'Draw', win: 'You win!', lose: 'You lost', noGL: 'This browser has no WebGL. Try another browser.', hint: 'Stick to move, Pass, Through, Sprint — hold Shoot for power', turn: 'Turn the phone sideways', pass: 'Pass', sprint: 'Run', through: 'Through', online: 'Online', create: 'Create match', joinRoom: 'Join', code: 'Code', waiting: 'Waiting for your friend to join…', host: 'You are the host', guest: 'You are the guest', netLost: 'Connection lost', netBusy: 'No room, try again' },
   };
   let T = TXT.ar;
   function syncLang() {
@@ -399,6 +399,79 @@
   // ---------- حالة الماتش (المحرّك في sim.js، بيشتغل هنا وفي السيرفر) ----------
   const SIMH = { snd: function (n, v) { playSnd(n, v); } };
   function newState() { return SIM.create(); }
+
+  // ---------- أونلاين: غرفة على سيرفر Wasla (اللي فيه السوكيت) ----------
+  const net = { ws: null, code: '', side: 0, online: false, acc: 0, pShoot: 0, pPass: false, pThrough: false, lastFl: 0 };
+  function netSay(t) { const m = el && el.querySelector('#fbNetMsg'); if (m) m.textContent = t; }
+  function netPanel(show) { const p = el && el.querySelector('#fbNetP'); if (p) p.classList.toggle('hidden', !show); }
+  function netOpen() {
+    if (net.ws && net.ws.readyState <= 1) return Promise.resolve(net.ws);
+    return new Promise((res, rej) => {
+      let ws;
+      try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'); }
+      catch (e) { rej(e); return; }
+      net.ws = ws;
+      const to = setTimeout(() => { try { ws.close(); } catch (e) {} rej(new Error('timeout')); }, 9000);
+      ws.onopen = () => { clearTimeout(to); res(ws); };
+      ws.onerror = () => { clearTimeout(to); rej(new Error('ws')); };
+      ws.onmessage = ev => { let m = null; try { m = JSON.parse(ev.data); } catch (e) { return; } if (m && (m.type || m.t)) netOn(m); };
+      ws.onclose = () => { clearTimeout(to); net.ws = null; if (net.online) { net.online = false; netSay(T.netLost); } };
+    });
+  }
+  function netSend(o) { try { if (net.ws && net.ws.readyState === 1) net.ws.send(JSON.stringify(o)); } catch (e) { /* ignore */ } }
+  function netPlace(pl) {
+    if (!Array.isArray(pl) || pl.length < 66) return;
+    for (let i = 0; i < 22; i++) {
+      const q = (i < 11 ? st.team : st.foes)[i < 11 ? i : i - 11];
+      if (!q) continue;
+      q.x = pl[i * 3]; q.z = pl[i * 3 + 1]; q.face = pl[i * 3 + 2];
+    }
+  }
+  function netScore(sc) {
+    if (!Array.isArray(sc)) return;
+    st.score.you = net.side === 1 ? sc[1] : sc[0];
+    st.score.ai = net.side === 1 ? sc[0] : sc[1];
+  }
+  function netStart() {
+    st = newState(); st.twoHuman = true; st.over = false;
+    if (net.side === 1) { st.you = st.foes[9]; st.ai = st.team[9]; }
+    net.online = true; net.acc = 0; net.lastFl = 0;
+    netPanel(false);
+    const ov = el.querySelector('#fbOver'); if (ov) ov.classList.add('hidden');
+    netSay('');
+  }
+  function netOn(m) {
+    const type = m.type || m.t;
+    if (type === 'fc12:room') {
+      net.code = m.code || ''; net.side = m.side === 1 ? 1 : 0;
+      const c = el.querySelector('#fbCodeEl'); if (c) c.textContent = net.code;
+      const box = el.querySelector('#fbCodeBox'); if (box) box.classList.remove('hidden');
+      netSay(net.side === 0 ? T.waiting : '');
+      return;
+    }
+    if (type === 'fc12:start') { netStart(); return; }
+    if (type === 'fc12:snap') {
+      if (!net.online) return;
+      netPlace(m.p); netScore(m.sc);
+      if (Array.isArray(m.b)) { st.ball.x = m.b[0]; st.ball.y = m.b[1]; st.ball.z = m.b[2]; }
+      if (typeof m.tm === 'number') st.time = m.tm;
+      if (m.fl && m.fl !== net.lastFl) { net.lastFl = m.fl; st.flash = m.fl === 'conceded' ? 'conceded' : 'goal'; st.flashT = 1; playSnd('cheer', 0.8); }
+      else if (!m.fl) net.lastFl = 0;
+      if (m.ov) st.over = true;
+      return;
+    }
+    if (type === 'fc12:end') { netScore(m.sc); st.over = true; net.online = false; netSay(''); return; }
+    if (type === 'fc12:error') { netSay(m.code === 'full' ? T.netBusy : T.netBusy); netPanel(true); return; }
+    if (type === 'fc12:left') { if (net.online) { net.online = false; netSay(T.netLost); } return; }
+  }
+  // أزرار الماتش في وضع الأونلاين بتتبعت للسيرفر بدل ما تتلعب محليًا
+  function netTap(kind, charge) {
+    if (!net.online) return false;
+    if (kind === 'shoot') net.pShoot = Math.max(0.15, Math.min(1, charge || 0));
+    else if (kind === 'pass') net.pPass = true;
+    else net.pThrough = true;
+    return true;
+  }
   function kickoff(s, toYou) { SIM.kickoff(s, toYou, SIMH); }
   function step(s, dt) { SIM.step(s, dt, SIMH); }
   function shoot(s) { SIM.shoot(s, SIMH); }
@@ -428,6 +501,16 @@
     + '.fb-power.on{opacity:1}'
     + '.fb-power i{position:absolute;left:0;right:0;bottom:0;height:0%;background:linear-gradient(0deg,#57d47c,#f0d789 55%,#e2604a)}'
     + '.fb-sprint{right:6px;bottom:96px;width:54px;height:54px;font-size:12px;background:radial-gradient(circle at 50% 35%,#b7e6b0,#4f8a52);border-color:rgba(180,230,180,.45);color:#0d1a10}'
+    + '.fb-net{position:absolute;z-index:3;left:10px;top:calc(10px + env(safe-area-inset-top));padding:7px 12px;border-radius:12px;border:1px solid rgba(231,199,102,.5);background:rgba(8,14,22,.86);color:#f3e7c8;font:800 12px inherit;font-family:inherit}'
+    + '.fb-netp{position:absolute;z-index:6;left:50%;top:50%;transform:translate(-50%,-50%);width:min(320px,86vw);background:linear-gradient(180deg,#141c28,#0b1119);border:1px solid rgba(231,199,102,.35);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:10px;color:#f3e7c8}'
+    + '.fb-netp.hidden{display:none}'
+    + '.fb-netp h4{margin:0;font-size:15px}'
+    + '.fb-netp button{border-radius:12px;border:0;background:linear-gradient(180deg,#f0d789,#b8942f);color:#20180a;font-weight:800;font-size:14px;padding:11px;font-family:inherit}'
+    + '.fb-netp .fb-join{display:flex;gap:8px}'
+    + '.fb-netp input{flex:1;min-width:0;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.06);color:#f3e7c8;font:800 16px inherit;font-family:inherit;padding:10px;text-align:center;letter-spacing:3px;text-transform:uppercase}'
+    + '.fb-netp p{margin:0;font-size:12.5px;color:#9fb0c2;min-height:16px}'
+    + '.fb-netp .fb-netx{position:absolute;right:8px;top:6px;background:transparent;color:#9fb0c2;font-size:20px;padding:4px 8px}'
+    + '.fb-code{font:900 26px inherit;font-family:inherit;letter-spacing:6px;text-align:center;color:#f0d789}'
     + '.fb-hint{position:absolute;z-index:2;left:0;right:0;top:calc(58px + env(safe-area-inset-top));text-align:center;color:#9fb0c2;font-size:12px;pointer-events:none;padding:0 14px}'
     + '#fbStage{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);transform-origin:center center;overflow:hidden}'
     + '.fb-turn{position:absolute;z-index:5;left:50%;top:calc(56px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(8,14,22,.88);border:1px solid rgba(231,199,102,.45);color:#f3e7c8;font-size:13px;font-weight:700;padding:8px 14px;border-radius:12px;pointer-events:none;white-space:nowrap}'
@@ -462,6 +545,13 @@
       + '<div class="fb-hud"><button class="fb-back" type="button" aria-label="' + T.back + '">→</button>'
       + '<div class="fb-score"><span>' + T.you + ' <b id="fbYou">0</b></span><span style="opacity:.5">-</span><span class="ai"><b id="fbAI">0</b> ' + T.cpu + '</span></div>'
       + '<div class="fb-time" id="fbTime">2:00</div></div>'
+      + '<button class="fb-net" id="fbNetBtn" type="button">' + T.online + '</button>'
+      + '<div class="fb-netp hidden" id="fbNetP"><button class="fb-netx" id="fbNetClose" type="button" aria-label="' + T.back + '">×</button>'
+      + '<h4>' + T.online + '</h4>'
+      + '<button type="button" id="fbCreate">' + T.create + '</button>'
+      + '<div class="fb-join"><input id="fbCode" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="' + T.code + '"><button type="button" id="fbJoin">' + T.joinRoom + '</button></div>'
+      + '<div class="fb-code hidden" id="fbCodeBox"><span id="fbCodeEl"></span></div>'
+      + '<p id="fbNetMsg"></p></div>'
       + '<div class="fb-turn hidden" id="fbTurn">' + T.turn + '</div>'
       + '<div class="fb-flash" id="fbFlash"></div>'
       + '<div class="fb-hint">' + T.hint + '</div>'
@@ -614,8 +704,17 @@
     if (!el || !gl) return;
     const dt = Math.min(0.05, (ts - last) / 1000 || 0.016); last = ts;
     if (st.charging) st.charge = Math.min(1, st.charge + dt * 1.6);
-    let acc = dt;
-    while (acc > 0) { const h = Math.min(1 / 120, acc); step(st, h); acc -= h; }
+    if (net.online) {
+      net.acc += dt;
+      if (net.acc >= 0.1) {
+        net.acc = 0;
+        netSend({ type: 'fc12:input', i: { jx: st.joy.x, jz: st.joy.z, sprint: st.sprint, shoot: net.pShoot, pass: net.pPass, through: net.pThrough } });
+        net.pShoot = 0; net.pPass = false; net.pThrough = false;
+      }
+    } else {
+      let acc = dt;
+      while (acc > 0) { const h = Math.min(1 / 120, acc); step(st, h); acc -= h; }
+    }
     render(el.querySelector('#fbCanvas'));
     hud();
   }
@@ -630,9 +729,9 @@
       st.joy.x = (keys.arrowright || keys.d ? 1 : 0) - (keys.arrowleft || keys.a ? 1 : 0);
       st.joy.z = (keys.arrowdown || keys.s ? 1 : 0) - (keys.arrowup || keys.w ? 1 : 0);
       if (k === ' ' && e.type === 'keydown' && !st.charging) { st.charging = true; st.charge = 0; }
-      if (k === ' ' && e.type === 'keyup' && st.charging) { st.charging = false; shoot(st); }
-      if (k === 'p' && e.type === 'keydown') pass(st);
-      if (k === 'o' && e.type === 'keydown') through(st);
+      if (k === ' ' && e.type === 'keyup' && st.charging) { st.charging = false; if (!netTap('shoot', st.charge)) shoot(st); }
+      if (k === 'p' && e.type === 'keydown' && !netTap('pass')) pass(st);
+      if (k === 'o' && e.type === 'keydown' && !netTap('through')) through(st);
       if (k === 'shift') st.sprint = e.type === 'keydown';
     }
   }
@@ -657,11 +756,11 @@
     };
     joy.addEventListener('pointerup', end); joy.addEventListener('pointercancel', end); joy.addEventListener('lostpointercapture', end);
     sb.addEventListener('pointerdown', ev => { if (st) { st.charging = true; st.charge = 0; } ev.preventDefault(); });
-    sb.addEventListener('pointerup', ev => { if (st && st.charging) { st.charging = false; shoot(st); } ev.preventDefault(); });
+    sb.addEventListener('pointerup', ev => { if (st && st.charging) { st.charging = false; if (!netTap('shoot', st.charge)) shoot(st); } ev.preventDefault(); });
     sb.addEventListener('pointercancel', () => { if (st) st.charging = false; });
     const pb = el.querySelector('#fbPass'), spb = el.querySelector('#fbSprint'), tb = el.querySelector('#fbThrough');
-    if (pb) pb.addEventListener('pointerdown', ev => { if (st && !st.over) pass(st); ev.preventDefault(); });
-    if (tb) tb.addEventListener('pointerdown', ev => { if (st && !st.over) through(st); ev.preventDefault(); });
+    if (pb) pb.addEventListener('pointerdown', ev => { if (st && !st.over && !netTap('pass')) pass(st); ev.preventDefault(); });
+    if (tb) tb.addEventListener('pointerdown', ev => { if (st && !st.over && !netTap('through')) through(st); ev.preventDefault(); });
     if (spb) {
       const on = ev => { if (st) st.sprint = true; ev.preventDefault(); };
       const off = () => { if (st) st.sprint = false; };
@@ -670,6 +769,18 @@
       spb.addEventListener('pointercancel', off);
       spb.addEventListener('lostpointercapture', off);
     }
+    const nb = el.querySelector('#fbNetBtn'), cp = el.querySelector('#fbCreate'), jb = el.querySelector('#fbJoin');
+    const ci = el.querySelector('#fbCode'), nc = el.querySelector('#fbNetClose');
+    if (nb) nb.onclick = () => { netPanel(true); netSay(''); };
+    if (nc) nc.onclick = () => netPanel(false);
+    if (ci) ci.addEventListener('input', () => { ci.value = ci.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4); });
+    if (cp) cp.onclick = () => { netSay('…'); netOpen().then(() => netSend({ type: 'fc12:create' })).catch(() => netSay(T.netLost)); };
+    if (jb) jb.onclick = () => {
+      const c = (ci && ci.value || '').trim().toUpperCase();
+      if (c.length < 4) { netSay(T.code); return; }
+      netSay('…');
+      netOpen().then(() => netSend({ type: 'fc12:join', code: c })).catch(() => netSay(T.netLost));
+    };
   }
 
   // ---------- تحميل الأصول (كل حاجة لوحدها: لو واحدة فشلت اللعبة بتكمل) ----------
@@ -810,6 +921,7 @@
     open: open, close: close, state: function () { return st; }, snapshot: snapshot,
     shoot: function () { if (st) shoot(st); }, pass: function () { if (st) pass(st); }, through: function () { if (st) through(st); },
     // بيحرّك الماتش من غير رسم — للاختبار السريع بس
+    online: function () { return { online: net.online, side: net.side, code: net.code, ws: !!net.ws }; },
     sim: function (secs) { const dt = 1 / 60; for (let t = 0; t < secs && st && !st.over; t += dt) step(st, dt); return st; },
     assets: function () { return { goal: !!A.goal, ball: !!A.ball, grass: !!A.grass, sounds: Object.keys(A.snd) }; },
     shoot: function () { if (st && !st.over) shoot(st); },

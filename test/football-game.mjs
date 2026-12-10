@@ -23,7 +23,7 @@ const PORT = 48000 + Math.floor(Math.random() * 1000);
 const BASE = `http://127.0.0.1:${PORT}`;
 let server = null;
 let chrome = null;
-const timer = setTimeout(() => { console.error('football-game: timed out'); process.exit(1); }, 120000);
+const timer = setTimeout(() => { console.error('football-game: timed out'); process.exit(1); }, 200000);
 timer.unref();
 
 function startServer() {
@@ -233,6 +233,60 @@ async function run() {
   const hud = await c.evaluate("(() => ({ you: document.querySelector('#fbYou').textContent, ai: document.querySelector('#fbAI').textContent, flash: document.querySelector('#fbFlash').textContent }))()");
   assert.equal(hud.you, String(played.y), 'the on-screen score matches the game state');
   assert.equal(hud.ai, String(played.a), 'the computer score matches the game state');
+
+  // 3b) أونلاين: واحد يعمل غرفة ويطلع كود، صاحبه يدخل بالكود، والماتش بيتلعب على السيرفر.
+  const u2 = 'fb' + Math.random().toString(36).slice(2, 8);
+  const signup2 = await fetch(BASE + '/api/signup', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: u2, name: 'اختبار', password: PASS }),
+  });
+  assert.equal(signup2.status, 201, 'the second test account is created');
+  completeTestGreetings(DATA_DIR);
+  const sid2 = (signup2.headers.get('set-cookie') || '').match(/wasla_sid=([^;]+)/);
+  assert.ok(sid2, 'the second account gets a session');
+
+  await c.evaluate("document.querySelector('#fbNetBtn').click()");
+  assert.equal(await c.evaluate("document.querySelector('#fbNetP').classList.contains('hidden')"), false, 'the online panel opens');
+  await c.evaluate("document.querySelector('#fbCreate').click()");
+  assert.ok(await waitFor(c, "window.WaslaFootball.online().code.length === 4", 12000), 'the host gets a room code');
+  const roomCode = await c.evaluate("window.WaslaFootball.online().code");
+  assert.match(roomCode, /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}$/, 'the code is four characters from the room alphabet: ' + roomCode);
+  assert.equal(await c.evaluate("document.querySelector('#fbCodeEl').textContent"), roomCode, 'the code is shown on screen for the host');
+
+  const ws2 = new WebSocket(BASE.replace(/^http/, 'ws') + '/ws', { headers: { Cookie: 'wasla_sid=' + sid2[1] } });
+  const got2 = [];
+  ws2.on('message', d => { try { got2.push(JSON.parse(d.toString())); } catch (e) { /* ignore */ } });
+  await new Promise((res, rej) => { ws2.on('open', res); ws2.on('error', rej); });
+  ws2.send(JSON.stringify({ type: 'fc12:join', code: roomCode }));
+  assert.ok(await waitFor(c, "window.WaslaFootball.online().online === true", 12000), 'the match starts on the host phone when the guest joins');
+  const hostNet = await c.evaluate('window.WaslaFootball.online()');
+  assert.equal(hostNet.side, 0, 'the host plays side 0');
+  assert.equal(await c.evaluate("document.querySelector('#fbNetP').classList.contains('hidden')"), true, 'the online panel closes when the match starts');
+  await c.sleep(600);
+  const room2 = got2.filter(m => m.type === 'fc12:room').pop();
+  const start2 = got2.filter(m => m.type === 'fc12:start').pop();
+  assert.ok(room2 && room2.side === 1, 'the guest is side 1');
+  assert.ok(start2 && start2.code === roomCode, 'the guest is told the match started');
+
+  // الضيف بيحرّك ويجري، والسيرفر بيبعت سنابشوت للاتنين
+  for (let i = 0; i < 12; i++) { ws2.send(JSON.stringify({ type: 'fc12:input', i: { jx: 1, jz: 0, sprint: 1 } })); await c.sleep(100); }
+  const snaps = got2.filter(m => m.t === 'fc12:snap');
+  assert.ok(snaps.length >= 5, 'the guest receives server snapshots: ' + snaps.length);
+  const lastSnap = snaps[snaps.length - 1];
+  assert.equal(lastSnap.p.length, 66, 'a snapshot carries all 22 players');
+  assert.ok(Array.isArray(lastSnap.sc) && lastSnap.sc.length === 2, 'a snapshot carries the score');
+  assert.ok(lastSnap.tm <= 120 && lastSnap.tm > 0, 'a snapshot carries the match clock: ' + lastSnap.tm);
+  const t0 = lastSnap.tm;
+  await c.sleep(2000);
+  const t1 = got2.filter(m => m.t === 'fc12:snap').pop().tm;
+  assert.ok(t1 < t0, 'the server is running the match clock down: ' + t0 + ' -> ' + t1);
+  const hudNet = await c.evaluate("(() => ({ y: document.querySelector('#fbYou').textContent, a: document.querySelector('#fbAI').textContent, st: window.WaslaFootball.state() }))()");
+  const liveSnap = got2.filter(m => m.t === 'fc12:snap').pop();
+  assert.equal(hudNet.y, String(liveSnap.sc[0]), 'the host screen shows the server score');
+  assert.equal(hudNet.a, String(liveSnap.sc[1]), 'the host screen shows the guest score');
+  assert.equal(hudNet.st.team.length, 11, 'the host still has 11 players on the pitch online');
+  assert.equal(hudNet.st.foes.length, 11, 'the host still faces 11 players online');
+  ws2.close();
 
   // 4) الرجوع يقفل اللعبة ويسيب التطبيق شغال.
   await c.evaluate("document.querySelector('#fbOverlay .fb-back').click()");
