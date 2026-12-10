@@ -1,7 +1,7 @@
 // شاشة الألعاب: الجرس والإشعارات اتشالوا من الواجهة، ومكانهم أيقونة ألعاب بتفتح شاشة فاضية جاهزة للألعاب.
 // الاختبار ده على الملفات نفسها: مفيش DOM ومفيش سيرفر، عشان يمسك أي رجوع للجرس أو أي لينك ميت.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -34,9 +34,19 @@ ok(/id="gamesGrid"/.test(html), 'فيه مكان ثابت تتضاف فيه ال
 
 ok(/const GAMES = \[/.test(app), 'قايمة الألعاب موجودة في الكود');
 ok(/id: 'football'/.test(app) && /name: 'FC 1\/2'/.test(app), 'لعبة الكورة متسجّلة في القايمة باسم FC 1/2');
-ok(/function loadGameScript/.test(app) && /loadGameScript\('\/games\/football\.js'\)/.test(app), 'كود اللعبة بيتحمّل أول ما تفتح بس، مش مع التطبيق');
-ok(!/cdn|unpkg|jsdelivr|three\.min|skypack/i.test(read('public/games/football.js')), 'اللعبة مش معتمدة على أي مكتبة أو CDN برّه');
-ok(/public\/games\/football\.js|games\/football\.js/.test(app), 'مسار اللعبة جوه السيرفر نفسه');
+ok(/function loadGameScript/.test(app) && /loadGameScript\('\/games\/fc12\/football\.js'\)/.test(app), 'كود اللعبة بيتحمّل أول ما تفتح بس، مش مع التطبيق');
+ok(!/cdn|unpkg|jsdelivr|three\.min|skypack/i.test(read('public/games/fc12/football.js')), 'اللعبة مش معتمدة على أي مكتبة أو CDN برّه');
+ok(/games\/fc12\/football\.js/.test(app), 'مسار اللعبة جوه السيرفر نفسه');
+// اللعبة في فولدر واحد مستقل: كود + موديلات + صور + أصوات + README
+for (const f of ['football.js', 'README.md', 'assets/goal.glb', 'assets/ball.glb', 'assets/grass.jpg',
+  'assets/kick.mp3', 'assets/whistle-kickoff.mp3', 'assets/whistle-fulltime.mp3', 'assets/cheer.mp3']) {
+  ok(existsSync(join(ROOT, 'public/games/fc12', f)), 'ملف اللعبة موجود: ' + f);
+}
+ok(!existsSync(join(ROOT, 'public/games/football.js')), 'مفيش نسخة قديمة من كود اللعبة بره الفولدر');
+const game = read('public/games/fc12/football.js');
+ok(/assets\/goal\.glb/.test(game) && /assets\/ball\.glb/.test(game) && /assets\/grass\.jpg/.test(game), 'اللعبة بتقرا الموديلات والنجيلة من فولدرها');
+ok(/for \(const k of \['kick', 'whistle-kickoff', 'whistle-fulltime', 'cheer'\]\)/.test(game) && /'assets\/' \+ k \+ '\.mp3'/.test(game), 'الأربع أصوات متوصّلين باللعبة');
+ok(/\.catch\(\(\) => \{ \/\* /.test(game), 'لو أي أصل فشل تحميله اللعبة بتكمل');
 ok(/function renderGames\(\)/.test(app), 'فيه رسم للشاشة من القايمة');
 ok(/\$\('#gamesBtn'\)\.onclick = \(\) => showTab\('games'\)/.test(app), 'دوس الأيقونة بيفتح شاشة الألعاب');
 ok(/if \(name === 'games'\) renderGames\(\)/.test(app), 'فتح التاب بيرسم الشاشة');

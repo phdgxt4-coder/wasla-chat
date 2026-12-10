@@ -14,6 +14,15 @@
     T = TXT[code] || TXT.ar;
   }
   const DEG = Math.PI / 180;
+  // كل حاجة اللعبة محتاجاها جوه فولدر واحد (fc12): الكود والموديلات والصور والأصوات.
+  const BASE = (function () {
+    try {
+      const s = document.currentScript || document.querySelector('script[src*="fc12/football.js"]');
+      if (s && s.src) return s.src.replace(/football\.js.*$/, '');
+    } catch (e) { /* ignore */ }
+    return '/games/fc12/';
+  })();
+  const A = { goal: null, ball: null, grass: null, snd: {} };
   // ---------- رياضيات صغيرة ----------
   function mat4() { return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]); }
   function perspective(out, fovy, aspect, near, far) {
@@ -46,6 +55,14 @@
     }
     return out;
   }
+  function modelS(out, tx, ty, tz, ry, sx, sy, sz) {
+    const c = Math.cos(ry || 0), sn = Math.sin(ry || 0);
+    out[0] = c * sx; out[1] = 0; out[2] = -sn * sx; out[3] = 0;
+    out[4] = 0; out[5] = sy; out[6] = 0; out[7] = 0;
+    out[8] = sn * sz; out[9] = 0; out[10] = c * sz; out[11] = 0;
+    out[12] = tx; out[13] = ty; out[14] = tz; out[15] = 1;
+    return out;
+  }
   function model(out, tx, ty, tz, ry, s) {
     const c=Math.cos(ry||0), sn=Math.sin(ry||0), k=s==null?1:s;
     out[0]=c*k; out[1]=0; out[2]=-sn*k; out[3]=0;
@@ -58,7 +75,7 @@
   function lerp(a,b,t){ return a+(b-a)*t; }
 
   // ---------- بناء الأشكال: كل حاجة بتتجمّع في مصفوفات واحدة ----------
-  function Builder() { this.p = []; this.n = []; this.c = []; }
+  function Builder() { this.p = []; this.n = []; this.c = []; this.uv = []; }
   Builder.prototype.tri = function (a, b, c, col) {
     const ux=b[0]-a[0], uy=b[1]-a[1], uz=b[2]-a[2];
     const vx=c[0]-a[0], vy=c[1]-a[1], vz=c[2]-a[2];
@@ -100,10 +117,17 @@
     }
   };
   Builder.prototype.plane = function (x0, z0, x1, z1, y, col) { this.quad([x0,y,z0],[x1,y,z0],[x1,y,z1],[x0,y,z1],col); };
+  // نفس الـquad بس بيحمل uv معاه (للنجيلة المصوّرة)
+  Builder.prototype.quadUV = function (a, b2, c, d, col) {
+    const P = [a, b2, c, a, c, d];
+    for (const v of P) { this.p.push(v[0], v[1], v[2]); this.n.push(0, 1, 0); this.c.push(col[0], col[1], col[2]); this.uv.push(v[3], v[4]); }
+  };
 
   // ---------- WebGL ----------
   const VS = 'attribute vec3 aP;attribute vec3 aN;attribute vec3 aC;uniform mat4 uM;uniform mat4 uVP;varying vec3 vN;varying vec3 vC;varying vec3 vW;void main(){vec4 w=uM*vec4(aP,1.0);vW=w.xyz;vN=mat3(uM)*aN;vC=aC;gl_Position=uVP*w;}';
   const FS = 'precision mediump float;varying vec3 vN;varying vec3 vC;varying vec3 vW;uniform vec3 uEye;uniform vec3 uFog;uniform float uAlpha;void main(){vec3 n=normalize(vN);vec3 L=normalize(vec3(-0.42,0.86,0.35));float d=max(dot(n,L),0.0);float amb=0.46;float rim=pow(1.0-max(dot(n,normalize(uEye-vW)),0.0),2.0)*0.18;vec3 col=vC*(amb+d*0.78)+rim;float f=clamp((length(uEye-vW)-46.0)/40.0,0.0,1.0);col=mix(col,uFog,f*0.85);gl_FragColor=vec4(col,uAlpha);}';
+  const VS2 = 'attribute vec3 aP;attribute vec3 aN;attribute vec3 aC;attribute vec2 aUV;uniform mat4 uM;uniform mat4 uVP;varying vec3 vN;varying vec3 vC;varying vec3 vW;varying vec2 vUV;void main(){vec4 w=uM*vec4(aP,1.0);vW=w.xyz;vN=mat3(uM)*aN;vC=aC;vUV=aUV;gl_Position=uVP*w;}';
+  const FS2 = 'precision mediump float;varying vec3 vN;varying vec3 vC;varying vec3 vW;varying vec2 vUV;uniform sampler2D uTex;uniform vec3 uEye;uniform vec3 uFog;uniform float uAlpha;void main(){vec4 tx=texture2D(uTex,vUV);vec3 n=normalize(vN);vec3 L=normalize(vec3(-0.42,0.86,0.35));float d=max(dot(n,L),0.0);float amb=0.5;vec3 col=tx.rgb*vC*(amb+d*0.7);float f=clamp((length(uEye-vW)-46.0)/40.0,0.0,1.0);col=mix(col,uFog,f*0.85);gl_FragColor=vec4(col,uAlpha*tx.a);}';
   function compile(gl, type, src) {
     const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('shader: ' + gl.getShaderInfoLog(s));
@@ -122,6 +146,144 @@
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(b.p.concat(b.n, b.c)), gl.STATIC_DRAW);
     return { buf, count: b.p.length / 3 };
+  }
+  function program2(gl) {
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, VS2));
+    gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, FS2));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('link2: ' + gl.getProgramInfoLog(p));
+    return p;
+  }
+  // mesh مصوّر: positions + uv + colors مع index buffer (draw call واحد)
+  function uploadUV(m, tex) {
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(m.p.concat(m.uv || [], m.c)), gl.STATIC_DRAW);
+    const idx = m.idx && m.idx.length ? m.idx : Array.from({ length: m.p.length / 3 }, (_, i) => i);
+    const ibuf = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibuf);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+    return { buf, ibuf, count: idx.length, vcount: m.p.length / 3, tex };
+  }
+  function makeTex(img, repeat) {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    const pot = (img.width & (img.width - 1)) === 0 && (img.height & (img.height - 1)) === 0;
+    if (pot) {
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+    } else {
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+    return t;
+  }
+  function loadImage(url) {
+    return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error(url)); im.src = url; });
+  }
+
+  // ---------- قراءة glb (بدون أي مكتبة) ----------
+  function glbParse(buf) {
+    const dv = new DataView(buf);
+    if (dv.getUint32(0, true) !== 0x46546C67) return null;
+    let off = 12, js = null, bin = null;
+    while (off + 8 <= buf.byteLength) {
+      const len = dv.getUint32(off, true), type = dv.getUint32(off + 4, true);
+      if (type === 0x4E4F534A) js = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, off + 8, len)));
+      else if (type === 0x004E4942) bin = new Uint8Array(buf, off + 8, len);
+      off += 8 + len;
+    }
+    return js && bin ? { js, bin } : null;
+  }
+  function glbAccessor(g, i) {
+    const a = g.js.accessors[i], bv = g.js.bufferViews[a.bufferView];
+    const comps = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[a.type];
+    const CT = { 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5121: Uint8Array }[a.componentType];
+    const start = (bv.byteOffset || 0) + (a.byteOffset || 0);
+    return { arr: new CT(g.bin.buffer, g.bin.byteOffset + start, a.count * comps), comps: comps, count: a.count };
+  }
+  function mul4(a, b) {
+    const o = new Float32Array(16);
+    for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+      o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+    }
+    return o;
+  }
+  function nodeMatrix(nd) {
+    if (nd.matrix) return new Float32Array(nd.matrix);
+    const t = nd.translation || [0, 0, 0], r = nd.rotation || [0, 0, 0, 1], sc = nd.scale || [1, 1, 1];
+    const x = r[0], y = r[1], z = r[2], w = r[3];
+    const x2 = x + x, y2 = y + y, z2 = z + z;
+    const xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x2, wy = w * y2, wz = w * z2;
+    return new Float32Array([
+      (1 - (yy + zz)) * sc[0], (xy + wz) * sc[0], (xz - wy) * sc[0], 0,
+      (xy - wz) * sc[1], (1 - (xx + zz)) * sc[1], (yz + wx) * sc[1], 0,
+      (xz + wy) * sc[2], (yz - wx) * sc[2], (1 - (xx + yy)) * sc[2], 0,
+      t[0], t[1], t[2], 1,
+    ]);
+  }
+  // كل الـprimitives بتتجمّع في mesh واحد (positions + normals + colors) = draw call واحد لكل جول.
+  function glbMerge(g, opts) {
+    opts = opts || {};
+    const out = { p: [], n: [], c: [], idx: [], uv: [], parts: [] };
+    const id = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+    const scene = g.js.scenes ? g.js.scenes[g.js.scene || 0] : null;
+    const roots = scene ? scene.nodes : (g.js.nodes || []).map((_, i) => i);
+    const pushPrim = (pr, m, color) => {
+      const pos = glbAccessor(g, pr.attributes.POSITION);
+      const nrm = pr.attributes.NORMAL != null ? glbAccessor(g, pr.attributes.NORMAL) : null;
+      const uv = pr.attributes.TEXCOORD_0 != null ? glbAccessor(g, pr.attributes.TEXCOORD_0) : null;
+      const base = out.p.length / 3;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.arr[i * 3], y = pos.arr[i * 3 + 1], z = pos.arr[i * 3 + 2];
+        out.p.push(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]);
+        if (nrm) {
+          const nx = nrm.arr[i * 3], ny = nrm.arr[i * 3 + 1], nz = nrm.arr[i * 3 + 2];
+          const ax = m[0] * nx + m[4] * ny + m[8] * nz, ay = m[1] * nx + m[5] * ny + m[9] * nz, az = m[2] * nx + m[6] * ny + m[10] * nz;
+          const l = Math.hypot(ax, ay, az) || 1;
+          out.n.push(ax / l, ay / l, az / l);
+        } else out.n.push(0, 1, 0);
+        if (uv) out.uv.push(uv.arr[i * 2], uv.arr[i * 2 + 1]);
+        out.c.push(color[0], color[1], color[2]);
+      }
+      if (pr.indices != null) {
+        const ix = glbAccessor(g, pr.indices);
+        for (let i = 0; i < ix.count; i++) out.idx.push(base + ix.arr[i]);
+      } else {
+        for (let i = 0; i < pos.count; i++) out.idx.push(base + i);
+      }
+    };
+    const walk = (ni, parent) => {
+      const nd = g.js.nodes[ni];
+      if (!nd) return;
+      const m = mul4(parent, nodeMatrix(nd));
+      if (nd.mesh != null) {
+        for (const pr of g.js.meshes[nd.mesh].primitives) {
+          const mat = pr.material != null ? g.js.materials[pr.material] : null;
+          const f = mat && mat.pbrMetallicRoughness && mat.pbrMetallicRoughness.baseColorFactor;
+          const col = f ? f : [0.82, 0.84, 0.86];
+          const tint = opts.tint || 1;
+          pushPrim(pr, m, [col[0] * tint, col[1] * tint, col[2] * tint]);
+        }
+      }
+      (nd.children || []).forEach(c => walk(c, m));
+    };
+    roots.forEach(i => walk(i, id));
+    return out;
+  }
+  function mergeBounds(m) {
+    let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+    for (let i = 0; i < m.p.length; i += 3) for (let k = 0; k < 3; k++) {
+      if (m.p[i + k] < mn[k]) mn[k] = m.p[i + k];
+      if (m.p[i + k] > mx[k]) mx[k] = m.p[i + k];
+    }
+    return { mn, mx };
   }
 
   // ---------- أبعاد الملعب ----------
@@ -174,6 +336,11 @@
     b.box(0, LY, PL - 4.2, 9.4, 0.02, LW, C.line);
     b.box(-4.7, LY, PL - 2.1, LW, 0.02, 4.2, C.line);
     b.box(4.7, LY, PL - 2.1, LW, 0.02, 4.2, C.line);
+    return b;
+  }
+  // جول احتياطي بسيط لو موديل الـglb ماجاش أو فشل تحميله — اللعبة بتكمل عادي.
+  function buildGoalFallback() {
+    const b = new Builder();
     for (const sz of [-1, 1]) {
       const z = sz * PL;
       for (const sx of [-1, 1]) b.cyl(sx * GW / 2, 0, z, 0.11, GH, 6, C.post);
@@ -190,6 +357,18 @@
       }
       for (const sx of [-1, 1]) b.box(sx * GW / 2, GH * 0.5, z + depth * 0.5, 0.05, GH, 0.05, C.net);
       b.plane(-GW / 2, z, GW / 2, z + depth, 0.02, [0.09, 0.2, 0.13]);
+    }
+    return b;
+  }
+  // نجيلة بتتكسر على الملعب: ١٠ شرايط، uv متكررة عشان الصورة ماتتمطش.
+  function buildGrass() {
+    const b = new Builder();
+    const TILE_X = 6, TILE_Z = 10;
+    for (let i = 0; i < 10; i++) {
+      const z0 = -PL + i * (PL * 2 / 10), z1 = z0 + PL * 2 / 10;
+      const col = i % 2 ? [1, 1, 1] : [0.86, 0.9, 0.86];
+      const v0 = i / 10 * TILE_Z, v1 = (i + 1) / 10 * TILE_Z;
+      b.quadUV([-PW, 0.004, z0, 0, v0], [PW, 0.004, z0, TILE_X, v0], [PW, 0.004, z1, TILE_X, v1], [-PW, 0.004, z1, 0, v1], col);
     }
     return b;
   }
@@ -236,20 +415,22 @@
     s.ai = { x: 0, z: -7, vx: 0, vz: 0, face: 0 };
     s.charge = 0; s.charging = false;
     s.ball.vz = toYou ? 1.5 : -1.5;
+    playSnd('whistle-kickoff', 0.45);
   }
   function movePlayer(p, ix, iz, dt, speed) {
     const len = Math.hypot(ix, iz);
     if (len > 1) { ix /= len; iz /= len; }
     p.vx = lerp(p.vx, ix * speed, 1 - Math.pow(0.0016, dt));
     p.vz = lerp(p.vz, iz * speed, 1 - Math.pow(0.0016, dt));
-    p.x = clamp(p.x + p.vx * dt, -PW - 1.2, PW + 1.2);
-    p.z = clamp(p.z + p.vz * dt, -PL - 1.2, PL + 1.2);
+    // محدش يطلع بره الملعب: اللاعب بيفضل جوّه الخطوط طول الوقت.
+    p.x = clamp(p.x + p.vx * dt, -PW + PR * 0.6, PW - PR * 0.6);
+    p.z = clamp(p.z + p.vz * dt, -PL + PR * 0.6, PL - PR * 0.6);
     if (Math.hypot(ix, iz) > 0.08) p.face = Math.atan2(ix, iz);
   }
   function step(s, dt) {
     if (s.over) return;
     s.time = Math.max(0, s.time - dt);
-    if (s.time === 0) { s.over = true; return; }
+    if (s.time === 0) { s.over = true; playSnd('whistle-fulltime', 0.7); return; }
     if (s.flashT > 0) s.flashT -= dt;
     if (s.freeze > 0) { s.freeze -= dt; if (s.freeze <= 0) kickoff(s, false); return; }
 
@@ -262,12 +443,19 @@
     if (d < 2.6) { tx = dx / d * 0.7 + (Math.random() - 0.5) * 0.12; tz = -0.85; }
     const aiSpeed = 6.9;
     movePlayer(s.ai, tx, tz, dt, aiSpeed);
-    if (d < PR + BR + 0.12 && s.ai.vz < -0.2 && Math.random() < 0.35) {
+    if (d < PR + BR + 0.12 && Math.random() < 0.4) {
       const aim = (Math.random() - 0.5) * 0.7;
-      b.vx = Math.sin(aim) * 12 + dx * 1.2;
-      b.vz = -Math.cos(aim) * 13.5;
+      if (b.z < -PL * 0.1) {
+        // في نصه: بيطلّع الكورة لجوه الملعب بدل ما تتزنق في الركن
+        b.vx = Math.sin(aim) * 10 - b.x * 0.5;
+        b.vz = Math.cos(aim) * 13;
+      } else {
+        b.vx = Math.sin(aim) * 12 + dx * 1.2;
+        b.vz = -Math.cos(aim) * 13.5;
+      }
       b.vy = 3.4;
       s.lastTouch = 1;
+      playSnd('kick', 0.5);
     }
     // تصادم اللاعبين
     const pdx = s.you.x - s.ai.x, pdz = s.you.z - s.ai.z, pd = Math.hypot(pdx, pdz);
@@ -286,6 +474,12 @@
       const k = Math.pow(0.42, dt);
       b.vx *= k; b.vz *= k;
     } else { b.vx *= Math.pow(0.985, dt * 60); b.vz *= Math.pow(0.985, dt * 60); }
+    // خط المرمى: الكورة بترتد من الشبكة لو مش جوّه الجول، ومابتخرجش من الملعب.
+    if (Math.abs(b.z) > PL - BR) {
+      const inMouth = Math.abs(b.x) < GW / 2 - BR * 0.2 && b.y < GH;
+      if (!inMouth) { b.z = Math.sign(b.z) * (PL - BR); b.vz = -b.vz * 0.62; }
+      else if (Math.abs(b.z) > PL + 1.4) { b.z = Math.sign(b.z) * (PL + 1.4); b.vz = -b.vz * 0.25; }
+    }
     if (Math.abs(b.x) > PW - BR) {
       const inGoalMouth = Math.abs(b.z) > PL - 2.1 && Math.abs(b.x) < GW / 2;
       if (!inGoalMouth) { b.x = Math.sign(b.x) * (PW - BR); b.vx = -b.vx * 0.62; }
@@ -304,10 +498,10 @@
     }
     // جول؟
     if (b.z > PL - BR * 0.4 && Math.abs(b.x) < GW / 2 - BR * 0.2 && b.y < GH) {
-      s.score.you++; s.flash = T.goal; s.flashT = 1.8; s.freeze = 1.5; return;
+      s.score.you++; s.flash = T.goal; s.flashT = 1.8; s.freeze = 1.5; playSnd('cheer', 0.85); return;
     }
     if (b.z < -PL + BR * 0.4 && Math.abs(b.x) < GW / 2 - BR * 0.2 && b.y < GH) {
-      s.score.ai++; s.flash = T.conceded; s.flashT = 1.8; s.freeze = 1.5; return;
+      s.score.ai++; s.flash = T.conceded; s.flashT = 1.8; s.freeze = 1.5; playSnd('cheer', 0.6); return;
     }
     // كورة بره الملعب: رجّعها للنص
     if (Math.abs(b.z) > PL + 2.6 || Math.abs(b.x) > PW + 2.6) kickoff(s, false);
@@ -322,6 +516,7 @@
     b.vz = aimZ * 17 * power + dz * 1.4;
     b.vy = 2.6 + s.charge * 3.4;
     s.charge = 0;
+    playSnd('kick', 0.8);
   }
 
   // ---------- الشكل على الشاشة ----------
@@ -340,7 +535,12 @@
     + '.fb-joy i{width:52px;height:52px;border-radius:50%;background:linear-gradient(180deg,#e7c766,#b8942f);box-shadow:0 6px 18px rgba(0,0,0,.45);display:block;transform:translate(0,0)}'
     + '.fb-shoot{width:96px;height:96px;border-radius:50%;border:1px solid rgba(231,199,102,.55);background:radial-gradient(circle at 50% 35%,#f0d789,#a9832a);color:#20180a;font-weight:900;font-size:17px;box-shadow:0 10px 26px rgba(0,0,0,.45);touch-action:none}'
     + '.fb-shoot:active{transform:scale(.97)}'
-    + '.fb-hint{position:absolute;z-index:2;left:0;right:0;bottom:calc(150px + env(safe-area-inset-bottom));text-align:center;color:#9fb0c2;font-size:12px;pointer-events:none}'
+    + '.fb-hint{position:absolute;z-index:2;left:0;right:0;top:calc(58px + env(safe-area-inset-top));text-align:center;color:#9fb0c2;font-size:12px;pointer-events:none;padding:0 14px}'
+    + '#fbStage{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);transform-origin:center center;overflow:hidden}'
+    + '.fb-stage.short .fb-joy{width:96px;height:96px}.fb-stage.short .fb-joy i{width:44px;height:44px}'
+    + '.fb-stage.short .fb-shoot{width:78px;height:78px;font-size:15px}'
+    + '.fb-stage.short .fb-foot{padding:0 14px calc(10px + env(safe-area-inset-bottom))}'
+    + '.fb-stage.short .fb-hint{top:calc(52px + env(safe-area-inset-top));font-size:11px}'
     + '.fb-over{position:absolute;inset:0;z-index:4;display:grid;place-items:center;background:rgba(4,8,14,.72);backdrop-filter:blur(6px)}'
     + '.fb-over.hidden{display:none}'
     + '.fb-card{background:linear-gradient(180deg,#141c28,#0b1119);border:1px solid rgba(231,199,102,.3);border-radius:20px;padding:22px 20px;text-align:center;max-width:300px;color:#f3e7c8}'
@@ -351,20 +551,20 @@
     const st = document.createElement('style'); st.id = 'fbCss'; st.textContent = CSS;
     document.head.appendChild(st);
   }
-  let el = null, gl = null, prog = null, loc = {}, buf = {}, st = null, raf = 0, last = 0, mounted = false;
+  let el = null, gl = null, prog = null, prog2 = null, loc = {}, loc2 = {}, buf = {}, st = null, raf = 0, last = 0, mounted = false;
   let cam = { eye: [0, 20, 30], at: [0, 0, 2] };
 
   function markup() {
     const d = document.createElement('div');
     d.id = 'fbOverlay';
-    d.innerHTML = '<canvas id="fbCanvas"></canvas>'
+    d.innerHTML = '<div id="fbStage" class="fb-stage"><canvas id="fbCanvas"></canvas>'
       + '<div class="fb-hud"><button class="fb-back" type="button" aria-label="' + T.back + '">→</button>'
       + '<div class="fb-score"><span>' + T.you + ' <b id="fbYou">0</b></span><span style="opacity:.5">-</span><span class="ai"><b id="fbAI">0</b> ' + T.cpu + '</span></div>'
       + '<div class="fb-time" id="fbTime">2:00</div></div>'
       + '<div class="fb-flash" id="fbFlash"></div>'
       + '<div class="fb-hint">' + T.hint + '</div>'
       + '<div class="fb-foot"><div class="fb-joy" id="fbJoy"><i id="fbKnob"></i></div><button class="fb-shoot" id="fbShoot" type="button">' + T.shoot + '</button></div>'
-      + '<div class="fb-over hidden" id="fbOver"><div class="fb-card"><h3 id="fbOverT">' + T.over + '</h3><p id="fbOverS"></p><button type="button" id="fbAgain">' + T.again + '</button></div></div>';
+      + '<div class="fb-over hidden" id="fbOver"><div class="fb-card"><h3 id="fbOverT">' + T.over + '</h3><p id="fbOverS"></p><button type="button" id="fbAgain">' + T.again + '</button></div></div></div>';
     return d;
   }
 
@@ -373,16 +573,23 @@
       || canvas.getContext('experimental-webgl', { antialias: true, alpha: false });
     if (!gl) throw new Error('no webgl');
     prog = program(gl);
+    prog2 = program2(gl);
     gl.useProgram(prog);
     loc = {
       p: gl.getAttribLocation(prog, 'aP'), n: gl.getAttribLocation(prog, 'aN'), c: gl.getAttribLocation(prog, 'aC'),
       M: gl.getUniformLocation(prog, 'uM'), VP: gl.getUniformLocation(prog, 'uVP'),
       eye: gl.getUniformLocation(prog, 'uEye'), fog: gl.getUniformLocation(prog, 'uFog'), alpha: gl.getUniformLocation(prog, 'uAlpha'),
     };
+    loc2 = {
+      p: gl.getAttribLocation(prog2, 'aP'), n: gl.getAttribLocation(prog2, 'aN'), c: gl.getAttribLocation(prog2, 'aC'), uv: gl.getAttribLocation(prog2, 'aUV'),
+      M: gl.getUniformLocation(prog2, 'uM'), VP: gl.getUniformLocation(prog2, 'uVP'),
+      eye: gl.getUniformLocation(prog2, 'uEye'), fog: gl.getUniformLocation(prog2, 'uFog'), alpha: gl.getUniformLocation(prog2, 'uAlpha'), tex: gl.getUniformLocation(prog2, 'uTex'),
+    };
     gl.enableVertexAttribArray(loc.p); gl.enableVertexAttribArray(loc.n); gl.enableVertexAttribArray(loc.c);
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
     gl.uniform3f(loc.fog, 0.03, 0.07, 0.1);
     buf.world = upload(gl, buildWorld());
+    buf.goalFB = upload(gl, buildGoalFallback());
     buf.ball = upload(gl, buildBall());
     buf.you = upload(gl, buildPlayer(C.you, C.youD));
     buf.ai = upload(gl, buildPlayer(C.ai, C.aiD));
@@ -397,6 +604,28 @@
     gl.uniform1f(loc.alpha, alpha == null ? 1 : alpha);
     gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
   }
+  function drawUV(mesh, alpha) {
+    gl.useProgram(prog2);
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buf);
+    const stride = mesh.vcount * 20;
+    gl.vertexAttribPointer(loc2.p, 3, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribPointer(loc2.uv, 2, gl.FLOAT, false, 0, mesh.vcount * 12);
+    gl.vertexAttribPointer(loc2.c, 3, gl.FLOAT, false, 0, mesh.vcount * 20);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ibuf);
+    gl.uniformMatrix4fv(loc2.M, false, mm);
+    gl.uniformMatrix4fv(loc2.VP, false, vp);
+    gl.uniform3fv(loc2.eye, new Float32Array(cam.eye));
+    gl.uniform1f(loc2.alpha, alpha == null ? 1 : alpha);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, mesh.tex);
+    gl.uniform1i(loc2.tex, 0);
+    gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
+    gl.useProgram(prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buf);
+    gl.vertexAttribPointer(loc.p, 3, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribPointer(loc.n, 3, gl.FLOAT, false, 0, mesh.vcount * 12);
+    gl.vertexAttribPointer(loc.c, 3, gl.FLOAT, false, 0, mesh.vcount * 20);
+  }
   function render(canvas) {
     const w = canvas.clientWidth || 390, h = canvas.clientHeight || 844;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -406,17 +635,34 @@
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0.02, 0.05, 0.08, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const aspect = w / h;
-    const fov = aspect > 1 ? 52 * DEG : 60 * DEG;
+    const wide = aspect > 1.25;
+    const fov = wide ? 54 * DEG : 60 * DEG;
+    // في العرض الكاميرا أقرب وأوطى شوية عشان الملعب يملأ الشاشة
+    const eyeZ = wide ? 23 : 30, eyeY = wide ? 12.5 : 20, atZ = wide ? 0.5 : 2;
     cam.eye[0] = lerp(cam.eye[0], st.you.x * 0.3, 0.08);
-    cam.eye[2] = lerp(cam.eye[2], 30 + clamp(st.ball.z, -6, 6) * 0.2, 0.05);
+    cam.eye[1] = lerp(cam.eye[1], eyeY, 0.1);
+    cam.eye[2] = lerp(cam.eye[2], eyeZ + clamp(st.ball.z, -6, 6) * 0.2, 0.05);
     cam.at[0] = lerp(cam.at[0], st.you.x * 0.18 + st.ball.x * 0.22, 0.1);
-    cam.at[2] = lerp(cam.at[2], 2 + st.ball.z * 0.22, 0.08);
+    cam.at[2] = lerp(cam.at[2], atZ + st.ball.z * 0.22, 0.08);
     perspective(proj, fov, aspect, 0.5, 120);
     lookAt(view, cam.eye, cam.at, [0, 1, 0]);
     mul(vp, proj, view);
     gl.uniformMatrix4fv(loc.VP, false, vp);
     gl.uniform3fv(loc.eye, new Float32Array(cam.eye));
     model(mm, 0, 0, 0, 0, 1); gl.uniformMatrix4fv(loc.M, false, mm); drawMesh(buf.world, 1);
+    if (A.grass) { model(mm, 0, 0, 0, 0, 1); drawUV(A.grass, 1); }
+    // الجول: موديله لو اتحمّل، وإلا الجول البسيط المبني في الكود
+    for (const sz of [-1, 1]) {
+      if (A.goal) {
+        modelS(mm, 0, 0, sz * PL, sz > 0 ? Math.PI : 0, A.goal.sx, A.goal.sy, A.goal.sz);
+        gl.uniformMatrix4fv(loc.M, false, mm);
+        drawMesh(A.goal.mesh, 1);
+      } else {
+        modelS(mm, 0, 0, 0, 0, 1, 1, 1);
+        gl.uniformMatrix4fv(loc.M, false, mm);
+        drawMesh(buf.goalFB, 1);
+      }
+    }
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     for (const e of [{ p: st.you, s: 1.2 }, { p: st.ai, s: 1.2 }, { p: st.ball, s: BR * 2.1 }]) {
@@ -425,7 +671,15 @@
     gl.depthMask(true); gl.disable(gl.BLEND);
     model(mm, st.you.x, 0, st.you.z, st.you.face, 1.12); gl.uniformMatrix4fv(loc.M, false, mm); drawMesh(buf.you, 1);
     model(mm, st.ai.x, 0, st.ai.z, st.ai.face, 1.12); gl.uniformMatrix4fv(loc.M, false, mm); drawMesh(buf.ai, 1);
-    model(mm, st.ball.x, st.ball.y, st.ball.z, 0, 1); gl.uniformMatrix4fv(loc.M, false, mm); drawMesh(buf.ball, 1);
+    if (A.ball) {
+      for (const part of A.ball) {
+        model(mm, st.ball.x, st.ball.y, st.ball.z, 0, A.ballScale);
+        gl.uniformMatrix4fv(loc.M, false, mm);
+        drawUV(part, 1);
+      }
+    } else {
+      model(mm, st.ball.x, st.ball.y, st.ball.z, 0, 1); gl.uniformMatrix4fv(loc.M, false, mm); drawMesh(buf.ball, 1);
+    }
   }
   function hud() {
     const y = el.querySelector('#fbYou'), a = el.querySelector('#fbAI'), t = el.querySelector('#fbTime');
@@ -492,7 +746,89 @@
     sb.addEventListener('pointercancel', () => { if (st) st.charging = false; });
   }
 
+  // ---------- تحميل الأصول (كل حاجة لوحدها: لو واحدة فشلت اللعبة بتكمل) ----------
+  function playSnd(name, vol) {
+    const a = A.snd[name];
+    if (!a) return;
+    try { a.currentTime = 0; a.volume = vol == null ? 0.75 : vol; const pr = a.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) { /* ignore */ }
+  }
+  function loadAssets() {
+    for (const k of ['kick', 'whistle-kickoff', 'whistle-fulltime', 'cheer']) {
+      try { const a = new Audio(BASE + 'assets/' + k + '.mp3'); a.preload = 'auto'; A.snd[k] = a; } catch (e) { /* ignore */ }
+    }
+    loadImage(BASE + 'assets/grass.jpg')
+      .then(im => { if (gl) A.grass = uploadUV(buildGrass(), makeTex(im, true)); })
+      .catch(() => { /* النجيلة المصوّرة اختيارية */ });
+    fetch(BASE + 'assets/goal.glb').then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error('goal')))
+      .then(buf => {
+        const g = glbParse(buf);
+        if (!g || !gl) return;
+        const merged = glbMerge(g);
+        if (!merged.idx.length) return;
+        const bb = mergeBounds(merged);
+        const w = bb.mx[0] - bb.mn[0], h = bb.mx[1] - bb.mn[1];
+        if (!(w > 0) || !(h > 0)) return;
+        A.goal = {
+          mesh: upload(gl, merged),
+          sx: GW / w, sy: GH / h, sz: (GW / w) * 0.55,
+          y: -bb.mn[1] * (GH / h),
+        };
+      })
+      .catch(() => { /* الجول المبني في الكود بيفضل شغال */ });
+    fetch(BASE + 'assets/ball.glb').then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error('ball')))
+      .then(buf => {
+        const g = glbParse(buf);
+        if (!g || !gl) return;
+        const merged = glbMerge(g);
+        const bb = mergeBounds(merged);
+        const rad = Math.max(bb.mx[0] - bb.mn[0], bb.mx[1] - bb.mn[1]) / 2 || 1;
+        const parts = [];
+        for (const pr of g.js.meshes[0].primitives) {
+          const one = glbMerge({ js: { ...g.js, nodes: [{ mesh: 0 }], scenes: [{ nodes: [0] }], scene: 0, meshes: [{ primitives: [pr] }] }, bin: g.bin }, { tint: 2.4 });
+          if (!one.idx.length) continue;
+          const tex = pr.material != null && g.js.materials[pr.material] && g.js.materials[pr.material].pbrMetallicRoughness.baseColorTexture;
+          if (tex == null) continue;
+          const img = g.js.images[g.js.textures[tex.index].source];
+          const bv = g.js.bufferViews[img.bufferView];
+          const blob = new Blob([new Uint8Array(g.bin.buffer, g.bin.byteOffset + (bv.byteOffset || 0), bv.byteLength)], { type: img.mimeType || 'image/png' });
+          const u = URL.createObjectURL(blob);
+          parts.push({ one, url: u });
+        }
+        if (!parts.length) return;
+        A.ballScale = BR / rad;
+        return Promise.all(parts.map(pt => loadImage(pt.url).then(im => { URL.revokeObjectURL(pt.url); return uploadUV(pt.one, makeTex(im, false)); })))
+          .then(meshes => { A.ball = meshes; });
+      })
+      .catch(() => { /* كورة الكود البسيطة بيفضل شغالة */ });
+  }
+
   // ---------- فتح وقفل ----------
+  // اللعبة بالعرض: بنلف المسرح لو التليفون واقف، وبنحاول نقفل الشاشة على العرض.
+  function layoutStage() {
+    if (!el) return;
+    const stage = el.querySelector('#fbStage');
+    if (!stage) return;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const portrait = vh > vw;
+    const w = portrait ? vh : vw, h = portrait ? vw : vh;
+    stage.style.width = w + 'px';
+    stage.style.height = h + 'px';
+    stage.style.transform = 'translate(-50%,-50%)' + (portrait ? ' rotate(90deg)' : '');
+    stage.classList.toggle('short', h < 470);
+  }
+  function lockLandscape() {
+    try {
+      if (window.innerHeight > window.innerWidth && el && el.requestFullscreen) {
+        const pr = el.requestFullscreen();
+        if (pr && pr.catch) pr.catch(() => {});
+      }
+    } catch (e) { /* ignore */ }
+    try { if (screen.orientation && screen.orientation.lock) { const pr = screen.orientation.lock('landscape'); if (pr && pr.catch) pr.catch(() => {}); } } catch (e) { /* ignore */ }
+  }
+  function unlockLandscape() {
+    try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) { /* ignore */ }
+    try { if (document.fullscreenElement && document.exitFullscreen) { const pr = document.exitFullscreen(); if (pr && pr.catch) pr.catch(() => {}); } } catch (e) { /* ignore */ }
+  }
   function onVis() {
     if (!mounted) return;
     if (document.hidden) { if (raf) cancelAnimationFrame(raf); raf = 0; }
@@ -505,6 +841,10 @@
     inject();
     el = markup();
     document.body.appendChild(el);
+    layoutStage();
+    window.addEventListener('resize', layoutStage);
+    window.addEventListener('orientationchange', layoutStage);
+    lockLandscape();
     try { initGL(el.querySelector('#fbCanvas')); }
     catch (e) {
       el.querySelector('#fbCanvas').outerHTML = '<div class="fb-hint" style="top:45%">' + T.noGL + '</div>';
@@ -520,6 +860,7 @@
     document.addEventListener('keydown', onKey);
     document.addEventListener('keyup', onKey);
     document.addEventListener('visibilitychange', onVis);
+    loadAssets();
     last = performance.now();
     raf = requestAnimationFrame(frame);
   }
@@ -529,6 +870,9 @@
     document.removeEventListener('keydown', onKey);
     document.removeEventListener('keyup', onKey);
     document.removeEventListener('visibilitychange', onVis);
+    window.removeEventListener('resize', layoutStage);
+    window.removeEventListener('orientationchange', layoutStage);
+    unlockLandscape();
     if (el && el.parentNode) el.parentNode.removeChild(el);
     el = null; gl = null; mounted = false; st = null;
   }
@@ -546,5 +890,9 @@
     }
     return out;
   }
-  window.WaslaFootball = { open: open, close: close, state: function () { return st; }, snapshot: snapshot };
+  window.WaslaFootball = {
+    open: open, close: close, state: function () { return st; }, snapshot: snapshot,
+    assets: function () { return { goal: !!A.goal, ball: !!A.ball, grass: !!A.grass, sounds: Object.keys(A.snd) }; },
+    shoot: function () { if (st && !st.over) shoot(st); },
+  };
 })();

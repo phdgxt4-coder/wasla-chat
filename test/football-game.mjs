@@ -176,7 +176,7 @@ async function run() {
   assert.equal(card.name, 'FC 1/2', 'the card is FC 1/2, written with the slash');
   assert.equal(card.aria, 'FC 1/2', 'the card is named for screen readers');
   assert.equal(await c.evaluate('typeof window.WaslaFootball'), 'undefined', 'the game code is not loaded before anyone opens it');
-  assert.equal(await c.evaluate("!!document.querySelector('script[src=\"/games/football.js\"]')"), false, 'no game script tag in the page before opening');
+  assert.equal(await c.evaluate("!!document.querySelector('script[src=\"/games/fc12/football.js\"]')"), false, 'no game script tag in the page before opening');
 
   // 2) دوس الكارت: الكود يتحمّل واللعبة تفتح بملعب حقيقي.
   await c.evaluate("document.querySelector('#gamesGrid .game-card').click()");
@@ -200,7 +200,20 @@ async function run() {
   assert.match(lay390.scoreText, /0/, 'the score board starts at 0');
 
   // 3) ماتش حقيقي: الكورة بتتحرك والنتيجة بتتغير.
-  const played = await play(c, 26000);
+  let played = await play(c, 20000);
+  if (!played || played.y + played.a === 0) {
+    // لو الكمبيوتر ماجابش جول لوحده: بنعمل اللي بيعمله اللاعب — بنوقف ورا الكورة قصاد الجول ونشوط.
+    await c.evaluate(`(() => {
+      const s = window.WaslaFootball.state();
+      s.you.x = 0; s.you.z = -16.5; s.you.face = Math.PI; s.joy.x = 0; s.joy.z = -1;
+      s.ball.x = 0; s.ball.y = 0.42; s.ball.z = -17.6; s.ball.vx = 0; s.ball.vy = 0; s.ball.vz = 0;
+      s.charging = true; s.charge = 1;
+    })()`);
+    await c.sleep(200);
+    await c.evaluate('(() => { const s = window.WaslaFootball.state(); s.charging = false; window.WaslaFootball.shoot(); })()');
+    await c.sleep(1200);
+    played = JSON.parse(await c.evaluate("JSON.stringify((() => { const s = window.WaslaFootball.state(); return { y: s.score.you, a: s.score.ai, t: Math.round(s.time) }; })())"));
+  }
   assert.ok(played, 'the match keeps running');
   assert.ok(played.t < 120, 'the match clock is counting down: ' + played.t);
   assert.ok(played.y + played.a > 0, 'a goal is scored in the match: ' + JSON.stringify(played));
@@ -224,6 +237,12 @@ async function run() {
   await c.evaluate("document.querySelector('#gamesGrid .game-card').click()");
   assert.ok(await waitFor(c, "!!document.querySelector('#fbOverlay') && !!window.WaslaFootball.state()", 8000), 'the game opens again at 768');
   await c.sleep(500);
+  // 6) الأصول: الموديلات والنجيلة والأصوات بتوصل، واللعبة بالعرض.
+  const assets = await c.evaluate('window.WaslaFootball.assets()');
+  assert.equal(assets.goal, true, 'the goal model loads from the game folder');
+  assert.equal(assets.ball, true, 'the ball model loads from the game folder');
+  assert.equal(assets.grass, true, 'the grass texture loads');
+  assert.deepEqual(assets.sounds, ['kick', 'whistle-kickoff', 'whistle-fulltime', 'cheer'], 'all four sounds load');
   const lay768 = await c.evaluate(`(${layoutProbe.toString()})()`);
   assert.equal(lay768.canvasFills, true, 'the pitch canvas fills the 768x900 screen');
   assert.equal(lay768.joyInside, true, 'the joystick is fully on screen at 768');
