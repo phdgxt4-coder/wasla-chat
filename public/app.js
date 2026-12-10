@@ -2829,14 +2829,17 @@ async function openPeopleList(kind, username) {
   const sheet = $('#listSheet');
   $('#listTitle').textContent = kind === 'followers' ? 'المتابعين' : 'بيتابع';
   const box = $('#listBody');
-  box.replaceChildren(el('p', { class: 'muted', text: 'بنجيب القائمة…' }));
+  box.replaceChildren(el('p', { class: 'muted pl-wait', text: 'بنجيب القائمة…' }));
   sheet.classList.remove('hidden');
   try {
     const r = await api('GET', '/api/profile/' + encodeURIComponent(username) + '/' + kind);
     const rows = (r.people || []).map(u => el('button', { class: 'noti-item', type: 'button', onclick: () => {
       sheet.classList.add('hidden');
       openProfile(u.username);
-    } }, [avatarNode(u, 'xs'), el('span', { text: atUser(u.username) })]));
+    } }, [avatarNode(u, 'sm'), el('span', { class: 'pl-txt' }, [
+      el('b', { text: u.name || u.username }),
+      el('small', { text: atUser(u.username) }),
+    ]), el('span', { class: 'pl-go', 'aria-hidden': 'true' })]));
     box.replaceChildren(...(rows.length ? rows : [el('p', { class: 'muted', text: kind === 'followers' ? 'مفيش متابعين لسه' : 'مش بيتابع حد لسه' })]));
   } catch (e) {
     box.replaceChildren(el('p', { class: 'muted', text: e && e.status === 403 ? 'الحساب ده خاص' : 'تعذر تحميل القائمة' }));
@@ -3367,15 +3370,28 @@ function reelCard(m) {
 async function openSaved() {
   const box = $('#savedList'); if (!box) return;
   $('#savedScreen').classList.remove('hidden');
-  box.textContent = 'بنحمّل…';
+  box.replaceChildren(el('div', { class: 'sv-load', 'aria-label': 'بنحمّل…' }, [el('i'), el('i'), el('i'), el('i')]));
   try {
     const r = await api('GET', '/api/saved');
     const items = r.posts || [];
     box.replaceChildren();
-    if (!items.length) { box.append(el('p', { class: 'muted', text: 'لسه محفظتش حاجة. اضغط علامة الحفظ في أي ريل.' })); return; }
+    if (!items.length) {
+      const go = el('button', { class: 'btn primary sv-go', type: 'button', text: 'افتح الريلز' });
+      go.onclick = () => { $('#savedScreen').classList.add('hidden'); showTab('reels'); };
+      box.append(el('div', { class: 'sv-empty' }, [
+        el('span', { class: 'sv-ico', 'aria-hidden': 'true' }),
+        el('b', { text: 'لسه محفظتش حاجة' }),
+        el('p', { text: 'اضغط علامة الحفظ في أي ريل أو منشور، وهتلاقيه هنا في أي وقت.' }),
+        go,
+      ]));
+      return;
+    }
     for (const p of items) {
+      const media = p.kind === 'video' ? el('video', { src: p.video || '', muted: 'muted', playsinline: '', preload: 'metadata' })
+        : p.photo ? el('img', { src: p.photo, alt: '' })
+        : el('i', { class: 'sv-txt', text: String(p.body || '').slice(0, 90) });
       const b = el('button', { class: 'saved-item', type: 'button' }, [
-        p.kind === 'video' ? el('video', { src: p.video || '', muted: 'muted', playsinline: '', preload: 'metadata' }) : el('img', { src: p.photo || '', alt: '' }),
+        media,
         el('span', {}, [
           el('b', { text: (p.author && (p.author.name || p.author.username)) || '' }),
           el('small', { text: p.kind === 'video' ? 'ريل' : 'منشور' }),
@@ -3384,7 +3400,11 @@ async function openSaved() {
       b.onclick = () => { $('#savedScreen').classList.add('hidden'); if (p.kind === 'video' && window.WaslaReels) window.WaslaReels.openAt(p.id); else if (p.author) openProfile(p.author.username); };
       box.append(b);
     }
-  } catch (e) { box.textContent = errText(e); }
+  } catch (e) {
+    const again = el('button', { class: 'btn sv-go', type: 'button', text: 'جرّب تاني' });
+    again.onclick = () => openSaved();
+    box.replaceChildren(el('div', { class: 'sv-empty sv-err' }, [el('b', { text: 'معرفناش نجيب المحفوظات' }), el('p', { text: errText(e) }), again]));
+  }
 }
 
 async function sendReel(peer, postId) {

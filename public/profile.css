@@ -109,3 +109,57 @@ html[data-theme] body :is(#paneMe, #profHost) .prof .prof-items > .muted, html[d
   html[data-theme] body :is(#paneMe, #profHost) .prof .prof-grid:not(.hidden) { gap: 6px; margin-inline: 32px !important; }
   html[data-theme] body :is(#paneMe, #profHost) .prof .prof-grid > * { border-radius: 14px !important; }
 }
+
+/* قايمة المتابعين/بيتابع: شيت من تحت على الموبايل وحوار في النص على الكمبيوتر.
+   كل صف: صورة، الاسم كبير واليوزر تحته، وسهم صغير بيقول إن الصف بيفتح البروفايل. */
+html[data-theme] body #listSheet:not(.hidden) { background: rgba(0,0,0,.42) !important; align-items: flex-end !important; }
+html[data-theme] body #listSheet .sheet-card {
+  width: 100% !important; max-width: 520px !important; max-height: 78vh; overflow: auto; margin: 0 auto !important;
+  background: var(--w-card) !important; color: var(--w-ink) !important; border: 1px solid var(--w-line) !important;
+  border-radius: 26px 26px 0 0 !important; padding: 10px 14px calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+  box-shadow: 0 -20px 40px -20px rgba(0,0,0,.45) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+html[data-theme] body #listSheet .sheet-card::before { content: ""; display: block; width: 40px; height: 5px; border-radius: 3px; background: var(--w-line); margin: 2px auto 8px; }
+html[data-theme] body #listSheet #listTitle { color: var(--w-ink) !important; font-size: 19px !important; font-weight: 800 !important; margin: 4px 6px 10px !important; }
+html[data-theme] body #listSheet .sheet-x { width: 44px !important; height: 44px !important; top: 14px !important; color: var(--w-muted) !important; background: var(--w-field) !important; border-radius: 50% !important; border: 0 !important; }
+html[data-theme] body #listSheet #listBody { display: flex; flex-direction: column; gap: 2px; }
+html[data-theme] body #listSheet #listBody .noti-item {
+  display: flex !important; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 8px 8px !important;
+  background: transparent !important; border: 0 !important; border-radius: 16px !important; color: var(--w-ink) !important; text-align: start; box-shadow: none !important;
+}
+html[data-theme] body #listSheet #listBody .noti-item:hover { background: var(--w-field) !important; }
+html[data-theme] body #listSheet #listBody .avatar { width: 48px !important; height: 48px !important; min-width: 48px; font-size: 19px !important; }
+html[data-theme] body #listSheet #listBody span.avatar { background: color-mix(in srgb, var(--p-acc, var(--hue-me)) 18%, var(--w-card)) !important; color: color-mix(in srgb, var(--hue-me) 70%, var(--w-ink)) !important; border: 0 !important; font-weight: 800; }
+html[data-theme] body #listSheet .pl-txt { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+html[data-theme] body #listSheet .pl-txt b { font-size: 16px; font-weight: 800; color: var(--w-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-theme] body #listSheet .pl-txt small { font-size: 13.5px; color: var(--w-muted); direction: ltr; text-align: end; unicode-bidi: isolate; }
+html[data-theme] body #listSheet .pl-go { width: 10px; height: 10px; border-left: 2px solid var(--w-muted); border-bottom: 2px solid var(--w-muted); transform: rotate(45deg); margin-inline-end: 8px; opacity: .7; }
+html[dir="ltr"][data-theme] body #listSheet .pl-go { transform: rotate(-135deg); }
+html[data-theme] body #listSheet #listBody > .muted { text-align: center; padding: 30px 12px; color: var(--w-muted) !important; }
+@media (min-width: 900px) {
+  html[data-theme] body #listSheet:not(.hidden) { align-items: center !important; }
+  html[data-theme] body #listSheet .sheet-card { border-radius: 24px !important; max-height: 70vh; }
+}
+
+/* ===== المحفوظات: مجموعة صور مربعة، مش قايمة صفوف ===== */
+html[data-theme] body #savedScreen { background: var(--w-bg) !important; }
+html[data-theme] body #savedScreen .saved-list { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; padding: 14px !important; }
+@media (min-width: 700px) { html[data-theme] body #savedScreen .saved-list { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; max-width: 980px; margin: 0 auto; width: 100%; } }
+html[data-theme] body #savedScreen .saved-item { flex-direction: column !important; align-items: stretch !important; gap: 0 !important; padding: 0 !important; overflow: hidden; border-radius: 18px !important; background: var(--w-card) !important; border: 1px solid var(--w-line) !important; min-height: 44px; }
+html[data-theme] body #savedScreen .saved-item :is(img, video, .sv-txt) { width: 100% !important; height: auto !important; aspect-ratio: 1 / 1; border-radius: 0 !important; display: block; }
+html[data-theme] body #savedScreen .sv-txt { display: flex !important; align-items: center; justify-content: center; padding: 14px; font-style: normal; font-weight: 700; font-size: 15px; line-height: 1.6; text-align: center; color: var(--w-ink); background: color-mix(in srgb, var(--w-acc) 12%, var(--w-card)); overflow: hidden; }
+html[data-theme] body #savedScreen .saved-item > span { padding: 9px 12px 11px; }
+html[data-theme] body #savedScreen .saved-item b { color: var(--w-ink) !important; font-size: 14px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-theme] body #savedScreen .saved-item small { color: var(--w-muted) !important; font-size: 12.5px !important; }
+html[data-theme] body #savedScreen .sv-empty { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 64px 24px; color: var(--w-ink); }
+html[data-theme] body #savedScreen .sv-empty b { font-size: 19px; }
+html[data-theme] body #savedScreen .sv-empty p { margin: 0; color: var(--w-muted); font-size: 15px; line-height: 1.7; max-width: 300px; }
+html[data-theme] body #savedScreen .sv-ico { width: 84px; height: 84px; border-radius: 28px; margin-bottom: 8px; background: color-mix(in srgb, var(--w-acc) 14%, var(--w-card)); position: relative; }
+html[data-theme] body #savedScreen .sv-ico::after { content: ""; position: absolute; inset: 22px; background: var(--w-acc);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z'/%3E%3C/svg%3E") center / contain no-repeat; }
+html[data-theme] body #savedScreen .sv-go { min-height: 44px; padding: 0 26px; border-radius: 999px; margin-top: 8px; font-size: 15px; }
+html[data-theme] body #savedScreen .sv-load { grid-column: 1 / -1; display: grid; grid-template-columns: inherit; gap: 10px; }
+html[data-theme] body #savedScreen .sv-load i { aspect-ratio: 1 / 1.2; border-radius: 18px; background: var(--w-field); }
+@media (prefers-reduced-motion: no-preference) { html[data-theme] body #savedScreen .sv-load i { animation: svPulse 1.2s ease-in-out infinite alternate; } }
+@keyframes svPulse { from { opacity: .55; } to { opacity: 1; } }

@@ -172,6 +172,7 @@ async function setView(c, w) {
 async function reopen(c, th) {
   await c.send('Page.navigate', { url: BASE + '/?theme=' + th });
   await waitFor(c, "document.readyState === 'complete'", 15000);
+  await c.evaluate("localStorage.setItem('wasla-theme', " + JSON.stringify(th) + "); true");
   if (await waitFor(c, "!document.querySelector('#unlock').classList.contains('hidden')", 2500)) {
     await c.evaluate("document.querySelector('#unlockPass').value = " + JSON.stringify(PASS) + "; document.querySelector('#unlockGo').click()");
     await waitFor(c, "document.querySelector('#unlock').classList.contains('hidden')", 20000);
@@ -194,6 +195,9 @@ async function main() {
   await J(B, 'POST', '/api/posts', { body: 'حد عنده ترشيح لكتاب حلو عن التصوير؟' });
   await J(B, 'POST', '/api/posts', { body: 'أول يوم في الشغل الجديد، الحمد لله' });
   await J(A, 'POST', '/api/follow/karim_n');
+  const st1 = await J(B, 'POST', '/api/stories', { kind: 'photo', image: 'data:image/jpeg;base64,' + jpg.toString('base64'), caption: 'صباح الخير من الكافيه' });
+  const st2 = await J(B, 'POST', '/api/stories', { kind: 'text', text: 'امتحان بكرة، دعواتكم', bg: 2 });
+  ok(st1.status < 300 && st2.status < 300, 'القصص اتعملت ' + st1.status + ' ' + st2.status);
   await J(A, 'PATCH', '/api/me/profile', { name: 'سلمى', bio: 'طالبة صيدلة' });
   const browserWs = await startChrome();
   const ta = await openAppOnChat(browserWs, A, 'karim_n', 'A', 'karim');
@@ -254,6 +258,32 @@ async function main() {
       await ta.shot('explore-' + th + '-' + w);
       await ta.evaluate("[document.querySelector('#paneExplore'), ...document.querySelectorAll('#paneExplore *')].forEach(e => { if (e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY)) e.scrollTop = 520; }); true"); await sleep(600);
       await ta.shot('explore2-' + th + '-' + w);
+    }
+  }
+  // القصص، قايمة المتابعة، النشر، والمحفوظات
+  for (const th of THEMES) {
+    for (const w of WIDTHS) {
+      await setView(ta, w); await reopen(ta, th);
+      await ta.evaluate("try{window.WaslaGroups.closeGroup()}catch(e){}; window.WaslaApp.showTab('explore'); true");
+      await waitFor(ta, "!!document.querySelector('#stories-slot .ws-c[data-id]')", 8000); await sleep(800);
+      await ta.shot('storyrow-' + th + '-' + w);
+      await ta.evaluate("document.querySelector('#stories-slot .ws-c[data-id]').click(); true");
+      await sleep(1600);
+      await ta.shot('story-' + th + '-' + w);
+      await ta.send('Page.navigate', { url: BASE + '/?theme=' + th }); await waitFor(ta, "document.readyState === 'complete'", 15000); await sleep(1200);
+      await ta.evaluate("window.WaslaApp.showTab('me'); true"); await sleep(1200);
+      await ta.evaluate("document.querySelector('#stFollowing').parentElement.click(); true");
+      await waitFor(ta, "!document.querySelector('#listSheet').classList.contains('hidden')", 6000); await sleep(900);
+      await ta.shot('follow-' + th + '-' + w);
+      await ta.evaluate("document.querySelector('#listSheet').classList.add('hidden'); window.WaslaPublish && window.WaslaPublish.open(); true"); await sleep(1500);
+      await ta.shot('publish-' + th + '-' + w);
+      await ta.evaluate("window.WaslaPublish && window.WaslaPublish.close(); window.WaslaApp.openSaved(); true"); await sleep(1500);
+      await ta.shot('saved-' + th + '-' + w);
+      // نحفظ منشورات كريم ونصوّر المحفوظات وهي مليانة (أول مرة بس، الحفظ بيفضل).
+      await ta.evaluate("(async()=>{const f=await window.WaslaApp.api('GET','/api/feed');const ps=(f.posts||f||[]).slice(0,3);for(const p of ps){try{const r=await window.WaslaApp.api('GET','/api/saved');if(!(r.posts||[]).some(x=>x.id===p.id))await window.WaslaApp.api('POST','/api/posts/'+p.id+'/save',{})}catch(e){}}window.WaslaApp.openSaved();return true})()");
+      await sleep(1800);
+      await ta.shot('savedfull-' + th + '-' + w);
+      await ta.evaluate("document.querySelector('#savedScreen').classList.add('hidden'); true");
     }
   }
   ok(ta.exceptions.length === 0, 'مفيش أخطاء: ' + ta.exceptions.slice(0, 3).join(' | '));
