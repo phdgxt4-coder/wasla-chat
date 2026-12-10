@@ -15,14 +15,14 @@ const text = privacy.replace(/<[^>]+>/g, ' ');
 // server.js + المسارات اللي اتنقلت منه لـsrc/routes (التقسيم التدريجي)
 const server = [read('server.js'), ...readdirSync(join(root, 'src/routes')).filter(f => f.endsWith('.js')).map(f => read('src/routes/' + f))].join('\n');
 const app = read('public/app.js');
-const src = ['src/video-hosts/cloudinary.js', 'src/fcm.js', 'src/backup-offsite.js', 'src/mail.js'].map(read).join('\n');
+const src = ['src/video-hosts/cloudinary.js', 'src/fcm.js', 'src/backup-offsite.js', 'src/mail.js', 'src/routes/calls.js'].map(read).join('\n');
 
 // جهة في الكود ← اسمها في الصفحة
 const providers = [
   ['Railway', /RAILWAY_/.test(server), 'Railway'],
   ['Cloudinary', /cloudinary/i.test(src + server), 'Cloudinary'],
   ['FCM', /googleapis\.com/.test(src), 'Firebase Cloud Messaging'],
-  ['STUN', /stun:stun\.l\.google\.com/.test(server), 'STUN'],
+  ['STUN', /stun:stun\.l\.google\.com/.test(server + src), 'STUN'],
   ['TikTok player', /tiktok\.com\/player/.test(app), 'TikTok'],
   ['Supabase backup', /SUPABASE_URL/.test(src), 'Supabase'],
   ['Drive backup pull', existsSync(join(root, 'src/backup-pull.js')), 'Google Drive'],
