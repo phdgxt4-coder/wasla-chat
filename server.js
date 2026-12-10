@@ -11,6 +11,7 @@ const cloudinaryHost = require('./src/video-hosts/cloudinary');
 const crypto = require('crypto');
 const express = require('express');
 const { WebSocketServer, WebSocket } = require('ws');
+const fc12 = require('./src/fc12-rooms.js');
 const { openDatabase } = require('./src/db');
 const { hashPassword, verifyPassword, newToken, tokenHash, makeLimiter } = require('./src/auth');
 const videoFormat = require('./src/video-format');
@@ -3176,6 +3177,52 @@ const raceSweep = setInterval(() => {
 }, 60000);
 if (raceSweep.unref) raceSweep.unref();
 
+// ---------- FC 1/2: غرف الماتش الأونلاين ----------
+// السيرفر هو اللي بيلعب الماتش (نفس محرّك public/games/fc12/sim.js) وبيبعت سنابشوت،
+// فالنتيجة جاية من السيرفر ومحدش يقدر يزوّرها من العميل.
+function fc12Send(code, payload) {
+  const txt = JSON.stringify(payload);
+  for (const set of sockets.values()) {
+    for (const s of set) if (s.readyState === WebSocket.OPEN && s.fc12 === code) s.send(txt);
+  }
+}
+function fc12Handle(ws, me, data) {
+  const type = String(data.type || '');
+  const who = { userId: me.id, username: me.username };
+  if (type === 'fc12:create') {
+    const r = fc12.create(who);
+    if (r.error) return ws.send(JSON.stringify({ type: 'fc12:error', code: r.error }));
+    ws.fc12 = r.room.code;
+    return ws.send(JSON.stringify({ type: 'fc12:room', code: r.room.code, side: 0, you: me.username }));
+  }
+  if (type === 'fc12:join') {
+    const code = String(data.code || '').trim().toUpperCase();
+    const r = fc12.join(code, who);
+    if (r.error) return ws.send(JSON.stringify({ type: 'fc12:error', code: r.error }));
+    ws.fc12 = r.room.code;
+    ws.send(JSON.stringify({ type: 'fc12:room', code: r.room.code, side: r.side, you: me.username }));
+    fc12Send(r.room.code, { type: 'fc12:start', code: r.room.code, host: (r.room.sides[0] || {}).username, guest: (r.room.sides[1] || {}).username });
+    return;
+  }
+  if (type === 'fc12:input') {
+    if (!ws.fc12) return;
+    fc12.setInput(ws.fc12, me.id, data.i);
+    return;
+  }
+  if (type === 'fc12:leave') {
+    if (!ws.fc12) return;
+    const code = ws.fc12; ws.fc12 = null;
+    fc12.leave(code, me.id);
+    fc12Send(code, { type: 'fc12:left', code: code, who: me.username });
+  }
+}
+const fc12Loop = setInterval(() => {
+  let events;
+  try { events = fc12.tick(Date.now()); } catch (e) { return; }
+  for (const e of events) fc12Send(e.room.code, e.data);
+}, 50);
+if (fc12Loop.unref) fc12Loop.unref();
+
 wss.on('connection', (ws, req, me) => {
   ws.userId = me.id; ws.username = me.username; ws.alive = true;
   ws.msgTimes = [];
@@ -3193,8 +3240,14 @@ wss.on('connection', (ws, req, me) => {
     try { data = JSON.parse(String(raw)); } catch (e) { data = null; }
     // رسايل السباق ليها ميزانية لوحدها: حالة العربية بتبعت ~٨ مرات في الثانية
     const raceMsg = !!data && typeof data.type === 'string' && data.type.indexOf('race_') === 0;
+    // مدخلات ماتش الكورة بتيجي ١٠–٢٠ مرة في الثانية، فليها ميزانية لوحدها بالثانية
+    const fc12Msg = !!data && typeof data.type === 'string' && data.type.indexOf('fc12:') === 0;
     ws.msgTimes = ws.msgTimes.filter(t => now - t < 10000);
-    if (raceMsg) {
+    if (fc12Msg) {
+      ws.fc12Times = (ws.fc12Times || []).filter(t => now - t < 1000);
+      ws.fc12Times.push(now);
+      if (ws.fc12Times.length > 40) return;
+    } else if (raceMsg) {
       ws.raceTimes = (ws.raceTimes || []).filter(t => now - t < 10000);
       ws.raceTimes.push(now);
       if (ws.raceTimes.length > 240) return ws.send(JSON.stringify({ type: 'error', code: 'rate_limited' }));
@@ -3205,6 +3258,7 @@ wss.on('connection', (ws, req, me) => {
     if (!data) return ws.send(JSON.stringify({ type: 'error', code: 'bad_json' }));
     if (typeof data !== 'object') return;
 
+    if (fc12Msg) { try { fc12Handle(ws, me, data); } catch (e) { /* الغرفة بتتنضف لوحدها */ } return; }
     if (raceMsg) { try { raceHandle(ws, me, data); } catch (e) { /* الغرفة بتتنضف لوحدها */ } return; }
 
     if (data.type === 'message') {
@@ -3312,6 +3366,7 @@ wss.on('connection', (ws, req, me) => {
 
   ws.on('close', () => {
     try { raceLeave(ws, 'closed'); } catch (e) { /* ignore */ }
+    try { if (ws.fc12) { const code = ws.fc12; ws.fc12 = null; fc12.leave(code, me.id); fc12Send(code, { type: 'fc12:left', code: code, who: me.username }); } } catch (e) { /* ignore */ }
     const s = sockets.get(me.id);
     if (s) {
       s.delete(ws);

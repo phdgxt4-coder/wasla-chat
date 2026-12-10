@@ -34,7 +34,7 @@
     const you = [], foe = [];
     for (let i = 0; i < 11; i++) { you.push(mkPlayer(0, i)); foe.push(mkPlayer(1, i)); }
     return {
-      team: you, foes: foe, you: you[9], me: 9,
+      team: you, foes: foe, you: you[9], me: 9, you2: foe[9], twoHuman: false, joy2: { x: 0, z: 0 }, sprint2: false, stamina2: 1,
       ball: { x: 0, y: BR, z: 0, vx: 0, vy: 0, vz: 0 },
       score: { you: 0, ai: 0 }, time: 120, over: false, freeze: 0, flash: '', flashT: 0,
       charge: 0, charging: false, joy: { x: 0, z: 0 }, lastTouch: 0, sprint: false, stamina: 1,
@@ -78,6 +78,13 @@
     const sprinting = s.sprint && moving && s.stamina > 0.02;
     s.stamina = clamp(s.stamina + (sprinting ? -0.42 : 0.26) * dt, 0, 1);
     movePlayer(s.you, s.joy.x, s.joy.z, dt, sprinting ? 10.4 : 7.6);
+    // أونلاين: الخصم كمان بيتحرك بمقود لاعب حقيقي
+    if (s.twoHuman && s.you2) {
+      const m2 = Math.hypot(s.joy2.x, s.joy2.z) > 0.15;
+      const sp2 = s.sprint2 && m2 && s.stamina2 > 0.02;
+      s.stamina2 = clamp(s.stamina2 + (sp2 ? -0.42 : 0.26) * dt, 0, 1);
+      movePlayer(s.you2, s.joy2.x, s.joy2.z, dt, sp2 ? 10.4 : 7.6);
+    }
 
     // مين ماسك الكورة؟
     let nearest = null, nd = 1e9;
@@ -113,12 +120,12 @@
       const ownerIsMate = s.owner && s.owner.team === team[0].team;
       let press = null, pd = 1e9;
       for (const q of team) {
-        if (q === s.you || q === s.owner || q.role === 'gk') continue;
+        if (q === s.you || q === s.owner || q.role === 'gk' || (s.twoHuman && q === s.you2)) continue;
         const d = Math.hypot(b.x - q.x, b.z - q.z);
         if (d < pd) { pd = d; press = q; }
       }
       for (const q of team) {
-        if (q === s.you || q === s.owner) continue;
+        if (q === s.you || q === s.owner || (s.twoHuman && q === s.you2)) continue;
         if (q.cd > 0) q.cd -= dt;
         const h = homeOf(q, b);
         q.home.x = h.x; q.home.z = h.z;
@@ -154,7 +161,7 @@
     }
 
     // اللي ماسك الكورة: بيسوقها كل فريم، وكل شوية يقرر يمرر أو يشوط
-    if (s.owner && s.owner !== s.you) {
+    if (s.owner && s.owner !== s.you && !(s.twoHuman && s.owner === s.you2)) {
       const p = s.owner, gz = goalOf(p.team);
       p.cd -= dt;
       if (p.cd <= 0) {
@@ -278,8 +285,8 @@
     }
   }
   // شوطة زي بيس: امسك تجمّع قوة، سيب تشوط — القوة بتزوّد السرعة والارتفاع
-  function shoot(s) {
-    const p = s.you, b = s.ball;
+  function shootFor(s, p) {
+    const b = s.ball;
     if (Math.hypot(b.x - p.x, b.z - p.z) > 2.4) { s.charge = 0; s.charging = false; return; }
     const gz = goalOf(0);
     const toGoal = Math.atan2(0 - b.x, gz - b.z);
@@ -294,8 +301,8 @@
     H.snd('kick', 0.5 + s.charge * 0.4);
   }
   // اختيار الزميل زي بيس: العصا بتحدد الاتجاه، ولو العصا في النص بنختار الأحسن قدام
-  function pickMate(s, lead) {
-    const b = s.ball, p = s.you;
+  function pickMate(s, p) {
+    const b = s.ball;
     const jx = s.joy.x, jz = s.joy.z, jl = Math.hypot(jx, jz);
     const useStick = jl > 0.25;
     let best = null, bs = -1e9;
@@ -324,20 +331,20 @@
     H.snd('kick', 0.5);
   }
   // تمرير أرضي لأقرب زميل في اتجاه العصا
-  function pass(s) {
-    const p = s.you, b = s.ball;
+  function passFor(s, p) {
+    const b = s.ball;
     if (Math.hypot(b.x - p.x, b.z - p.z) > 2.8) return;
-    const m = pickMate(s, false);
+    const m = pickMate(s, p);
     const tx = m ? m.x + m.vx * 0.25 : 0;
     const tz = m ? m.z + m.vz * 0.25 : -PL;
     const d = Math.hypot(tx - b.x, tz - b.z);
     kickTo(s, b, tx, tz, Math.min(20, 8 + d * 0.7), 0.35 + d * 0.03);
   }
   // بينية: كورة في المساحة قدام الزميل اللي في اتجاه العصا
-  function through(s) {
-    const p = s.you, b = s.ball;
+  function throughFor(s, p) {
+    const b = s.ball;
     if (Math.hypot(b.x - p.x, b.z - p.z) > 2.8) return;
-    const m = pickMate(s, true);
+    const m = pickMate(s, p);
     const lead = 8;
     const tx = m ? m.x + m.vx * 0.4 + (m.x - b.x) * 0.15 : 0;
     const tz = m ? m.z + m.vz * 0.4 - lead : -PL - 4;
@@ -349,9 +356,15 @@
     create: function () { return newState(); },
     kickoff: function (s, toYou, hooks) { if (hooks) H = hooks; kickoff(s, toYou); },
     step: function (s, dt, hooks) { if (hooks) H = hooks; step(s, dt); },
-    shoot: function (s, hooks) { if (hooks) H = hooks; shoot(s); },
-    pass: function (s, hooks) { if (hooks) H = hooks; pass(s); },
-    through: function (s, hooks) { if (hooks) H = hooks; through(s); },
+    shoot: function (s, hooks) { if (hooks) H = hooks; shootFor(s, s.you); },
+    pass: function (s, hooks) { if (hooks) H = hooks; passFor(s, s.you); },
+    through: function (s, hooks) { if (hooks) H = hooks; throughFor(s, s.you); },
+    // side: 0 = فريقك (s.you)، 1 = الخصم (s.you2) — بيستخدمه السيرفر في الماتش الأونلاين
+    kick: function (s, side, kind, hooks) {
+      if (hooks) H = hooks;
+      const p = side === 1 ? s.you2 : s.you;
+      if (kind === 'shoot') shootFor(s, p); else if (kind === 'pass') passFor(s, p); else throughFor(s, p);
+    },
     consts: { PW: PW, PL: PL, GW: GW, GH: GH, BR: BR, PR: PR },
   };
 });
