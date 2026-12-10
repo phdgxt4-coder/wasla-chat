@@ -661,18 +661,8 @@ app.get('/healthz', async (req, res) => {
       const e = mail.lastError() || {};
       // lastDetail = كلام المزوّد نفسه بعد التنقية (من غير عنوان ولا مفتاح)، مقطوع عند 160 حرف.
       // بيفرق بين «الحساب مش مفعّل» و«المرسل مش متوثّق» و«المفتاح غلط» من غير ما حد يفتح لوحة الأدمن.
-      mailState = { mode: mail.mode(), lastOk: e.ok ? 1 : 0, lastCode: e.code || null, lastAt: e.at || null, lastDetail: e.detail ? String(e.detail).slice(0, 160) : null };
-    } catch (_) {}
-    // حالة النسخ الاحتياطي: أسماء ملفات وأحجام بس — مفيش أي مسار داخلي ولا سر.
-    let bkState = null;
-    try {
-      const b = require('./src/backup').status();
-      if (b) {
-        // أحجام بأرقام بس (بايت) — مفيش أي مسار داخلي على صفحة عامة.
-        const dbBytes = (b.files.find(f => /\.db$/.test(f.file)) || {}).size || 0;
-        const upBytes = (b.files.find(f => /uploads/.test(f.file)) || {}).size || 0;
-        bkState = { at: b.at, files: b.files.map(f => f.file), uploaded: b.uploaded.map(u => u.name), skipped: b.skipped || null, error: b.error || null, dbBytes, uploadsTarBytes: upBytes, uploadsRawBytes: b.uploadsRawBytes ?? null };
-      }
+      // الكود والوقت بس: كلام المزوّد نفسه ممكن يشيل عنوان أو تفاصيل داخلية، فمكانه لوحة الأدمن.
+      mailState = { mode: mail.mode(), lastOk: e.ok ? 1 : 0, lastCode: e.code || null, lastAt: e.at || null };
     } catch (_) {}
     // حالة إشعارات المكالمات: شغالة ولا لأ، وآخر رد من FCM (كود HTTP بس، مفيش توكن ولا سر).
     let fcmState = null;
@@ -680,10 +670,9 @@ app.get('/healthz', async (req, res) => {
       const f = push.lastFcm ? push.lastFcm() : null;
       fcmState = { on: !!push.fcmOn, source: push.fcmSource || null, last: f ? { at: f.at, ok: f.ok, status: f.status, code: f.code } : null };
     } catch (_) {}
-    // حالة النسخة الخارجية: آخر نسخة اتأكد وصولها (إيصال من اللي بيسحب) — من غير أي مسار داخلي.
-    let offsiteState = null;
-    try { offsiteState = require('./src/backup-pull').status(DATA_DIR); } catch (_) {}
-    return res.json({ ok: true, build: BUILD, mem: procState(), keepalive: { everySec: Math.round(KEEPALIVE_MS / 1000), ...keepaliveStats }, mail: mailState, backup: bkState, fcm: fcmState, offsite: offsiteState });
+    // النسخ الاحتياطي وحالته الخارجية مش على الرد العام: أسماء الملفات والبصمات واسم مجلد
+    // Drive خريطة جاهزة لأي حد بيفكر يهاجم. مكانهم /healthz?diag=1 بصاحب اللوحة.
+    return res.json({ ok: true, build: BUILD, mem: procState(), keepalive: { everySec: Math.round(KEEPALIVE_MS / 1000), ...keepaliveStats }, mail: mailState, fcm: fcmState });
   }
   const me = currentUser(req);
   if (!me) return res.status(401).json({ error: 'not_signed_in' });

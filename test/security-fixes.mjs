@@ -70,13 +70,14 @@ async function main() {
     const mailKeys = Object.keys(anon.data && anon.data.mail || {}).sort().join(',');
     const fcmKeys = Object.keys(anon.data && anon.data.fcm || {}).sort().join(',');
     const fcmLastKeys = Object.keys(anon.data && anon.data.fcm && anon.data.fcm.last || {}).sort().join(',');
-    ok(publicKeys === 'backup,build,fcm,mail,offsite,ok' && (anon.data.build === null || (typeof anon.data.build === 'string' && anon.data.build.length <= 12)) && mailKeys === 'lastAt,lastCode,lastDetail,lastOk,mode' && !anon.text.includes(DATA_DIR), 'healthz exposes only the build id, sanitized mail status, backup file names and the call-push state publicly');
+    ok(publicKeys === 'build,fcm,keepalive,mail,mem,ok' && (anon.data.build === null || (typeof anon.data.build === 'string' && anon.data.build.length <= 12)) && mailKeys === 'lastAt,lastCode,lastOk,mode' && !anon.text.includes(DATA_DIR), 'healthz exposes only the build id, the memory and keepalive counters, the sanitized mail status and the call-push state publicly: ' + publicKeys + ' / mail: ' + mailKeys);
     // حالة إشعارات المكالمات: مفاتيحها بس، مفيش توكن ولا مفتاح خدمة ولا نص رسالة
     ok(fcmKeys === 'last,on,source' && (anon.data.fcm.last === null || fcmLastKeys === 'at,code,ok,status'), 'the public call-push state carries only its own fields: ' + fcmKeys);
     ok(!/private_key|service_account|client_email|bearer|AIza|BEGIN PRIVATE/i.test(anon.text), 'the public healthz leaks no push credentials');
-    // حالة النسخة الخارجية: مفاتيحها معروفة، ومفيش مسار ولا توكن ولا سر
-    const offKeys = Object.keys(anon.data && anon.data.offsite || {}).sort().join(',');
-    ok(offKeys === 'ageHours,dbSha256,folderName,lastLandedAt,message,ok,staleAfterHours,target,uploadsBytes,uploadsFiles,uploadsSha256', 'the public offsite state carries only its own fields: ' + offKeys);
+    // النسخ الاحتياطي وحالته الخارجية مكانهم اللوحة بس. السطر ده بيفشل لو رجعوا للرد العام
+    // بأي شكل: بلوك كامل، أو أسماء ملفات، أو بصمة داتابيز، أو اسم مجلد النسخة الخارجية.
+    ok(!('backup' in (anon.data || {})) && !('offsite' in (anon.data || {})), 'the public healthz carries no backup or offsite block');
+    ok(!/folderName|dbSha256|uploadsSha256|uploadsTarBytes|uploadsRawBytes|lastLandedAt|backup/i.test(anon.text), 'no backup file names, hashes, sizes or offsite folder name are public: ' + anon.text.slice(0, 400));
     ok(!/X-Backup-Token|backup-pull\/|ADMIN_PATH/i.test(anon.text), 'the public healthz reveals no backup route or token');
     const anonDiag = await call('GET', '/healthz?diag=1');
     ok(anonDiag.status === 401, 'healthz diag without a session is refused with 401');
