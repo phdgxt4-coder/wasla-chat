@@ -2250,6 +2250,7 @@ function buildPost(p) {
     avatarNode(p.author, 'sm'),
     el('div', { class: 'who' }, [
       // الاسم مش زرار: عمر طلب إن الاسم ما يفتحش البروفايل، الصورة بس هي اللي بتفتحه.
+      ...(p.author.name && p.author.name !== p.author.username ? [el('b', { class: 'pname', text: p.author.name })] : []),
       el('span', { class: 'handle', text: atUser(p.author.username) }),
       el('small', { text: fmtDay(p.ts) + ' · ' + fmtTime(p.ts) }),
     ]),
@@ -2318,11 +2319,11 @@ function avatarNode(author, size) {
   const go = author && author.username ? (ev) => { if (ev) ev.stopPropagation(); openProfile(author.username); } : null;
   const node = author && author.avatar
     ? el('img', { class: cls, src: sized(author.avatar, 128), alt: '', loading: 'lazy', decoding: 'async' })
-    : el('span', { class: cls, text: initial((author && author.username) || '?') });
+    : el('span', { class: cls, text: initial((author && (author.name || author.username)) || '?') });
   // ملف صورة مكسور (404) مايسيبش مكان فاضي: بنرجع للحرف الأول بدل أيقونة الصورة المكسورة.
   if (node.tagName === 'IMG') {
     node.onerror = () => {
-      const sp = el('span', { class: cls, text: initial((author && author.username) || '?') });
+      const sp = el('span', { class: cls, text: initial((author && (author.name || author.username)) || '?') });
       if (node.parentNode) node.parentNode.replaceChild(sp, node);
     };
   }
@@ -4029,7 +4030,7 @@ function showTab(name) {
   // الشاشة بترجع لنفس المكان اللي سبتها فيه، مش لأول القايمة.
   const nextSc = paneScroller(name);
   if (nextSc && scrollMem[name] != null) requestAnimationFrame(() => { try { nextSc.scrollTop = scrollMem[name]; } catch (e) {} });
-  if (name === 'explore') { renderFeed(); if (!S.feed.length) loadFeed(true); }
+  if (name === 'explore') { renderFeed(); if (!S.feed.length) loadFeed(true); if (window.WaslaExplore) window.WaslaExplore.start(); }
   if (name === 'games') renderGames();
   if (name === 'me' && !S.profileUser) openProfile(S.me);
   if (name === 'chat' && S.chat) requestAnimationFrame(() => markChatViewed(S.chat));

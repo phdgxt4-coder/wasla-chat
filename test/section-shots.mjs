@@ -249,6 +249,11 @@ async function main() {
       await ta.evaluate("window.WaslaApp.openProfile('karim_n'); true");
       await waitFor(ta, "!document.querySelector('#profScreen').classList.contains('hidden')", 8000); await sleep(1500);
       await ta.shot('prof-' + th + '-' + w);
+      await ta.evaluate("window.WaslaApp.showTab('explore'); true");
+      await waitFor(ta, "document.querySelectorAll('#feed .post').length >= 2", 8000); await sleep(1500);
+      await ta.shot('explore-' + th + '-' + w);
+      await ta.evaluate("[document.querySelector('#paneExplore'), ...document.querySelectorAll('#paneExplore *')].forEach(e => { if (e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY)) e.scrollTop = 520; }); true"); await sleep(600);
+      await ta.shot('explore2-' + th + '-' + w);
     }
   }
   ok(ta.exceptions.length === 0, 'مفيش أخطاء: ' + ta.exceptions.slice(0, 3).join(' | '));

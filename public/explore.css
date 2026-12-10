@@ -1,0 +1,108 @@
+/* explore.css — هوية الاستكشاف: اكتشاف وحركة.
+   - فوق: «شريط اكتشاف» ملوّن بعرض الشاشة فيه العنوان الكبير، والبحث كارت عايم راكب على حافته.
+   - «ليك / اللي بتتابعهم» تبويبين نص كبير بخط تحت بدل زرارين جوه كبسولة.
+   - الفلاتر شيبس خفيفة في سطر بيتسحب.
+   - المنشورات على الموبايل فيد مفتوح بفواصل (مش كروت في كروت)، والصور من الحافة للحافة.
+   - على الكمبيوتر عمودين كروت. */
+
+html[data-theme] body #paneExplore { --x-acc: var(--hue-explore, #6b5bd2); }
+html[data-theme] body #paneExplore .ex-wrap { padding-top: 0 !important; }
+
+/* شريط الاكتشاف */
+html[data-theme] body #paneExplore .ex-title {
+  position: relative; margin: 0 -16px !important; padding: 26px 20px 4px !important;
+  font-size: 32px !important; font-weight: 800 !important; letter-spacing: -.4px; color: var(--w-ink) !important;
+  background: color-mix(in srgb, var(--x-acc) 16%, var(--w-bg));
+}
+html[data-theme] body #paneExplore .ex-title::before, html[data-theme] body #paneExplore .ex-title::after { content: none !important; display: none !important; }
+html[data-theme] body #paneExplore .sec-sub {
+  margin: 0 -16px !important; padding: 0 20px 44px !important; font-size: 15px !important; color: var(--w-muted) !important;
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--x-acc) 35%, transparent) 1.2px, transparent 1.5px) 0 0 / 16px 16px,
+    color-mix(in srgb, var(--x-acc) 16%, var(--w-bg));
+  border-radius: 0 0 30px 30px;
+  -webkit-mask: linear-gradient(#000, #000); /* يخلي النقط جوه الحواف المدوّرة */
+}
+html[data-theme] body #paneExplore .ex-search { position: relative; margin: -28px 6px 14px !important; z-index: 1; }
+html[data-theme] body #paneExplore .ex-search input {
+  min-height: 54px !important; border-radius: 18px !important; font-size: 16px !important;
+  padding-inline: 46px 16px !important; background: var(--w-card) !important; color: var(--w-ink) !important;
+  border: 1px solid var(--w-line) !important; box-shadow: 0 12px 28px -18px rgba(0,0,0,.55) !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='M20 20l-4.2-4.2'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important; background-size: 20px !important; background-position: right 16px center !important;
+}
+html[dir="ltr"][data-theme] body #paneExplore .ex-search input { background-position: left 16px center !important; }
+html[data-theme] body #paneExplore .ex-search input:focus { outline: 2px solid var(--x-acc) !important; outline-offset: 1px; }
+
+/* عناوين الأقسام */
+html[data-theme] body #paneExplore .ex-sec-head b { font-size: 17px !important; font-weight: 800 !important; color: var(--w-ink) !important; }
+html[data-theme] body #paneExplore .ex-sec-head b::before { content: none !important; display: none !important; }
+html[data-theme] body #paneExplore #exGroupsMore { min-height: 40px !important; background: transparent !important; border: 0 !important; color: var(--x-acc) !important; font-weight: 700 !important; }
+html[data-theme] body #paneExplore #exGroups:empty { display: none; }
+
+/* ليك / اللي بتتابعهم */
+html[data-theme] body #paneExplore .seg.feed-tabs {
+  display: flex !important; gap: 22px !important; justify-content: flex-start !important; margin: 10px 4px 2px !important; padding: 0 !important;
+  background: transparent !important; border: 0 !important; border-bottom: 1px solid var(--w-line) !important; border-radius: 0 !important; box-shadow: none !important;
+}
+html[data-theme] body #paneExplore .seg.feed-tabs button {
+  flex: none !important; width: auto !important; min-width: 0 !important; position: relative; min-height: 46px !important; padding: 0 2px !important; border-radius: 0 !important;
+  background: transparent !important; border: 0 !important; box-shadow: none !important;
+  color: var(--w-muted) !important; font-size: 17px !important; font-weight: 800 !important;
+}
+html[data-theme] body #paneExplore .seg.feed-tabs button.on { color: var(--w-ink) !important; background: transparent !important; }
+html[data-theme] body #paneExplore .seg.feed-tabs button.on::after {
+  content: ""; position: absolute; inset-inline: 0; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--x-acc);
+}
+
+/* الفلاتر */
+html[data-theme] body #paneExplore .seg.ex-filters { gap: 8px !important; padding: 10px 2px !important; margin: 0 !important; background: transparent !important; border: 0 !important; box-shadow: none !important; }
+html[data-theme] body #paneExplore .seg.ex-filters button {
+  min-height: 40px !important; padding: 0 14px !important; border-radius: 999px !important; font-size: 14px !important; font-weight: 700 !important;
+  background: transparent !important; color: var(--w-ink) !important; border: 1px solid var(--w-line) !important; box-shadow: none !important;
+}
+html[data-theme] body #paneExplore .seg.ex-filters button.on { background: var(--w-ink) !important; color: var(--w-bg) !important; border-color: var(--w-ink) !important; }
+
+/* المنشورات: فيد مفتوح على الموبايل */
+html[data-theme] body #paneExplore #feed .post {
+  margin: 0 -16px !important; padding: 14px 16px 6px !important; border-radius: 0 !important;
+  background: transparent !important; border: 0 !important; border-bottom: 1px solid var(--w-line) !important; box-shadow: none !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+html[data-theme] body #paneExplore #feed .post .post-head { gap: 10px !important; }
+html[data-theme] body #paneExplore #feed .post .who { display: flex; flex-direction: column; gap: 0; min-width: 0; }
+html[data-theme] body #paneExplore #feed .post .who .pname { color: var(--w-ink); font-size: 15.5px; font-weight: 800; line-height: 1.3; }
+html[data-theme] body #paneExplore #feed .post .who .handle { color: var(--w-ink) !important; font-weight: 700; font-size: 14px; direction: ltr; unicode-bidi: isolate; text-align: end; }
+html[data-theme] body #paneExplore #feed .post .who .pname + .handle { color: var(--w-muted) !important; font-weight: 600; font-size: 13px; }
+html[data-theme] body #paneExplore #feed .post .who small { color: var(--w-muted) !important; font-size: 12.5px; }
+html[data-theme] body #paneExplore #feed .post .post-body { color: var(--w-ink) !important; font-size: 16px !important; line-height: 1.75 !important; margin: 10px 0 8px !important; }
+html[data-theme] body #paneExplore #feed .post :is(.post-img, .post-photos, .post-video-wrap) { margin-inline: -16px !important; width: calc(100% + 32px) !important; max-width: none !important; border-radius: 0 !important; }
+html[data-theme] body #paneExplore #feed .post .actions { gap: 4px !important; margin: 4px -8px 0 !important; border: 0 !important; padding: 0 !important; }
+html[data-theme] body #paneExplore #feed .post .actions .act {
+  min-height: 44px !important; padding: 0 12px !important; border-radius: 999px !important;
+  background: transparent !important; border: 0 !important; color: var(--w-muted) !important; font-weight: 700 !important; font-size: 14px !important; box-shadow: none !important;
+}
+html[data-theme] body #paneExplore #feed .post .actions .act:hover { background: var(--w-field) !important; }
+html[data-theme] body #paneExplore #feed .post .actions .like-post.on { color: #e0245e !important; }
+html[data-theme] body #paneExplore #feed .post .actions .del { margin-inline-start: auto; color: var(--w-err, #c0392b) !important; }
+
+@media (min-width: 900px) {
+  html[data-theme] body #paneExplore .ex-title { margin: 0 !important; border-radius: 30px 30px 0 0; padding: 34px 32px 4px !important; font-size: 42px !important; }
+  html[data-theme] body #paneExplore .sec-sub { margin: 0 !important; padding: 0 32px 52px !important; }
+  html[data-theme] body #paneExplore .ex-search { margin: -30px 32px 18px !important; max-width: 620px; }
+  html[data-theme] body #paneExplore #feed .post {
+    margin: 0 !important; padding: 16px 18px 8px !important; border-radius: 22px !important; overflow: hidden;
+    background: var(--w-card) !important; border: 1px solid var(--w-line) !important;
+  }
+  html[data-theme] body #paneExplore #feed .post :is(.post-img, .post-photos, .post-video-wrap) { margin-inline: -18px !important; width: calc(100% + 36px) !important; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-theme] body #paneExplore .seg.feed-tabs button.on::after { animation: xslide .2s ease-out; }
+  @keyframes xslide { from { transform: scaleX(.3); opacity: 0; } to { transform: none; opacity: 1; } }
+}
+/* أفاتار المنشور من غير صورة: حرف الاسم بلون الاستكشاف على أرضية فاتحة منه، مقروء في كل الثيمات */
+html[data-theme] body :is(#paneExplore, #profHost, #paneMe) .post .post-head span.avatar {
+  background: color-mix(in srgb, var(--x-acc, var(--hue-explore)) 20%, var(--w-card)) !important;
+  color: color-mix(in srgb, var(--x-acc, var(--hue-explore)) 70%, var(--w-ink)) !important;
+  border: 0 !important; box-shadow: none !important; font-weight: 800 !important;
+}
