@@ -130,6 +130,8 @@
   const FS = 'precision mediump float;varying vec3 vN;varying vec3 vC;varying vec3 vW;uniform vec3 uEye;uniform vec3 uFog;uniform float uAlpha;void main(){vec3 n=normalize(vN);vec3 L=normalize(vec3(-0.42,0.86,0.35));float d=max(dot(n,L),0.0);float amb=0.46;float rim=pow(1.0-max(dot(n,normalize(uEye-vW)),0.0),2.0)*0.18;vec3 col=vC*(amb+d*0.78)+rim;float f=clamp((length(uEye-vW)-46.0)/40.0,0.0,1.0);col=mix(col,uFog,f*0.85);gl_FragColor=vec4(col,uAlpha);}';
   const VS2 = 'attribute vec3 aP;attribute vec3 aN;attribute vec3 aC;attribute vec2 aUV;uniform mat4 uM;uniform mat4 uVP;varying vec3 vN;varying vec3 vC;varying vec3 vW;varying vec2 vUV;void main(){vec4 w=uM*vec4(aP,1.0);vW=w.xyz;vN=mat3(uM)*aN;vC=aC;vUV=aUV;gl_Position=uVP*w;}';
   const FS2 = 'precision mediump float;varying vec3 vN;varying vec3 vC;varying vec3 vW;varying vec2 vUV;uniform sampler2D uTex;uniform vec3 uEye;uniform vec3 uFog;uniform float uAlpha;void main(){vec4 tx=texture2D(uTex,vUV);vec3 n=normalize(vN);vec3 L=normalize(vec3(-0.42,0.86,0.35));float d=max(dot(n,L),0.0);float amb=0.5;vec3 col=tx.rgb*vC*(amb+d*0.7);float f=clamp((length(uEye-vW)-46.0)/40.0,0.0,1.0);col=mix(col,uFog,f*0.85);gl_FragColor=vec4(col,uAlpha*tx.a);}';
+  const VS4 = 'attribute vec3 aP;attribute vec3 aN;attribute vec3 aC;attribute vec2 aUV;attribute vec4 aT;uniform mat4 uM;uniform mat4 uVP;varying vec3 vN;varying vec3 vT;varying vec3 vB;varying vec3 vW;varying vec2 vUV;void main(){vec4 w=uM*vec4(aP,1.0);vW=w.xyz;mat3 R=mat3(uM);vec3 n=normalize(R*aN);vec3 t=normalize(R*aT.xyz);vN=n;vT=t;vB=cross(n,t)*aT.w;vUV=aUV;gl_Position=uVP*w;}';
+  const FS4 = 'precision mediump float;varying vec3 vN;varying vec3 vT;varying vec3 vB;varying vec3 vW;varying vec2 vUV;uniform sampler2D uTex;uniform sampler2D uNorm;uniform sampler2D uRough;uniform vec3 uTint;uniform vec3 uEye;uniform vec3 uFog;uniform float uAlpha;uniform float uHasN;void main(){vec4 tx=texture2D(uTex,vUV);vec3 n=normalize(vN);if(uHasN>0.5){vec3 tn=texture2D(uNorm,vUV).xyz*2.0-1.0;n=normalize(normalize(vT)*tn.x+normalize(vB)*tn.y+n*tn.z);}float rough=texture2D(uRough,vUV).g;vec3 L=normalize(vec3(-0.42,0.86,0.35));vec3 V=normalize(uEye-vW);vec3 H=normalize(L+V);float d=max(dot(n,L),0.0);float shin=mix(140.0,10.0,rough);float spec=pow(max(dot(n,H),0.0),shin)*mix(0.5,0.04,rough);vec3 col=tx.rgb*uTint*(0.5+d*0.7)+vec3(spec);float f=clamp((length(uEye-vW)-46.0)/40.0,0.0,1.0);col=mix(col,uFog,f*0.85);gl_FragColor=vec4(col,uAlpha*tx.a);}';
   function compile(gl, type, src) {
     const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('shader: ' + gl.getShaderInfoLog(s));
@@ -169,6 +171,14 @@
     return p;
   }
   // mesh مصوّر: positions + uv + colors مع index buffer (draw call واحد)
+  function program4(gl) {
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, VS4));
+    gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, FS4));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('link4: ' + gl.getProgramInfoLog(p));
+    return p;
+  }
   function uploadUV(m, tex) {
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -178,6 +188,70 @@
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibuf);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
     return { buf, ibuf, count: idx.length, vcount: m.p.length / 3, tex };
+  }
+  // تانجنت لكل رأس من الإحداثيات والـuv: بيربط خريطة النورمال بالمجسّم
+  function tangents(m) {
+    const n = m.p.length / 3, P = m.p, N = m.n, UV = m.uv, I = m.idx;
+    const tx = new Float32Array(n), ty = new Float32Array(n), tz = new Float32Array(n), hd = new Float32Array(n);
+    for (let i = 0; i < I.length; i += 3) {
+      const a = I[i], b = I[i + 1], c = I[i + 2];
+      const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2];
+      const e1x = P[b * 3] - ax, e1y = P[b * 3 + 1] - ay, e1z = P[b * 3 + 2] - az;
+      const e2x = P[c * 3] - ax, e2y = P[c * 3 + 1] - ay, e2z = P[c * 3 + 2] - az;
+      const uax = UV[a * 2], uay = UV[a * 2 + 1];
+      const du1 = UV[b * 2] - uax, dv1 = UV[b * 2 + 1] - uay;
+      const du2 = UV[c * 2] - uax, dv2 = UV[c * 2 + 1] - uay;
+      let r = du1 * dv2 - du2 * dv1;
+      if (Math.abs(r) < 1e-9) r = 1e-9;
+      const fx = (e1x * dv2 - e2x * dv1) / r, fy = (e1y * dv2 - e2y * dv1) / r, fz = (e1z * dv2 - e2z * dv1) / r;
+      const gx = (e2x * du1 - e1x * du2) / r, gy = (e2y * du1 - e1y * du2) / r, gz = (e2z * du1 - e1z * du2) / r;
+      for (const k of [a, b, c]) {
+        tx[k] += fx; ty[k] += fy; tz[k] += fz;
+        const cx = N[k * 3 + 1] * gz - N[k * 3 + 2] * gy;
+        const cy = N[k * 3 + 2] * gx - N[k * 3] * gz;
+        const cz = N[k * 3] * gy - N[k * 3 + 1] * gx;
+        hd[k] += (cx * fx + cy * fy + cz * fz) < 0 ? -1 : 1;
+      }
+    }
+    const out = new Float32Array(n * 4);
+    for (let k = 0; k < n; k++) {
+      const nx = N[k * 3], ny = N[k * 3 + 1], nz = N[k * 3 + 2];
+      let x = tx[k], y = ty[k], z = tz[k];
+      const d = x * nx + y * ny + z * nz;
+      x -= nx * d; y -= ny * d; z -= nz * d;
+      let l = Math.hypot(x, y, z);
+      if (l < 1e-6) { x = ny; y = -nx; z = 0; l = Math.hypot(x, y, z) || 1; }
+      out[k * 4] = x / l; out[k * 4 + 1] = y / l; out[k * 4 + 2] = z / l; out[k * 4 + 3] = hd[k] < 0 ? -1 : 1;
+    }
+    return out;
+  }
+  function solidTex(r, g, b) {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([r, g, b, 255]));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+  // كورة بإضاءة كاملة: لون + نورمال + خشونة
+  function uploadBall(m, tex, texN, texR) {
+    const n = m.p.length / 3, T = tangents(m);
+    const arr = new Float32Array(n * 12);
+    for (let i = 0; i < n; i++) {
+      const o = i * 12;
+      arr[o] = m.p[i * 3]; arr[o + 1] = m.p[i * 3 + 1]; arr[o + 2] = m.p[i * 3 + 2];
+      arr[o + 3] = m.n[i * 3]; arr[o + 4] = m.n[i * 3 + 1]; arr[o + 5] = m.n[i * 3 + 2];
+      arr[o + 6] = m.uv[i * 2]; arr[o + 7] = m.uv[i * 2 + 1];
+      arr[o + 8] = T[i * 4]; arr[o + 9] = T[i * 4 + 1]; arr[o + 10] = T[i * 4 + 2]; arr[o + 11] = T[i * 4 + 3];
+    }
+    const b = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+    const ib = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(m.idx), gl.STATIC_DRAW);
+    return { buf: b, ibuf: ib, count: m.idx.length, vcount: n, tex, texN, texR, hasN: texN ? 1 : 0 };
   }
   function makeTex(img, repeat) {
     const t = gl.createTexture();
@@ -667,7 +741,7 @@
     const st = document.createElement('style'); st.id = 'fbCss'; st.textContent = CSS;
     document.head.appendChild(st);
   }
-  let el = null, gl = null, prog = null, prog2 = null, prog3 = null, loc = {}, loc2 = {}, loc3 = {}, buf = {}, st = null, raf = 0, last = 0, mounted = false;
+  let el = null, gl = null, prog = null, prog2 = null, prog3 = null, prog4 = null, loc = {}, loc2 = {}, loc3 = {}, loc4 = {}, buf = {}, st = null, raf = 0, last = 0, mounted = false;
   let cam = { eye: [0, 20, 30], at: [0, 0, 2] };
 
   function markup() {
@@ -705,6 +779,7 @@
     prog = program(gl);
     prog2 = program2(gl);
     try { prog3 = program3(gl); } catch (e) { prog3 = null; }
+    try { prog4 = program4(gl); } catch (e) { prog4 = null; }
     gl.useProgram(prog);
     loc = {
       p: gl.getAttribLocation(prog, 'aP'), n: gl.getAttribLocation(prog, 'aN'), c: gl.getAttribLocation(prog, 'aC'),
@@ -716,6 +791,15 @@
       M: gl.getUniformLocation(prog2, 'uM'), VP: gl.getUniformLocation(prog2, 'uVP'),
       eye: gl.getUniformLocation(prog2, 'uEye'), fog: gl.getUniformLocation(prog2, 'uFog'), alpha: gl.getUniformLocation(prog2, 'uAlpha'), tex: gl.getUniformLocation(prog2, 'uTex'),
     };
+    if (prog4) {
+      loc4 = {
+        p: gl.getAttribLocation(prog4, 'aP'), n: gl.getAttribLocation(prog4, 'aN'), uv: gl.getAttribLocation(prog4, 'aUV'), t: gl.getAttribLocation(prog4, 'aT'),
+        M: gl.getUniformLocation(prog4, 'uM'), VP: gl.getUniformLocation(prog4, 'uVP'),
+        eye: gl.getUniformLocation(prog4, 'uEye'), fog: gl.getUniformLocation(prog4, 'uFog'), alpha: gl.getUniformLocation(prog4, 'uAlpha'),
+        tex: gl.getUniformLocation(prog4, 'uTex'), norm: gl.getUniformLocation(prog4, 'uNorm'), rough: gl.getUniformLocation(prog4, 'uRough'),
+        tint: gl.getUniformLocation(prog4, 'uTint'), hasN: gl.getUniformLocation(prog4, 'uHasN'),
+      };
+    }
     if (prog3) {
       loc3 = {
         p: gl.getAttribLocation(prog3, 'aP'), n: gl.getAttribLocation(prog3, 'aN'), uv: gl.getAttribLocation(prog3, 'aUV'),
@@ -783,6 +867,33 @@
     const ibuf = gl.createBuffer();
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, sd.IDX, gl.STATIC_DRAW);
     return { buf, ibuf, count: sd.IDX.length, stride: stride * 4 };
+  }
+  function drawBallLit(mesh) {
+    gl.useProgram(prog4);
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buf);
+    gl.vertexAttribPointer(loc4.p, 3, gl.FLOAT, false, 48, 0);
+    gl.vertexAttribPointer(loc4.n, 3, gl.FLOAT, false, 48, 12);
+    gl.vertexAttribPointer(loc4.uv, 2, gl.FLOAT, false, 48, 24);
+    gl.vertexAttribPointer(loc4.t, 4, gl.FLOAT, false, 48, 32);
+    gl.enableVertexAttribArray(loc4.p); gl.enableVertexAttribArray(loc4.n);
+    gl.enableVertexAttribArray(loc4.uv); gl.enableVertexAttribArray(loc4.t);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ibuf);
+    gl.uniformMatrix4fv(loc4.M, false, mm);
+    gl.uniformMatrix4fv(loc4.VP, false, vp);
+    gl.uniform3fv(loc4.eye, new Float32Array(cam.eye));
+    gl.uniform3f(loc4.fog, 0.03, 0.07, 0.1);
+    gl.uniform1f(loc4.alpha, 1);
+    gl.uniform3f(loc4.tint, 2.4, 2.4, 2.4);
+    gl.uniform1f(loc4.hasN, mesh.hasN ? 1 : 0);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, mesh.tex); gl.uniform1i(loc4.tex, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, mesh.texN || A.flatN || (A.flatN = solidTex(128, 128, 255))); gl.uniform1i(loc4.norm, 1);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, mesh.texR || A.flatR || (A.flatR = solidTex(180, 180, 180))); gl.uniform1i(loc4.rough, 2);
+    gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
+    gl.useProgram(prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buf);
+    gl.vertexAttribPointer(loc.p, 3, gl.FLOAT, false, 48, 0);
+    gl.vertexAttribPointer(loc.n, 3, gl.FLOAT, false, 48, 12);
+    gl.vertexAttribPointer(loc.c, 3, gl.FLOAT, false, 48, 0);
   }
   function drawSkinned(mesh, jm, tint, mix) {
     gl.useProgram(prog3);
@@ -876,7 +987,13 @@
       for (const q of st.team) { model(mm, q.x, 0, q.z, q.face, 1.12); gl.uniformMatrix4fv(loc.M, false, mm); drawMesh(buf.you, 1); }
       for (const q of st.foes) { model(mm, q.x, 0, q.z, q.face, 1.12); gl.uniformMatrix4fv(loc.M, false, mm); drawMesh(buf.ai, 1); }
     }
-    if (A.ball) {
+    if (A.ball && prog4) {
+      for (const part of A.ball) {
+        model(mm, st.ball.x, st.ball.y, st.ball.z, 0, A.ballScale);
+        gl.uniformMatrix4fv(loc.M, false, mm);
+        drawBallLit(part);
+      }
+    } else if (A.ball) {
       for (const part of A.ball) {
         model(mm, st.ball.x, st.ball.y, st.ball.z, 0, A.ballScale);
         gl.uniformMatrix4fv(loc.M, false, mm);
@@ -1059,7 +1176,14 @@
         }
         if (!parts.length) return;
         A.ballScale = BR / rad;
-        return Promise.all(parts.map(pt => loadImage(pt.url).then(im => { URL.revokeObjectURL(pt.url); return uploadUV(pt.one, makeTex(im, false)); })))
+        const lit = Promise.all([
+          loadImage(BASE + 'assets/ball-normal.jpg').then(im => makeTex(im, false)).catch(() => null),
+          loadImage(BASE + 'assets/ball-rough.jpg').then(im => makeTex(im, false)).catch(() => null),
+        ]);
+        return Promise.all(parts.map(pt => Promise.all([loadImage(pt.url), lit]).then(([im, l]) => {
+          URL.revokeObjectURL(pt.url);
+          return uploadBall(pt.one, makeTex(im, false), l[0], l[1]);
+        })))
           .then(meshes => { A.ball = meshes; });
       })
       .catch(() => { /* كورة الكود البسيطة بيفضل شغالة */ });

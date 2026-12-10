@@ -47,3 +47,6 @@ sit in this folder; the untouched originals are kept in `source/` so we can come
 - The four sounds and the goal are used unchanged, so they are not duplicated in `source/` (same checksums).
 - التكستشر الكبير كان هو سبب حجم ملفات اللاعب: 4096×4096 PNG لوحده 15.5 ميجا. The oversized texture was the whole reason the player files were heavy: one 4096² PNG at 15.5 MB.
 - دي أصول المستخدم، ممنوع تتحذف. These are the user's assets and must never be deleted.
+
+- `ball-normal.jpg` (1024, 16 KB) — من `blacknor_4.png` من نفس الـzip، خريطة النورمال.
+- `ball-rough.jpg` (512, 24 KB) — قناة G من `rough_1@channels=G.png` بقت grayscale للخشونة.
