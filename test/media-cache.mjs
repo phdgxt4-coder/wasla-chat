@@ -125,6 +125,13 @@ try {
   ok(/posterUrlFor\(row\.video_url\)[\s\S]{0,200}max-age=31536000, immutable/.test(srvSrc), 'the video poster is cached for a year');
   ok(/'Content-Type': row\.mime \|\| 'audio\/mpeg', 'Cache-Control': 'private, max-age=31536000, immutable'/.test(srvSrc), 'music files are cached for a year');
 
+
+  // ---------- الملفات الكبيرة والأغاني ----------
+  const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+  ok(/تسجيل الخروج بينهي الجلسة الحالية بس/.test(readme), 'the README says logout only ends the session');
+  ok(!/الخروج من حساب غير مرتبط يعرض تحذيرًا/.test(readme), 'the old "logout deletes the account" line is gone');
+  ok(/حذف الحساب إجراء منفصل/.test(srvSrc) || /حذف الحساب إجراء منفصل/.test(readme), 'account deletion is documented as a separate action');
+
   const anon = await fetch(BASE + '/uploads/' + name);
   ok(anon.status === 404 || anon.status === 401, 'a request with no session is still refused (' + anon.status + ')');
 } catch (e) {
