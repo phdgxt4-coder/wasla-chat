@@ -833,8 +833,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
         <section id="botConsentPanel" class="bot-consent hidden" aria-live="polite" aria-label="خصوصية مساعد وصلة">
           <p id="botConsentText"></p>
           <div class="bot-consent-actions">
-            <button id="botConsentAccept" type="button">أوافق وأتابع</button>
-            <button id="botConsentRevoke" type="button" class="hidden">إلغاء الموافقة</button>
+            <button id="botConsentAccept" type="button">أوافق</button>
           </div>
         </section>
         <div id="pinBar" class="pin-bar hidden" role="status"></div>
@@ -1014,6 +1013,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
       <h2 class="set-group-t" id="setGApp" data-i18n="settings.gApp">التطبيق</h2>
       <div class="set-list" aria-labelledby="setGApp">
         <div class="set-row" id="pushRow" hidden><b>الإشعارات</b><div class="muted" id="pushState"></div></div>
+        <div class="set-row" id="botRevokeRow" hidden><button class="set-sum" id="botRevokeBtn" type="button"><span class="set-t">إلغاء موافقة مساعد وصلة</span></button></div>
         <details class="set-row" id="themeSettings">
           <summary class="set-sum">
             <span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l-1.42-1.42m11.3-11.3 1.42-1.42"/></svg></span>
