@@ -28,4 +28,19 @@ assert.match(css, /\.row\.retryable \.bubble/, 'a failed message looks tappable'
 // السيرفر: نفس الـcid بيرد نفس الـack بدل ما يخزّن نسخة تانية.
 assert.match(server, /if \(existing\) \{/, 'the server looks up the cid before storing');
 assert.match(server, /sendTo\(me\.id, \{ type: 'ack', cid, msg: viewFor\(saved, me\.id\) \}\)/, 'a resent message gets the original ack back');
+
+// ---- الجروبات: نفس الضمان بنفس الـcid ----
+const grp = readFileSync(join(ROOT, 'public', 'groups.js'), 'utf8');
+assert.match(grp, /const GOUT_KEY = 'wasla\.goutbox\.v1'/, 'group messages have their own outbox');
+assert.match(grp, /async function postGroup\(id, body, cid\)/, 'every group send goes through the outbox');
+assert.match(grp, /async function gRetry\(m\)/, 'a failed group message can be retried');
+assert.match(grp, /if \(mine && m\.failed && m\.cid\)/, 'tapping a failed group message retries it');
+assert.match(grp, /function gRestore\(\)/, 'the group outbox is restored after a reload');
+assert.equal((grp.match(/api\('POST', `\/api\/groups\/\$\{id\}\/messages`/g) || []).length, 1, 'the only group send goes through the outbox');
+// ---- الوسائط في الشات الخاص ----
+assert.match(app, /kind: 'photo', wire: local\.wire/, 'a photo send is stored with its wire');
+assert.match(app, /kind: 'photos', wire: local\.wire/, 'an album send is stored with its wire');
+assert.match(app, /wsSend\(e\.wire \|\| outboxWire\(e\)\)/, 'a resend reuses the stored wire, so an album keeps its file list');
+assert.match(app, /if \(media\) m\.dec = \{ t: 'صورة ما اتبعتتش — دوس عشان تبعت تاني' \}/, 'a restored photo shows a retry line, not the photo keys');
+
 console.log('PASS outbox checks');

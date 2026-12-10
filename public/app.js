@@ -1045,7 +1045,7 @@ function flushOutbox() {
   for (const e of list) {
     if (Date.now() - (e.ts || 0) > OUTBOX_MAX_AGE) { outboxDrop(e.cid); continue; }
     const m = findMsgByCid(e.cid);
-    try { wsSend(outboxWire(e)); } catch (err) { continue; }
+    try { wsSend(e.wire || outboxWire(e)); } catch (err) { continue; }
     outboxUpdate(e.cid, { tries: (e.tries || 0) + 1, state: 'pending' });
     if (m && !m.id) { m.failed = false; m.failReason = null; armAck(m); }
   }
@@ -1059,9 +1059,11 @@ async function restoreOutbox() {
   for (const e of list) {
     if (Date.now() - (e.ts || 0) > OUTBOX_MAX_AGE) { outboxDrop(e.cid); continue; }
     if (findMsgByCid(e.cid)) continue;
+    const media = !!(e.kind && e.kind !== 'text');
     const m = { key: 'c' + e.cid, cid: e.cid, from: S.me, to: e.to, text: e.ct, ts: e.ts || Date.now(), kind: 'text', enc: !!e.enc, dec: null, likes: 0, liked: false, mine: true, replyTo: e.replyTo || null };
-    try { m.dec = e.enc ? await openSealed(e.to, e.ct) : { t: e.ct }; }
-    catch (err) { m.dec = { t: 'رسالة ما اتبعتتش' }; }
+    // مفاتيح الصور مش بتتحفظ على الجهاز، فالمسترجع بيبان كسطر "ما اتبعتتش" لحد ما يتبعت ويتأكد.
+    if (media) m.dec = { t: 'صورة ما اتبعتتش — دوس عشان تبعت تاني' };
+    else { try { m.dec = e.enc ? await openSealed(e.to, e.ct) : { t: e.ct }; } catch (err) { m.dec = { t: 'رسالة ما اتبعتتش' }; } }
     if (e.state === 'failed') m.failed = true;
     addMsg(e.to, m);
     setLast(e.to, m);
@@ -1084,7 +1086,7 @@ function retrySend(m) {
   m.failed = false; m.failReason = null;
   outboxUpdate(m.cid, { state: 'pending' });
   renderMessages(false);
-  try { wsSend(outboxWire(e)); } catch (err) { m.failed = true; renderMessages(false); return; }
+  try { wsSend(e.wire || outboxWire(e)); } catch (err) { m.failed = true; renderMessages(false); return; }
   armAck(m);
 }
 function setConn(state) {
@@ -1214,6 +1216,15 @@ function onAck(d) {
   if (d.msg.photos) m.photos = d.msg.photos;
   m.failed = false;
   m.wire = null;
+  // رسالة وسائط رجعت من صندوق الصادر كانت سطر مؤقت: بعد الـack بنجيب شكلها الحقيقي ونفكها على الجهاز.
+  if (d.msg && d.msg.kind && m.kind !== d.msg.kind) {
+    m.kind = d.msg.kind;
+    if (d.msg.voice) m.voice = d.msg.voice;
+    if (d.msg.photos) m.photos = d.msg.photos;
+    m.text = d.msg.text;
+    m.dec = null;
+    try { ensureDec(m).then(() => renderMessages(false)).catch(() => {}); } catch (e) { /* يفضل السطر المؤقت */ }
+  }
   S.byId.set(m.id, m);
   setLast(peerOf(m), m);
   renderContacts();
@@ -3397,7 +3408,9 @@ async function sendPhoto(file) {
     local.text = await seal(peer, { t: '', p });
     local.voice = '/api/voice/' + up.name;
     local.wire = { type: 'message', to: peer, text: local.text, enc: 1, kind: 'photo', file: up.name, cid, replyTo };
+    outboxPut({ cid, to: peer, ct: local.text, enc: 1, replyTo: replyTo || null, ts: local.ts, kind: 'photo', wire: local.wire, tries: 0, state: 'pending' });
     wsSend(local.wire);
+    armAck(local);
   } catch (e) {
     local.failed = true;
     renderMessages(false);
@@ -3449,6 +3462,7 @@ async function pushAlbum(local, list, peer) {
       local.text = await seal(peer, { t: '', ps: local.dec.ps });
       local.wire = { type: 'message', to: peer, text: local.text, enc: 1, kind: 'photos', files: local.photos.map(function (u) { return String(u).split('/').pop(); }), cid: local.cid, replyTo: local.replyTo };
     }
+    outboxPut({ cid: local.cid, to: peer, ct: local.text, enc: 1, replyTo: local.replyTo || null, ts: local.ts, kind: 'photos', wire: local.wire, tries: 0, state: 'pending' });
     wsSend(local.wire);
     local.failed = false;
     hideToast();   // شريط "بنرفع الصور ٣/٣" يقف أول ما الالبوم يتبعت، مش يفضل فوق صندوق الكتابة

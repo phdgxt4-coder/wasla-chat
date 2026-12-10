@@ -18,6 +18,60 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   };
   const gErr = e => (e && e.network) ? 'مفيش اتصال بالإنترنت' : (GERR[e && e.data && e.data.error] || 'حصلت مشكلة، جرب تاني');
   const $g = id => document.getElementById(id);
+
+  // صندوق صادر للجروبات: الرسالة بتتسجل على الجهاز قبل ما تتبعت، وبتتبعت تاني بنفس الـcid
+  // (السيرفر بيرفض التكرار بالـcid)، فمفيش رسالة بتضيع ولا بتتكرر لو النت قطع أو الصفحة اتقفلت.
+  const GOUT_KEY = 'wasla.goutbox.v1';
+  function gOutRead() {
+    try { const a = JSON.parse(localStorage.getItem(GOUT_KEY) || '[]'); return Array.isArray(a) ? a.filter(x => x && x.cid) : []; }
+    catch (e) { return []; }
+  }
+  function gOutWrite(l) { try { localStorage.setItem(GOUT_KEY, JSON.stringify(l.slice(-50))); } catch (e) { /* التخزين ممكن يكون مقفول */ } }
+  function gOutPut(e) { gOutWrite(gOutRead().filter(x => x.cid !== e.cid).concat([e])); }
+  function gOutDrop(cid) { if (!cid) return; gOutWrite(gOutRead().filter(x => x.cid !== cid)); }
+  function gOutUpd(cid, patch) {
+    const l = gOutRead(), i = l.findIndex(x => x.cid === cid);
+    if (i < 0) return;
+    l[i] = Object.assign({}, l[i], patch);
+    gOutWrite(l);
+  }
+  async function postGroup(id, body, cid) {
+    gOutPut({ cid, groupId: id, body, ts: Date.now(), state: 'pending' });
+    try {
+      const r = await api('POST', `/api/groups/${id}/messages`, body);
+      gOutDrop(cid);
+      return r;
+    } catch (e) {
+      gOutUpd(cid, { state: 'failed' });
+      throw e;
+    }
+  }
+  async function gRetry(m) {
+    const e = gOutRead().find(x => x.cid === m.cid);
+    if (!e) { toast('الرسالة دي مش محفوظة عندنا، ابعتها تاني'); return; }
+    m.failed = false;
+    renderMessages();
+    try {
+      const r = await api('POST', `/api/groups/${e.groupId}/messages`, e.body);
+      Object.assign(m, r.message);
+      gOutDrop(m.cid);
+    } catch (err) { m.failed = true; toast(gErr(err)); }
+    renderMessages();
+  }
+  function gRestore() {
+    const list = gOutRead();
+    if (!list.length || !S.me) return;
+    let any = false;
+    for (const e of list) {
+      if (Date.now() - (e.ts || 0) > 3 * 864e5) { gOutDrop(e.cid); continue; }
+      const arr = G.msgs.get(e.groupId) || [];
+      if (arr.some(x => x.cid === e.cid)) continue;
+      arr.push({ cid: e.cid, from: S.me, fromName: S.meName || S.me, text: '', epoch: (e.body && e.body.epoch) || 0, ts: e.ts || Date.now(), kind: (e.body && e.body.kind) || 'text', enc: true, id: 0, dec: 'رسالة ما اتبعتتش — دوس عشان تبعت تاني', failed: true });
+      G.msgs.set(e.groupId, arr);
+      any = true;
+    }
+    if (any) renderMessages();
+  }
   const modMay = (d, permission) => !!d && (d.role === 'admin' || (d.role === 'mod' && d.modPermissions && d.modPermissions[permission] === true));
 
   // ----- keys -----
@@ -332,6 +386,11 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
         if (m.fromAvatar) av.style.background = "url('" + String(m.fromAvatar).replace(/'/g, '%27') + "') center/cover";
         row = el('div', { class: 'row theirs' }, [av, col]);
       }
+      if (mine && m.failed && m.cid) {
+        row.classList.add('retryable');
+        row.title = 'الرسالة ما اتبعتتش — دوس عشان تبعت تاني';
+        row.addEventListener('click', ev => { if (ev.target.closest('button')) return; ev.stopPropagation(); gRetry(m); });
+      }
       if (m.id) {
         const d = G.detail.get(id);
         const canDeleteOthers = modMay(d, 'deleteMessages');
@@ -424,7 +483,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
         const d = G.detail.get(id);
         try {
           const ct = await sealText(id, d.epoch, text, q);
-          const r = await api('POST', `/api/groups/${id}/messages`, { text: ct, epoch: d.epoch, cid });
+          const r = await postGroup(id, { text: ct, epoch: d.epoch, cid }, cid);
           Object.assign(local, r.message, { dec: text, q });
           break;
         } catch (e) {
@@ -466,7 +525,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       const sealed = await sealBytes(id, d.epoch, bytes);
       const up = await api('POST', '/api/voice', new Blob([sealed]));
       const marker = await sealText(id, d.epoch, '');
-      const r = await api('POST', `/api/groups/${id}/messages`, { text: marker, epoch: d.epoch, cid, kind: kind, file: up.name });
+      const r = await postGroup(id, { text: marker, epoch: d.epoch, cid, kind: kind, file: up.name }, cid);
       const blobUrl = local.media;
       Object.assign(local, r.message, { dec: '' });
       if (local.media && blobUrl) mediaCache.set(local.media, blobUrl);
@@ -490,7 +549,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     renderMessages();
     try {
       const ct = await sealPayload(id, d.epoch, { t: '', r: String(postId) });
-      const r = await api('POST', `/api/groups/${id}/messages`, { text: ct, epoch: d.epoch, cid, kind: 'reel' });
+      const r = await postGroup(id, { text: ct, epoch: d.epoch, cid, kind: 'reel' }, cid);
       Object.assign(local, r.message, { dec: { r: String(postId) } });
     } catch (e) {
       local.failed = true;
@@ -1079,6 +1138,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
   function init() {
     if (G.ready) { loadList(); return; }
     G.ready = true;
+    gRestore();
     $g('newGroupBtn').addEventListener('click', openCreate);
     $g('grpCancel').addEventListener('click', () => $g('grpCreate').classList.add('hidden'));
     $g('grpCreateGo').addEventListener('click', doCreate);
