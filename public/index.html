@@ -573,6 +573,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 <link rel="stylesheet" href="/modes.css">
 <link rel="stylesheet" href="/responsive.css">
 <link rel="stylesheet" href="/sections.css">
+<link rel="stylesheet" href="/auth.css">
 </head>
 <body>
 <div id="splash" aria-label="وصلة">
@@ -641,15 +642,23 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
       <h2 id="authVisualTitle">الناس اللي بتحبهم.. أقرب</h2>
       <p>لمّ أصحابك في مكان واحد، وخلي كلامكم بينكم.</p>
     </div>
-    <small class="auth-credit">الصورة: Vitaly Gariev / Unsplash</small>
+    <small class="auth-credit">الصورة: فيتالي غارييف، من موقع أنسبلاش</small>
   </aside>
   <div class="auth-main">
-    <div class="auth-hero"><img class="emb-s" src="/intro/emblem.min.webp" decoding="async" alt="" width="300" height="152"><img class="brand-img" src="/intro/brand.min.webp" decoding="async" alt="وصلة" width="160" height="74"></div>
-    <p class="auth-hero-sub">خصوصيتك أولاً.. وكل ناسك في مكان واحد</p>
+    <header class="auth-stage">
+      <div class="auth-mark" aria-hidden="true"><svg viewBox="0 0 80 50"><circle class="r1" cx="28" cy="25" r="17"/><circle class="r2" cx="52" cy="25" r="17"/></svg></div>
+      <p class="auth-word">وصلة</p>
+      <p class="auth-head">الناس اللي بتحبهم.. أقرب</p>
+      <p class="auth-hero-sub">شات خاص مشفّر، وجروبات، ولحظات مع ناسك</p>
+    </header>
     <div class="auth-card glass">
       <div class="auth-card-brand">
         <div class="logo"><div class="logo-tile" aria-hidden="true"><svg viewBox="0 0 80 50"><circle cx="27" cy="25" r="18" fill="none" stroke="currentColor" stroke-width="6"/><circle cx="53" cy="25" r="18" fill="none" stroke="#c18a55" stroke-width="6"/></svg></div></div>
         <h1 class="brand">وصلة</h1>
+      </div>
+      <div class="auth-seg" role="tablist" aria-label="دخول أو حساب جديد">
+        <button id="segLogin" class="auth-seg-b" type="button" role="tab" aria-selected="true">دخول</button>
+        <button id="segSignup" class="auth-seg-b" type="button" role="tab" aria-selected="false">حساب جديد</button>
       </div>
       <h2 id="authTitle" class="auth-title">أهلاً بيك تاني</h2>
       <p class="sub" id="authSub">خصوصيتك أولاً.. وكل ناسك في مكان واحد</p>
@@ -731,7 +740,8 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 <!-- unlock on a new device or after the local key is gone -->
 <section id="unlock" class="screen hidden" aria-label="فتح الشات المشفر">
   <div class="auth-card glass">
-    <h1 id="unlockTitle" class="brand" style="font-size:1.3rem"></h1>
+    <div class="auth-mark sm" aria-hidden="true"><svg viewBox="0 0 80 50"><circle class="r1" cx="28" cy="25" r="17"/><circle class="r2" cx="52" cy="25" r="17"/></svg></div>
+    <h1 id="unlockTitle" class="brand"></h1>
     <p id="unlockHint" class="sub"></p>
     <form id="unlockForm">
       <div class="field">

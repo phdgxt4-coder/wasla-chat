@@ -409,6 +409,9 @@ function showOnly(id) {
 
 function setMode(mode) {
   S.mode = mode;
+  const authEl = $('#auth'); if (authEl) authEl.dataset.mode = mode;
+  const sl = $('#segLogin'), ss = $('#segSignup');
+  if (sl && ss) { sl.setAttribute('aria-selected', String(mode === 'login')); ss.setAttribute('aria-selected', String(mode === 'signup')); }
   $('#switchQ').textContent = mode === 'login' ? 'معندكش حساب؟' : 'عندك حساب؟';
   $('#switchBtn').textContent = mode === 'login' ? 'سجّل دلوقتي' : 'ادخل';
   $('#authTitle').textContent = mode === 'login' ? 'أهلاً بيك تاني' : 'اعمل حساب جديد';
@@ -4457,6 +4460,8 @@ function openWallpaperSheet() {
 // ---------- wire up ----------
 function wire() {
   $('#switchBtn').onclick = () => setMode(S.mode === 'login' ? 'signup' : 'login');
+  if ($('#segLogin')) $('#segLogin').onclick = () => { if (S.mode !== 'login') setMode('login'); };
+  if ($('#segSignup')) $('#segSignup').onclick = () => { if (S.mode !== 'signup') setMode('signup'); };
   $('#togglePass').onclick = () => {
     const showing = $('#aPass').type === 'password';
     $('#aPass').type = showing ? 'text' : 'password';
