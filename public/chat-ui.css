@@ -295,3 +295,7 @@ html[data-theme] body #grpMsgs .gi-start .avatar{background-color:#26262b!import
 
 /* مفتاح اللغة مخفي دلوقتي: التطبيق عربي بس، والترجمة الناقصة مش هتتاح. */
 #langSettings[hidden],#langSettings{display:none!important}
+
+/* رسالة ما اتبعتتش: حدود واضحة + المؤشر بيقول إنها قابلة للدوس عشان تتبعت تاني */
+.row.retryable .bubble{box-shadow:inset 0 0 0 1.5px rgba(255,107,107,.55);cursor:pointer}
+.row.retryable .bubble:active{box-shadow:inset 0 0 0 1.5px rgba(255,107,107,.9)}

@@ -348,7 +348,7 @@ const S = {
   me: null, meKeys: null, timers: new Map(), ctx: null, priv: null, contacts: [], contactInfo: new Map(),
   chat: null, msgs: new Map(), win: new Map(), loaded: new Set(), byId: new Map(), peerPub: new Map(), shared: new Map(),
   pinnedByPeer: new Map(), pinnedMsgByPeer: new Map(),
-  call: null, typingUntil: 0, typingFrom: null, typingActive: false, typingStopTimer: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], connection: 'offline', historyBusy: new Set(), readBusy: new Set(), readAgain: new Set(), noMore: new Set(), chatOpenedAt: 0,
+  call: null, ackTimers: new Map(), typingUntil: 0, typingFrom: null, typingActive: false, typingStopTimer: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], connection: 'offline', historyBusy: new Set(), readBusy: new Set(), readAgain: new Set(), noMore: new Set(), chatOpenedAt: 0,
   feed: [], feedMore: true, feedBusy: false, feedLoaded: false, feedScope: 'all', feedSeq: 0, chatFilter: 'all', openComments: new Set(), profileUser: null, tab: 'chat',
   storyGroups: [], storyTimer: null, storyUi: null, mode: 'login', resetStep: 1, recording: false, pendingDelete: false,
 };
@@ -680,6 +680,7 @@ function enterApp() {
     if (appDataStarted) return;
     appDataStarted = true;
     loadContacts();
+    restoreOutbox();
     if (window.WaslaGroups) window.WaslaGroups.init();
     loadStories();
     if (!S.feed.length) loadFeed(true);
@@ -952,6 +953,7 @@ function connect() {
       try { ws.send(S.queue[0]); S.queue.shift(); }
       catch (e) { break; }
     }
+    flushOutbox();
     clearInterval(S.wsTimer);
     S.wsTimer = setInterval(() => wsSend({ type: 'ping' }), 25000);
     // اللي اتبعت والسوكت مقفول مش بيوصل، وأي رسالة جات في نفس الوقت ضاعت: بنسحب الفرق لما الاتصال يرجع.
@@ -985,6 +987,105 @@ function wsSend(obj) {
   const data = JSON.stringify(obj);
   if (S.ws && S.ws.readyState === 1) S.ws.send(data);
   else if (obj.type === 'message') S.queue.push(data);
+}
+
+// ---------- صندوق الصادر ----------
+// كل رسالة بتتكتب هنا قبل ما تتبعت، فلو النت قطع أو الصفحة اتقفلت في نص الإرسال، الرسالة بتفضل محفوظة
+// وبترجع تتبعت لوحدها بنفس الـcid (السيرفر بيرفض التكرار بالـcid، فمستحيل تتبعت مرتين). من غير الحفظ ده
+// الرسالة كانت بتفضل "◷" للأبد وتضيع أول ما الصفحة تتعمل ريفريش.
+const OUTBOX_KEY = 'wasla.outbox.v1';
+const ACK_MS = 15000;            // من غير تأكيد من السيرفر خلال المدة دي = فشل ظاهر للمستخدم
+const OUTBOX_MAX_AGE = 3 * 864e5; // أقدم من ٣ أيام مش بنبعته لوحده، بنسيبه للمستخدم
+function outboxRead() {
+  try { const a = JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]'); return Array.isArray(a) ? a.filter(x => x && x.cid) : []; }
+  catch (e) { return []; }
+}
+function outboxWrite(list) {
+  try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(list.slice(-50))); } catch (e) { /* التخزين ممكن يكون مقفول */ }
+}
+function outboxPut(entry) { outboxWrite(outboxRead().filter(x => x.cid !== entry.cid).concat([entry])); }
+function outboxDrop(cid) { if (!cid) return; outboxWrite(outboxRead().filter(x => x.cid !== cid)); }
+function outboxUpdate(cid, patch) {
+  const l = outboxRead(), i = l.findIndex(x => x.cid === cid);
+  if (i < 0) return;
+  l[i] = Object.assign({}, l[i], patch);
+  outboxWrite(l);
+}
+function findMsgByCid(cid) {
+  if (!cid) return null;
+  for (const arr of S.msgs.values()) { const f = arr.find(x => x.cid === cid); if (f) return f; }
+  return null;
+}
+function armAck(m) {
+  if (!m || !m.cid) return;
+  clearAck(m.cid);
+  const t = setTimeout(() => {
+    S.ackTimers.delete(m.cid);
+    if (m.id) return;
+    m.failed = true; m.failReason = 'timeout'; m.wire = null;
+    outboxUpdate(m.cid, { state: 'failed' });
+    renderMessages(false);
+    toast('الرسالة ما وصلتش. دوس عليها تجرب تاني.');
+  }, ACK_MS);
+  S.ackTimers.set(m.cid, t);
+}
+function clearAck(cid) {
+  const t = S.ackTimers.get(cid);
+  if (t) clearTimeout(t);
+  S.ackTimers.delete(cid);
+}
+function outboxWire(e) {
+  return { type: 'message', to: e.to, text: e.ct, enc: e.enc ? 1 : 0, cid: e.cid, replyTo: e.replyTo || null };
+}
+// بتبعتها من جديد بنفس الـcid: لو السيرفر كان استلمها قبل كده بيرد نفس الـack، فمفيش تكرار.
+function flushOutbox() {
+  if (!S.ws || S.ws.readyState !== 1) return;
+  const list = outboxRead();
+  if (!list.length) return;
+  for (const e of list) {
+    if (Date.now() - (e.ts || 0) > OUTBOX_MAX_AGE) { outboxDrop(e.cid); continue; }
+    const m = findMsgByCid(e.cid);
+    try { wsSend(outboxWire(e)); } catch (err) { continue; }
+    outboxUpdate(e.cid, { tries: (e.tries || 0) + 1, state: 'pending' });
+    if (m && !m.id) { m.failed = false; m.failReason = null; armAck(m); }
+  }
+  renderMessages(false);
+}
+// بعد أي ريفريش: الرسايل اللي ما اتبعتتش بترجع في مكانها، وبتتبعت أول ما السوكت يوصل.
+async function restoreOutbox() {
+  const list = outboxRead();
+  if (!list.length) return;
+  let restored = 0;
+  for (const e of list) {
+    if (Date.now() - (e.ts || 0) > OUTBOX_MAX_AGE) { outboxDrop(e.cid); continue; }
+    if (findMsgByCid(e.cid)) continue;
+    const m = { key: 'c' + e.cid, cid: e.cid, from: S.me, to: e.to, text: e.ct, ts: e.ts || Date.now(), kind: 'text', enc: !!e.enc, dec: null, likes: 0, liked: false, mine: true, replyTo: e.replyTo || null };
+    try { m.dec = e.enc ? await openSealed(e.to, e.ct) : { t: e.ct }; }
+    catch (err) { m.dec = { t: 'رسالة ما اتبعتتش' }; }
+    if (e.state === 'failed') m.failed = true;
+    addMsg(e.to, m);
+    setLast(e.to, m);
+    if (!m.failed) armAck(m);
+    restored++;
+  }
+  if (restored) { renderContacts(); renderMessages(false); flushOutbox(); }
+}
+function retrySend(m) {
+  if (!m || !m.cid) return;
+  const e = outboxRead().find(x => x.cid === m.cid);
+  if (!e) { toast('الرسالة دي مش محفوظة عندنا، ابعتها تاني'); return; }
+  if (!S.ws || S.ws.readyState !== 1) {
+    outboxUpdate(m.cid, { state: 'pending' });
+    m.failed = false; m.failReason = null;
+    renderMessages(false);
+    toast('مفيش اتصال دلوقتي. هنبعت أول ما الشبكة ترجع.');
+    return;
+  }
+  m.failed = false; m.failReason = null;
+  outboxUpdate(m.cid, { state: 'pending' });
+  renderMessages(false);
+  try { wsSend(outboxWire(e)); } catch (err) { m.failed = true; renderMessages(false); return; }
+  armAck(m);
 }
 function setConn(state) {
   S.connection = state;
@@ -1101,6 +1202,8 @@ async function onIncoming(msg) {
 
 function onAck(d) {
   const list = S.msgs.get(S.chat) || [];
+  clearAck(d.cid);
+  outboxDrop(d.cid);
   let m = null;
   for (const arr of S.msgs.values()) { const f = arr.find(x => x.cid === d.cid); if (f) { m = f; break; } }
   if (!m) return;
@@ -1118,6 +1221,8 @@ function onAck(d) {
 }
 function onSendError(d) {
   if (!d.cid) return;
+  clearAck(d.cid);
+  outboxUpdate(d.cid, { state: 'failed' });
   for (const arr of S.msgs.values()) {
     const m = arr.find(x => x.cid === d.cid);
     if (m) { m.failed = true; m.wire = null; m.failReason = d.code; renderMessages(false); }
@@ -1625,6 +1730,12 @@ function buildMsg(m) {
     row.prepend(el('div', { class: 'day-sep' }, [el('span', { text: dayLabel(m.ts) })]));
   }
   if (m.id && !m.deleted) bubble.addEventListener('click', e => { if (!e.target.closest('button')) row.classList.toggle('show-acts'); });
+  // رسالة فشلت: دوسة واحدة على الرسالة بتبعتها تاني بنفس الـcid.
+  if (mine && m.failed && m.cid) {
+    row.classList.add('retryable');
+    row.title = 'الرسالة ما اتبعتتش — دوس عشان تبعت تاني';
+    row.addEventListener('click', e => { if (e.target.closest('button')) return; e.stopPropagation(); retrySend(m); });
+  }
   if (m.id) row.dataset.mid = String(m.id);
   return row;
 }
@@ -1700,11 +1811,17 @@ async function queueMessage(peer, text, replyTo = null) {
   setLast(peer, m);
   renderMessages(true);
   try {
-    if (!m.enc) { m.wire = { type: 'message', to: peer, text, cid, replyTo }; wsSend(m.wire); return; }
+    if (!m.enc) {
+      m.wire = { type: 'message', to: peer, text, cid, replyTo };
+      outboxPut({ cid, to: peer, ct: text, enc: 0, replyTo: replyTo || null, ts: m.ts, tries: 0, state: 'pending' });
+      wsSend(m.wire); armAck(m); return;
+    }
     m.text = await seal(peer, { t: text });
     m.wire = { type: 'message', to: peer, text: m.text, enc: 1, cid, replyTo };
-    wsSend(m.wire);
+    outboxPut({ cid, to: peer, ct: m.text, enc: 1, replyTo: replyTo || null, ts: m.ts, tries: 0, state: 'pending' });
+    wsSend(m.wire); armAck(m);
   } catch (e) {
+    outboxDrop(cid);
     m.failed = true;
     renderMessages(false);
     toast(e.nokey ? 'الشخص ده لسه مش جاهز للشات المشفر' : 'الرسالة ما اتبعتتش، جرب تاني');
