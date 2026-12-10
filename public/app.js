@@ -1141,6 +1141,12 @@ function sized(url, w) {
   if (url.indexOf('/uploads/') !== 0) return url;
   return url + (url.indexOf('?') >= 0 ? '&' : '?') + 'w=' + w;
 }
+// srcset: المتصفح يختار المقاس بنفسه على حسب عرض الشاشة وكثافة البكسل.
+function srcsetFor(url) {
+  if (!url || typeof url !== 'string') return null;
+  if (url.indexOf('/uploads/') !== 0) return null;
+  return sized(url, 400) + ' 400w, ' + sized(url, 800) + ' 800w';
+}
 const PREVIEW_LABEL = { photo: 'صورة', photos: 'صور', voice: 'رسالة صوتية', reel: 'فيديو' };
 // رسالة صورة بتيجي من السيرفر نصها معرّف ملف طويل (hex). ده مش كلام يظهر في القايمة.
 function isBareId(s) { return /^[0-9a-f]{16,}$/i.test(String(s || '').replace(/^\.\.\./, '').trim()); }
@@ -1991,7 +1997,7 @@ function buildPost(p) {
   if (p.photo) {
     // المقاس من السيرفر بيرسم مساحة الصورة قبل ما تنزل، فالصفحة مابتنطشش وهي بتحمّل.
     const dims = p.photoW && p.photoH ? { width: String(p.photoW), height: String(p.photoH) } : {};
-    card.append(el('img', Object.assign({ class: 'post-img', src: sized(p.photo, 800), alt: 'صورة من ' + name, loading: 'lazy', decoding: 'async' }, dims)));
+    card.append(el('img', Object.assign({ class: 'post-img', src: sized(p.photo, 800), srcset: srcsetFor(p.photo) || undefined, sizes: '(max-width: 520px) 100vw, 520px', alt: 'صورة من ' + name, loading: 'lazy', decoding: 'async' }, dims)));
   }
   if (p.photos && p.photos.length) {
     // ألبوم صور: شبكة عمودين، وكل صورة lazy فالصفحة مش بتزحم بتحميل 150 صورة مرة واحدة.

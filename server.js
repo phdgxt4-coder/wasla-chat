@@ -1349,7 +1349,7 @@ app.get('/api/music/:id', requireUser, (req, res) => {
   const row = id ? db.get('SELECT * FROM music_tracks WHERE id = ? AND active = 1', id) : null;
   const file = row && musicPath(row.file);
   if (!file || !fs.existsSync(file)) return res.status(404).json({ error: 'not_found' });
-  res.set({ 'Content-Type': row.mime || 'audio/mpeg', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+  res.set({ 'Content-Type': row.mime || 'audio/mpeg', 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' });
   res.sendFile(file);
 });
 
@@ -1366,7 +1366,8 @@ app.get('/api/poster/:id', requireUser, (req, res) => {
   const row = id ? db.get('SELECT video_url FROM posts WHERE id = ?', id) : null;
   const url = row ? cloudinaryHost.posterUrlFor(row.video_url) : null;
   if (!url) return res.status(404).json({ error: 'no_poster' });
-  res.set('Cache-Control', 'private, max-age=3600');
+  // البوستر مابيتغيّرش بعد النشر، فالمتصفح مش محتاج يسأل تاني.
+  res.set('Cache-Control', 'private, max-age=31536000, immutable');
   res.redirect(302, url);
 });
 

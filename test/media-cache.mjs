@@ -6,7 +6,7 @@ process.env.NO_PROXY = '127.0.0.1,localhost';
 process.env.no_proxy = '127.0.0.1,localhost';
 
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync, existsSync, statSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync, existsSync, statSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -114,6 +114,16 @@ try {
   ok(/max-age=31536000/.test(gotVariant.headers.get('cache-control') || ''), 'the variant is cached for a year too');
   const gotWide = await fetch(BASE + '/uploads/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg?w=1600', { headers: { Cookie: me.cookie } });
   ok(gotWide.status === 200 && Number(gotWide.headers.get('content-length')) === bigBytes, 'an unknown width falls back to the original');
+
+
+  // ---------- srcset في الواجهة + كاش البوستر والموسيقى ----------
+  const appJs = readFileSync(join(ROOT, 'public/app.js'), 'utf8');
+  ok(/function srcsetFor\(/.test(appJs), 'the app has a srcset helper');
+  ok(/srcset: srcsetFor\(p\.photo\)/.test(appJs), 'post photos carry a srcset');
+  ok(/sizes: '\(max-width: 520px\) 100vw, 520px'/.test(appJs), 'post photos carry a sizes attribute');
+  const srvSrc = readFileSync(join(ROOT, 'server.js'), 'utf8');
+  ok(/posterUrlFor\(row\.video_url\)[\s\S]{0,200}max-age=31536000, immutable/.test(srvSrc), 'the video poster is cached for a year');
+  ok(/'Content-Type': row\.mime \|\| 'audio\/mpeg', 'Cache-Control': 'private, max-age=31536000, immutable'/.test(srvSrc), 'music files are cached for a year');
 
   const anon = await fetch(BASE + '/uploads/' + name);
   ok(anon.status === 404 || anon.status === 401, 'a request with no session is still refused (' + anon.status + ')');
