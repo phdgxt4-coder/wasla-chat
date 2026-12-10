@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "apiBase": "https://wasla-chat-production.up.railway.app",
+  "apkUrl": "https://wasla-chat-production.up.railway.app/app/wasla.apk",
+  "minVersionCode": 8,
+  "issuedAt": "2026-12-10T14:55:00Z"
+}

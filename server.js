@@ -16,6 +16,7 @@ const fc12 = require('./src/fc12-rooms.js');
 const { openDatabase } = require('./src/db');
 const { hashPassword, verifyPassword, newToken, tokenHash, makeLimiter } = require('./src/auth');
 const videoFormat = require('./src/video-format');
+const configSigning = require('./src/config-signing');
 const { cleanUsername, validUsername, validPassword, cleanName, cleanText, cleanBody, cleanCode, cleanEmail, cleanCipher, cleanCipherAlbum, cleanKeyJson } = require('./src/validate');
 const uploads = require('./src/uploads');
 const mail = require('./src/mail');
@@ -608,6 +609,41 @@ function procState() {
   const cpuSec = Math.round((cpu.user + cpu.system) / 1e6);
   return { rssMB: Math.round(m.rss / 1048576), heapMB: Math.round(m.heapUsed / 1048576), heapTotalMB: Math.round(m.heapTotal / 1048576), externalMB: Math.round(m.external / 1048576), peakRssMB: Math.round(peakRss / 1048576), uptimeSec: up, cpuSec, cpuPct: Math.round((cpuSec / up) * 1000) / 10 };
 }
+// ---------- إعدادات التطبيق الموقّعة (remote config) ----------
+// التطبيق بيقرا عنوان السيرفر من ملف JSON موقّع، فلو الخدمة اتنقلت لعنوان تاني مش محتاجين APK جديد.
+// المفتاح الخاص بيفضل على الفوليوم، والمفتاح العام بس هو اللي بيتحط في الـAPK وقت البناء.
+let configKeys = null;
+function getConfigKeys() {
+  if (!configKeys) configKeys = configSigning.loadOrCreate(DATA_DIR);
+  return configKeys;
+}
+function configPayload() {
+  const proto = 'https';
+  const host = String(process.env.PUBLIC_HOST || process.env.RAILWAY_PUBLIC_DOMAIN || 'wasla-chat-production.up.railway.app').trim();
+  const base = proto + '://' + host;
+  let minVersionCode = null;
+  try { minVersionCode = Number(JSON.parse(fs.readFileSync(path.join(PUBLIC_DIR, 'app', 'version.json'), 'utf8')).versionCode) || null; } catch (e) { minVersionCode = null; }
+  return { v: 1, apiBase: base, apkUrl: base + '/app/wasla.apk', minVersionCode, issuedAt: new Date().toISOString().slice(0, 10) };
+}
+app.get('/api/config', (req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  try {
+    const keys = getConfigKeys();
+    const payload = configPayload();
+    res.json({ alg: 'Ed25519', keyId: keys.keyId, payload, sig: configSigning.sign(payload, keys) });
+  } catch (e) {
+    res.status(500).json({ error: 'config_unavailable' });
+  }
+});
+app.get('/api/config/pubkey', (req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  try {
+    const keys = getConfigKeys();
+    res.json({ alg: 'Ed25519', keyId: keys.keyId, publicKey: keys.publicKey });
+  } catch (e) {
+    res.status(500).json({ error: 'config_unavailable' });
+  }
+});
 app.get('/healthz', async (req, res) => {
   // Public answer: only that the server is up. Diagnostics (paths, counts, mail and upload details) are for the owner only.
   // The build id is public on purpose: the repo is public anyway, and it lets anyone confirm which
@@ -3932,6 +3968,8 @@ function start() {
     } catch (e) { log('db file stat failed:', e.message); }
     try { log(`data on disk: users=${db.get('SELECT COUNT(*) AS n FROM users').n} stories=${db.get('SELECT COUNT(*) AS n FROM stories').n} posts=${db.get('SELECT COUNT(*) AS n FROM posts').n} dir=${DATA_DIR}`); } catch (_) {}
     log(`وصلة شغالة على http://${shownHost}:${PORT} (db: ${db.engine}, bot: ${BOT_ENABLED ? 'on' : 'off'})`);
+    try { const k = getConfigKeys(); log(`config signing key: keyId=${k.keyId} publicKey=${k.publicKey}`); }
+    catch (e) { log('config signing key failed: ' + (e && e.message)); }
     // نسخ الصور المصغّرة للصور القديمة: في الخلفية بعد ما السيرفر يفتح، ومابتوقفش الإقلاع.
     if (imageVariants.enabled()) {
       imageVariants.backfill(UPLOAD_ABS, log).then(r => { if (r && r.made) log('variants backfill: ' + r.made + ' من ' + r.images); })
