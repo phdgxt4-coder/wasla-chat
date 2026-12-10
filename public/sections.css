@@ -1,0 +1,251 @@
+/* وصلة — هوية كل قسم (الطبقة ب).
+   الطبقة أ (الهوية المشتركة) في tokens.css + modes.css: الثيم، الخط، الزوايا، حجم اللمس.
+   هنا كل قسم بياخد لون مميز (--hue) بيتخلط بلون ثيم المستخدم، وتكوين وتسلسل خاص بيه:
+   - الشات: هادي، قايمة مريحة، وصول سريع لمحادثة جديدة.
+   - الاستكشاف: اكتشاف، صفوف بتتمرر بالعرض، عنوان بيقولك إنت فين.
+   - البروفايل: هوية شخصية، غلاف بلون دافي، أزرار مرتبة حسب الأهمية.
+   - الألعاب: مرح، كروت كبيرة فيها وصف وزرار «العب».
+   - الإعدادات: مركز تحكم، مجموعات واضحة.
+   - الجروبات والريلز والنشر: لون خاص لكل واحد.
+   الملف ده بيتحمّل آخر واحد، وكل القواعد متقيدة بالقسم بتاعها. */
+
+:root {
+  --hue-chat: #2bb3a3;
+  --hue-explore: #8b7cf6;
+  --hue-reels: #ff4d6d;
+  --hue-me: #f08a5d;
+  --hue-games: #f2b233;
+  --hue-settings: #6f9fd0;
+  --hue-groups: #3fbf7f;
+  --hue-publish: #e07bd6;
+}
+/* في الثيمات الفاتحة الألوان أغمق عشان التباين على الخلفية الفاتحة */
+html:is([data-theme="light"], [data-theme="emerald"], [data-theme="rose"]) {
+  --hue-chat: #0c7a6e;
+  --hue-explore: #5a49d1;
+  --hue-reels: #c81d45;
+  --hue-me: #b8501f;
+  --hue-games: #8f5d00;
+  --hue-settings: #2f5f8f;
+  --hue-groups: #1b7346;
+  --hue-publish: #9a2f90;
+}
+
+#paneChat { --hue: var(--hue-chat); }
+#paneExplore { --hue: var(--hue-explore); }
+#paneMe, #profScreen { --hue: var(--hue-me); }
+#paneGames { --hue: var(--hue-games); }
+#paneSettings { --hue: var(--hue-settings); }
+#grpView, .side[data-view="groups"] { --hue: var(--hue-groups); }
+#reels { --hue: var(--hue-reels); }
+#publish { --hue: var(--hue-publish); }
+
+#paneChat, #paneExplore, #paneMe, #profScreen, #paneGames, #paneSettings, #grpView, #reels, #publish {
+  /* لون القسم بيتخلط بلون الثيم: القسم ليه شخصيته، والثيم اللي المستخدم اختاره لسه باين */
+  --sec: color-mix(in oklab, var(--hue) 72%, var(--accent, var(--hue)));
+  --sec-soft: color-mix(in oklab, var(--sec) 14%, transparent);
+  --sec-line: color-mix(in oklab, var(--sec) 38%, transparent);
+}
+
+/* ---------- عنوان القسم: علامة صغيرة بلون القسم + سطر بيقول القسم ده بتاع إيه ---------- */
+html[data-theme] body .pane .ex-title {
+  display: flex; align-items: center; gap: 10px;
+}
+html[data-theme] body .pane .ex-title::before {
+  content: ""; inline-size: 6px; block-size: 1.05em; border-radius: 6px;
+  background: var(--sec); flex: none;
+}
+html[data-theme] body .pane .sec-sub {
+  margin: -8px 6px 14px; color: var(--muted); font-size: var(--fs-sm, 13.5px); line-height: 1.6;
+}
+
+/* ---------- شريط التنقل: كل تاب لونه لون قسمه لما يتفتح ---------- */
+.tabbar [data-tab="explore"] { --hue: var(--hue-explore); }
+.tabbar [data-tab="reels"] { --hue: var(--hue-reels); }
+.tabbar [data-tab="chat"] { --hue: var(--hue-chat); }
+.tabbar [data-tab="me"] { --hue: var(--hue-me); }
+html[data-theme] body #app .tabbar button[data-tab].on {
+  color: color-mix(in oklab, var(--hue) 80%, var(--ink));
+  background: color-mix(in oklab, var(--hue) 15%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue) 34%, transparent);
+}
+html[data-theme] body #app .tabbar button[data-tab].on svg { stroke: currentColor; }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-theme] body .tabbar [data-tab] { transition: background-color .2s ease, color .2s ease, box-shadow .2s ease; }
+}
+
+/* ===================== الشات: هادي ومريح ===================== */
+html[data-theme] body #paneChat .seg.side-tabs button.on,
+html[data-theme] body #paneChat .seg.chat-filters button.on {
+  background: var(--sec-soft); color: color-mix(in oklab, var(--sec) 75%, var(--ink));
+  box-shadow: inset 0 0 0 1px var(--sec-line);
+}
+/* محادثة جديدة: زرار واضح فوق القايمة بدل ما المستخدم يدوّر */
+#paneChat .chat-start {
+  display: flex; align-items: center; gap: 10px; inline-size: calc(100% - 24px);
+  margin: 2px 12px 10px; min-block-size: 48px; padding: 0 14px; border-radius: var(--r-md, 14px);
+  border: 1px dashed var(--sec-line); background: var(--sec-soft); color: var(--ink);
+  font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; text-align: start;
+}
+#paneChat .chat-start svg { inline-size: 20px; block-size: 20px; fill: none; stroke: var(--sec); stroke-width: 2; stroke-linecap: round; flex: none; }
+#paneChat .chat-start small { margin-inline-start: auto; color: var(--muted); font-weight: 500; font-size: 13px; }
+#paneChat .chat-start:focus-visible { outline: 2px solid var(--sec); outline-offset: 2px; }
+#paneChat .side[data-view="groups"] .chat-start { display: none; }
+/* حالة فاضية: كارت فيه أيقونة وجملة وزرار، مش سطر رمادي */
+html[data-theme] body #paneChat .empty-list:not(.hidden) {
+  display: grid; justify-items: center; gap: 10px; text-align: center;
+  margin: 18px 12px; padding: 26px 18px; border-radius: var(--r-lg, 20px);
+  border: 1px solid var(--line); background: color-mix(in oklab, var(--card) 70%, transparent);
+  color: var(--muted); font-size: 14.5px; line-height: 1.7;
+}
+html[data-theme] body #paneChat .empty-list:not(.hidden)::before {
+  content: ""; inline-size: 40px; block-size: 40px;
+  background: var(--sec);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z'/%3E%3Cpath d='M8.5 11h7M8.5 14h4'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z'/%3E%3Cpath d='M8.5 11h7M8.5 14h4'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+#paneChat .empty-cta {
+  min-block-size: 44px; padding: 0 18px; border-radius: var(--r-pill, 999px); border: 0;
+  background: var(--sec); color: #fff; font: inherit; font-weight: 700; cursor: pointer;
+}
+html:is([data-theme="dark"], [data-theme="gold"], [data-theme="ocean"]) #paneChat .empty-cta { color: #06110f; }
+#paneChat .empty-cta:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* ===================== الاستكشاف: اكتشاف ===================== */
+html[data-theme] body #paneExplore .ex-search input {
+  min-block-size: 52px; border-radius: var(--r-pill, 999px);
+  border: 1px solid var(--sec-line); background: color-mix(in oklab, var(--field, var(--card)) 95%, var(--sec) 5%);
+  padding-inline: 20px; font-size: 16px;
+}
+html[data-theme] body #paneExplore .ex-search input:focus { outline: 2px solid var(--sec); outline-offset: 1px; }
+/* الفلاتر صف واحد بيتمرر بالعرض بدل ما يلف على سطرين */
+html[data-theme] body #paneExplore .seg.ex-filters {
+  display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+  gap: 8px; padding: 2px 6px 6px; background: none; border: 0; box-shadow: none;
+  scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch;
+}
+html[data-theme] body #paneExplore .seg.ex-filters::-webkit-scrollbar { display: none; }
+html[data-theme] body #paneExplore .seg.ex-filters button {
+  flex: none; min-block-size: 40px; padding: 0 16px; border-radius: var(--r-pill, 999px);
+  border: 1px solid var(--line); background: transparent; scroll-snap-align: start; white-space: nowrap;
+}
+html[data-theme] body #paneExplore .seg.ex-filters button.on,
+html[data-theme] body #paneExplore .seg.feed-tabs button.on,
+html[data-theme] body #paneExplore .seg.ex-tabs button.on {
+  background: var(--sec-soft); border-color: var(--sec-line);
+  color: color-mix(in oklab, var(--sec) 78%, var(--ink)); box-shadow: inset 0 0 0 1px var(--sec-line);
+}
+html[data-theme] body #paneExplore .ex-sec-head b { display: inline-flex; align-items: center; gap: 8px; }
+html[data-theme] body #paneExplore .ex-sec-head b::before {
+  content: ""; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--sec);
+}
+html[data-theme] body #paneExplore .ex-row { scroll-snap-type: x proximity; }
+html[data-theme] body #paneExplore .ex-row > * { scroll-snap-align: start; }
+@media (min-width: 900px) {
+  /* على الشاشات الكبيرة: المنشورات عمودين بدل عمود واحد ممطوط */
+  html[data-theme] body #paneExplore #feed.feed { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  html[data-theme] body #paneExplore #feed.feed > * { margin: 0; }
+}
+
+/* ===================== البروفايل: هوية شخصية ===================== */
+/* من غير صورة غلاف: لون دافي من لون القسم، مش شريط غامق في الثيم الفاتح */
+html[data-theme] body #paneMe .cover:not(.has),
+html[data-theme] body #profScreen .cover:not(.has) {
+  background-color: transparent;
+  background-image:
+    radial-gradient(120% 140% at 85% 0%, color-mix(in oklab, var(--sec) 55%, transparent), transparent 60%),
+    radial-gradient(90% 120% at 10% 100%, color-mix(in oklab, var(--hue-explore) 30%, transparent), transparent 65%),
+    linear-gradient(180deg, color-mix(in oklab, var(--sec) 22%, var(--bg)), var(--bg));
+}
+html[data-theme] body #paneMe .prof-av,
+html[data-theme] body #profScreen .prof-av { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--sec-line); }
+html[data-theme] body #paneMe .prof-stats .stat b,
+html[data-theme] body #profScreen .prof-stats .stat b { color: color-mix(in oklab, var(--sec) 55%, var(--ink)); }
+/* أزرار البروفايل: شبكة مرتبة بدل كروت مبعترة */
+html[data-theme] body :is(#paneMe, #profHost) .prof .prof-actions:not(.hidden) {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 14px 12px;
+}
+html[data-theme] body :is(#paneMe, #profHost) .prof .prof-actions > label,
+html[data-theme] body :is(#paneMe, #profHost) .prof .prof-actions > button {
+  display: flex; align-items: center; justify-content: center; gap: 6px; min-block-size: 46px; margin: 0;
+  padding: 0 12px; border-radius: var(--r-md, 14px); border: 1px solid var(--line);
+  background: color-mix(in oklab, var(--card) 85%, transparent); color: var(--ink);
+  font-weight: 700; font-size: 14.5px; text-align: center; box-shadow: none; cursor: pointer;
+}
+html[data-theme] body :is(#paneMe, #profHost) .prof .prof-actions > label:focus-within,
+html[data-theme] body :is(#paneMe, #profHost) .prof .prof-actions > button:focus-visible { outline: 2px solid var(--sec); outline-offset: 2px; }
+/* الإجراء الأهم بلون القسم: الإعدادات في بروفايلي، والمتابعة في بروفايل حد تاني */
+html[data-theme] body :is(#paneMe, #profHost) .prof #openSettings,
+html[data-theme] body :is(#paneMe, #profHost) .prof #profFollow {
+  background: var(--sec); border-color: transparent; color: #fff;
+}
+html:is([data-theme="dark"], [data-theme="gold"], [data-theme="ocean"]) body :is(#paneMe, #profHost) .prof #openSettings,
+html:is([data-theme="dark"], [data-theme="gold"], [data-theme="ocean"]) body :is(#paneMe, #profHost) .prof #profFollow { color: #1a0d05; }
+/* بروفايل حد تاني: تابع + رسالة فوق، والباقي (ضيفه، احظره، بلّغ) صف أصغر تحت */
+html[data-theme] body :is(#paneMe, #profHost) .prof #profOther:not(.hidden) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+html[data-theme] body :is(#paneMe, #profHost) .prof #profOther > #profFollow,
+html[data-theme] body :is(#paneMe, #profHost) .prof #profOther > #profChat { grid-column: span 3; }
+html[data-theme] body :is(#paneMe, #profHost) .prof #profOther > #profAdd,
+html[data-theme] body :is(#paneMe, #profHost) .prof #profOther > #profBlock,
+html[data-theme] body :is(#paneMe, #profHost) .prof #profOther > #profReport {
+  grid-column: span 2; min-block-size: 44px; font-size: 13.5px; font-weight: 600; background: transparent;
+}
+html[data-theme] body :is(#paneMe, #profHost) .prof #profOther > #profBlock,
+html[data-theme] body :is(#paneMe, #profHost) .prof #profOther > #profReport { color: var(--danger); border-color: color-mix(in oklab, var(--danger) 35%, transparent); }
+html[data-theme] body :is(#paneMe, #profHost) .prof #profOther > #profFollow.hidden ~ #profChat,
+html[data-theme] body :is(#paneMe, #profHost) .prof #profOther > .hidden { display: none; }
+@media (min-width: 900px) {
+  html[data-theme] body #paneMe .prof { max-inline-size: 880px; margin-inline: auto; }
+  html[data-theme] body :is(#paneMe, #profHost) .prof .prof-actions:not(.hidden) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* ===================== الألعاب: مرح ===================== */
+html[data-theme] body #paneGames .games-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 14px; padding: 0 6px;
+}
+html[data-theme] body #paneGames .game-card {
+  position: relative; display: grid; grid-template-columns: 64px 1fr; grid-template-rows: auto auto auto;
+  column-gap: 14px; row-gap: 4px; align-items: center; text-align: start;
+  min-block-size: 112px; padding: 16px; border-radius: var(--r-xl, 26px); overflow: hidden;
+  border: 1px solid color-mix(in oklab, var(--sec) 30%, var(--line));
+  background:
+    radial-gradient(120% 120% at 100% 0%, color-mix(in oklab, var(--sec) 24%, transparent), transparent 60%),
+    color-mix(in oklab, var(--card) 92%, transparent);
+  color: var(--ink); text-decoration: none; font: inherit; cursor: pointer;
+}
+html[data-theme] body #paneGames .game-card .game-ico {
+  grid-row: 1 / span 3; inline-size: 64px; block-size: 64px; border-radius: 20px;
+  display: grid; place-items: center; background: var(--sec-soft); box-shadow: inset 0 0 0 1px var(--sec-line);
+}
+html[data-theme] body #paneGames .game-card .game-ico svg { inline-size: 34px; block-size: 34px; }
+html[data-theme] body #paneGames .game-card b { font-size: 18px; font-weight: 800; }
+html[data-theme] body #paneGames .game-card .game-desc { color: var(--muted); font-size: 13.5px; line-height: 1.6; }
+html[data-theme] body #paneGames .game-card .game-play {
+  justify-self: start; margin-top: 4px; padding: 4px 14px; border-radius: var(--r-pill, 999px);
+  background: var(--sec); color: #1a1100; font-size: 13px; font-weight: 800;
+}
+html:is([data-theme="light"], [data-theme="emerald"], [data-theme="rose"]) body #paneGames .game-card .game-play { color: #fff; }
+html[data-theme] body #paneGames .game-card:focus-visible { outline: 2px solid var(--sec); outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-theme] body #paneGames .game-card { transition: transform .18s ease, box-shadow .18s ease; }
+  html[data-theme] body #paneGames .game-card:hover { transform: translateY(-2px); box-shadow: 0 10px 28px -14px var(--sec); }
+  html[data-theme] body #paneGames .game-card:active { transform: scale(.985); }
+}
+
+/* ===================== الإعدادات: مركز تحكم ===================== */
+html[data-theme] body #paneSettings .set-ico,
+html[data-theme] body #paneSettings [class*="set-row"] svg { color: var(--sec); stroke: var(--sec); }
+html[data-theme] body #paneSettings .ex-title::before { background: var(--sec); }
+
+/* ===================== الجروبات: مجتمع ===================== */
+html[data-theme] body .side[data-view="groups"] .grp-head b { display: inline-flex; align-items: center; gap: 8px; }
+html[data-theme] body .side[data-view="groups"] .grp-head b::before {
+  content: ""; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--sec);
+}
+html[data-theme] body .side[data-view="groups"] #newGroupBtn { background: var(--sec); color: #fff; border-color: transparent; }
+html:is([data-theme="dark"], [data-theme="gold"], [data-theme="ocean"]) body .side[data-view="groups"] #newGroupBtn { color: #04140b; }
+
+/* الحركة: كل الانتقالات أقصر من ربع ثانية، وبتتشال مع تقليل الحركة */
+@media (prefers-reduced-motion: reduce) {
+  #paneChat *, #paneExplore *, #paneMe *, #paneGames *, #paneSettings * { transition: none !important; animation: none !important; }
+}

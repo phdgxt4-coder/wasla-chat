@@ -572,6 +572,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 <link rel="stylesheet" href="/intro.css">
 <link rel="stylesheet" href="/modes.css">
 <link rel="stylesheet" href="/responsive.css">
+<link rel="stylesheet" href="/sections.css">
 </head>
 <body>
 <div id="splash" aria-label="وصلة">
@@ -766,6 +767,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
         <button type="button" role="tab" data-filter="unread" aria-selected="false">مش مقروءة</button>
         <button type="button" role="tab" data-filter="voice" aria-selected="false">صوتية</button>
       </div>
+      <button id="chatStart" class="chat-start" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>محادثة جديدة</span><small>ابحث باسم المستخدم</small></button>
       <div id="groupHead" class="grp-head">
         <b>جروباتك</b>
         <button id="newGroupBtn" class="mini" type="button">جروب جديد</button>
@@ -842,6 +844,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
   <section id="paneExplore" class="pane" aria-label="استكشاف">
     <div class="ex-wrap">
       <h2 class="ex-title">استكشاف</h2>
+      <p class="sec-sub">ناس وجروبات ومنشورات لسه ماتعرفهاش</p>
       <div class="ex-search">
         <input id="exQ" type="search" placeholder="ابحث عن أشخاص، منشورات، جروبات" autocomplete="off" autocapitalize="none" maxlength="60" aria-label="ابحث في وصلة">
         <button id="exClear" class="mini ghost hidden" type="button">مسح</button>
@@ -889,6 +892,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
   <section id="paneGames" class="pane" aria-label="ألعاب">
     <div class="ex-wrap">
       <h2 class="ex-title" data-i18n="games.title">ألعاب</h2>
+      <p class="sec-sub" data-i18n="games.sub">العب لوحدك أو مع أصحابك، من غير تنزيل</p>
       <div id="gamesGrid" class="games-grid"></div>
       <div id="gamesEmpty" class="games-empty">
         <span class="games-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.9 9h10.2a4.3 4.3 0 0 1 4.2 5.2l-.5 2.3a2.5 2.5 0 0 1-4.3 1.1L15.2 16H8.8l-1.3 1.6a2.5 2.5 0 0 1-4.3-1.1l-.5-2.3A4.3 4.3 0 0 1 6.9 9Z"/><path d="M8.4 11.8v2.6M7.1 13.1h2.6"/><circle cx="15.8" cy="12.1" r=".9"/><circle cx="17.6" cy="13.9" r=".9"/></svg></span>

@@ -10,14 +10,14 @@
   const DICT = {
     ar: {
       'tab.explore': 'استكشاف', 'tab.reels': 'ريلز', 'tab.post': 'نشر', 'tab.chat': 'الشات', 'tab.me': 'أنا', 'games.title': 'ألعاب', 'vc.title': 'فيديو مباشر', 'games.empty': 'مفيش ألعاب لسه',
-      'games.emptyNote': 'قريب هنضيف ألعاب تلعبها مع أصحابك من هنا.',
+      'games.emptyNote': 'قريب هنضيف ألعاب تلعبها مع أصحابك من هنا.', 'games.sub': 'العب لوحدك أو مع أصحابك، من غير تنزيل', 'games.play': 'العب',
       'settings.title': 'الإعدادات', 'settings.appearance': 'المظهر',
       'settings.themeNote': 'اختار الألوان اللي تريح عينك. اختيارك بيتحفظ على الجهاز ده.',
       'settings.language': 'اللغة', 'settings.languageNote': 'اختار لغة التطبيق. اختيارك بيتحفظ على الجهاز ده.'
     },
     en: {
       'tab.explore': 'Explore', 'tab.reels': 'Reels', 'tab.post': 'Post', 'tab.chat': 'Chats', 'tab.me': 'Me', 'games.title': 'Games', 'vc.title': 'Video chat', 'games.empty': 'No games yet',
-      'games.emptyNote': 'We will add games you can play with your friends here soon.',
+      'games.emptyNote': 'We will add games you can play with your friends here soon.', 'games.sub': 'Play alone or with friends, nothing to install', 'games.play': 'Play',
       'settings.title': 'Settings', 'settings.appearance': 'Appearance',
       'settings.themeNote': 'Pick the colours that suit your eyes. Your choice is saved on this device.',
       'settings.language': 'Language', 'settings.languageNote': 'Pick the app language. Your choice is saved on this device.'

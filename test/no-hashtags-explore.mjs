@@ -22,7 +22,7 @@ assert.equal(existsSync(join(ROOT, 'public/tags.js')), false, 'public/tags.js mu
 assert.doesNotMatch(read('public/index.html'), /tags\.js/, 'index.html must not load tags.js');
 const sw = read('public/sw.js');
 assert.doesNotMatch(sw, /tags\.js/, 'the service worker shell must not list tags.js');
-assert.match(sw, /const V = 'wasla-v62';/, 'the service worker cache version is bumped to v62');
+assert.ok(Number((sw.match(/const V = 'wasla-v(\d+)';/) || [])[1]) >= 62, 'the service worker cache version is v62 or newer');
 
 // 2. Links: URLs still link, hashtags no longer become buttons.
 const links = read('public/links.js');

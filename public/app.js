@@ -3987,6 +3987,8 @@ function renderGames() {
     const ico = el('span', { class: 'game-ico', 'aria-hidden': 'true' });
     if (g.icon) ico.innerHTML = g.icon;
     const kids = [ico, el('b', { text: g.name })];
+    if (g.desc) kids.push(el('span', { class: 'game-desc', text: g.desc }));
+    kids.push(el('span', { class: 'game-play', 'aria-hidden': 'true', text: window.WaslaLang ? window.WaslaLang.t('games.play') : 'العب' }));
     if (g.href) return el('a', { class: 'game-card', href: g.href, target: '_blank', rel: 'noopener noreferrer', 'aria-label': g.name }, kids);
     return el('button', { class: 'game-card', type: 'button', 'aria-label': g.name, onclick: () => { if (typeof g.open === 'function') g.open(); } }, kids);
   });
@@ -4476,6 +4478,8 @@ function wire() {
   const savedBackBtn = $('#savedBack'); if (savedBackBtn) savedBackBtn.onclick = () => $('#savedScreen').classList.add('hidden');
   const ngBtn = $('#ngGo'); if (ngBtn) ngBtn.onclick = submitNameGate;
   $('#authForm').addEventListener('submit', submitAuth);
+  // «محادثة جديدة»: البحث عن الناس في الاستكشاف، فبنوديه هناك والكيبورد مفتوح على خانة البحث.
+  { const cs = $('#chatStart'); if (cs) cs.onclick = () => { showTab('explore'); requestAnimationFrame(() => { const q = $('#exQ'); if (q) { q.focus(); q.scrollIntoView({ block: 'center' }); } }); }; }
   $('#forgotBtn').onclick = () => { $('#resetBox').classList.remove('hidden'); $('#authForm').classList.add('hidden'); $('#forgot').classList.add('hidden'); $('#rUser').value = $('#aUser').value.trim(); };
   $('#rGo1').onclick = resetStart;
   $('#rGo2').onclick = resetConfirm;

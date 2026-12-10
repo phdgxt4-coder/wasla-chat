@@ -1,10 +1,10 @@
 // Wasla service worker: keeps the app installable and fast on weak networks.
-const V = 'wasla-v62';
+const V = 'wasla-v63';
 const MEDIA_CACHE = 'wasla-media-v2';
 const MAX_MEDIA_ENTRIES = 80;
 const SHELL = [
-  '/', '/index.html', '/tokens.css', '/responsive.css', '/redesign.css', '/modern.css', '/entry.css', '/theme.js', '/lang.js', '/media.js',
-  '/pwa.js', '/push.js', '/sw.js', '/manifest.webmanifest', '/features.js', '/chat-recovery.js', '/chat-rows.js', '/app.js', '/audio.js', '/explore.js', '/links.js', '/keywrap.js',
+  '/', '/index.html', '/tokens.css', '/responsive.css', '/sections.css', '/redesign.css', '/modern.css', '/entry.css', '/theme.js', '/lang.js', '/media.js',
+  '/pwa.js', '/push.js', '/sw.js', '/manifest.webmanifest', '/features.js', '/chat-recovery.js', '/chat-rows.js', '/jump-new.js', '/app.js', '/audio.js', '/explore.js', '/links.js', '/keywrap.js',
   '/reels.html', '/reels-page.js', '/perf.css', '/perf.js', '/icons/icon-192.png', '/icons/icon-512.png'
 ];
 

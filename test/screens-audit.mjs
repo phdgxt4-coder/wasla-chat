@@ -191,9 +191,10 @@ async function main() {
   const SCREENS = [
     { name: 'auth', signedOut: true, path: '/' },
     { name: 'notfound', signedOut: true, path: '/no-such-page-here' },
-    { name: 'chat', tab: 'chat' },
+    { name: 'chat', tab: 'chat', expect: "(() => { const b = document.querySelector('#chatStart'); if (!b) return false; const r = b.getBoundingClientRect(); return r.height >= 44 && getComputedStyle(b).display !== 'none'; })()" },
     { name: 'groups', tab: 'chat', js: "document.querySelector('[data-pane=\"groups\"], #segGroups, .seg button:nth-child(2)') && document.querySelector('[data-pane=\"groups\"], #segGroups, .seg button:nth-child(2)').click()" },
     { name: 'explore', tab: 'explore' },
+    { name: 'games', tab: 'games', expect: "document.querySelectorAll('#gamesGrid .game-card').length >= 3 && [...document.querySelectorAll('#gamesGrid .game-card')].every(c => c.querySelector('.game-desc') && c.querySelector('.game-desc').textContent.trim() && c.getBoundingClientRect().height >= 44)" },
     { name: 'me', tab: 'me' },
     { name: 'settings', tab: 'settings', expect: "document.querySelector('#acctName').textContent.trim().length > 0 && document.querySelector('#setAv').textContent.trim().length > 0" },
     { name: 'reels', tab: 'reels' },

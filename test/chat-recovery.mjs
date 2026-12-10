@@ -52,7 +52,7 @@ assert.equal((html.match(/id="attachBtn"/g) || []).length, 1, 'the chat composer
 assert.doesNotMatch(html, /id="photoBtn"/, 'the old duplicate photo button is absent');
 // ممكن يبقى فيه سكربتات تانية بينهم (زي بوابة التحديث)، المهم الترتيب: الاسترجاع قبل التطبيق
 assert.match(html, /<script src="\/chat-recovery\.js" defer><\/script>[\s\S]*?<script src="\/app\.js" defer><\/script>/, 'the recovery helper loads before the chat app');
-assert.match(sw, /wasla-v62/, 'the service worker cache version is bumped for the presence removal');
+assert.ok(Number((sw.match(/const V = 'wasla-v(\d+)';/) || [])[1]) >= 62, 'the service worker cache version is v62 or newer');
 assert.match(sw, /'\/chat-recovery\.js'/, 'the recovery helper is included in the offline shell');
 
 const touchRules = responsive.slice(responsive.indexOf('/* أهداف لمس موحّدة'));
