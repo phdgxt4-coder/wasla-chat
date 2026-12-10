@@ -24,7 +24,7 @@
     } catch (e) { /* ignore */ }
     return '/games/fc12/';
   })();
-  const A = { goal: null, ball: null, grass: null, snd: {} };
+  const A = { goal: null, ball: null, grass: null, player: null, playerOn: true, playerRot: 0, snd: {} };
   // ---------- رياضيات صغيرة ----------
   function mat4() { return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]); }
   function perspective(out, fovy, aspect, near, far) {
@@ -149,6 +149,17 @@
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(b.p.concat(b.n, b.c)), gl.STATIC_DRAW);
     return { buf, count: b.p.length / 3 };
   }
+  // شيدر اللاعب المجسّم: العضم بيحرّك الرؤوس (skin) والتكستشر بيتلوّن بلون الفريق.
+  const VS3 = 'attribute vec3 aP;attribute vec3 aN;attribute vec2 aUV;attribute vec4 aJ;attribute vec4 aW;uniform mat4 uM;uniform mat4 uVP;uniform mat4 uJ[24];varying vec3 vN;varying vec3 vW;varying vec2 vUV;void main(){mat4 sk=uJ[int(aJ.x)]*aW.x+uJ[int(aJ.y)]*aW.y+uJ[int(aJ.z)]*aW.z+uJ[int(aJ.w)]*aW.w;vec4 lp=sk*vec4(aP,1.0);vec3 ln=mat3(sk)*aN;vec4 w=uM*lp;vW=w.xyz;vN=normalize(mat3(uM)*ln);vUV=aUV;gl_Position=uVP*w;}';
+  const FS3 = 'precision mediump float;varying vec3 vN;varying vec3 vW;varying vec2 vUV;uniform sampler2D uTex;uniform vec3 uTint;uniform float uMix;uniform vec3 uEye;uniform vec3 uFog;uniform float uAlpha;void main(){vec4 tx=texture2D(uTex,vUV);vec3 n=normalize(vN);vec3 L=normalize(vec3(-0.42,0.86,0.35));float d=max(dot(n,L),0.0);float amb=0.5;vec3 base=mix(tx.rgb,tx.rgb*uTint*1.25,uMix);vec3 col=base*(amb+d*0.72);float f=clamp((length(uEye-vW)-46.0)/40.0,0.0,1.0);col=mix(col,uFog,f*0.85);gl_FragColor=vec4(col,uAlpha);}';
+  function program3(gl) {
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, VS3));
+    gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, FS3));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('link3: ' + gl.getProgramInfoLog(p));
+    return p;
+  }
   function program2(gl) {
     const p = gl.createProgram();
     gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, VS2));
@@ -205,9 +216,19 @@
   }
   function glbAccessor(g, i) {
     const a = g.js.accessors[i], bv = g.js.bufferViews[a.bufferView];
-    const comps = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[a.type];
+    const comps = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 }[a.type];
     const CT = { 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5121: Uint8Array }[a.componentType];
     const start = (bv.byteOffset || 0) + (a.byteOffset || 0);
+    const stride = bv.byteStride || 0;
+    const bpe = CT.BYTES_PER_ELEMENT;
+    if (stride && stride !== comps * bpe) {
+      // الـaccessor متشابك مع غيره في نفس الـbufferView: بنفكّه هنا
+      const out = new CT(a.count * comps);
+      const dv = new DataView(g.bin.buffer, g.bin.byteOffset + start);
+      const get = { 5126: 'getFloat32', 5125: 'getUint32', 5123: 'getUint16', 5121: 'getUint8' }[a.componentType];
+      for (let v = 0; v < a.count; v++) for (let c = 0; c < comps; c++) out[v * comps + c] = dv[get](v * stride + c * bpe, true);
+      return { arr: out, comps: comps, count: a.count };
+    }
     return { arr: new CT(g.bin.buffer, g.bin.byteOffset + start, a.count * comps), comps: comps, count: a.count };
   }
   function mul4(a, b) {
@@ -277,6 +298,107 @@
       (nd.children || []).forEach(c => walk(c, m));
     };
     roots.forEach(i => walk(i, id));
+    return out;
+  }
+  // ---------- اللاعب المجسّم: قراءة العضم والحركة من الـglb ----------
+  function glbSkin(g) {
+    const nodes = g.js.nodes || [];
+    let mi = -1;
+    for (let i = 0; i < nodes.length; i++) if (nodes[i].mesh != null && nodes[i].skin != null) { mi = i; break; }
+    if (mi < 0) return null;
+    const pr = g.js.meshes[nodes[mi].mesh].primitives[0];
+    const pos = glbAccessor(g, pr.attributes.POSITION);
+    const nrm = pr.attributes.NORMAL != null ? glbAccessor(g, pr.attributes.NORMAL) : null;
+    const uva = pr.attributes.TEXCOORD_0 != null ? glbAccessor(g, pr.attributes.TEXCOORD_0) : null;
+    const jn = pr.attributes.JOINTS_0 != null ? glbAccessor(g, pr.attributes.JOINTS_0) : null;
+    const wt = pr.attributes.WEIGHTS_0 != null ? glbAccessor(g, pr.attributes.WEIGHTS_0) : null;
+    if (!jn || !wt) return null;
+    const cnt = pos.count;
+    const P = new Float32Array(cnt * 3), N = new Float32Array(cnt * 3), UV = new Float32Array(cnt * 2);
+    const J = new Float32Array(cnt * 4), W = new Float32Array(cnt * 4);
+    for (let i = 0; i < cnt; i++) {
+      P[i * 3] = pos.arr[i * 3]; P[i * 3 + 1] = pos.arr[i * 3 + 1]; P[i * 3 + 2] = pos.arr[i * 3 + 2];
+      if (nrm) { N[i * 3] = nrm.arr[i * 3]; N[i * 3 + 1] = nrm.arr[i * 3 + 1]; N[i * 3 + 2] = nrm.arr[i * 3 + 2]; }
+      else { N[i * 3 + 1] = 1; }
+      if (uva) { UV[i * 2] = uva.arr[i * 2]; UV[i * 2 + 1] = uva.arr[i * 2 + 1]; }
+      let wsum = 0;
+      for (let k = 0; k < 4; k++) {
+        J[i * 4 + k] = jn.arr[i * 4 + k] || 0;
+        W[i * 4 + k] = wt.arr[i * 4 + k] || 0; wsum += W[i * 4 + k];
+      }
+      if (wsum <= 0) { W[i * 4] = 1; } else if (Math.abs(wsum - 1) > 0.01) { for (let k = 0; k < 4; k++) W[i * 4 + k] /= wsum; }
+    }
+    let IDX;
+    if (pr.indices != null) { const ix = glbAccessor(g, pr.indices); IDX = new Uint16Array(ix.count); for (let i = 0; i < ix.count; i++) IDX[i] = ix.arr[i]; }
+    else { IDX = new Uint16Array(cnt); for (let i = 0; i < cnt; i++) IDX[i] = i; }
+    const skin = g.js.skins[nodes[mi].skin];
+    const joints = skin.joints.slice();
+    let ibm = null;
+    if (skin.inverseBindMatrices != null) { const a = glbAccessor(g, skin.inverseBindMatrices); ibm = new Float32Array(a.arr); }
+    if (!ibm) { ibm = new Float32Array(joints.length * 16); for (let i = 0; i < joints.length; i++) { ibm[i * 16] = 1; ibm[i * 16 + 5] = 1; ibm[i * 16 + 10] = 1; ibm[i * 16 + 15] = 1; } }
+    // الحركة: قنوات لكل عظمة (translation/rotation/scale) بمفاتيحها
+    const tracks = {};
+    let dur = 0;
+    const anim = (g.js.animations && g.js.animations[0]) || null;
+    if (anim) {
+      for (const c of anim.channels) {
+        const sm = anim.samplers[c.sampler];
+        const ti = glbAccessor(g, sm.input), vo = glbAccessor(g, sm.output);
+        const t = ti.arr, v = vo.arr, cps = vo.comps;
+        dur = Math.max(dur, t[t.length - 1]);
+        (tracks[c.target.node] || (tracks[c.target.node] = {}))[c.target.path] = { t: t, v: v, c: cps };
+      }
+    }
+    return { P, N, UV, J, W, IDX, joints, ibm, tracks, nodes, dur: dur > 0 ? dur : 1, count: cnt, tris: IDX.length / 3 };
+  }
+  // ترتيب العقد: الأب قبل الابن
+  function glbOrder(g) {
+    const nodes = g.js.nodes || [];
+    const parent = new Array(nodes.length).fill(-1);
+    nodes.forEach((nd, i) => (nd.children || []).forEach(c => { parent[c] = i; }));
+    const order = [], seen = new Array(nodes.length).fill(false);
+    const walk = i => { if (seen[i]) return; if (parent[i] >= 0) walk(parent[i]); seen[i] = true; order.push(i); };
+    nodes.forEach((_, i) => walk(i));
+    return { parent, order };
+  }
+  function sampleTrack(tr, t) {
+    const T = tr.t, V = tr.v, c = tr.c, n = T.length;
+    if (n === 1) return [V[0], V[1], V[2], V[3]].slice(0, c);
+    let i = 0;
+    while (i < n - 2 && T[i + 1] < t) i++;
+    const t0 = T[i], t1 = T[i + 1], u = t1 > t0 ? Math.max(0, Math.min(1, (t - t0) / (t1 - t0))) : 0;
+    const out = new Array(c);
+    for (let k = 0; k < c; k++) out[k] = V[i * c + k] * (1 - u) + V[(i + 1) * c + k] * u;
+    if (c === 4) {
+      const l = Math.hypot(out[0], out[1], out[2], out[3]) || 1;
+      for (let k = 0; k < 4; k++) out[k] /= l;
+    }
+    return out;
+  }
+  // مصفوفات العضم لوقت معيّن من الحركة (world × inverseBind)
+  function skinPose(sd, h, t, out) {
+    const world = new Float32Array(h.order.length * 16);
+    for (const i of h.order) {
+      const nd = sd.nodes[i] || {};
+      let tr = nd.translation || [0, 0, 0], rt = nd.rotation || [0, 0, 0, 1], sc = nd.scale || [1, 1, 1];
+      const tk = sd.tracks[i];
+      if (tk) {
+        if (tk.translation) tr = sampleTrack(tk.translation, t);
+        if (tk.rotation) rt = sampleTrack(tk.rotation, t);
+        if (tk.scale) sc = sampleTrack(tk.scale, t);
+      }
+      const local = nodeMatrix({ translation: tr, rotation: rt, scale: sc });
+      const pi = h.parent[i];
+      const m = pi >= 0 ? mul4(world.subarray(pi * 16, pi * 16 + 16), local) : local;
+      world.set(m, i * 16);
+    }
+    for (let j = 0; j < sd.joints.length; j++) {
+      const wi = sd.joints[j];
+      const w = world.subarray(wi * 16, wi * 16 + 16);
+      const b = sd.ibm.subarray(j * 16, j * 16 + 16);
+      const m = mul4(w, b);
+      out.set(m, j * 16);
+    }
     return out;
   }
   function mergeBounds(m) {
@@ -545,7 +667,7 @@
     const st = document.createElement('style'); st.id = 'fbCss'; st.textContent = CSS;
     document.head.appendChild(st);
   }
-  let el = null, gl = null, prog = null, prog2 = null, loc = {}, loc2 = {}, buf = {}, st = null, raf = 0, last = 0, mounted = false;
+  let el = null, gl = null, prog = null, prog2 = null, prog3 = null, loc = {}, loc2 = {}, loc3 = {}, buf = {}, st = null, raf = 0, last = 0, mounted = false;
   let cam = { eye: [0, 20, 30], at: [0, 0, 2] };
 
   function markup() {
@@ -582,6 +704,7 @@
     if (!gl) throw new Error('no webgl');
     prog = program(gl);
     prog2 = program2(gl);
+    try { prog3 = program3(gl); } catch (e) { prog3 = null; }
     gl.useProgram(prog);
     loc = {
       p: gl.getAttribLocation(prog, 'aP'), n: gl.getAttribLocation(prog, 'aN'), c: gl.getAttribLocation(prog, 'aC'),
@@ -593,7 +716,17 @@
       M: gl.getUniformLocation(prog2, 'uM'), VP: gl.getUniformLocation(prog2, 'uVP'),
       eye: gl.getUniformLocation(prog2, 'uEye'), fog: gl.getUniformLocation(prog2, 'uFog'), alpha: gl.getUniformLocation(prog2, 'uAlpha'), tex: gl.getUniformLocation(prog2, 'uTex'),
     };
+    if (prog3) {
+      loc3 = {
+        p: gl.getAttribLocation(prog3, 'aP'), n: gl.getAttribLocation(prog3, 'aN'), uv: gl.getAttribLocation(prog3, 'aUV'),
+        j: gl.getAttribLocation(prog3, 'aJ'), w: gl.getAttribLocation(prog3, 'aW'),
+        M: gl.getUniformLocation(prog3, 'uM'), VP: gl.getUniformLocation(prog3, 'uVP'), J: gl.getUniformLocation(prog3, 'uJ'),
+        eye: gl.getUniformLocation(prog3, 'uEye'), fog: gl.getUniformLocation(prog3, 'uFog'), tex: gl.getUniformLocation(prog3, 'uTex'),
+        tint: gl.getUniformLocation(prog3, 'uTint'), mix: gl.getUniformLocation(prog3, 'uMix'), alpha: gl.getUniformLocation(prog3, 'uAlpha'),
+      };
+    }
     gl.enableVertexAttribArray(loc.p); gl.enableVertexAttribArray(loc.n); gl.enableVertexAttribArray(loc.c);
+    if (loc3.p != null) { gl.enableVertexAttribArray(loc3.p); gl.enableVertexAttribArray(loc3.n); gl.enableVertexAttribArray(loc3.uv); gl.enableVertexAttribArray(loc3.j); gl.enableVertexAttribArray(loc3.w); }
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
     gl.uniform3f(loc.fog, 0.03, 0.07, 0.1);
     buf.world = upload(gl, buildWorld());
@@ -604,7 +737,7 @@
     buf.shadow = upload(gl, buildShadow());
   }
   const m4 = mat4(), view = mat4(), proj = mat4(), vp = mat4(), mm = mat4();
-  function drawMesh(mesh, alpha) {
+    function drawMesh(mesh, alpha) {
     gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buf);
     gl.vertexAttribPointer(loc.p, 3, gl.FLOAT, false, 0, 0);
     gl.vertexAttribPointer(loc.n, 3, gl.FLOAT, false, 0, mesh.count * 12);
@@ -633,6 +766,51 @@
     gl.vertexAttribPointer(loc.p, 3, gl.FLOAT, false, 0, 0);
     gl.vertexAttribPointer(loc.n, 3, gl.FLOAT, false, 0, mesh.vcount * 12);
     gl.vertexAttribPointer(loc.c, 3, gl.FLOAT, false, 0, mesh.vcount * 20);
+  }
+  function uploadSkin(gl, sd) {
+    const cnt = sd.count, stride = 16;
+    const arr = new Float32Array(cnt * stride);
+    for (let i = 0; i < cnt; i++) {
+      const o = i * stride;
+      arr[o] = sd.P[i * 3]; arr[o + 1] = sd.P[i * 3 + 1]; arr[o + 2] = sd.P[i * 3 + 2];
+      arr[o + 3] = sd.N[i * 3]; arr[o + 4] = sd.N[i * 3 + 1]; arr[o + 5] = sd.N[i * 3 + 2];
+      arr[o + 6] = sd.UV[i * 2]; arr[o + 7] = sd.UV[i * 2 + 1];
+      arr[o + 8] = sd.J[i * 4]; arr[o + 9] = sd.J[i * 4 + 1]; arr[o + 10] = sd.J[i * 4 + 2]; arr[o + 11] = sd.J[i * 4 + 3];
+      arr[o + 12] = sd.W[i * 4]; arr[o + 13] = sd.W[i * 4 + 1]; arr[o + 14] = sd.W[i * 4 + 2]; arr[o + 15] = sd.W[i * 4 + 3];
+    }
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+    const ibuf = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, sd.IDX, gl.STATIC_DRAW);
+    return { buf, ibuf, count: sd.IDX.length, stride: stride * 4 };
+  }
+  function drawSkinned(mesh, jm, tint, mix) {
+    gl.useProgram(prog3);
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buf);
+    const st = mesh.stride;
+    gl.vertexAttribPointer(loc3.p, 3, gl.FLOAT, false, st, 0);
+    gl.vertexAttribPointer(loc3.n, 3, gl.FLOAT, false, st, 12);
+    gl.vertexAttribPointer(loc3.uv, 2, gl.FLOAT, false, st, 24);
+    gl.vertexAttribPointer(loc3.j, 4, gl.FLOAT, false, st, 32);
+    gl.vertexAttribPointer(loc3.w, 4, gl.FLOAT, false, st, 48);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ibuf);
+    gl.uniformMatrix4fv(loc3.M, false, mm);
+    gl.uniformMatrix4fv(loc3.VP, false, vp);
+    gl.uniformMatrix4fv(loc3.J, false, jm);
+    gl.uniform3fv(loc3.eye, new Float32Array(cam.eye));
+    gl.uniform3f(loc3.fog, 0.03, 0.07, 0.1);
+    gl.uniform3fv(loc3.tint, new Float32Array(tint));
+    gl.uniform1f(loc3.mix, mix);
+    gl.uniform1f(loc3.alpha, 1);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, mesh.tex);
+    gl.uniform1i(loc3.tex, 0);
+    gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
+    gl.useProgram(prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buf);
+    gl.vertexAttribPointer(loc.p, 3, gl.FLOAT, false, st, 0);
+    gl.vertexAttribPointer(loc.n, 3, gl.FLOAT, false, st, 12);
+    gl.vertexAttribPointer(loc.c, 3, gl.FLOAT, false, st, 48);
   }
   function render(canvas) {
     const w = canvas.clientWidth || 390, h = canvas.clientHeight || 844;
@@ -679,8 +857,25 @@
       model(mm, e.p.x, 0.02, e.p.z, 0, e.s); gl.uniformMatrix4fv(loc.M, false, mm); drawMesh(buf.shadow, 0.34);
     }
     gl.depthMask(true); gl.disable(gl.BLEND);
-    for (const q of st.team) { model(mm, q.x, 0, q.z, q.face, 1.12); gl.uniformMatrix4fv(loc.M, false, mm); drawMesh(buf.you, 1); }
-    for (const q of st.foes) { model(mm, q.x, 0, q.z, q.face, 1.12); gl.uniformMatrix4fv(loc.M, false, mm); drawMesh(buf.ai, 1); }
+    if (A.player && prog3 && A.playerOn) {
+      // اللاعب المجسّم بيتحرك بالعضم: كل لاعب ليه فازه في دورة الجري حسب اللي قطعه
+      const dur = A.player.sd.dur || 1;
+      for (const q of everyone) {
+        const px = q._px == null ? q.x : q._px, pz = q._pz == null ? q.z : q._pz;
+        const dist = Math.hypot(q.x - px, q.z - pz);
+        q._px = q.x; q._pz = q.z;
+        if (q._ph == null) q._ph = (q.z * 0.37 + q.x * 0.11) % dur;
+        if (dist > 0.0008 || !q._jm) {
+          q._ph = (q._ph + dist * 2.6) % dur;
+          q._jm = skinPose(A.player.sd, A.player.h, q._ph, q._jm || new Float32Array(A.player.sd.joints.length * 16));
+        }
+        model(mm, q.x, 0, q.z, q.face + A.playerRot, 1);
+        drawSkinned(A.player.mesh, q._jm, st.team.indexOf(q) >= 0 ? C.you : C.ai, 0.78);
+      }
+    } else {
+      for (const q of st.team) { model(mm, q.x, 0, q.z, q.face, 1.12); gl.uniformMatrix4fv(loc.M, false, mm); drawMesh(buf.you, 1); }
+      for (const q of st.foes) { model(mm, q.x, 0, q.z, q.face, 1.12); gl.uniformMatrix4fv(loc.M, false, mm); drawMesh(buf.ai, 1); }
+    }
     if (A.ball) {
       for (const part of A.ball) {
         model(mm, st.ball.x, st.ball.y, st.ball.z, 0, A.ballScale);
@@ -824,6 +1019,25 @@
         };
       })
       .catch(() => { /* الجول المبني في الكود بيفضل شغال */ });
+    fetch(BASE + 'assets/player-run-low.glb').then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error('player')))
+      .then(buf => {
+        const g = glbParse(buf);
+        if (!g || !gl || !prog3) return;
+        const sd = glbSkin(g);
+        if (!sd) return;
+        const mesh = uploadSkin(gl, sd);
+        const mat = g.js.materials && g.js.materials[0];
+        const texRef = mat && mat.pbrMetallicRoughness && mat.pbrMetallicRoughness.baseColorTexture;
+        const img = texRef != null ? g.js.images[g.js.textures[texRef.index].source] : null;
+        const done = tex => { A.player = { sd: sd, h: glbOrder(g), mesh: { buf: mesh.buf, ibuf: mesh.ibuf, count: mesh.count, stride: mesh.stride, tex: tex } }; };
+        if (img && img.bufferView != null) {
+          const bv = g.js.bufferViews[img.bufferView];
+          const blob = new Blob([new Uint8Array(g.bin.buffer, g.bin.byteOffset + (bv.byteOffset || 0), bv.byteLength)], { type: img.mimeType || 'image/png' });
+          const u = URL.createObjectURL(blob);
+          loadImage(u).then(im => { URL.revokeObjectURL(u); done(makeTex(im, false)); }).catch(() => done(makeTex(null, false)));
+        } else done(makeTex(null, false));
+      })
+      .catch(() => { /* اللاعب المكعّب بيفضل شغال لو الملف ماجاش */ });
     fetch(BASE + 'assets/ball.glb').then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error('ball')))
       .then(buf => {
         const g = glbParse(buf);
@@ -934,6 +1148,27 @@
     shoot: function () { if (st) shoot(st); }, pass: function () { if (st) pass(st); }, through: function () { if (st) through(st); },
     // بيحرّك الماتش من غير رسم — للاختبار السريع بس
     online: function () { return { online: net.online, side: net.side, code: net.code, ws: !!net.ws }; },
+    skinDebug: function () {
+      if (!A.player) return null;
+      const sd = A.player.sd, h = A.player.h;
+      const jm = skinPose(sd, h, 0, new Float32Array(sd.joints.length * 16));
+      let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+      for (let i = 0; i < sd.count; i += 7) {
+        const p = [sd.P[i * 3], sd.P[i * 3 + 1], sd.P[i * 3 + 2]];
+        const o = [0, 0, 0];
+        for (let k = 0; k < 4; k++) {
+          const j = sd.J[i * 4 + k], w = sd.W[i * 4 + k];
+          if (!w) continue;
+          const m = jm.subarray(j * 16, j * 16 + 16);
+          for (let r = 0; r < 3; r++) o[r] += w * (m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r]);
+        }
+        for (let r = 0; r < 3; r++) { mn[r] = Math.min(mn[r], o[r]); mx[r] = Math.max(mx[r], o[r]); }
+      }
+      const i0 = 0;
+      return { mn: mn.map(v => Math.round(v * 100) / 100), mx: mx.map(v => Math.round(v * 100) / 100), j0: Array.from(jm.subarray(0, 16)).map(v => Math.round(v * 1000) / 1000), count: sd.count, jmLen: jm.length, P0: [sd.P[0], sd.P[1], sd.P[2]], J0: [sd.J[0], sd.J[1], sd.J[2], sd.J[3]], W0: [sd.W[0], sd.W[1], sd.W[2], sd.W[3]], N0: [sd.N[0], sd.N[1], sd.N[2]], UV0: [sd.UV[0], sd.UV[1]] };
+    },
+    setPlayer: function (on) { A.playerOn = !!on; return A.playerOn; },
+    player: function () { return A.player ? { loaded: true, tris: A.player.sd.tris, joints: A.player.sd.joints.length, dur: A.player.sd.dur, keys: Object.keys(A.player.sd.tracks).length } : { loaded: false }; },
     sim: function (secs) { const dt = 1 / 60; for (let t = 0; t < secs && st && !st.over; t += dt) step(st, dt); return st; },
     assets: function () { return { goal: !!A.goal, ball: !!A.ball, grass: !!A.grass, sounds: Object.keys(A.snd) }; },
     shoot: function () { if (st && !st.over) shoot(st); },

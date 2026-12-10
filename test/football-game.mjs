@@ -186,9 +186,15 @@ async function run() {
   const glOk = await c.evaluate("(() => { const c = document.querySelector('#fbCanvas'); return !!(c && (c.getContext('webgl') || c.getContext('experimental-webgl'))); })()");
   assert.equal(glOk, true, 'the canvas has a real WebGL context');
 
-  const px = await c.evaluate("window.WaslaFootball.snapshot([[0.1,0.7],[0.9,0.65],[0.5,0.8],[0.5,0.55]])");
-  assert.ok(Array.isArray(px) && px.length === 4, 'the game renders a frame');
   const green = p => p[1] > p[0] + 5 && p[1] > p[2] + 3;
+  // أول كام فريم بيفضلوا فاضيين على WebGL بالبرمجيات، فبنستنى لحد ما الملعب يظهر
+  let px = null;
+  for (let i = 0; i < 14; i++) {
+    px = await c.evaluate("window.WaslaFootball.snapshot([[0.1,0.7],[0.9,0.65],[0.5,0.8],[0.5,0.55]])");
+    if (Array.isArray(px) && px.filter(green).length >= 2) break;
+    await c.sleep(250);
+  }
+  assert.ok(Array.isArray(px) && px.length === 4, 'the game renders a frame');
   const greens = px.filter(green).length;
   assert.ok(greens >= 2, 'the screen shows the green pitch, not an empty canvas: ' + JSON.stringify(px));
 
@@ -319,12 +325,30 @@ async function run() {
   assert.equal(assets.ball, true, 'the ball model loads from the game folder');
   assert.equal(assets.grass, true, 'the grass texture loads');
   assert.deepEqual(assets.sounds, ['kick', 'whistle-kickoff', 'whistle-fulltime', 'cheer'], 'all four sounds load');
+  // اللاعب المجسّم: عضم وحركة جري حقيقية على الملعب
+  const pl = await c.evaluate('window.WaslaFootball.player()');
+  assert.equal(pl.loaded, true, 'the rigged player model loads');
+  assert.ok(pl.tris >= 3000, 'the rigged player is a real mesh, not a box: ' + pl.tris + ' triangles');
+  assert.equal(pl.joints, 24, 'the rigged player has the 24-bone skeleton');
+  assert.ok(Math.abs(pl.dur - 0.8333) < 0.05, 'the run clip is the real Run_03 cycle: ' + pl.dur + 's');
+  assert.ok(pl.keys >= 20, 'the run clip animates most of the skeleton: ' + pl.keys + ' nodes');
+  const sk = await c.evaluate('window.WaslaFootball.skinDebug()');
+  const finite = v => typeof v === 'number' && isFinite(v);
+  assert.ok(sk.mn.every(finite) && sk.mx.every(finite), 'the skinned pose has real numbers, not NaN');
+  const hgt = sk.mx[1] - sk.mn[1];
+  assert.ok(hgt > 1.1 && hgt < 2, 'the posed player is human sized: ' + hgt.toFixed(2) + ' m');
+  assert.ok(sk.mx[2] - sk.mn[2] > 0.5, 'the run pose has the legs apart, so the clip is applied: ' + (sk.mx[2] - sk.mn[2]).toFixed(2));
   const lay768 = await c.evaluate(`(${layoutProbe.toString()})()`);
   assert.equal(lay768.canvasFills, true, 'the pitch canvas fills the 768x900 screen');
   assert.equal(lay768.joyInside, true, 'the joystick is fully on screen at 768');
   assert.equal(lay768.shootInside, true, 'the shoot button is fully on screen at 768');
-  const px768 = await c.evaluate("window.WaslaFootball.snapshot([[0.1,0.72],[0.9,0.68],[0.5,0.82]])");
-  assert.ok(px768.filter(green).length >= 2, 'the pitch renders at 768 too: ' + JSON.stringify(px768));
+  let px768 = null;
+  for (let i = 0; i < 14; i++) {
+    px768 = await c.evaluate("window.WaslaFootball.snapshot([[0.1,0.72],[0.9,0.68],[0.5,0.82]])");
+    if (Array.isArray(px768) && px768.filter(green).length >= 2) break;
+    await c.sleep(250);
+  }
+  assert.ok(px768 && px768.filter(green).length >= 2, 'the pitch renders at 768 too: ' + JSON.stringify(px768));
   await c.evaluate("document.querySelector('#fbOverlay .fb-back').click()");
   assert.ok(await waitFor(c, "!document.querySelector('#fbOverlay')", 4000), 'the game closes at 768');
 
