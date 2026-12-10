@@ -489,6 +489,15 @@ function openDatabase(file) {
     status INTEGER NOT NULL
   )`);
   db.exec('CREATE INDEX IF NOT EXISTS admin_audit_at ON admin_audit(at DESC)');
+  // أجهزة موثوقة: جهاز دخل قبل كده بالباسورد الصح بياخد كوكي طويلة، وحدّه في الدخول منفصل عن حظر الاسم والمكان.
+  // جدول جديد بس، بيتخزن فيه هاش التوكن مش التوكن نفسه، وبيتمسح مع الحساب (CASCADE).
+  db.exec(`CREATE TABLE IF NOT EXISTS trusted_devices (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    last_used INTEGER NOT NULL
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS trusted_devices_user ON trusted_devices(user_id)');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS chat_groups_username ON chat_groups(username COLLATE NOCASE) WHERE username IS NOT NULL'); // encrypted groups (tables are only added, never changed)
   return {
     engine,

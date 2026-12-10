@@ -88,6 +88,41 @@ try {
   await call('POST', '/api/signup', { username: 'other_lt', name: 'حساب تاني', password: PASS }, '10.0.0.8');
   const other = await call('POST', '/api/login', { username: 'other_lt', password: PASS }, attacker);
   check(other.status === 200, 'a block on one name does not block other accounts from that place');
+
+  // الجهاز الموثوق: صاحب الحساب دخل قبل كده من موبايله، وبعدين هجوم موزّع وصّل الاسم للسقف.
+  async function callTd(body, ip, cookie) {
+    const headers = { 'Content-Type': 'application/json', 'X-Real-IP': ip };
+    if (cookie) headers.Cookie = cookie;
+    const r = await fetch(BASE + '/api/login', { method: 'POST', headers, body: JSON.stringify(body) });
+    const set = typeof r.headers.getSetCookie === 'function' ? r.headers.getSetCookie() : [];
+    return { status: r.status, set };
+  }
+  await call('POST', '/api/signup', { username: 'trust_lt', name: 'جهاز موثوق', password: PASS }, '10.0.1.1');
+  const first = await callTd({ username: 'trust_lt', password: PASS }, '10.0.1.2');
+  const tdSet = first.set.find(c => c.startsWith('wasla_td='));
+  check(first.status === 200 && !!tdSet, 'a successful login gives the device a trusted-device cookie');
+  check(!!tdSet && /HttpOnly/i.test(tdSet) && /Path=\/api/.test(tdSet) && /SameSite=Lax/i.test(tdSet), 'trusted-device cookie is HttpOnly, SameSite=Lax and limited to /api');
+  check(first.set.some(c => c.startsWith('wasla_sid=')), 'the session cookie is still set next to it');
+  const td = tdSet ? tdSet.split(';')[0] : '';
+  const shared = await callTd({ username: 'trust_lt', password: PASS, remember: false }, '10.0.1.3');
+  check(shared.status === 200 && !shared.set.some(c => c.startsWith('wasla_td=')), 'with Remember Me off (shared device) the device is not trusted');
+  // ٥٠ محاولة غلط من ٢٥ مكان (٢ من كل مكان، تحت حد المكان) = سقف الاسم
+  for (let i = 0; i < 50; i++) await callTd({ username: 'trust_lt', password: 'spray-' + i }, '10.0.2.' + (i % 25 + 1));
+  const stranger = await callTd({ username: 'trust_lt', password: PASS }, '10.0.3.1');
+  check(stranger.status === 429, 'after the distributed attack, a new device with no trust still waits (name cap holds)');
+  const forged = await callTd({ username: 'trust_lt', password: PASS }, '10.0.3.2', 'wasla_td=forged-token-value');
+  check(forged.status === 429, 'a made-up trusted-device cookie gives no bypass');
+  const mine = await callTd({ username: 'trust_lt', password: PASS }, '10.0.3.3', td);
+  check(mine.status === 200, 'the owner on a trusted device logs in with the right password even while the name is capped');
+  // الجهاز الموثوق نفسه له حد: ١٠ غلط، والـ١١ بيترفض
+  const tdCodes = [];
+  for (let i = 0; i < 10; i++) tdCodes.push((await callTd({ username: 'trust_lt', password: 'oops-' + i }, '10.0.3.3', td)).status);
+  check(tdCodes.every(c => c === 401), 'a trusted device gets 10 wrong tries');
+  const eleventh = await callTd({ username: 'trust_lt', password: PASS }, '10.0.3.3', td);
+  check(eleventh.status === 429, 'the 11th try on a trusted device waits (guessing on a stolen device is still limited)');
+  // كوكي جهاز موثوق لحساب تاني مالهاش أي تأثير
+  const cross = await callTd({ username: 'owner_lt', password: 'guess-x' }, attacker, td);
+  check(cross.status === 429, 'trust for one account does not lift the block on another account');
 } catch (e) {
   check(false, 'run: ' + (e && e.message));
 } finally {

@@ -79,6 +79,10 @@ const loginByIp = makeLimiter({ limit: 40, windowMs: 15 * 60 * 1000 });
 const loginByPair = makeLimiter({ limit: 5, windowMs: 15 * 60 * 1000 });
 // سقف للاسم من كل الأجهزة مع بعض: هجوم موزّع على IPs كتير بيقف عند ٥٠ محاولة غلط.
 const LOGIN_USER_CAP = 50;
+// الجهاز الموثوق (دخل قبل كده بنجاح): ١٠ محاولات غلط لكل جهاز في ربع ساعة، ومش بيتأثر بحظر الاسم أو المكان.
+const loginByDevice = makeLimiter({ limit: 10, windowMs: 15 * 60 * 1000 });
+const TD_COOKIE = 'wasla_td';
+const TD_MAX_AGE = 365 * 24 * 3600;
 // عدّاد عام مش مربوط بأي IP: لو السيرفر كله شاف أكتر من ٣٠٠ فشل في ربع ساعة، الحدود بتضيق للنص.
 const loginFailAll = makeLimiter({ limit: 300, windowMs: 15 * 60 * 1000 });
 const signupByIp = makeLimiter({ limit: 20, windowMs: 60 * 60 * 1000 });
@@ -795,6 +799,17 @@ app.post('/api/signup', async (req, res) => {
   res.status(201).json({ user: meView(id) });
 });
 
+// بعد دخول ناجح: الجهاز ياخد (أو يجدد) كوكي «جهاز موثوق» HttpOnly على /api بس. بنخزن الهاش بس.
+function rememberDevice(res, userId, existingHash) {
+  const now = Date.now();
+  if (existingHash) { db.run('UPDATE trusted_devices SET last_used = ? WHERE token_hash = ?', now, existingHash); return; }
+  const tok = crypto.randomBytes(32).toString('base64url');
+  db.run('INSERT INTO trusted_devices (token_hash, user_id, created_at, last_used) VALUES (?, ?, ?, ?)', tokenHash(tok), userId, now, now);
+  const parts = [`${TD_COOKIE}=${tok}`, 'HttpOnly', 'Path=/api', 'SameSite=Lax', `Max-Age=${TD_MAX_AGE}`];
+  if (COOKIE_SECURE) parts.push('Secure');
+  res.append('Set-Cookie', parts.join('; '));
+}
+
 app.post('/api/login', async (req, res) => {
   if (!req.body || typeof req.body !== 'object') return res.status(400).json({ error: 'bad_request' });
   const username = cleanUsername(req.body.username);
@@ -804,23 +819,36 @@ app.post('/api/login', async (req, res) => {
   // تحت هجوم عام الحدود بتضيق: المحاولات المسموحة للاسم من نفس المكان ٢ بدل ٥، وسقف الاسم ٢٠ بدل ٥٠.
   const storm = loginFailAll.blocked('all');
   const pairMax = storm ? 2 : 5, userCap = storm ? 20 : LOGIN_USER_CAP;
-  if (loginByPair.count(pairKey) >= pairMax || loginByUser.count(userKey) >= userCap || loginByIp.blocked(ipKey)) {
-    const waitSec = Math.max(loginByPair.retryAfterSec(pairKey), loginByIp.retryAfterSec(ipKey), 60);
+  const row = db.get('SELECT id, username, name, pass_hash FROM users WHERE username = ? AND is_bot = 0', username);
+  // جهاز موثوق لنفس الحساب؟ ساعتها حدّه الخاص بس هو اللي بيتحسب، فهجوم من مكان تاني مايقفلش الحساب على صاحبه.
+  const tdTok = parseCookies(req.headers.cookie)[TD_COOKIE];
+  const tdHash = tdTok && tdTok.length <= 100 ? tokenHash(tdTok) : null;
+  const td = tdHash && row ? db.get('SELECT user_id FROM trusted_devices WHERE token_hash = ?', tdHash) : null;
+  const trusted = !!(td && td.user_id === row.id);
+  const devKey = trusted ? 'd:' + tdHash : null;
+  const blocked = trusted
+    ? loginByDevice.blocked(devKey)
+    : (loginByPair.count(pairKey) >= pairMax || loginByUser.count(userKey) >= userCap || loginByIp.blocked(ipKey));
+  if (blocked) {
+    const waitSec = trusted ? Math.max(loginByDevice.retryAfterSec(devKey), 60) : Math.max(loginByPair.retryAfterSec(pairKey), loginByIp.retryAfterSec(ipKey), 60);
     res.setHeader('Retry-After', String(waitSec));
     return res.status(429).json({ error: 'too_many', retry_after: waitSec });
   }
-  const row = db.get('SELECT id, username, name, pass_hash FROM users WHERE username = ? AND is_bot = 0', username);
   // Always run one hash check so unknown usernames take as long as wrong passwords.
   const ok = password.length > 0 && password.length <= 128 && await verifyPassword(password, row ? row.pass_hash : 'scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAA');
   // A correct password always gets in: الحظر بيمنع التخمين، مش بيمنع صاحب الحساب اللي فاكر باسورده.
   if (row && ok) {
     loginByPair.reset(pairKey);
+    if (devKey) loginByDevice.reset(devKey);
     // تفضيل الجهاز: لو المستخدم شال علامة "تذكرني" بنعمل كوكي للجلسة بس، وغير كده (ومنها تطبيق الموبايل اللي مش بيبعت الحقل) بيفضل داخل 30 يوم.
     setSessionCookie(res, createSession(row.id, req.headers['user-agent']), req.body.remember !== false);
+    // جهاز مشترك (شال «تذكرني») مايبقاش موثوق.
+    if (req.body.remember !== false) rememberDevice(res, row.id, trusted ? tdHash : null);
     return res.json({ user: meView(row.id) });
   }
+  if (devKey) loginByDevice.hit(devKey);
   loginByPair.hit(pairKey); loginByUser.hit(userKey); loginByIp.hit(ipKey); loginFailAll.hit('all');
-  if (loginByPair.count(pairKey) > pairMax) {
+  if (!trusted && loginByPair.count(pairKey) > pairMax) {
     const waitSec = loginByPair.retryAfterSec(pairKey);
     res.setHeader('Retry-After', String(waitSec));
     return res.status(429).json({ error: 'too_many', retry_after: waitSec });
@@ -1204,6 +1232,7 @@ app.post('/api/password/reset/confirm', async (req, res) => {
     db.run('UPDATE users SET pass_hash = ?, pub_key = NULL, wrapped_key = NULL WHERE id = ?', hash, u.id); // old private key is lost with the old password
     db.run('UPDATE email_codes SET used = 1 WHERE id = ?', r.row.id);
     db.run('DELETE FROM sessions WHERE user_id = ?', u.id); // signed-in devices must log in again
+    db.run('DELETE FROM trusted_devices WHERE user_id = ?', u.id); // trust goes with the old password
   });
   res.json({ ok: true });
 });
@@ -1266,6 +1295,7 @@ app.post('/api/password/recovery/confirm', async (req, res) => {
     db.run('UPDATE users SET pass_hash = ?, wrapped_key = ? WHERE id = ?', hash, wrapped, u.id);
     db.run("UPDATE email_codes SET used = 1 WHERE user_id = ? AND purpose = 'reset'", u.id);
     db.run('DELETE FROM sessions WHERE user_id = ?', u.id); // كل الأجهزة لازم تدخل تاني
+    db.run('DELETE FROM trusted_devices WHERE user_id = ?', u.id); // الثقة بتروح مع الباسورد القديم
   });
   res.json({ ok: true, keys_kept: true });
 });
@@ -2607,6 +2637,7 @@ app.post('/api/password/change', requireUser, async (req, res) => {
     if (row.pub_key) db.run('UPDATE users SET pass_hash = ?, wrapped_key = ? WHERE id = ?', hash, wrapped, req.me.id);
     else db.run('UPDATE users SET pass_hash = ? WHERE id = ?', hash, req.me.id);
     db.run('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?', req.me.id, tok ? tokenHash(tok) : '');
+    db.run('DELETE FROM trusted_devices WHERE user_id = ?', req.me.id); // تغيير الباسورد بيلغي ثقة الأجهزة القديمة
   });
   res.json({ ok: true });
 });
