@@ -939,11 +939,11 @@
     const fl = camFlip();
     const bz = clamp(st.ball.z, -PL, PL), bx = clamp(st.ball.x, -PW, PW);
     cam.eye[0] = lerp(cam.eye[0], bx * 0.62, 0.1);
-    cam.eye[1] = lerp(cam.eye[1], 7.6, 0.1);
-    cam.eye[2] = lerp(cam.eye[2], (bz + 12) * fl, 0.09);
+    cam.eye[1] = lerp(cam.eye[1], 9.2, 0.1);
+    cam.eye[2] = lerp(cam.eye[2], (bz + 13) * fl, 0.09);
     cam.at[0] = lerp(cam.at[0], bx * 0.8, 0.1);
     cam.at[1] = lerp(cam.at[1], 0.6, 0.1);
-    cam.at[2] = lerp(cam.at[2], (bz - 7) * fl, 0.09);
+    cam.at[2] = lerp(cam.at[2], (bz - 9) * fl, 0.09);
     perspective(proj, fov, aspect, 0.5, 120);
     lookAt(view, cam.eye, cam.at, [0, 1, 0]);
     mul(vp, proj, view);
