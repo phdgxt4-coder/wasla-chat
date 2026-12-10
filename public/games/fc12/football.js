@@ -935,15 +935,15 @@
     gl.clearColor(0.02, 0.05, 0.08, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const aspect = w / h;
     const fov = 54 * DEG;
-    // كاميرا من ورا الجول بتاعنا: الطول قدّامك على الشاشة، ففوق = قدّام.
+    // كاميرا ورا الكورة زي بيس: قريبة ومن فوق شوية، والجول اللي بتهاجمه باين قدّامك.
     const fl = camFlip();
-    const bx = clamp(st.ball.x * 0.5, -PW * 0.7, PW * 0.7);
-    cam.eye[0] = lerp(cam.eye[0], bx * fl, 0.08);
-    cam.eye[1] = lerp(cam.eye[1], 15.5, 0.1);
-    cam.eye[2] = lerp(cam.eye[2], (PL + 15) * fl, 0.1);
-    cam.at[0] = lerp(cam.at[0], bx * 0.8 * fl, 0.08);
-    cam.at[1] = lerp(cam.at[1], 0.7, 0.1);
-    cam.at[2] = lerp(cam.at[2], clamp(st.ball.z, -PL, PL) * 0.45 * fl, 0.06);
+    const bz = clamp(st.ball.z, -PL, PL), bx = clamp(st.ball.x, -PW, PW);
+    cam.eye[0] = lerp(cam.eye[0], bx * 0.62, 0.1);
+    cam.eye[1] = lerp(cam.eye[1], 7.6, 0.1);
+    cam.eye[2] = lerp(cam.eye[2], (bz + 12) * fl, 0.09);
+    cam.at[0] = lerp(cam.at[0], bx * 0.8, 0.1);
+    cam.at[1] = lerp(cam.at[1], 0.6, 0.1);
+    cam.at[2] = lerp(cam.at[2], (bz - 7) * fl, 0.09);
     perspective(proj, fov, aspect, 0.5, 120);
     lookAt(view, cam.eye, cam.at, [0, 1, 0]);
     mul(vp, proj, view);
