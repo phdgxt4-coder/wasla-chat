@@ -3444,6 +3444,7 @@ async function linkConfirm() {
 // الشاشات اللي بتتفتح لوحدها فوق التطبيق (صفحة وسم، بروفايل حد تاني): أي تنقل بيقفلها.
 function closeOverlays() {
   if (window.WaslaFootball) window.WaslaFootball.close();
+  if (window.WaslaRace) window.WaslaRace.close();
   const ps = document.getElementById('profScreen');
   if (ps && !ps.classList.contains('hidden')) {
     ps.classList.add('hidden');
@@ -3484,6 +3485,13 @@ const GAMES = [
     desc: 'ماتش كورة ١١ ضد ١١ — ٢٢ لاعب على الملعب',
     icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4"/><path d="M12 7.6l3.5 2.6-1.3 4.1h-4.4L8.5 10.2z"/><path d="M12 3.6v4M4.1 10.6l4.4-.4M19.9 10.6l-4.4-.4M7 19.1l3.2-4.8M17 19.1l-3.2-4.8"/></svg>',
     open: () => loadGameScript('/games/fc12/football.js').then(() => { if (window.WaslaFootball) window.WaslaFootball.open(); }).catch(() => {}),
+  },
+  {
+    id: 'racing',
+    name: 'RC 1/2',
+    desc: 'سباق عربيات بالعرض',
+    icon: '<svg viewBox="0 0 24 24"><path d="M3.6 15.4h16.8M5.2 15.4l1.6-4.2c.3-.8 1-1.3 1.9-1.3h6.6c.9 0 1.6.5 1.9 1.3l1.6 4.2"/><circle cx="7.6" cy="16.6" r="1.9"/><circle cx="16.4" cy="16.6" r="1.9"/><path d="M9.6 9.9V7.4h4.8v2.5"/></svg>',
+    open: () => loadGameScript('/games/rc12/race.js').then(() => { if (window.WaslaRace) window.WaslaRace.open(); }).catch(() => {}),
   },
 ];
 function renderGames() {
