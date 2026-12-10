@@ -1,0 +1,137 @@
+package com.mora.wasla.data
+
+import android.app.Application
+import android.content.Context
+import android.content.SharedPreferences
+import com.mora.wasla.crypto.KeyVault
+import com.mora.wasla.crypto.WaslaCrypto
+import com.mora.wasla.net.Api
+import com.mora.wasla.net.ApiException
+import com.mora.wasla.net.Http
+import com.mora.wasla.net.Socket
+import org.json.JSONObject
+import java.security.interfaces.ECPrivateKey
+import java.security.interfaces.ECPublicKey
+import java.security.spec.PKCS8EncodedKeySpec
+import java.security.KeyFactory
+import javax.crypto.SecretKey
+
+data class Contact(
+    val username: String,
+    val name: String,
+    val unread: Int,
+    val lastText: String?,
+    val lastTs: Long,
+    val lastMine: Boolean,
+)
+
+data class Msg(
+    val id: Long,
+    val cid: String?,
+    val mine: Boolean,
+    val text: String,
+    val ts: Long,
+    val kind: String,
+    val pending: Boolean = false,
+    val failed: Boolean = false,
+)
+
+/** Everything the screens talk to: session, keys, HTTP and the socket. */
+class WaslaRepo(app: Application) {
+    val prefs: SharedPreferences = app.getSharedPreferences("wasla", Context.MODE_PRIVATE)
+    val http = Http(prefs)
+    val api = Api(http)
+    val socket = Socket(http)
+
+    var me: JSONObject? = null
+    var username: String = ""
+    var displayName: String = ""
+
+    private var priv: ECPrivateKey? = null
+    private val peerPub = HashMap<String, ECPublicKey>()
+    private val shared = HashMap<String, SecretKey>()
+
+    // ---------- keys ----------
+
+    /** Restores the unlocked identity key from the keystore. False means the password is needed. */
+    fun unlockFromVault(): Boolean {
+        val pkcs8 = KeyVault.get(prefs, "identity") ?: return false
+        return try {
+            priv = KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(pkcs8)) as ECPrivateKey
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    fun lock() {
+        priv = null
+        peerPub.clear()
+        shared.clear()
+        KeyVault.clear(prefs, "identity")
+    }
+
+    /** Unwraps the key blob the server holds with the account password, then keeps it in the keystore. */
+    fun unlockWithPassword(password: String, user: JSONObject) {
+        val keys = user.optJSONObject("keys")
+        if (keys == null) {
+            // An account that never made keys (older account): make them here, like the website does at signup.
+            val (pub, p) = WaslaCrypto.generateIdentity()
+            val wrapped = WaslaCrypto.wrapPrivateKey(password, p)
+            priv = p
+            KeyVault.put(prefs, "identity", p.encoded)
+            pendingKeys = WaslaCrypto.publicJwk(pub) to wrapped
+            return
+        }
+        val wrapped = keys.optJSONObject("wrapped") ?: throw ApiException(400, "bad_keys")
+        val p = WaslaCrypto.unwrapPrivateKey(password, wrapped.toString())
+        priv = p
+        KeyVault.put(prefs, "identity", p.encoded)
+    }
+
+    var pendingKeys: Pair<String, String>? = null
+
+    /** The server did not have our public key yet; upload it once. */
+    suspend fun uploadPendingKeys() {
+        val k = pendingKeys ?: return
+        api.putKeys(k.first, k.second)
+        pendingKeys = null
+    }
+
+    suspend fun sharedKey(peer: String): SecretKey {
+        shared[peer]?.let { return it }
+        val p = priv ?: throw IllegalStateException("locked")
+        val pub = peerPub[peer] ?: run {
+            val jwk = api.peerKey(peer) ?: throw ApiException(404, "nokey")
+            WaslaCrypto.publicFromJwk(jwk.toString()).also { peerPub[peer] = it }
+        }
+        return WaslaCrypto.sharedKey(p, pub).also { shared[peer] = it }
+    }
+
+    suspend fun sealText(peer: String, text: String): String =
+        WaslaCrypto.sealText(sharedKey(peer), "{\"t\":" + JSONObject.quote(text) + "}")
+
+    /** Null when this device cannot open the message (no key, or someone else's message). */
+    suspend fun openText(peer: String, box: String): String? = try {
+        WaslaCrypto.field(WaslaCrypto.openText(sharedKey(peer), box), "t") ?: ""
+    } catch (e: Exception) {
+        null
+    }
+
+    // ---------- session ----------
+
+    fun setSession(user: JSONObject) {
+        me = user
+        username = user.optString("username")
+        displayName = user.optString("name").ifEmpty { username }
+    }
+
+    fun signOut() {
+        socket.stop()
+        lock()
+        http.forgetSession()
+        me = null
+        username = ""
+        displayName = ""
+    }
+}
