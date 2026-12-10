@@ -144,7 +144,12 @@ async function openTab(browserWs, cookie, url, label, size) {
 
 // فحص الشاشات: كل شاشة رئيسية على ٨ عروض، فاتح وغامق. بيعدّ:
 // سكرول بالعرض، كلام إنجليزي ظاهر، زراير أصغر من 44، وخانات كتابة خطها أقل من 16 (بيعمل زووم على آيفون).
-const WIDTHS = (process.env.AUDIT_WIDTHS || '320,360,390,430,768,1024,1280,1920').split(',').map(Number);
+// كل عنصر يا إما عرض بس (الطول بيتحسب) يا إما «عرض×طول» للوضع العرضي، زي 844x390 (موبايل نايم) و1024x768 (تابلت نايم).
+const SIZES = (process.env.AUDIT_WIDTHS || '320,360,390,430,768,1024,1280,1920,844x390,1024x768').split(',').map(v => {
+  const [w, h] = v.split('x').map(Number);
+  return { w, h: h || (w >= 1024 ? 900 : (w >= 768 ? 1024 : 844)), land: !!h, tag: h ? w + 'x' + h : String(w) };
+});
+const WIDTHS = SIZES.map(z => z.w);
 const THEMES = (process.env.AUDIT_THEMES || 'light,dark').split(',');
 const PROBE = `(() => {
   const vw = window.innerWidth;
@@ -203,9 +208,9 @@ async function main() {
   let unlocked = false;
   for (const sc of SCREENS) {
     for (const th of THEMES) {
-      for (const w of WIDTHS) {
-        const h = w >= 1024 ? 900 : (w >= 768 ? 1024 : 844);
-        await tab.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 1024 });
+      for (const z of SIZES) {
+        const w = z.w, h = z.h;
+        await tab.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 1024 || (z.land && h < 500) });
         if (sc.signedOut) await tab.send('Network.clearBrowserCookies');
         else await tab.send('Network.setCookie', { name: 'wasla_sid', value: ck.split('=')[1], url: BASE + '/', path: '/' });
         await tab.send('Page.navigate', { url: BASE + (sc.path || '/') + '?theme=' + th });
@@ -221,10 +226,10 @@ async function main() {
           if (sc.js) await tab.evaluate(sc.js + '; true').catch(() => {});
         }
         await sleep(700);
-        if (sc.expect) ok(await waitFor(tab, sc.expect, 4000), sc.name + ' ' + th + ' ' + w + ': المحتوى الأساسي ظاهر');
+        if (sc.expect) ok(await waitFor(tab, sc.expect, 4000), sc.name + ' ' + th + ' ' + z.tag + ': المحتوى الأساسي ظاهر');
         const r = await tab.evaluate(PROBE).catch((e) => ({ error: String(e) }));
-        if (SHOTS && (w === 390 || w === 1280)) await tab.shot(sc.name + '-' + th + '-' + w);
-        report.push({ screen: sc.name, theme: th, width: w, ...r });
+        if (SHOTS && (w === 390 || w === 1280 || z.land)) await tab.shot(sc.name + '-' + th + '-' + z.tag);
+        report.push({ screen: sc.name, theme: th, width: z.tag, ...r });
       }
     }
   }
