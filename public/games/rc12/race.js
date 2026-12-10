@@ -605,11 +605,13 @@
     cam.fov = 60 + Math.min(10, Math.abs(c.v) * 0.22);
   }
 
-  function step(dt) {
+  function step(dt, realDt) {
     if (!st) return;
     if (st.menu) { updateCam(dt); return; }
     if (st.count > 0) {
-      st.count -= dt;
+      // العدّ التنازلي بالوقت الحقيقي مش بخطوة الفيزيا: على جهاز بطيء (٥ فريم في الثانية)
+      // كان الـ3.4 ثانية بياخدوا 14 ثانية. الفيزيا لسه بالخطوة المحدودة.
+      st.count -= (realDt || dt);
       updateCam(dt);
       if (st.count <= 0) { st.running = true; st.time = 0; st.you.lapStart = 0; }
       return;
@@ -637,9 +639,10 @@
     if (!el || !gl) return;
     const cv = el.querySelector('#rcCanvas');
     if (!cv) return;
-    const dt = Math.min(0.05, (ts - last) / 1000 || 0.016);
+    const raw = (ts - last) / 1000 || 0.016;
+    const dt = Math.min(0.05, raw);
     last = ts;
-    step(dt);
+    step(dt, Math.min(0.5, raw));
     render(cv);
     updateHud();
   }

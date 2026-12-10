@@ -193,7 +193,9 @@ async function run() {
   // ---------- ٣) تجربة فردية: عدّ تنازلي، بعدها العربية بتتحرك ----------
   await c.evaluate("document.querySelector('#rcSolo').click()");
   assert.ok(await waitFor(c, "window.WaslaRace.state().count > 0 && !window.WaslaRace.state().menu", 4000), 'العدّ التنازلي بدأ');
-  assert.ok(await waitFor(c, "window.WaslaRace.state().running === true", 8000), 'السباق بدأ بعد العدّ');
+  const started = await waitFor(c, "window.WaslaRace.state().running === true", 8000);
+  if (!started) console.error('DEBUG race state:', await c.evaluate('JSON.stringify(window.WaslaRace.state())'));
+  assert.ok(started, 'السباق بدأ بعد العدّ');
 
   const px = await c.evaluate("window.WaslaRace.snapshot([[0.5,0.04],[0.5,0.62],[0.18,0.72],[0.82,0.72],[0.35,0.86]])");
   ok(Array.isArray(px) && px.length === 5, 'اللعبة بترسم فريم');
