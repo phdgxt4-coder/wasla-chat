@@ -558,7 +558,7 @@
     const c = st && st.you;
     if (!c) return;
     const lapEl = el.querySelector('#rcLap');
-    if (lapEl) lapEl.textContent = T.lap + ' ' + Math.min(st.laps, c.lap + (st.running || st.over ? 0 : 1)) + '/' + st.laps;
+    if (lapEl) lapEl.textContent = T.lap + ' ' + Math.min(st.laps, c.finished ? st.laps : c.lap + 1) + '/' + st.laps;
     const tEl = el.querySelector('#rcTime');
     if (tEl) tEl.textContent = fmt(st.running || st.over ? st.time : 0);
     const bEl = el.querySelector('#rcBest');
