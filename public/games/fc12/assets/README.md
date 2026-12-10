@@ -34,6 +34,7 @@ sit in this folder; the untouched originals are kept in `source/` so we can come
 | `source/ball-textures/ball-grunge-detail.png` | 354 KB | 2048×2048 تفاصيل/بقع (قناة B). Grunge detail map, B channel. |
 | `source/ball-textures/ball-grunge-detail-alt.png` | 589 B | 2048×2048 لون واحد بديل للتفاصيل. Flat placeholder for the grunge map. |
 | `source/player-rigged-char1.glb` | 17.2 MB | اللاعب اللي عليه هيكل عضم وحركة جري: skin واحد، 26 عقدة، حركة `Armature\|Run_03\|baselayer`. The rigged player: one skin, 26 nodes, one run animation. Too heavy for the 3 MB game budget as-is; needs decimation before it goes on the pitch. |
+| `player-run-small.glb` | 1.87 MB | نسخة خفيفة من اللاعب المجسّم، بنفس الحركة الحقيقية `Armature\|Run_03\|baselayer` (25 مفتاح، 0.83 ثانية، 24 عقدة) و27,816 رأس. الفرق إن التكستشر الـ4096×4096 PNG (15.5 ميجا) اتصغّر لـ1024×1024 JPEG (143 كيلو)، فالمجسّم بقى 1.87 ميجا بدل 17.2. مفيش أي تغيير في العضم أو الحركة. Lightweight copy of the rigged player with the same real run clip (25 keys, 0.83 s, 24 joints) and 27,816 vertices; only the 4096² PNG texture was downscaled to 1024² JPEG. No rig or animation change. |
 | `source/athlete-reference-static.glb` | 18.4 MB | مجسّم لاعب ثابت (25 mesh، 15 صورة، من غير هيكل عضم) — مرجع للشكل بس. Static athlete model, reference only, no rig. |
 | `source/unidentified-node0.glb` | 16.8 MB | الملف اللي اسمه node_0. اتفحص: مش استاد — مجسّم 0.93×0.87×0.34 متر من غير هيكل عضم. محفوظ هنا للمراجعة، مش مستخدم في اللعبة. The file labelled node_0. Checked: not a stadium, a 0.93×0.87×0.34 m model with no rig. Kept for reference, not used. |
 
@@ -41,4 +42,5 @@ sit in this folder; the untouched originals are kept in `source/` so we can come
 
 - الأصوات الأربعة والمرمى مستخدمين زي ما هما، فمفيش نسخة تانية منهم في `source/` (نفس الـ checksum).
 - The four sounds and the goal are used unchanged, so they are not duplicated in `source/` (same checksums).
+- التكستشر الكبير كان هو سبب حجم ملفات اللاعب: 4096×4096 PNG لوحده 15.5 ميجا. The oversized texture was the whole reason the player files were heavy: one 4096² PNG at 15.5 MB.
 - دي أصول المستخدم، ممنوع تتحذف. These are the user's assets and must never be deleted.
