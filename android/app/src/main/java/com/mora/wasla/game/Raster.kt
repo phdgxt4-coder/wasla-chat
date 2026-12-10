@@ -167,4 +167,45 @@ class Raster(val w: Int, val h: Int) {
         for (px in color) if (px != clear) n++
         return n.toFloat() / color.size
     }
+    /** A vertical sky gradient, so a frame reads as a football pitch under an evening sky. */
+    fun sky(top: Int, bottom: Int) {
+        for (y in 0 until h) {
+            val t = y.toFloat() / (h - 1).coerceAtLeast(1)
+            val c = lerpColor(top, bottom, t)
+            val row = y * w
+            for (x in 0 until w) color[row + x] = c
+        }
+    }
+
+    private fun lerpColor(a: Int, b: Int, t: Float): Int {
+        val ar = (a shr 16) and 0xFF; val ag = (a shr 8) and 0xFF; val ab = a and 0xFF
+        val br = (b shr 16) and 0xFF; val bg = (b shr 8) and 0xFF; val bb = b and 0xFF
+        val r = (ar + (br - ar) * t).toInt()
+        val g = (ag + (bg - ag) * t).toInt()
+        val bl = (ab + (bb - ab) * t).toInt()
+        return 0xFF000000.toInt() or (r shl 16) or (g shl 8) or bl
+    }
+
+    /** A filled circle in screen space, used for the joystick and the buttons in preview frames. */
+    fun disc(cx: Float, cy: Float, r: Float, rgb: Int) {
+        val x0 = max(0, (cx - r).toInt()); val x1 = min(w - 1, (cx + r).toInt())
+        val y0 = max(0, (cy - r).toInt()); val y1 = min(h - 1, (cy + r).toInt())
+        for (y in y0..y1) for (x in x0..x1) {
+            val dx = x + 0.5f - cx; val dy = y + 0.5f - cy
+            if (dx * dx + dy * dy <= r * r) color[y * w + x] = 0xFF000000.toInt() or (rgb and 0xFFFFFF)
+        }
+    }
+
+    /** A ring in screen space, for the joystick base and the button outlines. */
+    fun ring(cx: Float, cy: Float, r: Float, thickness: Float, rgb: Int) {
+        val x0 = max(0, (cx - r - thickness).toInt()); val x1 = min(w - 1, (cx + r + thickness).toInt())
+        val y0 = max(0, (cy - r - thickness).toInt()); val y1 = min(h - 1, (cy + r + thickness).toInt())
+        val outer = r + thickness / 2; val inner = r - thickness / 2
+        for (y in y0..y1) for (x in x0..x1) {
+            val dx = x + 0.5f - cx; val dy = y + 0.5f - cy
+            val d2 = dx * dx + dy * dy
+            if (d2 <= outer * outer && d2 >= inner * inner) color[y * w + x] = 0xFF000000.toInt() or (rgb and 0xFFFFFF)
+        }
+    }
+
 }

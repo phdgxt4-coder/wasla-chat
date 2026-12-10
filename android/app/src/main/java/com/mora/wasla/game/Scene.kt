@@ -139,7 +139,7 @@ object Pitch {
     }
 
     /** The whole scene, ball parked where a kick-off would put it. */
-    fun build(ballX: Float = 0f, ballZ: Float = 0f): List<Item> {
+    fun build(ballX: Float = 0f, ballZ: Float = 0f, withBall: Boolean = true): List<Item> {
         val out = ArrayList<Item>(700)
         val lineY = 0.012f
         val lw = 0.06f
@@ -177,16 +177,100 @@ object Pitch {
             box(0f, GOAL_H, gz, GOAL_HALF_W * 2 + 0.12f, 0.12f, 0.12f, postWhite, out)
         }
 
-        ball(ballX, BALL_R, ballZ, BALL_R, out)
+        if (withBall) ball(ballX, BALL_R, ballZ, BALL_R, out)
         return out
     }
 
     /** The follow camera: behind the ball, above head height, looking down the pitch. */
     class Cam(val eye: FloatArray, val target: FloatArray)
 
-    fun followCam(ballX: Float, ballZ: Float, back: Float = 9f, height: Float = 4.2f, ahead: Float = 14f): Cam =
+    fun followCam(ballX: Float, ballZ: Float, back: Float = 6.4f, height: Float = 3.3f, ahead: Float = 12f): Cam =
         Cam(
             eye = floatArrayOf(ballX * 0.6f, height, ballZ - back),
-            target = floatArrayOf(ballX * 0.4f, 0.6f, ballZ + ahead),
+            target = floatArrayOf(ballX * 0.4f, 0.85f, ballZ + ahead),
         )
+    // ---------- players ----------
+    // A body built from boxes and a sphere, turned to face where the player is looking. Enough to read
+    // as a footballer from the follow camera without any model file.
+
+    val skin = SolidTex(0xC98A5E)
+    val boots = SolidTex(0x1A1D20)
+
+    private fun rot(px: Float, pz: Float, deg: Float, lx: Float, lz: Float): FloatArray {
+        val r = Math.toRadians(deg.toDouble())
+        val c = cos(r).toFloat()
+        val s = sin(r).toFloat()
+        return floatArrayOf(px + lx * c + lz * s, pz - lx * s + lz * c)
+    }
+
+    /** A box standing on the pitch, rotated around the player's position. */
+    private fun bodyBox(px: Float, pz: Float, deg: Float, y0: Float, y1: Float, halfX: Float, halfZ: Float, tex: Tex?, out: MutableList<Item>) {
+        val corners = arrayOf(
+            rot(px, pz, deg, -halfX, -halfZ), rot(px, pz, deg, halfX, -halfZ),
+            rot(px, pz, deg, halfX, halfZ), rot(px, pz, deg, -halfX, halfZ),
+        )
+        fun v(i: Int, y: Float) = floatArrayOf(corners[i][0], y, corners[i][1])
+        quad(v(0, y1), v(1, y1), v(2, y1), v(3, y1), 0f, tex, out)          // top
+        quad(v(3, y0), v(2, y0), v(1, y0), v(0, y0), 0f, tex, out)          // bottom
+        for (i in 0..3) {
+            val j = (i + 1) % 4
+            quad(v(i, y0), v(j, y0), v(j, y1), v(i, y1), 0f, tex, out)
+        }
+    }
+
+    private fun sphere(cx: Float, cy: Float, cz: Float, r: Float, tex: Tex?, out: MutableList<Item>) {
+        val rings = 6
+        val segs = 10
+        fun p(ri: Int, si: Int): FloatArray {
+            val phi = Math.PI * ri / rings
+            val theta = 2.0 * Math.PI * si / segs
+            return floatArrayOf(
+                cx + (r * sin(phi) * cos(theta)).toFloat(),
+                cy + (r * cos(phi)).toFloat(),
+                cz + (r * sin(phi) * sin(theta)).toFloat(),
+            )
+        }
+        for (ri in 0 until rings) for (si in 0 until segs) {
+            val a = p(ri, si); val b = p(ri + 1, si); val c = p(ri + 1, si + 1); val d = p(ri, si + 1)
+            out.add(tri(a, b, c, floatArrayOf(0f, 0f), floatArrayOf(0f, 0f), floatArrayOf(0f, 0f), tex))
+            out.add(tri(a, c, d, floatArrayOf(0f, 0f), floatArrayOf(0f, 0f), floatArrayOf(0f, 0f), tex))
+        }
+    }
+
+    /** A dark patch under a player or the ball, so they sit on the grass instead of floating. */
+    private fun shadow(px: Float, pz: Float, r: Float, out: MutableList<Item>) {
+        val tex = SolidTex(0x1D3A22)
+        quad(
+            floatArrayOf(px - r, 0.006f, pz - r), floatArrayOf(px + r, 0.006f, pz - r),
+            floatArrayOf(px + r, 0.006f, pz + r), floatArrayOf(px - r, 0.006f, pz + r),
+            0f, tex, out,
+        )
+    }
+
+    /** One footballer: legs, shirt, head, and a shadow. Shirt colour carries the team. */
+    fun player(px: Float, pz: Float, facingDeg: Float, shirt: Int, shorts: Int, out: MutableList<Item>) {
+        shadow(px, pz, 0.34f, out)
+        val shirtTex = SolidTex(shirt)
+        val shortsTex = SolidTex(shorts)
+        bodyBox(px, pz, facingDeg, 0.06f, 0.86f, 0.17f, 0.12f, shortsTex, out)   // legs
+        bodyBox(px, pz, facingDeg, 0.86f, 1.42f, 0.23f, 0.14f, shirtTex, out)    // torso
+        bodyBox(px, pz, facingDeg, 1.02f, 1.34f, 0.34f, 0.10f, shirtTex, out)    // arms out
+        sphere(px, 1.56f, pz, 0.125f, skin, out)                                 // head
+        bodyBox(px, pz, facingDeg, 0.0f, 0.07f, 0.20f, 0.14f, boots, out)        // boots
+    }
+
+    /** The whole match: pitch, both sides, the ball. */
+    fun matchScene(m: FcMatch): List<Item> {
+        val out = ArrayList<Item>(1400)
+        out.addAll(build(m.ball.x, m.ball.z, withBall = false))
+        for (p in m.players) {
+            val shirt = if (p.team == 0) 0x2E7DF6 else 0xE8443A
+            val shorts = if (p.team == 0) 0xE9EEF5 else 0x2A1B1B
+            player(p.x, p.z, p.facing, shirt, shorts, out)
+        }
+        shadow(m.ball.x, m.ball.z, 0.14f, out)
+        ball(m.ball.x, m.ball.y, m.ball.z, Pitch.BALL_R, out)
+        return out
+    }
+
 }
