@@ -3495,6 +3495,13 @@ const GAMES = [
     open: () => loadGameScript('/games/rc12/race.js').then(() => { if (window.WaslaRace) window.WaslaRace.open(); }).catch(() => {}),
   },
   {
+    id: 'vc',
+    name: 'فيديو مباشر',
+    desc: 'كاميرا وميك — غرفة بكود، أو اتكلم مع شخص جديد',
+    icon: '<svg viewBox="0 0 24 24"><rect x="2.6" y="6" width="12.4" height="12" rx="3.2"/><path d="M15 11.2l6-3.1v7.8l-6-3.1z"/></svg>',
+    open: () => { location.href = '/vc'; },
+  },
+  {
     id: 'omtv',
     name: 'أوم تي في',
     desc: 'كاميرا وميك — اتكلم مع ناس',
@@ -4177,6 +4184,7 @@ function wire() {
   $('#profBlock').onclick = blockToggle;
   $('#profReport').onclick = reportUser;
   $('#gamesBtn').onclick = () => showTab('games');
+  if ($('#vcBtn')) $('#vcBtn').onclick = () => { location.href = '/vc'; };
   $('#listClose').onclick = () => $('#listSheet').classList.add('hidden');
   $('#timerBtn').addEventListener('click', e => { e.stopPropagation(); toggleTimerMenu(); });
   for (const it of $$('#timerMenu [data-sec]')) it.addEventListener('click', () => changeTimer(it.dataset.sec));

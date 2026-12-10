@@ -340,7 +340,9 @@ app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=(), payment=()');
+  // الكاميرا مقفولة على الموقع كله إلا صفحة الفيديو المباشر (وصفحة ome.tv اللي بتطلبها في الفريم).
+  const camPage = req.path === '/vc' || req.path === '/omtv';
+  res.setHeader('Permissions-Policy', `camera=${camPage ? '(self)' : '()'}, microphone=(self), geolocation=(), payment=()`);
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   // Sessions, public keys and ciphertext must never be served from a browser/proxy cache.
   if (req.path.startsWith('/api')) res.setHeader('Cache-Control', 'no-store');
@@ -2955,6 +2957,7 @@ app.get('/download', (req, res) => { if (pendingGreeting(req)) return sendGate(r
 app.get('/reels', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'reels.html')));
 // أوم تي في: صفحة جوّه وصلة بتعمل embed للموقع، ومعاها زرار يفتحه في تاب جديد.
 app.get('/omtv', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'omtv.html')));
+app.get('/vc', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'vc.html')));
 // صفحة النشر الوحيدة: منشور أو ريل أو قصة، وكل مسارات النشر بتروح عليها.
 // النشر مابقاش صفحة مستقلة: أي لينك دايركت على /publish بيفتح التطبيق وأوفرلاي النشر جواه.
 // الـ iframe بتاع الأوفرلاي هو الوحيد اللي بياخد الصفحة نفسها، وبـ embed=1.
@@ -3177,6 +3180,183 @@ const raceSweep = setInterval(() => {
 }, 60000);
 if (raceSweep.unref) raceSweep.unref();
 
+// ---------- فيديو مباشر (VC): غرفة بكود، ومكالمة مع شخص جديد، على نفس السوكيت ----------
+// السيرفر بيعمل تلات حاجات بس: بيولّد كود الغرفة، بيوصّل الاتنين ببعض، وبيعدّي رسايل
+// الاتفاق (SDP و ICE) والتفاعل بينهم. الصورة والصوت بين الجهازين مباشرة (WebRTC)،
+// مش بيمرّوا من السيرفر ومش بيتسجّلوا في أي مكان.
+const vcRooms = new Map(); // code -> { code, createdAt, host:{id,ws,name}, guest }
+let vcQueue = [];          // [{ id, ws, name, since }] اللي مستنيين حد جديد
+const VC_ROOM_MS = 60 * 60 * 1000;
+const VC_CODE_LEN = 5;
+const VC_EMOJI = new Set(['❤️', '😂', '👍', '😮', '👏', '😡']);
+function vcCode() {
+  for (let t = 0; t < 50; t++) {
+    let c = '';
+    for (let i = 0; i < VC_CODE_LEN; i++) c += RACE_ALPHABET[Math.floor(Math.random() * RACE_ALPHABET.length)];
+    if (!vcRooms.has(c)) return c;
+  }
+  return null;
+}
+function vcSay(p, msg) {
+  if (!p || !p.ws || p.ws.readyState !== 1) return;
+  try { p.ws.send(JSON.stringify(msg)); } catch (e) { /* اتقفل */ }
+}
+function vcRoomOf(ws) {
+  for (const room of vcRooms.values()) {
+    if (room.host.ws === ws || (room.guest && room.guest.ws === ws)) return room;
+  }
+  return null;
+}
+function vcPeerOf(room, ws) { return room.host.ws === ws ? room.guest : room.host; }
+function vcUnqueue(ws) { vcQueue = vcQueue.filter(q => q.ws !== ws); }
+function vcIsBlocked(a, b) {
+  if (!a || !b || a === b) return false;
+  try {
+    return !!db.get('SELECT 1 AS x FROM blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)', a, b, b, a);
+  } catch (e) { return false; }
+}
+// الاتنين بقوا في مكالمة: اللي استنى الأول هو اللي بيبعت العرض (offer)
+function vcStartCall(room) {
+  const host = room.host, guest = room.guest;
+  if (!guest) return;
+  vcSay(host, { type: 'vc_start', code: room.code, role: 'host', initiator: true, peer: guest.name, peerId: guest.id, you: host.name });
+  vcSay(guest, { type: 'vc_start', code: room.code, role: 'guest', initiator: false, peer: host.name, peerId: host.id, you: guest.name });
+}
+function vcLeaveRoom(ws, why, hard) {
+  const room = vcRoomOf(ws);
+  if (!room) return false;
+  const peer = vcPeerOf(room, ws);
+  // صاحب الغرفة لو خرج الغرفة بتتقفل. الضيف لو خرج، الغرفة بتفضل مفتوحة
+  // بنفس الكود عشان صاحبه يستنى حد تاني أو صاحبه يرجع تاني.
+  if (hard || room.host.ws === ws) vcRooms.delete(room.code);
+  else room.guest = null;
+  vcSay(peer, { type: 'vc_peer_left', code: room.code, reason: why || 'left' });
+  return true;
+}
+// واحد جديد دخل الطابور: لو فيه حد مستني غيره ومش محظورين لبعض، يتجوّزوا على طول
+function vcPairUp(me, ws, name) {
+  for (let i = 0; i < vcQueue.length; i++) {
+    const other = vcQueue[i];
+    if (other.ws === ws) continue;
+    if (!other.ws || other.ws.readyState !== 1) { vcQueue.splice(i, 1); i--; continue; }
+    if (vcIsBlocked(me.id, other.id)) continue;
+    const code = vcCode();
+    if (!code) return false;
+    vcQueue.splice(i, 1);
+    const room = { code, createdAt: Date.now(), host: other, guest: { id: me.id, ws, name } };
+    vcRooms.set(code, room);
+    vcStartCall(room);
+    return true;
+  }
+  return false;
+}
+function vcHandle(ws, me, data) {
+  const name = me.name || me.username;
+  const t = data.type;
+
+  if (t === 'vc_create') {
+    vcLeaveRoom(ws, 'new_room'); vcUnqueue(ws);
+    const code = vcCode();
+    if (!code) return vcSay({ ws }, { type: 'vc_error', code: 'busy' });
+    const room = { code, createdAt: Date.now(), host: { id: me.id, ws, name }, guest: null };
+    vcRooms.set(code, room);
+    vcSay(room.host, { type: 'vc_room', code, role: 'host', you: name });
+    return;
+  }
+
+  if (t === 'vc_join') {
+    const code = String(data.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, VC_CODE_LEN);
+    const room = vcRooms.get(code);
+    if (!room) return vcSay({ ws }, { type: 'vc_error', code: 'no_room' });
+    if (room.host.ws === ws) return vcSay({ ws }, { type: 'vc_error', code: 'own_room' });
+    if (room.guest) return vcSay({ ws }, { type: 'vc_error', code: 'room_full' });
+    if (vcIsBlocked(me.id, room.host.id)) return vcSay({ ws }, { type: 'vc_error', code: 'blocked' });
+    vcLeaveRoom(ws, 'new_room'); vcUnqueue(ws);
+    room.guest = { id: me.id, ws, name };
+    vcStartCall(room);
+    return;
+  }
+
+  // شخص جديد: دخول الطابور. vc_next معناها «تخطي اللي قدامي وهات غيره».
+  if (t === 'vc_wait' || t === 'vc_next') {
+    const wasInCall = vcLeaveRoom(ws, t === 'vc_next' ? 'next' : 'left', true);
+    vcUnqueue(ws);
+    vcQueue.push({ id: me.id, ws, name, since: Date.now() });
+    if (!vcPairUp(me, ws, name)) {
+      vcSay({ ws }, { type: 'vc_waiting', you: name, waiting: vcQueue.length, skipped: !!wasInCall });
+    }
+    return;
+  }
+
+  if (t === 'vc_unwait') { vcUnqueue(ws); vcSay({ ws }, { type: 'vc_idle' }); return; }
+  if (t === 'vc_leave') { vcLeaveRoom(ws, 'left'); vcUnqueue(ws); vcSay({ ws }, { type: 'vc_idle' }); return; }
+
+  const room = vcRoomOf(ws);
+  const peer = room && vcPeerOf(room, ws);
+  if (!peer) return;
+
+  if (t === 'vc_signal') {
+    const d = data.data;
+    if (!d || typeof d !== 'object') return;
+    if (d.sdp && typeof d.sdp === 'object' && typeof d.sdp.sdp === 'string' && d.sdp.sdp.length <= 20000
+      && (d.sdp.type === 'offer' || d.sdp.type === 'answer')) {
+      return vcSay(peer, { type: 'vc_signal', sdp: { type: d.sdp.type, sdp: d.sdp.sdp } });
+    }
+    if (typeof d.candidate === 'string' && d.candidate.length <= 2000) {
+      const mid = typeof d.sdpMid === 'string' ? d.sdpMid.slice(0, 64) : null;
+      const idx = typeof d.sdpMLineIndex === 'number' && isFinite(d.sdpMLineIndex) ? Math.max(0, Math.min(99, Math.round(d.sdpMLineIndex))) : null;
+      return vcSay(peer, { type: 'vc_signal', candidate: d.candidate, sdpMid: mid, sdpMLineIndex: idx });
+    }
+    return;
+  }
+
+  if (t === 'vc_chat') {
+    const text = cleanBody(data.text, 300);
+    if (!text) return;
+    return vcSay(peer, { type: 'vc_chat', text, from: name });
+  }
+
+  if (t === 'vc_react') {
+    const emoji = String(data.emoji || '');
+    if (!VC_EMOJI.has(emoji)) return;
+    return vcSay(peer, { type: 'vc_react', emoji, from: name });
+  }
+
+  if (t === 'vc_report') {
+    const key = 'u:' + me.id;
+    if (reportByUser.blocked(key)) return vcSay({ ws }, { type: 'vc_reported', ok: false, reason: 'too_many' });
+    const reason = cleanBody(data.reason, 300) || 'بلاغ من مكالمة فيديو';
+    try {
+      db.run('INSERT INTO reports (reporter_id, target_id, reason, created_at) VALUES (?, ?, ?, ?)', me.id, peer.id, 'فيديو مباشر: ' + reason, Date.now());
+      reportByUser.hit(key);
+    } catch (e) { return vcSay({ ws }, { type: 'vc_reported', ok: false, reason: 'failed' }); }
+    return vcSay({ ws }, { type: 'vc_reported', ok: true });
+  }
+
+  if (t === 'vc_block') {
+    if (peer.id && peer.id !== me.id) {
+      try {
+        db.run('INSERT OR IGNORE INTO blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, ?)', me.id, peer.id, Date.now());
+        db.run('DELETE FROM follows WHERE (follower_id = ? AND followee_id = ?) OR (follower_id = ? AND followee_id = ?)', me.id, peer.id, peer.id, me.id);
+      } catch (e) { /* البلوك نفسه مش هيفشل المكالمة */ }
+    }
+    vcLeaveRoom(ws, 'blocked'); vcUnqueue(ws);
+    return vcSay({ ws }, { type: 'vc_blocked', ok: true, peer: peer.name });
+  }
+}
+const vcSweep = setInterval(() => {
+  const now = Date.now();
+  for (const [code, room] of vcRooms) {
+    if (now - room.createdAt > VC_ROOM_MS) {
+      vcRooms.delete(code);
+      vcSay(room.host, { type: 'vc_peer_left', code, reason: 'timeout' });
+      if (room.guest) vcSay(room.guest, { type: 'vc_peer_left', code, reason: 'timeout' });
+    }
+  }
+  vcQueue = vcQueue.filter(q => q.ws && q.ws.readyState === 1 && now - q.since < 30 * 60 * 1000);
+}, 60000);
+if (vcSweep.unref) vcSweep.unref();
+
 // ---------- FC 1/2: غرف الماتش الأونلاين ----------
 // السيرفر هو اللي بيلعب الماتش (نفس محرّك public/games/fc12/sim.js) وبيبعت سنابشوت،
 // فالنتيجة جاية من السيرفر ومحدش يقدر يزوّرها من العميل.
@@ -3242,8 +3422,14 @@ wss.on('connection', (ws, req, me) => {
     const raceMsg = !!data && typeof data.type === 'string' && data.type.indexOf('race_') === 0;
     // مدخلات ماتش الكورة بتيجي ١٠–٢٠ مرة في الثانية، فليها ميزانية لوحدها بالثانية
     const fc12Msg = !!data && typeof data.type === 'string' && data.type.indexOf('fc12:') === 0;
+    // رسايل الفيديو (اتفاق الاتصال والتفاعل) ليها ميزانيتها برضه، منفصلة عن الشات
+    const vcMsg = !!data && typeof data.type === 'string' && data.type.indexOf('vc_') === 0;
     ws.msgTimes = ws.msgTimes.filter(t => now - t < 10000);
-    if (fc12Msg) {
+    if (vcMsg) {
+      ws.vcTimes = (ws.vcTimes || []).filter(t => now - t < 10000);
+      ws.vcTimes.push(now);
+      if (ws.vcTimes.length > 200) return ws.send(JSON.stringify({ type: 'error', code: 'rate_limited' }));
+    } else if (fc12Msg) {
       ws.fc12Times = (ws.fc12Times || []).filter(t => now - t < 1000);
       ws.fc12Times.push(now);
       if (ws.fc12Times.length > 40) return;
@@ -3260,6 +3446,7 @@ wss.on('connection', (ws, req, me) => {
 
     if (fc12Msg) { try { fc12Handle(ws, me, data); } catch (e) { /* الغرفة بتتنضف لوحدها */ } return; }
     if (raceMsg) { try { raceHandle(ws, me, data); } catch (e) { /* الغرفة بتتنضف لوحدها */ } return; }
+    if (vcMsg) { try { vcHandle(ws, me, data); } catch (e) { /* المكالمة بتتقفل لوحدها */ } return; }
 
     if (data.type === 'message') {
       const toU = cleanUsername(data.to);
@@ -3366,6 +3553,7 @@ wss.on('connection', (ws, req, me) => {
 
   ws.on('close', () => {
     try { raceLeave(ws, 'closed'); } catch (e) { /* ignore */ }
+    try { vcLeaveRoom(ws, 'closed'); vcUnqueue(ws); } catch (e) { /* ignore */ }
     try { if (ws.fc12) { const code = ws.fc12; ws.fc12 = null; fc12.leave(code, me.id); fc12Send(code, { type: 'fc12:left', code: code, who: me.username }); } } catch (e) { /* ignore */ }
     const s = sockets.get(me.id);
     if (s) {

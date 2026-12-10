@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1119">
+<title>فيديو مباشر — وصلة</title>
+<style>
+  :root{color-scheme:dark;--bg:#0b1119;--bg2:#101a26;--card:#141c28;--line:rgba(231,199,102,.26);--ink:#f3e7c8;--muted:#9fb0c2;--gold:#e7c766;--danger:#ff6b6b}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,"Noto Kufi Arabic",sans-serif}
+  body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  header{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line);background:rgba(8,14,22,.92);flex:none}
+  header h1{margin:0;font-size:15px;font-weight:800;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .icobtn{width:40px;height:40px;min-width:40px;border-radius:13px;border:1px solid var(--line);background:var(--card);color:var(--ink);display:grid;place-items:center;text-decoration:none}
+  .icobtn svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  main{flex:1;display:flex;flex-direction:column;gap:8px;padding:8px;min-height:0}
+  .pane{position:relative;border-radius:18px;overflow:hidden;background:#070d14;border:1px solid rgba(231,199,102,.14);min-height:0}
+  .pane video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;background:#070d14}
+  #remotePane{flex:1.45}
+  #selfPane{flex:1}
+  #selfPane video{transform:scaleX(-1)}
+  #selfPane.off video{opacity:0}
+  .topline{position:absolute;top:8px;inset-inline-start:10px;inset-inline-end:10px;display:flex;align-items:center;gap:6px;font-size:12px;color:#e9f2fb;background:rgba(6,12,18,.62);border-radius:10px;padding:4px 9px;backdrop-filter:blur(6px);max-width:calc(100% - 20px)}
+  .topline .tl{display:flex;flex-direction:column;min-width:0;line-height:1.3}
+  .topline b{font-weight:700;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .topline #peerName{font-size:11px;color:#b9c9d8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .topline .dot{width:7px;height:7px;border-radius:50%;background:#ffc75f;flex:none}
+  .topline.live .dot{background:#4ade80}
+  .topline.bad .dot{background:#ff6b6b}
+  .topline .tm{margin-inline-start:auto;font-variant-numeric:tabular-nums;color:#cfe0f0}
+  .flagbtn{flex:none;width:27px;height:27px;border-radius:8px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#ffd0d0;display:grid;place-items:center;padding:0}
+  .flagbtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .selfTag{position:absolute;bottom:8px;inset-inline-start:10px;font-size:11.5px;color:#cfe0f0;background:rgba(6,12,18,.6);border-radius:9px;padding:3px 8px}
+  /* شريط التفاعل فوق الفيديو التاني: إيموجي سريع + شات */
+  .reactions{position:absolute;bottom:8px;inset-inline-start:10px;display:flex;align-items:center;gap:2px;background:rgba(6,12,18,.62);border-radius:14px;padding:3px 6px;backdrop-filter:blur(6px)}
+  .reactions button{border:0;background:none;font-size:19px;line-height:1;padding:5px 4px;border-radius:9px}
+  .reactions button:active{background:rgba(255,255,255,.14)}
+  .chatbtn{position:absolute;bottom:8px;inset-inline-end:10px;width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.22);background:rgba(6,12,18,.62);color:#fff;display:grid;place-items:center;backdrop-filter:blur(6px)}
+  .chatbtn svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .chatbtn .n{position:absolute;top:-4px;inset-inline-end:-4px;min-width:17px;height:17px;border-radius:9px;background:var(--gold);color:#20180a;font-size:11px;font-weight:800;display:grid;place-items:center;padding:0 4px}
+  /* لوحة الحالة (قبل المكالمة) */
+  .sheetState{position:absolute;inset-inline:8px;bottom:8px;display:flex;flex-direction:column;gap:9px;background:linear-gradient(180deg,rgba(10,17,25,.72),rgba(8,13,20,.94));border:1px solid var(--line);border-radius:16px;padding:13px 13px 12px;backdrop-filter:blur(10px)}
+  .sheetState h2{margin:0;font-size:16px;font-weight:800}
+  .sheetState p{margin:0;color:var(--muted);font-size:12.5px;line-height:1.5}
+  .codeRow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:27px;font-weight:800;letter-spacing:4px;color:#fff;background:rgba(255,255,255,.07);border:1px dashed rgba(231,199,102,.5);border-radius:12px;padding:6px 14px;direction:ltr}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  .btn{flex:1;min-width:110px;display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink);font-weight:700;font-size:14px;padding:12px 12px;text-decoration:none}
+  .btn.gold{background:linear-gradient(180deg,#f0d789,#b8942f);border-color:rgba(231,199,102,.55);color:#20180a;font-weight:800}
+  .btn.ghost{background:rgba(255,255,255,.05)}
+  .btn:active{transform:scale(.985)}
+  .bar{display:flex;align-items:center;justify-content:center;gap:9px;flex:none;padding:2px 4px calc(4px + env(safe-area-inset-bottom))}
+  .rnd{width:52px;height:52px;min-width:52px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);display:grid;place-items:center}
+  .rnd svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .rnd.off{background:rgba(255,255,255,.16);color:#0b1119}
+  .rnd.danger{background:#3a1d1d;border-color:rgba(255,107,107,.5);color:#ffb3b3}
+  .rnd.gold{background:linear-gradient(180deg,#f0d789,#b8942f);color:#20180a;border-color:rgba(231,199,102,.6)}
+  .rnd.wide{width:auto;min-width:92px;border-radius:26px;font-weight:800;font-size:14px;padding:0 16px}
+  .hidden{display:none!important}
+  /* شيت الكود والشات والبلاغ */
+  .sheet{position:fixed;inset:0;background:rgba(4,8,12,.62);display:flex;align-items:flex-end;justify-content:center;padding:10px;z-index:20}
+  .sheet .card{width:100%;max-width:460px;background:linear-gradient(180deg,#141c28,#0b1119);border:1px solid var(--line);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:11px}
+  .sheet h3{margin:0;font-size:15.5px}
+  .sheet input{width:100%;border-radius:12px;border:1px solid var(--line);background:#0d1622;color:#fff;font-size:17px;padding:12px;text-align:center;letter-spacing:4px;text-transform:uppercase;font-family:ui-monospace,Menlo,monospace;direction:ltr}
+  .chips{display:flex;gap:7px;flex-wrap:wrap}
+  .chip{border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--ink);border-radius:11px;padding:8px 11px;font-size:12.5px}
+  .chip.on{background:rgba(231,199,102,.2);border-color:rgba(231,199,102,.6)}
+  .chatList{max-height:34vh;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:2px}
+  .chatList .m{background:rgba(255,255,255,.07);border-radius:11px;padding:7px 10px;font-size:13px;line-height:1.4;max-width:85%}
+  .chatList .m.me{align-self:flex-start;background:rgba(231,199,102,.16)}
+  .chatSend{display:flex;gap:7px}
+  .chatSend input{text-align:start;letter-spacing:0;text-transform:none;font-family:inherit;font-size:14px;flex:1}
+  .chatSend button{flex:none;width:auto;padding:0 16px;border-radius:12px}
+  .float{position:absolute;font-size:44px;animation:rise 1.9s ease-out forwards;pointer-events:none;z-index:5}
+  @keyframes rise{0%{opacity:0;transform:translateY(10px) scale(.7)}18%{opacity:1;transform:translateY(-4px) scale(1.08)}100%{opacity:0;transform:translateY(-90px) scale(1)}}
+  /* قبل المكالمة: كاميرتك هي الشاشة كلها. في المكالمة: التاني فوق وانت تحت */
+  body[data-state="idle"] #remotePane,body[data-state="room"] #remotePane{display:none}
+  body[data-state="idle"] #selfPane,body[data-state="room"] #selfPane{flex:1}
+  .note{position:fixed;inset-inline:12px;bottom:84px;z-index:30;text-align:center;color:#eaf2fa;font-size:13px;line-height:1.55;background:rgba(10,18,27,.94);border:1px solid rgba(231,199,102,.35);border-radius:13px;padding:11px 13px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+  /* بالعرض: الفيديوهين جنب بعض */
+  @media (orientation:landscape) and (max-height:560px){
+    main{flex-direction:row;align-items:stretch;gap:8px;padding:8px}
+    #remotePane{flex:1.6}
+    #selfPane{flex:1}
+    header{padding:6px 10px}
+    header h1{font-size:14px}
+    .rnd{width:46px;height:46px;min-width:46px}
+    .bar{gap:7px}
+    .sheetState{padding:10px 11px}
+    .code{font-size:22px}
+    .chatList{max-height:26vh}
+  }
+</style>
+</head>
+<body data-state="boot">
+<header>
+  <a class="icobtn" href="/app" aria-label="رجوع" title="رجوع"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <h1>فيديو مباشر</h1>
+  <span id="hdrState" style="font-size:12px;color:var(--muted)"></span>
+</header>
+<main>
+  <div class="pane" id="remotePane">
+    <video id="remote" playsinline autoplay></video>
+    <div class="topline" id="topline"><span class="dot"></span><div class="tl"><b id="connState">لسه مفيش مكالمة</b><span id="peerName"></span></div><span class="tm" id="timer"></span><button type="button" class="flagbtn hidden" id="moreBtn" aria-label="بلّغ عن الشخص" title="بلّغ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 4h11l-1.6 4L17 12H6"/></svg></button></div>
+    <div class="reactions hidden" id="reactions">
+      <button type="button" data-emoji="❤️" aria-label="قلب">❤️</button>
+      <button type="button" data-emoji="😂" aria-label="ضحك">😂</button>
+      <button type="button" data-emoji="👍" aria-label="تمام">👍</button>
+      <button type="button" data-emoji="😮" aria-label="انبهار">😮</button>
+      <button type="button" data-emoji="👏" aria-label="تصفيق">👏</button>
+      <button type="button" data-emoji="😡" aria-label="غضب">😡</button>
+    </div>
+    <button type="button" class="chatbtn hidden" id="chatBtn" aria-label="شات المكالمة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span class="n hidden" id="chatN">1</span></button>
+    <div class="note hidden" id="note"></div>
+  </div>
+  <div class="pane" id="selfPane">
+    <video id="self" playsinline autoplay muted></video>
+    <span class="selfTag">انت</span>
+    <div class="sheetState" id="stateBox">
+      <h2 id="stateTitle">شغّل الكاميرا وابدأ</h2>
+      <p id="stateText">اعمل غرفة وابعت الكود لصاحبك، أو انضم بكود جالك منه. الصورة والصوت بينك وبينه على طول، ومش بيتسجلوا في أي مكان.</p>
+      <div class="codeRow hidden" id="codeRow"><span class="code" id="codeText" dir="ltr">-----</span></div>
+    </div>
+  </div>
+</main>
+<div class="bar" id="barCall" style="display:none">
+  <button type="button" class="rnd" id="micBtn" aria-label="المايك"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+  <button type="button" class="rnd" id="camBtn" aria-label="الكاميرا"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="3"/><path d="M15 11l6-3v8l-6-3z"/></svg></button>
+  <button type="button" class="rnd" id="flipBtn" aria-label="اقلب الكاميرا"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8a8 8 0 0 1 13.5-3M20 16a8 8 0 0 1-13.5 3"/><path d="M17.5 5v4h-4M6.5 19v-4h4"/></svg></button>
+  <button type="button" class="rnd danger" id="endBtn" aria-label="اقفل المكالمة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14c5-5 11-5 16 0l-2.5 2.5-3-1.5v-2c-2-1-3-1-5 0v2L6.5 16.5z"/></svg></button>
+</div>
+<div class="bar" id="barIdle">
+  <button type="button" class="rnd wide gold" id="createBtn">اعمل غرفة</button>
+  <button type="button" class="rnd wide" id="joinBtn">انضم بكود</button>
+</div>
+<div class="bar hidden" id="barRoom">
+  <button type="button" class="rnd wide gold" id="copyBtn">انسخ الكود</button>
+  <button type="button" class="rnd wide" id="cancelBtn">اقفل</button>
+</div>
+
+<div class="sheet hidden" id="joinSheet">
+  <div class="card">
+    <h3>كود الغرفة</h3>
+    <input id="codeInput" inputmode="text" autocomplete="off" autocapitalize="characters" maxlength="5" placeholder="ABCDE">
+    <div class="row">
+      <button type="button" class="btn gold" id="joinGo">دخول</button>
+      <button type="button" class="btn ghost" id="joinCancel">إلغاء</button>
+    </div>
+  </div>
+</div>
+<div class="sheet hidden" id="chatSheet">
+  <div class="card">
+    <h3>شات المكالمة</h3>
+    <div class="chatList" id="chatList"></div>
+    <div class="chatSend">
+      <input id="chatInput" maxlength="300" placeholder="اكتب رسالة…">
+      <button type="button" class="btn gold" id="chatGo">ابعت</button>
+    </div>
+    <button type="button" class="btn ghost" id="chatClose">اقفل</button>
+  </div>
+</div>
+<div class="sheet hidden" id="reportSheet">
+  <div class="card">
+    <h3>بلّغ عن الشخص ده</h3>
+    <div class="chips" id="reportChips">
+      <button type="button" class="chip" data-r="محتوى غير مناسب">محتوى غير مناسب</button>
+      <button type="button" class="chip" data-r="عري">عري</button>
+      <button type="button" class="chip" data-r="إزعاج وسب">إزعاج وسب</button>
+      <button type="button" class="chip" data-r="شخص تحت السن">شخص تحت السن</button>
+    </div>
+    <div class="row">
+      <button type="button" class="btn gold" id="reportGo">ابعت البلاغ</button>
+      <button type="button" class="btn ghost" id="reportCancel">إلغاء</button>
+    </div>
+    <button type="button" class="btn ghost" id="blockGo" style="border-color:rgba(255,107,107,.45);color:#ffb3b3">احظره ومتقابلوهوش تاني</button>
+  </div>
+</div>
+<script src="/vc.js"></script>
+</body>
+</html>
