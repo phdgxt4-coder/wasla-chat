@@ -257,6 +257,10 @@ html[data-theme] body #paneSettings .set-group-t {
 }
 html[data-theme] body #paneSettings .set-user + .set-group-t { margin-top: 14px; }
 html[data-theme] body #paneSettings .set-list + .set-group-t { margin-top: 20px; }
+/* خط فاصل واحد بين الصفوف في كل الثيمات (كان ظاهر في الغامق بس)، والكارت بحد رفيع بدل ظل تقيل */
+html[data-theme] body #paneSettings .set-list > .set-row { border-bottom: 1px solid var(--w-line, rgba(0,0,0,.08)); }
+html[data-theme] body #paneSettings .set-user { box-shadow: none !important; border: 1px solid var(--w-line, rgba(0,0,0,.08)) !important; }
+html[data-theme] body #paneSettings .set-list { box-shadow: none !important; border: 1px solid var(--w-line, rgba(0,0,0,.08)) !important; }
 /* آخر صف ظاهر في كل كارت من غير خط تحته (الصفوف المخفية زي البلاغات للأدمن بس) */
 html[data-theme] body #paneSettings .set-list > .set-row:not(:has(~ .set-row:not([hidden]))) { border-bottom: 0; }
 @media (min-width: 900px) {
