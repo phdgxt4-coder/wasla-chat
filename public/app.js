@@ -1917,18 +1917,6 @@ async function loadBotRevoke() {
     row.hidden = !(st && st.consented);
   } catch (_) { row.hidden = true; }
 }
-document.addEventListener('DOMContentLoaded', function () {
-  const btn = $('#botRevokeBtn');
-  if (!btn) return;
-  btn.addEventListener('click', async function () {
-    try {
-      await api('DELETE', '/api/bot/consent');
-      toast('اتلغت الموافقة. المساعد مش هيرد لحد ما توافق تاني.');
-      loadBotRevoke();
-      if (S.chat) refreshBotStatus(S.chat);
-    } catch (e) { toast(errText(e)); }
-  });
-});
 async function setBotConsent(accept) {
   const peer = S.chat;
   if (!peer || !(S.contactInfo.get(peer) || {}).isBot) return;
@@ -4804,7 +4792,18 @@ function wire() {
   $('#msgInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendTextNow(); } });
   $('#sendBtn').addEventListener('click', () => sendTextNow());
   $('#botConsentAccept').addEventListener('click', () => setBotConsent(true));
-  $('#botConsentRevoke').addEventListener('click', () => setBotConsent(false));
+  // زرار الإلغاء القديم اتشال من البانل؛ الربط بقى محروس وبيرجّع لسطر الإعدادات
+  const botRevokeLegacy = $('#botConsentRevoke');
+  if (botRevokeLegacy) botRevokeLegacy.addEventListener('click', () => setBotConsent(false));
+  const botRevokeBtn = $('#botRevokeBtn');
+  if (botRevokeBtn) botRevokeBtn.addEventListener('click', async () => {
+    try {
+      await api('DELETE', '/api/bot/consent');
+      toast('اتلغت الموافقة. المساعد مش هيرد لحد ما توافق تاني.');
+      loadBotRevoke();
+      if (S.chat) refreshBotStatus(S.chat);
+    } catch (e) { toast(errText(e)); }
+  });
   $('#micBtn').addEventListener('click', () => (S.recording ? stopRec(false) : startRec()));
   $('#recCancel').addEventListener('click', () => stopRec(true));
   $('#recSend').addEventListener('click', () => stopRec(false));
