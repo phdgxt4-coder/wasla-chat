@@ -18,6 +18,8 @@ import org.json.JSONObject
 
 enum class Screen { Boot, Login, Gate, List, Chat, GroupChat }
 
+enum class CallPhase { None, Outgoing, Incoming, Active }
+
 data class Ui(
     val screen: Screen = Screen.Boot,
     val busy: Boolean = false,
@@ -42,6 +44,12 @@ data class Ui(
     val groupEpoch: Int = 0,
     val groupMessages: List<GroupMsg> = emptyList(),
     val loadingGroup: Boolean = false,
+    val callPhase: CallPhase = CallPhase.None,
+    val callId: String = "",
+    val callPeer: String = "",
+    val callKind: String = "audio",
+    val callStatus: String = "",
+    val callMuted: Boolean = false,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -171,6 +179,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun signOut() {
+        runCatching { call.stop() }
         viewModelScope.launch {
             try { repo.api.logout() } catch (e: Exception) { /* the cookie is dropped locally anyway */ }
             repo.signOut()
@@ -399,6 +408,65 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 markFailed(cid)
             }
         }
+    }
+
+    // ---------- calls ----------
+
+    private val call by lazy {
+        com.mora.wasla.call.CallManager(getApplication()) { ev -> repo.socket.send(ev) }.also { m ->
+            m.onConnectionState = { st ->
+                val label = when (st) {
+                    "CONNECTED" -> "متصل"
+                    "FAILED" -> "الشبكتين مش عارفين يوصلوا لبعض"
+                    "DISCONNECTED" -> "الاتصال ضاع…"
+                    "CLOSED" -> "المكالمة اتقفلت"
+                    else -> "بنوصل…"
+                }
+                _ui.update { it.copy(callStatus = label) }
+            }
+        }
+    }
+
+    fun startCall(peer: String, kind: String = "audio") {
+        _ui.update {
+            it.copy(
+                callPhase = CallPhase.Outgoing, callPeer = peer, callKind = kind,
+                callStatus = "بيرن…", callMuted = false, callId = "",
+            )
+        }
+        repo.socket.send(com.mora.wasla.data.Wire.callInvite(peer, kind))
+    }
+
+    fun acceptCall() {
+        val id = _ui.value.callId
+        if (id.isEmpty()) return
+        repo.socket.send(com.mora.wasla.data.Wire.callAccept(id))
+        _ui.update { it.copy(callPhase = CallPhase.Active, callStatus = "بنوصل…") }
+    }
+
+    fun declineCall() {
+        val id = _ui.value.callId
+        if (id.isNotEmpty()) repo.socket.send(com.mora.wasla.data.Wire.callDecline(id))
+        call.stop()
+        _ui.update { it.copy(callPhase = CallPhase.None, callId = "", callStatus = "") }
+    }
+
+    fun hangup() {
+        val id = _ui.value.callId
+        if (id.isNotEmpty()) repo.socket.send(com.mora.wasla.data.Wire.callHangup(id))
+        call.stop()
+        _ui.update { it.copy(callPhase = CallPhase.None, callId = "", callStatus = "", callMuted = false) }
+    }
+
+    fun toggleMute() {
+        val m = !_ui.value.callMuted
+        call.setMuted(m)
+        _ui.update { it.copy(callMuted = m) }
+    }
+
+    private fun endCallUi(reason: String) {
+        call.stop()
+        _ui.update { it.copy(callPhase = CallPhase.None, callId = "", callStatus = "", callMuted = false, error = reason) }
     }
 
     // ---------- groups ----------
@@ -844,6 +912,49 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 loadGroupsNow()
+            }
+            "call_incoming" -> {
+                _ui.update {
+                    it.copy(
+                        callPhase = CallPhase.Incoming,
+                        callId = d.optString("callId"),
+                        callPeer = d.optString("from").ifEmpty { d.optString("username") },
+                        callKind = d.optString("kind", "audio"),
+                        callStatus = "مكالمة واردة",
+                    )
+                }
+            }
+            "call_ringing" -> {
+                _ui.update { it.copy(callPhase = CallPhase.Outgoing, callStatus = "بيرن…") }
+            }
+            "call_active" -> {
+                val id = d.optString("callId")
+                _ui.update { it.copy(callPhase = CallPhase.Active, callId = id, callStatus = "بنوصل…") }
+                repo.socket.send(com.mora.wasla.data.Wire.callJoin(id))
+            }
+            "vc_start" -> {
+                _ui.update { it.copy(callPhase = CallPhase.Active, callStatus = "بنوصل…") }
+                call.start(d.optBoolean("initiator"))
+            }
+            "vc_signal" -> {
+                d.optJSONObject("data")?.let { call.onSignal(it) }
+            }
+            "vc_peer_left", "call_ended" -> {
+                endCallUi(if (d.optString("reason") == "hangup") "المكالمة اتقفلت" else "المكالمة خلصت")
+            }
+            "call_declined" -> endCallUi("مردش على المكالمة")
+            "call_cancelled" -> endCallUi("المتصل قفل")
+            "call_missed" -> endCallUi("مكالمة فايتة")
+            "call_error" -> {
+                val code = d.optString("code")
+                endCallUi(
+                    when (code) {
+                        "busy" -> "مشغول في مكالمة تانية"
+                        "offline" -> "مش متصل دلوقتي"
+                        "blocked" -> "مش مسموح"
+                        else -> "المكالمة مش ممكنة"
+                    }
+                )
             }
             "error" -> {
                 val cid = d.optString("cid")

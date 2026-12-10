@@ -86,3 +86,42 @@ class WireTest {
         assertEquals(null, out[0].replyText)
     }
 }
+
+/** Call signalling: the server relays these exact frames, so the names and fields must match server.js. */
+class CallWireTest {
+
+    @Test
+    fun inviteCarriesThePeerAndKind() {
+        val f = com.mora.wasla.data.Wire.callInvite("bob", "audio")
+        org.junit.Assert.assertEquals("call_invite", f.getString("type"))
+        org.junit.Assert.assertEquals("bob", f.getString("to"))
+        org.junit.Assert.assertEquals("audio", f.getString("kind"))
+    }
+
+    @Test
+    fun acceptDeclineHangupAndJoinCarryTheCallId() {
+        org.junit.Assert.assertEquals("call_accept", com.mora.wasla.data.Wire.callAccept("c1").getString("type"))
+        org.junit.Assert.assertEquals("c1", com.mora.wasla.data.Wire.callAccept("c1").getString("callId"))
+        org.junit.Assert.assertEquals("call_decline", com.mora.wasla.data.Wire.callDecline("c1").getString("type"))
+        org.junit.Assert.assertEquals("call_hangup", com.mora.wasla.data.Wire.callHangup("c1").getString("type"))
+        org.junit.Assert.assertEquals("call_join", com.mora.wasla.data.Wire.callJoin("c1").getString("type"))
+    }
+
+    @Test
+    fun sdpGoesInsideData() {
+        val f = com.mora.wasla.data.Wire.vcSdp("offer", "v=0...")
+        org.junit.Assert.assertEquals("vc_signal", f.getString("type"))
+        val d = f.getJSONObject("data").getJSONObject("sdp")
+        org.junit.Assert.assertEquals("offer", d.getString("type"))
+        org.junit.Assert.assertEquals("v=0...", d.getString("sdp"))
+    }
+
+    @Test
+    fun aCandidateCarriesItsMidAndLine() {
+        val f = com.mora.wasla.data.Wire.vcCandidate("cand", "audio", 0)
+        val d = f.getJSONObject("data")
+        org.junit.Assert.assertEquals("cand", d.getString("candidate"))
+        org.junit.Assert.assertEquals("audio", d.getString("sdpMid"))
+        org.junit.Assert.assertEquals(0, d.getInt("sdpMLineIndex"))
+    }
+}

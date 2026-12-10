@@ -31,6 +31,8 @@ android {
         versionCode = 8
         versionName = "0.1"   // stays 0.x until it replaces the WebView shell
         resourceConfigurations += listOf("ar", "en")
+        // WebRTC ships big native libraries; keep the two phone ABIs that matter (no x86 emulator builds).
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     signingConfigs {
@@ -87,6 +89,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // Calls are WebRTC; the server only relays SDP and ICE, exactly like the website's vc.js.
+    implementation("io.github.webrtc-sdk:android:125.6422.07")
     implementation(platform("com.google.firebase:firebase-bom:33.5.1"))
     implementation("com.google.firebase:firebase-messaging")
 

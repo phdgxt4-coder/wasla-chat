@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -78,6 +79,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mora.wasla.AppViewModel
+import com.mora.wasla.CallPhase
 import com.mora.wasla.Screen
 import com.mora.wasla.data.Contact
 import com.mora.wasla.data.Msg
@@ -93,15 +95,18 @@ import java.net.URL
 fun AppRoot(vm: AppViewModel) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     Surface(color = WaslaBg, modifier = Modifier.fillMaxSize()) {
-        when (ui.screen) {
-            Screen.Boot -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = WaslaAccent)
+        Box(Modifier.fillMaxSize()) {
+            when (ui.screen) {
+                Screen.Boot -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = WaslaAccent)
+                }
+                Screen.Login -> LoginScreen(vm, ui.busy, ui.error)
+                Screen.Gate -> GateScreen(vm, ui.gate, ui.error)
+                Screen.List -> ListScreen(vm, ui)
+                Screen.GroupChat -> GroupChatScreen(vm, ui)
+                Screen.Chat -> ChatScreen(vm, ui)
             }
-            Screen.Login -> LoginScreen(vm, ui.busy, ui.error)
-            Screen.Gate -> GateScreen(vm, ui.gate, ui.error)
-            Screen.List -> ListScreen(vm, ui)
-            Screen.GroupChat -> GroupChatScreen(vm, ui)
-            Screen.Chat -> ChatScreen(vm, ui)
+            if (ui.callPhase != CallPhase.None) CallScreen(vm, ui)
         }
     }
 }
@@ -502,6 +507,7 @@ private fun ChatScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
                 },
                 navigationIcon = { TextButton(onClick = { vm.backToList() }) { Text("رجوع") } },
                 actions = {
+                    TextButton(onClick = { ui.chat?.let { vm.startCall(it) } }) { Text("📞", fontSize = 18.sp) }
                     Box {
                         TextButton(onClick = { timerMenu = true }) { Text("⏱") }
                         DropdownMenu(expanded = timerMenu, onDismissRequest = { timerMenu = false }) {
@@ -854,4 +860,53 @@ private fun readScaledJpeg(ctx: android.content.Context, uri: Uri): ByteArray? =
     }
 } catch (e: Exception) {
     null
+}
+
+@Composable
+private fun CallScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
+    Box(Modifier.fillMaxSize().background(Color(0xFF0B1216))) {
+        Column(
+            Modifier.fillMaxSize().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Box(
+                Modifier.size(96.dp).clip(CircleShape).background(WaslaBubbleMine),
+                contentAlignment = Alignment.Center,
+            ) { Text(ui.callPeer.take(1), color = WaslaText, fontSize = 36.sp, fontWeight = FontWeight.Bold) }
+            Spacer(Modifier.height(16.dp))
+            Text(ui.callPeer, color = WaslaText, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            Text(ui.callStatus, color = WaslaMuted, fontSize = 14.sp)
+            Spacer(Modifier.height(40.dp))
+            when (ui.callPhase) {
+                CallPhase.Incoming -> Row {
+                    Button(
+                        onClick = { vm.declineCall() },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E)),
+                    ) { Text("رفض") }
+                    Spacer(Modifier.width(16.dp))
+                    Button(
+                        onClick = { vm.acceptCall() },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E7D45)),
+                    ) { Text("قبول") }
+                }
+                CallPhase.Outgoing -> Button(
+                    onClick = { vm.hangup() },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E)),
+                ) { Text("إلغاء") }
+                CallPhase.Active -> Row {
+                    TextButton(onClick = { vm.toggleMute() }) {
+                        Text(if (ui.callMuted) "شغّل المايك" else "اكتم", color = WaslaText)
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    Button(
+                        onClick = { vm.hangup() },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E)),
+                    ) { Text("اقفل") }
+                }
+                CallPhase.None -> {}
+            }
+        }
+    }
 }
