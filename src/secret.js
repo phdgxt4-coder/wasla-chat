@@ -1,4 +1,5 @@
 'use strict';
+const { notFound } = require('./not-found');
 // الجروب السري: جروب عادي في كل حاجة (رسايل، صور، فويس) بس الدخول بكود لمرة واحدة.
 // - مفيش انضمام بلينك دعوة أو بحث. الأدمن بيولّد كود لشخص معيّن، والشخص بيدخله مرة واحدة.
 // - الأدمن يقدر يمنع عضو: بيخرج من الجروب والكود القديم مش هيفتحله تاني.
@@ -64,9 +65,9 @@ function mount(app, { db, requireUser }) {
   // ===== صفحة الدخول: /sg/<slug> =====
   app.get('/sg/:slug', (req, res) => {
     const slug = String(req.params.slug || '').toLowerCase();
-    if (!SLUG_RE.test(slug)) return res.status(404).type('text/plain; charset=utf-8').send('غير موجود');
+    if (!SLUG_RE.test(slug)) return notFound(res);
     const g = db.get('SELECT id, name FROM chat_groups WHERE secret_slug = ? AND is_secret = 1', slug);
-    if (!g) return res.status(404).type('text/plain; charset=utf-8').send('غير موجود');
+    if (!g) return notFound(res);
     res.setHeader('Cache-Control', 'no-store');
     res.type('html').send(joinPage(slug, g.name));
   });

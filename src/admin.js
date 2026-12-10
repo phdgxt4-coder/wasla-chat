@@ -11,7 +11,7 @@ const path = require('path');
 const secretLib = require('./secret');
 const tiktokProbe = require('./tiktok-probe');
 
-const NOT_FOUND = (res) => { res.statusCode = 404; res.setHeader('content-type', 'text/plain; charset=utf-8'); res.send('غير موجود'); };
+const { notFound: NOT_FOUND } = require('./not-found');
 
 function mount(app, { db, requireUser, removeAccountData, sendTo }) {
   const TOKEN = String(process.env.ADMIN_PATH || '').trim();

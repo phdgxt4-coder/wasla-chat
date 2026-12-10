@@ -21,6 +21,7 @@ const { cleanUsername, validUsername, validPassword, cleanName, cleanText, clean
 const uploads = require('./src/uploads');
 const mail = require('./src/mail');
 const accounts = require('./src/accounts');
+const { notFound } = require('./src/not-found');
 const postTags = require('./src/tags');
 const { botAnswer } = require('./src/bot');
 
@@ -3148,7 +3149,7 @@ app.get('/app/wasla.apk', (req, res) => {
   res.setHeader('Content-Disposition', 'attachment; filename="wasla.apk"');
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.sendFile(APK_PATH, (err) => {
-    if (err && !res.headersSent) res.status(404).type('text/plain; charset=utf-8').send('غير موجود');
+    if (err && !res.headersSent) notFound(res);
   });
 });
 
@@ -3159,7 +3160,7 @@ app.get('/app/wasla-native-dev.apk', (req, res) => {
   res.setHeader('Content-Disposition', 'attachment; filename="wasla-native-dev.apk"');
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.sendFile(APK_DEV_PATH, (err) => {
-    if (err && !res.headersSent) res.status(404).type('text/plain; charset=utf-8').send('غير موجود');
+    if (err && !res.headersSent) notFound(res);
   });
 });
 
@@ -3303,7 +3304,7 @@ try {
   try { fs.rmSync(path.join(DATA_DIR, 'backups'), { recursive: true, force: true }); } catch (e) { /* مش موجودة */ }
   bk.start({ db, dataDir: DATA_DIR, uploadDir: UPLOAD_DIR, log });
 } catch (e) { log('backup start: ' + e.message); }
-app.use((req, res) => res.status(404).type('text/plain; charset=utf-8').send('غير موجود'));
+app.use((req, res) => notFound(res));
 app.use((err, req, res, next) => {
   if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'bad_json' });
   if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'too_large' });

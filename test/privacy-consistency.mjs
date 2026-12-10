@@ -49,7 +49,7 @@ ok(!/Brevo لإرسال رسائل البريد عند تفعيل ذلك/.test(t
 
 // الثيمات
 ok(existsSync(join(root, 'public/doc-pages.css')), 'doc-pages.css موجود');
-for (const p of ['privacy', 'help', 'about']) {
+for (const p of ['privacy', 'help', 'about', '404']) {
   const h = read(`public/${p}.html`);
   ok(h.includes('src="/theme.js"') && h.includes('href="/doc-pages.css"'), `${p}.html بيحمّل ثيم التطبيق`);
   ok(/dir="rtl"/.test(h) && /lang="ar"/.test(h), `${p}.html عربي ومن اليمين`);

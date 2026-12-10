@@ -23,3 +23,8 @@ html[data-theme="light"] .scope th, html[data-theme="emerald"] .scope th, html[d
 html[data-theme="light"] h1, html[data-theme="emerald"] h1, html[data-theme="rose"] h1 { text-shadow: none; }
 /* أي رابط في الصفحات دي مساحة لمسه 44px على الأقل لو كان لوحده في سطر */
 main > p > a:only-child, main > a { display: inline-flex; align-items: center; min-height: 44px; }
+/* صفحة 404 في الثيمات الفاتحة */
+html[data-theme="light"] .mark, html[data-theme="emerald"] .mark, html[data-theme="rose"] .mark { background: rgba(15, 118, 110, .1); border-color: rgba(15, 118, 110, .3); }
+html[data-theme="light"] .mark svg, html[data-theme="emerald"] .mark svg, html[data-theme="rose"] .mark svg { stroke: #0F766E; }
+html[data-theme="light"] a.home, html[data-theme="emerald"] a.home, html[data-theme="rose"] a.home { background: #0F766E; color: #FFFFFF; }
+html[data-theme="light"] main > h1:not(.x), html[data-theme="emerald"] main > h1:not(.x), html[data-theme="rose"] main > h1:not(.x) { color: #111827; }

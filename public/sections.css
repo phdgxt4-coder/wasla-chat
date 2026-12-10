@@ -114,7 +114,7 @@ html:is([data-theme="dark"], [data-theme="gold"], [data-theme="ocean"]) #paneCha
 /* ===================== الاستكشاف: اكتشاف ===================== */
 html[data-theme] body #paneExplore .ex-search input {
   min-block-size: 52px; border-radius: var(--r-pill, 999px);
-  border: 1px solid var(--sec-line); background: color-mix(in oklab, var(--field, var(--card)) 95%, var(--sec) 5%);
+  border: 1px solid var(--sec-line); background: color-mix(in oklab, var(--card) 94%, var(--sec) 6%); color: var(--ink);
   padding-inline: 20px; font-size: 16px;
 }
 html[data-theme] body #paneExplore .ex-search input:focus { outline: 2px solid var(--sec); outline-offset: 1px; }
@@ -248,4 +248,28 @@ html:is([data-theme="dark"], [data-theme="gold"], [data-theme="ocean"]) body .si
 /* الحركة: كل الانتقالات أقصر من ربع ثانية، وبتتشال مع تقليل الحركة */
 @media (prefers-reduced-motion: reduce) {
   #paneChat *, #paneExplore *, #paneMe *, #paneGames *, #paneSettings * { transition: none !important; animation: none !important; }
+}
+
+/* الإعدادات كمركز تحكم: مجموعات بعنوان صغير، وكل مجموعة كارت لوحدها */
+html[data-theme] body #paneSettings .set-group-t {
+  margin: 22px 6px 8px; font-size: 13px; font-weight: 800; letter-spacing: 0;
+  color: color-mix(in srgb, var(--sec) 78%, var(--ink, currentColor));
+}
+html[data-theme] body #paneSettings .set-user + .set-group-t { margin-top: 14px; }
+html[data-theme] body #paneSettings .set-list + .set-group-t { margin-top: 20px; }
+/* آخر صف ظاهر في كل كارت من غير خط تحته (الصفوف المخفية زي البلاغات للأدمن بس) */
+html[data-theme] body #paneSettings .set-list > .set-row:not(:has(~ .set-row:not([hidden]))) { border-bottom: 0; }
+@media (min-width: 900px) {
+  html[data-theme] body #paneSettings .set-group-t { margin-inline: 10px; }
+}
+
+/* كارت «أضف لحظة» في الثيمات الفاتحة: فاتح بلون القسم بدل الكارت الغامق */
+html:is([data-theme="light"], [data-theme="emerald"], [data-theme="rose"]) body .stories-shell .ws-add {
+  background: linear-gradient(160deg, color-mix(in oklab, var(--hue-explore, var(--sec)) 18%, #ffffff), color-mix(in oklab, var(--hue-explore, var(--sec)) 6%, #ffffff));
+  border-color: color-mix(in oklab, var(--hue-explore, var(--sec)) 30%, transparent);
+  box-shadow: 0 10px 24px rgba(40, 40, 60, .08);
+}
+html:is([data-theme="light"], [data-theme="emerald"], [data-theme="rose"]) body .stories-shell .ws-add i { color: color-mix(in oklab, var(--hue-explore, var(--sec)) 85%, #000); }
+html:is([data-theme="light"], [data-theme="emerald"], [data-theme="rose"]) body .stories-shell .ws-add b {
+  background: rgba(255, 255, 255, .82); color: var(--ink); border-color: color-mix(in oklab, var(--hue-explore, var(--sec)) 22%, transparent); box-shadow: none;
 }

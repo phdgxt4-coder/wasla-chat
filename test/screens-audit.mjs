@@ -196,7 +196,7 @@ async function main() {
     { name: 'explore', tab: 'explore' },
     { name: 'games', tab: 'games', expect: "document.querySelectorAll('#gamesGrid .game-card').length >= 3 && [...document.querySelectorAll('#gamesGrid .game-card')].every(c => c.querySelector('.game-desc') && c.querySelector('.game-desc').textContent.trim() && c.getBoundingClientRect().height >= 44)" },
     { name: 'me', tab: 'me' },
-    { name: 'settings', tab: 'settings', expect: "document.querySelector('#acctName').textContent.trim().length > 0 && document.querySelector('#setAv').textContent.trim().length > 0" },
+    { name: 'settings', tab: 'settings', expect: "document.querySelector('#acctName').textContent.trim().length > 0 && document.querySelector('#setAv').textContent.trim().length > 0 && document.querySelectorAll('#paneSettings .set-group-t').length === 4 && document.querySelectorAll('#paneSettings .set-list').length === 4" },
     { name: 'reels', tab: 'reels' },
   ];
   const tab = await openTab(browserWs, ck, BASE + '/', 'audit', { width: 390, height: 844 });
