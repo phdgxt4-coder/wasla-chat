@@ -11,3 +11,12 @@ assert.match(srv, /peakRssMB/, 'the peak RSS since boot is kept');
 assert.match(srv, /cpuPct:/, 'average CPU since boot is reported');
 assert.match(srv, /ok: true, build: BUILD, mem: procState\(\)/, '/healthz returns it');
 console.log('PASS healthz memory checks');
+// الإبقاء صاحي: طلب خارجي صغير كل ٣ دقايق، ومستحيل يوقف العملية.
+assert.match(srv, /const KEEPALIVE_MS = Math\.max\(60000, Number\(process\.env\.KEEPALIVE_SECONDS \|\| 180\) \* 1000\)/, 'the keepalive runs every 3 minutes by default');
+assert.match(srv, /function keepaliveOnce\(\)/, 'there is a single keepalive attempt helper');
+assert.match(srv, /https\.get\(url, \{ timeout: 8000/, 'the keepalive request has a timeout');
+assert.match(srv, /req\.on\('error', \(e\) => finish\(e\)\)/, 'a failed keepalive is recorded, not thrown');
+assert.match(srv, /if \(keepaliveTimer\.unref\) keepaliveTimer\.unref\(\);/, 'the timer never holds the process open');
+assert.match(srv, /RAILWAY_PUBLIC_DOMAIN/, 'it calls the public domain, not loopback, so it counts as outbound traffic');
+assert.match(srv, /keepalive: \{ everySec:/, '/healthz reports the keepalive state');
+console.log('PASS keepalive checks');

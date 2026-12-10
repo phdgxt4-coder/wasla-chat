@@ -1,6 +1,7 @@
 'use strict';
 // وصلة: HTTP API + WebSocket chat server. Serves the client from ./public.
 const http = require('http');
+const https = require('https');
 const net = require('net');
 const fs = require('fs');
 const zlib = require('zlib');
@@ -642,7 +643,7 @@ app.get('/healthz', async (req, res) => {
     // حالة النسخة الخارجية: آخر نسخة اتأكد وصولها (إيصال من اللي بيسحب) — من غير أي مسار داخلي.
     let offsiteState = null;
     try { offsiteState = require('./src/backup-pull').status(DATA_DIR); } catch (_) {}
-    return res.json({ ok: true, build: BUILD, mem: procState(), mail: mailState, backup: bkState, fcm: fcmState, offsite: offsiteState });
+    return res.json({ ok: true, build: BUILD, mem: procState(), keepalive: { everySec: Math.round(KEEPALIVE_MS / 1000), ...keepaliveStats }, mail: mailState, backup: bkState, fcm: fcmState, offsite: offsiteState });
   }
   const me = currentUser(req);
   if (!me) return res.status(401).json({ error: 'not_signed_in' });
@@ -3851,6 +3852,56 @@ wss.on('connection', (ws, req, me) => {
 });
 
 // Drop dead connections (phones going to sleep, lost networks).
+
+// ---------- إبقاء الخدمة صاحية ----------
+// خطة Railway المجانية بتنيم الخدمة بعد ٥-١٠ دقايق من غير أي ترافيك خارج، والنوم بيقطع الـWebSocket
+// ويأخّر الإشعارات. فبنعمل طلب خارجي صغير على /healthz كل ٣ دقايق. أي فشل بيتسجل وبيتجاهل، ومستحيل
+// يوقف العملية: مفيش throw برّه، والطلب له timeout، والتايمر unref عشان مايمنعش الخروج.
+const KEEPALIVE_MS = Math.max(60000, Number(process.env.KEEPALIVE_SECONDS || 180) * 1000);
+const keepaliveStats = { sent: 0, ok: 0, failed: 0, lastAt: null, lastOkAt: null, lastError: null, url: null };
+let keepaliveTimer = null, keepaliveBusy = false;
+function keepaliveUrl() {
+  const explicit = String(process.env.KEEPALIVE_URL || '').trim();
+  if (explicit) return explicit;
+  const host = String(process.env.RAILWAY_PUBLIC_DOMAIN || '').trim();
+  return host ? 'https://' + host + '/healthz' : null;
+}
+function keepaliveOnce() {
+  if (keepaliveBusy) return;
+  const url = keepaliveUrl();
+  if (!url) return;
+  keepaliveBusy = true;
+  keepaliveStats.sent++;
+  keepaliveStats.lastAt = Date.now();
+  keepaliveStats.url = url;
+  let done = false;
+  const finish = (err) => {
+    if (done) return;
+    done = true;
+    keepaliveBusy = false;
+    if (err) { keepaliveStats.failed++; keepaliveStats.lastError = String((err && err.message) || err).slice(0, 120); }
+    else { keepaliveStats.ok++; keepaliveStats.lastOkAt = Date.now(); keepaliveStats.lastError = null; }
+  };
+  try {
+    const req = https.get(url, { timeout: 8000, headers: { 'user-agent': 'wasla-keepalive' } }, (res) => {
+      res.resume();
+      res.on('end', () => finish(null));
+      res.on('error', (e) => finish(e));
+    });
+    req.on('timeout', () => { try { req.destroy(new Error('timeout')); } catch (e) { /* already gone */ } });
+    req.on('error', (e) => finish(e));
+  } catch (e) { finish(e); }
+}
+function startKeepalive() {
+  if (keepaliveTimer) return;
+  const url = keepaliveUrl();
+  if (!url) { log('keepalive: مفيش عنوان خارجي (KEEPALIVE_URL أو RAILWAY_PUBLIC_DOMAIN) — متوقف'); return; }
+  keepaliveTimer = setInterval(keepaliveOnce, KEEPALIVE_MS);
+  if (keepaliveTimer.unref) keepaliveTimer.unref();
+  const first = setTimeout(keepaliveOnce, 45000);
+  if (first.unref) first.unref();
+  log('keepalive: كل ' + Math.round(KEEPALIVE_MS / 1000) + ' ثانية على ' + url);
+}
 const heartbeat = setInterval(() => {
   for (const set of sockets.values()) for (const ws of set) {
     if (!ws.alive) { ws.terminate(); continue; }
@@ -3889,6 +3940,7 @@ function start() {
   };
   if (HOST) server.listen(PORT, HOST, started);
   else server.listen(PORT, started);
+  startKeepalive();
 }
 function shutdown() {
   try { const st = fs.statSync(path.join(DATA_DIR, 'wasla.db')); log(`shutting down; db ${st.size} bytes, modified ${st.mtime.toISOString()}, users=${db.get('SELECT COUNT(*) AS n FROM users').n}, wal=${fs.existsSync(path.join(DATA_DIR, 'wasla.db-wal')) ? fs.statSync(path.join(DATA_DIR, 'wasla.db-wal')).size : 'none'}`); } catch (e) { log('shutting down'); }
