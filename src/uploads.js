@@ -29,6 +29,8 @@ function saveImage(dir, buf) {
   fs.mkdirSync(dir, { recursive: true });
   const name = crypto.randomBytes(16).toString('hex') + '.' + ext;
   fs.writeFileSync(path.join(dir, name), buf, { flag: 'wx', mode: 0o640 });
+  // النسخ المصغّرة بتتعمل في الخلفية: الرفع مابيستنهاش، ولو فشلت الأصل بيفضل شغال.
+  try { require('./image-variants').queue(dir, name); } catch (e) { /* مفيش نسخ، مفيش مشكلة */ }
   return { name, ext };
 }
 

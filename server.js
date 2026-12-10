@@ -65,6 +65,7 @@ const tagsBackfilled = postTags.backfillTags(db);
 if (tagsBackfilled) log('tags: backfilled ' + tagsBackfilled + ' hashtags from older posts');
 
 // Backfill old photo layout metadata, without changing the original uploads.
+const imageVariants = require('./src/image-variants');
 const photoDimensions = require('./src/photo-dimensions').backfillPhotoDimensions(db, UPLOAD_DIR);
 if (photoDimensions.scanned) log('photo dimensions:', JSON.stringify(photoDimensions));
 
@@ -1011,6 +1012,22 @@ app.get('/uploads/:name', requireUser, (req, res) => {
     if (story) allowed = storyAudienceAllows(story.user_id, req.me.id, story.audience);
   }
   if (!allowed) return res.status(404).json({ error: 'not_found' });
+  // ?w=128|400|800: بنبعت النسخة المصغّرة لو موجودة. الصلاحيات اتحققت فوق على الأصل نفسه.
+  const wantW = Number(req.query.w);
+  if (imageVariants.WIDTHS.includes(wantW)) {
+    const vp = imageVariants.variantPath(UPLOAD_ABS, name, wantW);
+    if (vp && fs.existsSync(vp)) {
+      res.setHeader('Content-Type', 'image/jpeg');
+      res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+      try {
+        const vst = fs.statSync(vp);
+        const vetag = 'W/"' + vst.size.toString(16) + '-' + Math.floor(vst.mtimeMs).toString(16) + '"';
+        res.setHeader('ETag', vetag);
+        if (req.headers['if-none-match'] === vetag) return res.status(304).end();
+      } catch (e) { /* sendFile هيردّ */ }
+      return res.sendFile(vp);
+    }
+  }
   res.setHeader('Content-Type', uploads.MIME[path.extname(p).slice(1)]);
   // أسماء الملفات عشوائية ومابتتغيرش أبدًا، فالمتصفح يقدر يحتفظ بالصورة سنة كاملة بدل ما ينزّلها كل مرة.
   res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
@@ -3852,6 +3869,11 @@ function start() {
     } catch (e) { log('db file stat failed:', e.message); }
     try { log(`data on disk: users=${db.get('SELECT COUNT(*) AS n FROM users').n} stories=${db.get('SELECT COUNT(*) AS n FROM stories').n} posts=${db.get('SELECT COUNT(*) AS n FROM posts').n} dir=${DATA_DIR}`); } catch (_) {}
     log(`وصلة شغالة على http://${shownHost}:${PORT} (db: ${db.engine}, bot: ${BOT_ENABLED ? 'on' : 'off'})`);
+    // نسخ الصور المصغّرة للصور القديمة: في الخلفية بعد ما السيرفر يفتح، ومابتوقفش الإقلاع.
+    if (imageVariants.enabled()) {
+      imageVariants.backfill(UPLOAD_ABS, log).then(r => { if (r && r.made) log('variants backfill: ' + r.made + ' من ' + r.images); })
+        .catch(e => log('variants backfill failed: ' + (e && e.message)));
+    }
   };
   if (HOST) server.listen(PORT, HOST, started);
   else server.listen(PORT, started);

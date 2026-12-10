@@ -1135,6 +1135,12 @@ async function loadContacts() {
   } catch (e) { /* offline: the list stays as it was */ }
 }
 
+// مقاس الصورة اللي بنطلبه من السيرفر: النسخ المصغّرة بتوفر بيانات كتير على الموبايل.
+function sized(url, w) {
+  if (!url || typeof url !== 'string') return url;
+  if (url.indexOf('/uploads/') !== 0) return url;
+  return url + (url.indexOf('?') >= 0 ? '&' : '?') + 'w=' + w;
+}
 const PREVIEW_LABEL = { photo: 'صورة', photos: 'صور', voice: 'رسالة صوتية', reel: 'فيديو' };
 // رسالة صورة بتيجي من السيرفر نصها معرّف ملف طويل (hex). ده مش كلام يظهر في القايمة.
 function isBareId(s) { return /^[0-9a-f]{16,}$/i.test(String(s || '').replace(/^\.\.\./, '').trim()); }
@@ -1178,7 +1184,7 @@ function renderContacts() {
     c => [c.unread, c.last ? c.last.ts : 0, previewOf(c), S.chat === c.username ? 1 : 0].join('|'),
     c => {
       const row = el('button', { class: 'contact' + (S.chat === c.username ? ' on' : ''), type: 'button', onclick: () => openChat(c.username) }, [
-        el('span', { class: 'avatar', onclick: (e) => { e.stopPropagation(); openProfile(c.username); } }, c.avatar ? [el('img', { src: c.avatar, alt: '' })] : [initial(c.name)]),
+        el('span', { class: 'avatar', onclick: (e) => { e.stopPropagation(); openProfile(c.username); } }, c.avatar ? [el('img', { src: sized(c.avatar, 128), alt: '' })] : [initial(c.name)]),
         el('span', { class: 'cinfo' }, [
           // الاسم بيفتح المحادثة زي الصف كله. البروفايل من الصورة بس.
           el('b', { text: (c.name || atUser(c.username)) + (c.isBot ? ' (بوت)' : '') }),
@@ -1985,7 +1991,7 @@ function buildPost(p) {
   if (p.photo) {
     // المقاس من السيرفر بيرسم مساحة الصورة قبل ما تنزل، فالصفحة مابتنطشش وهي بتحمّل.
     const dims = p.photoW && p.photoH ? { width: String(p.photoW), height: String(p.photoH) } : {};
-    card.append(el('img', Object.assign({ class: 'post-img', src: p.photo, alt: 'صورة من ' + name, loading: 'lazy', decoding: 'async' }, dims)));
+    card.append(el('img', Object.assign({ class: 'post-img', src: sized(p.photo, 800), alt: 'صورة من ' + name, loading: 'lazy', decoding: 'async' }, dims)));
   }
   if (p.photos && p.photos.length) {
     // ألبوم صور: شبكة عمودين، وكل صورة lazy فالصفحة مش بتزحم بتحميل 150 صورة مرة واحدة.
@@ -2037,7 +2043,7 @@ function avatarNode(author, size) {
   // أي صورة حساب بتودّي على بروفايل صاحبها.
   const go = author && author.username ? (ev) => { if (ev) ev.stopPropagation(); openProfile(author.username); } : null;
   const node = author && author.avatar
-    ? el('img', { class: cls, src: author.avatar, alt: '', loading: 'lazy', decoding: 'async' })
+    ? el('img', { class: cls, src: sized(author.avatar, 128), alt: '', loading: 'lazy', decoding: 'async' })
     : el('span', { class: cls, text: initial((author && author.username) || '?') });
   // ملف صورة مكسور (404) مايسيبش مكان فاضي: بنرجع للحرف الأول بدل أيقونة الصورة المكسورة.
   if (node.tagName === 'IMG') {
@@ -2612,7 +2618,7 @@ function paintProfile(p, items) {
     $('#profCover').style.backgroundImage = p.cover ? `url("${p.cover}")` : '';
     $('#profCover').classList.toggle('has', !!p.cover);
     $('#profAv').replaceChildren();
-    $('#profAv').append(p.avatar ? el('img', { src: p.avatar, alt: '' }) : el('span', { text: initial(p.username) }));
+    $('#profAv').append(p.avatar ? el('img', { src: sized(p.avatar, 400), alt: '' }) : el('span', { text: initial(p.username) }));
     $('#profName').textContent = atUser(p.username);
     const ttlEl = $('#profTitle');
     if (ttlEl) {

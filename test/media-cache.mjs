@@ -6,7 +6,7 @@ process.env.NO_PROXY = '127.0.0.1,localhost';
 process.env.no_proxy = '127.0.0.1,localhost';
 
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync, existsSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -71,7 +71,6 @@ try {
   writeFileSync(join(UP_DIR, name), Buffer.alloc(2048, 7));
   const db = openDatabase(join(DATA_DIR, 'wasla.db'));
   db.run('UPDATE posts SET kind = ?, file = ? WHERE id = ?', 'photo', name, post.data.post.id);
-  db.close ? db.close() : null;
 
   const first = await fetch(BASE + '/uploads/' + name, { headers: { Cookie: me.cookie } });
   const cc = first.headers.get('cache-control') || '';
@@ -84,6 +83,37 @@ try {
 
   const again = await fetch(BASE + '/uploads/' + name, { headers: { Cookie: me.cookie, 'If-None-Match': etag } });
   ok(again.status === 304, 'a repeat request with the ETag is 304, not a full download (got ' + again.status + ')');
+
+
+  // ---------- النسخ المصغّرة ----------
+  const variants = require(join(ROOT, 'src/image-variants.js'));
+  ok(variants.enabled(), 'sharp loaded, variants are on');
+  const sharpMod = require(join(ROOT, 'node_modules/sharp'));
+  const bigPath = join(UP_DIR, 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg');
+  await sharpMod({ create: { width: 1200, height: 900, channels: 3, background: { r: 120, g: 40, b: 200 } } }).jpeg({ quality: 92 }).toFile(bigPath);
+  const madeCount = await variants.makeOne(UP_DIR, 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg');
+  ok(madeCount === 3, 'three variants made for a 1200px photo (got ' + madeCount + ')');
+  const vp400 = variants.variantPath(UP_DIR, 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg', 400);
+  ok(!!vp400 && existsSync(vp400), 'the 400 variant file is on disk');
+  const bigBytes = statSync(bigPath).size;
+  const smallBytes = statSync(vp400).size;
+  ok(smallBytes < bigBytes / 3, 'the 400 variant is at least 3x lighter (' + bigBytes + ' -> ' + smallBytes + ')');
+  const vmeta = await sharpMod(vp400).metadata();
+  ok(vmeta.width === 400, 'the variant really is 400px wide (got ' + vmeta.width + ')');
+  ok(variants.variantPath(UP_DIR, 'not-a-name.jpg', 400) === null, 'a name that is not 32 hex gets no variant path');
+  ok(variants.variantPath(UP_DIR, 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg', 999) === null, 'a width we do not offer is refused');
+
+  // بنربط النسخة ببوست عشان نعدّي فحص الصلاحيات ونجيبها بالراوت
+  const post2 = await call('POST', '/api/posts', { body: 'صورة بمقاس' }, me.cookie);
+  db.run('UPDATE posts SET kind = ?, file = ? WHERE id = ?', 'photo', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg', post2.data.post.id);
+  const gotVariant = await fetch(BASE + '/uploads/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg?w=400', { headers: { Cookie: me.cookie } });
+  const body = Buffer.from(await gotVariant.arrayBuffer());
+  ok(gotVariant.status === 200, '?w=400 serves the variant (200)');
+  ok(gotVariant.headers.get('content-type') === 'image/jpeg', 'the variant goes out as image/jpeg');
+  ok(body.length === smallBytes, 'the bytes served are the variant, not the original');
+  ok(/max-age=31536000/.test(gotVariant.headers.get('cache-control') || ''), 'the variant is cached for a year too');
+  const gotWide = await fetch(BASE + '/uploads/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg?w=1600', { headers: { Cookie: me.cookie } });
+  ok(gotWide.status === 200 && Number(gotWide.headers.get('content-length')) === bigBytes, 'an unknown width falls back to the original');
 
   const anon = await fetch(BASE + '/uploads/' + name);
   ok(anon.status === 404 || anon.status === 401, 'a request with no session is still refused (' + anon.status + ')');
