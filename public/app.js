@@ -3499,7 +3499,8 @@ const GAMES = [
     name: 'أوم تي في',
     desc: 'كاميرا وميك — اتكلم مع ناس',
     icon: '<svg viewBox="0 0 24 24"><rect x="3.2" y="6.4" width="12.2" height="11.2" rx="3"/><path d="M15.4 11.2l4.4-2.6v6.8l-4.4-2.6z"/></svg>',
-    open: () => { location.href = '/omtv'; },
+    // دوسة واحدة على الكارت بتفتح ome.tv في تاب جديد على طول، و/omtv فاضلة كخطة بديلة
+    href: 'https://ome.tv/',
   },
 ];
 function renderGames() {
@@ -3508,9 +3509,9 @@ function renderGames() {
   const cards = GAMES.map(g => {
     const ico = el('span', { class: 'game-ico', 'aria-hidden': 'true' });
     if (g.icon) ico.innerHTML = g.icon;
-    return el('button', { class: 'game-card', type: 'button', 'aria-label': g.name, onclick: () => { if (typeof g.open === 'function') g.open(); } }, [
-      ico, el('b', { text: g.name }), el('small', { class: 'muted', text: g.desc || '' }),
-    ]);
+    const kids = [ico, el('b', { text: g.name }), el('small', { class: 'muted', text: g.desc || '' })];
+    if (g.href) return el('a', { class: 'game-card', href: g.href, target: '_blank', rel: 'noopener noreferrer', 'aria-label': g.name }, kids);
+    return el('button', { class: 'game-card', type: 'button', 'aria-label': g.name, onclick: () => { if (typeof g.open === 'function') g.open(); } }, kids);
   });
   grid.replaceChildren(...cards);
   if (empty) empty.classList.toggle('hidden', cards.length > 0);
