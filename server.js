@@ -2936,6 +2936,17 @@ app.get('/app/wasla.apk', (req, res) => {
   });
 });
 
+// نسخة أندرويد الأصلية (dev): لينك تحميل منفصل، مابيلمسش wasla.apk ولا version.json
+const APK_DEV_PATH = path.join(__dirname, 'apk', 'wasla-native-dev.apk');
+app.get('/app/wasla-native-dev.apk', (req, res) => {
+  res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+  res.setHeader('Content-Disposition', 'attachment; filename="wasla-native-dev.apk"');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.sendFile(APK_DEV_PATH, (err) => {
+    if (err && !res.headersSent) res.status(404).type('text/plain; charset=utf-8').send('غير موجود');
+  });
+});
+
 // مانيفست التحديث: تطبيق الأندرويد بيقرأ منه آخر نسخة (رقم الكود والاسم ولينك التحميل).
 // ملف apk/version.json هو المصدر الوحيد، وبيتحدّث مع كل نسخة جديدة.
 const APK_META_PATH = path.join(__dirname, 'apk', 'version.json');
