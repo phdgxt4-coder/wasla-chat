@@ -151,6 +151,31 @@
     });
   }
 
+  var REP_REASON = { spam: 'سبام أو إعلانات', abuse: 'كلام مسيء أو كراهية', harass: 'تحرش أو تنمر', nudity: 'محتوى خادش', impersonation: 'انتحال شخصية', other: 'حاجة تانية' };
+  var REP_KIND = { user: 'حساب', post: 'منشور', comment: 'تعليق' };
+  function repReason(v) {
+    var m = String(v || '').match(/^([a-z]+)(?::\s*([\s\S]*))?$/);
+    if (!m || !REP_REASON[m[1]]) return String(v || '');
+    return REP_REASON[m[1]] + (m[2] ? ' — ' + m[2] : '');
+  }
+  function reports() {
+    api('/reports').then(function (x) {
+      if (x.s !== 200) { $('reports').innerHTML = '<p class="err">مش راجع (' + x.s + ')</p>'; return; }
+      var open = (x.d && x.d.open) || 0, pill = $('repCount');
+      if (pill) { pill.textContent = open; pill.hidden = !open; }
+      var rows = ((x.d && x.d.items) || []).map(function (r) {
+        var what = r.snippet ? esc(r.snippet) : (r.gone ? '<small>المحتوى اتمسح</small>' : '-');
+        var acts = r.handled ? '<small>اتقفل</small>' :
+          '<button type="button" data-rh="' + r.id + '">خلّصته</button>' +
+          (r.kind === 'post' && !r.gone ? ' <button class="danger" type="button" data-p="' + r.postId + '">احذف المنشور</button>' : '');
+        return '<tr' + (r.handled ? ' style="opacity:.6"' : '') + '><td>' + r.id + '</td><td>' + dt(r.created_at) + '</td><td>' + (REP_KIND[r.kind] || '') +
+          '</td><td>@' + esc(r.target) + '</td><td>' + esc(repReason(r.reason)) + '</td><td>' + what + '</td><td>@' + esc(r.reporter) + '</td><td>' + acts + '</td></tr>';
+      }).join('');
+      $('reports').innerHTML = '<table><tr><th>#</th><th>الوقت</th><th>النوع</th><th>المُبلَّغ عنه</th><th>السبب</th><th>المحتوى</th><th>المُبلِّغ</th><th></th></tr>' +
+        (rows || '<tr><td colspan="8">مفيش بلاغات لحد دلوقتي</td></tr>') + '</table>';
+    });
+  }
+
   function audit() {
     api('/audit').then(function (x) {
       if (x.s !== 200) { $('audit').innerHTML = '<p class="err">مش راجع (' + x.s + ')</p>'; return; }
@@ -183,7 +208,7 @@
   function showPane(name) {
     var found = tabs.some(function (t) { return t.dataset.pane === name; });
     if (!found) name = 'overview';
-    tabs.forEach(function (t) { t.setAttribute('aria-selected', t.dataset.pane === name ? 'true' : 'false'); if (t.dataset.pane === name) $('paneTitle').textContent = t.textContent.trim(); });
+    tabs.forEach(function (t) { t.setAttribute('aria-selected', t.dataset.pane === name ? 'true' : 'false'); if (t.dataset.pane === name) $('paneTitle').textContent = [].slice.call(t.childNodes).filter(function (n) { return n.nodeType === 3; }).map(function (n) { return n.textContent; }).join('').trim(); });
     [].forEach.call(document.querySelectorAll('.pane'), function (p) { p.classList.toggle('on', p.dataset.pane === name); });
     if (name === 'audit') audit();
     if (history.replaceState) history.replaceState(null, '', '#' + name);
@@ -201,12 +226,15 @@
     setMode(next); try { localStorage.setItem(MODE_KEY, next); } catch (e) {}
   };
 
-  function all() { stats(); users(); groups(); secret(); content(); backupState(); if (document.querySelector('.pane.on[data-pane="audit"]')) audit(); }
+  function all() { stats(); users(); groups(); secret(); content(); reports(); backupState(); if (document.querySelector('.pane.on[data-pane="audit"]')) audit(); }
 
   document.addEventListener('click', function (e) {
     var b = e.target.closest('button');
     if (!b) return;
     var d = b.dataset;
+    if (d.rh) {
+      api('/reports/' + d.rh + '/handle', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then(function (x) { msg(x.s === 200 ? 'البلاغ اتقفل' : 'مقدرش أقفل البلاغ'); reports(); });
+    }
     if (d.p) {
       if (!confirm('حذف المنشور ' + d.p + '؟')) return;
       api('/posts/' + d.p, { method: 'DELETE' }).then(function () { msg('اتمسح المنشور ' + d.p); all(); });

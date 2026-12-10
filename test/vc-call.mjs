@@ -175,6 +175,17 @@ async function run() {
   ok(await A.evaluate("document.querySelector('#remote').srcObject && document.querySelector('#remote').srcObject.getVideoTracks().length === 1"), 'أ: ستريم ب فيه فيديو');
   ok(await A.evaluate("document.querySelector('#remote').srcObject.getAudioTracks().length === 1"), 'أ: ستريم ب فيه صوت');
   ok(await A.evaluate("document.querySelector('#topline').classList.contains('live')"), 'أ: سطر الحالة بيقول متصل');
+  // إعادة تفاوض ICE (لما الشبكة تتغير): أي طرف يطلب، واللي بدأ المكالمة يعمل offer جديد بـ ufrag جديد
+  {
+    const ufrag = "((window.__vc.pc.localDescription||{}).sdp||'').match(/a=ice-ufrag:(\\S+)/)?.[1]||''";
+    const initA = await A.evaluate('window.__vc.initiator');
+    const [I, R] = initA ? [A, B] : [B, A];
+    const before = await I.evaluate(ufrag);
+    await R.evaluate('window.__vcRestart()');
+    ok(await waitFor(I, `(${ufrag}) !== ${JSON.stringify(before)}`, 10000), 'إعادة الاتصال: الطرف اللي بدأ عمل offer جديد بـ ICE ufrag جديد');
+    ok(await waitFor(R, "window.__vc.pc.connectionState === 'connected'", 15000), 'إعادة الاتصال: المكالمة فضلت/رجعت connected بعد إعادة التفاوض');
+    ok(await waitFor(I, "document.querySelector('#remote').videoWidth > 0", 10000), 'إعادة الاتصال: الفيديو لسه شغال');
+  }
   await sleep(1500);
   const tA = await A.evaluate("document.querySelector('#timer').textContent");
   ok(/^\d+:\d\d$/.test(tA), 'العدّاد شغال: ' + tA);

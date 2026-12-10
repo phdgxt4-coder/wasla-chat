@@ -355,6 +355,29 @@ function mount(app, { db, requireUser, removeAccountData, sendTo }) {
     res.json({ ok: true, deleted: rows.length, handle });
   });
 
+  // ===== البلاغات =====
+  app.get(base + '/api/reports', gate, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const rows = db.all('SELECT r.id, r.reason, r.created_at, r.handled, r.post_id, r.comment_id, ru.username AS reporter, tu.username AS target, ' +
+      'substr(p.body, 1, 140) AS post_text, substr(c.body, 1, 140) AS comment_text, (p.id IS NOT NULL) AS post_exists, (c.id IS NOT NULL) AS comment_exists ' +
+      'FROM reports r JOIN users ru ON ru.id = r.reporter_id JOIN users tu ON tu.id = r.target_id ' +
+      'LEFT JOIN posts p ON p.id = r.post_id LEFT JOIN post_comments c ON c.id = r.comment_id ' +
+      'ORDER BY r.handled ASC, r.id DESC LIMIT 200');
+    res.json({ open: rows.filter(r => !r.handled).length, items: rows.map(r => ({
+      id: r.id, reporter: r.reporter, target: r.target, reason: r.reason, handled: !!r.handled, created_at: r.created_at,
+      kind: r.comment_id ? 'comment' : (r.post_id ? 'post' : 'user'),
+      postId: r.post_id || null, commentId: r.comment_id || null,
+      snippet: r.comment_id ? (r.comment_text || '') : (r.post_id ? (r.post_text || '') : ''),
+      gone: !!((r.comment_id && !r.comment_exists) || (!r.comment_id && r.post_id && !r.post_exists)),
+    })) });
+  });
+  app.post(base + '/api/reports/:id/handle', gate, (req, res) => {
+    const id = Number(req.params.id) || 0;
+    if (!id || !db.get('SELECT id FROM reports WHERE id = ?', id)) return res.status(404).json({ error: 'not_found' });
+    db.run('UPDATE reports SET handled = 1 WHERE id = ?', id);
+    res.json({ ok: true });
+  });
+
   app.delete(base + '/api/posts/:id', gate, (req, res) => {
     const id = Number(req.params.id) || 0;
     if (!db.get('SELECT id FROM posts WHERE id = ?', id)) return res.status(404).json({ error: 'not_found' });
@@ -386,7 +409,7 @@ html[data-mode="dark"]{--bg:#0d1117;--side:#11161e;--card:#151b24;--line:#263040
 @media (prefers-color-scheme:dark){html:not([data-mode="light"]){--bg:#0d1117;--side:#11161e;--card:#151b24;--line:#263040;--line2:#1c2430;--ink:#e6ebf2;--muted:#94a0b2;--acc:#5b9dff;--acc-ink:#071226;--acc-soft:#14233d;--ok:#4cc38a;--err:#ff8a80;--err-soft:#3a1715;--field:#0f141b;--th:#121821;color-scheme:dark}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 Cairo,system-ui,"Segoe UI",Tahoma,sans-serif;-webkit-text-size-adjust:100%}
-.shell{display:grid;grid-template-columns:minmax(0,1fr);min-height:100vh}
+.shell{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;min-height:100vh}
 .side{position:sticky;top:0;z-index:5;background:var(--side);border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:10px;padding:12px 16px 4px}
 .brand .mk{width:34px;height:34px;border-radius:10px;background:var(--acc);color:var(--acc-ink);display:grid;place-items:center;font-weight:700}
@@ -397,6 +420,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 Cairo,system-u
 .nav button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .nav button[aria-selected="true"]{background:var(--acc-soft);color:var(--acc)}
 .nav button:hover{color:var(--ink)}
+.nav .pill{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--err);color:#fff;font-size:12px;line-height:20px;text-align:center}
+.nav .pill[hidden]{display:none}
 .side-foot{display:none}
 .main{min-width:0;padding:16px 14px 40px}
 .bar{display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap}
@@ -440,7 +465,7 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--muted);font-size:13.5p
 .mode{width:44px;padding:0;background:transparent;color:var(--ink);border:1px solid var(--line)}
 .mode svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 @media (min-width:900px){
-  .shell{grid-template-columns:236px minmax(0,1fr)}
+  .shell{grid-template-columns:236px minmax(0,1fr);grid-template-rows:auto}
   .side{height:100vh;border-bottom:0;border-inline-end:1px solid var(--line);display:flex;flex-direction:column}
   .brand{padding:18px 18px 10px}
   .nav{flex-direction:column;overflow:visible;padding:8px 12px;flex:1}
@@ -459,6 +484,7 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--muted);font-size:13.5p
     <button type="button" role="tab" data-pane="overview" aria-selected="true"><svg viewBox="0 0 24 24"><path d="M4 13h6V4H4zM14 20h6v-9h-6zM14 4v4h6V4zM4 20h6v-4H4z"/></svg>نظرة عامة</button>
     <button type="button" role="tab" data-pane="people" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.5A6.5 6.5 0 0 1 21.5 20"/></svg>المستخدمون</button>
     <button type="button" role="tab" data-pane="content" aria-selected="false"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 15l5-5 4 4 3-3 6 6"/></svg>المحتوى</button>
+    <button type="button" role="tab" data-pane="reports" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M5 21V4h11l-1.5 4L16 12H5"/></svg>البلاغات <span id="repCount" class="pill" hidden></span></button>
     <button type="button" role="tab" data-pane="groups" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z"/></svg>الجروبات</button>
     <button type="button" role="tab" data-pane="greet" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM16 9a4 4 0 0 1 0 6"/></svg>التحية</button>
     <button type="button" role="tab" data-pane="audit" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M8 4h11v16H5V7zM8 4v3H5M9 12h6M9 16h6"/></svg>السجل</button>
@@ -487,6 +513,11 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--muted);font-size:13.5p
   <h2>القصص</h2><div id="stories"></div>
   <h2>المنشورات العادية</h2><div id="posts"></div>
   <h2>الريلز</h2><div id="reels"></div>
+</section>
+
+<section class="pane" data-pane="reports">
+  <div class="p-head"><p>بلاغات الأعضاء على الحسابات والمنشورات والتعليقات. المفتوح الأول، وبعده آخر اللي اتقفل.</p></div>
+  <div id="reports"></div>
 </section>
 
 <section class="pane" data-pane="groups">

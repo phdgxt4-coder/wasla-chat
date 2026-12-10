@@ -3707,6 +3707,8 @@ function vcHandle(ws, me, data) {
       && (d.sdp.type === 'offer' || d.sdp.type === 'answer')) {
       return vcSay(peer, { type: 'vc_signal', sdp: { type: d.sdp.type, sdp: d.sdp.sdp } });
     }
+    // طلب إعادة تفاوض ICE لما الشبكة تقطع (مفيش بيانات غير العلامة نفسها).
+    if (d.restart === true) return vcSay(peer, { type: 'vc_signal', restart: true });
     if (typeof d.candidate === 'string' && d.candidate.length <= 2000) {
       const mid = typeof d.sdpMid === 'string' ? d.sdpMid.slice(0, 64) : null;
       const idx = typeof d.sdpMLineIndex === 'number' && isFinite(d.sdpMLineIndex) ? Math.max(0, Math.min(99, Math.round(d.sdpMLineIndex))) : null;

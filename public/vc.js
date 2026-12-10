@@ -18,6 +18,7 @@
     callId: null, kind: 'video',
   };
   window.__vc = S;
+  window.__vcRestart = function () { askIceRestart(); };
 
   function send(msg) {
     if (S.ws && S.ws.readyState === 1) { try { S.ws.send(JSON.stringify(msg)); } catch (e) { /* مقفول */ } }
@@ -148,7 +149,7 @@
   // ---------- الاتصال ----------
   function closePc() {
     if (S.pc) { try { S.pc.close(); } catch (e) {} }
-    S.pc = null; S.pending = [];
+    S.pc = null; S.pending = []; clearTimeout(S.dropTimer); S.restarts = 0;
     var r = $('#remote'); if (r) r.srcObject = null;
   }
   function newPc() {
@@ -168,19 +169,43 @@
     pc.onconnectionstatechange = function () {
       var st = pc.connectionState;
       S.connection = st;
-      if (st === 'connected') { setTop('متصل', 'live'); setName(S.peer); }
+      if (st === 'connected') { clearTimeout(S.dropTimer); S.restarts = 0; setTop('متصل', 'live'); setName(S.peer); }
       else if (st === 'failed') {
+        clearTimeout(S.dropTimer);
+        if ((S.restarts || 0) < 2) { setTop('بنرجّع الاتصال…', ''); askIceRestart(); return; }
         setTop('الاتصال فشل', 'bad');
         toast('الشبكتين مش عارفين يوصلوا لبعض من غير سيرفر وسيط (TURN). جرّب شبكة تانية، أو استنى لما نضيف الوسيط.', 9000);
-      } else if (st === 'disconnected') { setTop('الاتصال بيه ضاع…', ''); }
+      } else if (st === 'disconnected') {
+        setTop('بنرجّع الاتصال…', '');
+        // لو الشبكة اتغيرت (واي فاي ↔ بيانات) بنستنى ٤ ثواني وبعدين نعيد تفاوض ICE
+        clearTimeout(S.dropTimer);
+        S.dropTimer = setTimeout(function () { if (S.pc === pc && pc.connectionState !== 'connected') askIceRestart(); }, 4000);
+      }
       else if (st === 'connecting') { setTop('بنتوصل…', ''); }
     };
     return pc;
+  }
+  // إعادة تفاوض ICE: اللي بدأ المكالمة بيعمل offer جديد، والتاني بيطلب منه.
+  async function iceRestartOffer() {
+    var pc = S.pc;
+    if (!pc || pc.signalingState !== 'stable') return;
+    try {
+      var o = await pc.createOffer({ iceRestart: true });
+      await pc.setLocalDescription(o);
+      send({ type: 'vc_signal', data: { sdp: { type: o.type, sdp: o.sdp } } });
+    } catch (e) { S.lastError = 'restart:' + e.message; }
+  }
+  function askIceRestart() {
+    if (!S.pc) return;
+    S.restarts = (S.restarts || 0) + 1;
+    if (S.initiator) iceRestartOffer();
+    else send({ type: 'vc_signal', data: { restart: true } });
   }
   async function onSignal(d) {
     var pc = S.pc;
     if (!pc || !d) return;
     try {
+      if (d.restart) { if (S.initiator) iceRestartOffer(); return; }
       if (d.sdp) {
         if (d.sdp.type === 'offer') {
           await pc.setRemoteDescription({ type: 'offer', sdp: d.sdp.sdp });

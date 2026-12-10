@@ -35,7 +35,11 @@ async function signup(username) {
 }
 const boss = await signup('boss');
 const other = await signup('member_one');
-await fetch(BASE + '/api/posts', { method: 'POST', headers: { 'content-type': 'application/json', cookie: other }, body: JSON.stringify({ body: 'منشور تجريبي للوحة' }) });
+const postRes = await (await fetch(BASE + '/api/posts', { method: 'POST', headers: { 'content-type': 'application/json', cookie: other }, body: JSON.stringify({ body: 'منشور تجريبي للوحة' }) })).json();
+const postId = postRes.post?.id || postRes.id;
+const third = await signup('member_two');
+const repR = await fetch(BASE + '/api/posts/' + postId + '/report', { method: 'POST', headers: { 'content-type': 'application/json', cookie: third }, body: JSON.stringify({ code: 'spam' }) });
+ok(repR.status === 200 || repR.status === 201, 'بلاغ على منشور اتسجل (' + repR.status + ')');
 
 const chrome = spawn(CHROME, ['--headless=new', '--no-sandbox', '--hide-scrollbars', '--remote-debugging-port=0', `--user-data-dir=${join(DATA_DIR, 'chrome')}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 const wsUrl = await new Promise((res, rej) => { let e = ''; chrome.stderr.on('data', d => { e += d; const m = e.match(/DevTools listening on (ws:\/\/\S+)/); if (m) res(m[1]); }); setTimeout(() => rej(new Error('no chrome')), 20000); });
@@ -52,7 +56,7 @@ const shot = async (n) => { if (!SHOTS) return; const r = await send('Page.captu
 await send('Page.enable'); await send('Runtime.enable'); await send('Network.enable');
 await send('Network.setCookie', { name: 'wasla_sid', value: boss.split('=')[1], url: BASE + '/', path: '/' });
 
-const PANES = ['overview', 'people', 'content', 'groups', 'greet', 'audit', 'tools'];
+const PANES = ['overview', 'people', 'content', 'reports', 'groups', 'greet', 'audit', 'tools'];
 for (const [w, h] of [[390, 844], [1280, 860]]) {
   await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 900 });
   for (const mode of ['light', 'dark']) {
@@ -68,6 +72,7 @@ for (const [w, h] of [[390, 844], [1280, 860]]) {
       ok(st.on === p && st.n === 1 && st.hash === '#' + p, w + ' ' + mode + ' ' + p + ': القسم بتاعه بس اللي ظاهر');
       ok(st.over <= 1, w + ' ' + mode + ' ' + p + ': مفيش عرض زيادة (' + st.over + ')');
       if (p === 'people') ok(await waitFor("document.querySelector('#users').textContent.includes('member_one')"), 'المستخدمين ظاهرين');
+      if (p === 'reports') ok(await waitFor("document.querySelector('#reports').textContent.includes('سبام') && document.querySelector('#reports').textContent.includes('منشور تجريبي') && !!document.querySelector('#reports [data-rh]')"), 'البلاغ ظاهر في تبويب البلاغات بالسبب والمقتطف');
       if (p === 'content') ok(await waitFor("document.querySelector('#posts').textContent.includes('منشور تجريبي')"), 'المنشور ظاهر في المحتوى');
       await shot('admin-' + p + '-' + mode + '-' + w);
     }
@@ -88,6 +93,16 @@ ok(!leak, 'توكن اللوحة مش مكتوب في السجل');
 // عضو عادي: السجل نفسه 404
 const r404 = await fetch(BASE + '/a/' + TOKEN + '/api/audit', { headers: { cookie: other } });
 ok(r404.status === 404, 'السجل مقفول على غير الأدمن (' + r404.status + ')');
+// قفل البلاغ من اللوحة + سجله في السجل، وغير الأدمن ميشوفش البلاغات
+await ev("document.querySelector('.nav [data-pane=reports]').click(); true");
+await ev("document.querySelector('#reports [data-rh]').click(); true");
+ok(await waitFor("!document.querySelector('#reports [data-rh]') && document.querySelector('#reports').textContent.includes('اتقفل') && document.querySelector('#repCount').hidden"), 'خلّصته قفل البلاغ والعداد اختفى');
+const rr404 = await fetch(BASE + '/a/' + TOKEN + '/api/reports', { headers: { cookie: other } });
+ok(rr404.status === 404, 'البلاغات مقفولة على غير الأدمن (' + rr404.status + ')');
+const rh404 = await fetch(BASE + '/a/' + TOKEN + '/api/reports/1/handle', { method: 'POST', headers: { cookie: third, 'content-type': 'application/json' }, body: '{}' });
+ok(rh404.status === 404, 'قفل البلاغ مقفول على غير الأدمن (' + rh404.status + ')');
+await ev("document.querySelector('.nav [data-pane=audit]').click(); true");
+ok(await waitFor("document.querySelector('#audit').textContent.includes('/handle')"), 'قفل البلاغ اتسجل في السجل');
 ok(errors.length === 0, 'مفيش أخطاء في الصفحة ' + errors.slice(0, 2).join(' | '));
 
 ws.close(); chrome.kill('SIGKILL'); server.kill('SIGTERM');
