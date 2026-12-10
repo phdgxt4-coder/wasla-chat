@@ -830,6 +830,13 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
           </div>
         </div>
         <div id="chatNote" class="chat-note hidden"></div>
+        <section id="botConsentPanel" class="bot-consent hidden" aria-live="polite" aria-label="خصوصية مساعد وصلة">
+          <p id="botConsentText"></p>
+          <div class="bot-consent-actions">
+            <button id="botConsentAccept" type="button">أوافق وأتابع</button>
+            <button id="botConsentRevoke" type="button" class="hidden">إلغاء الموافقة</button>
+          </div>
+        </section>
         <div id="pinBar" class="pin-bar hidden" role="status"></div>
         <div id="msgs" class="msgs" role="log" aria-live="polite"></div>
         <div id="ctxBar" class="ctx-bar hidden"><span id="ctxText"></span><button id="ctxX" class="rec-x" type="button" aria-label="الغي">&times;</button></div>

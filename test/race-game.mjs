@@ -163,6 +163,9 @@ async function run() {
   await c.send('Page.enable');
   await c.send('Runtime.enable');
   await c.send('Network.enable');
+  // Headless Chromium may create its page in the background; the game intentionally
+  // pauses requestAnimationFrame while hidden, so make the test page explicitly active.
+  await c.send('Page.bringToFront');
   await c.send('Network.setCookie', { name: 'wasla_sid', value: sid[1], url: BASE + '/', path: '/' });
   const setSize = (w, h, mobile) => c.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile });
   await setSize(390, 844, true);
@@ -193,7 +196,9 @@ async function run() {
   // ---------- ٣) تجربة فردية: عدّ تنازلي، بعدها العربية بتتحرك ----------
   await c.evaluate("document.querySelector('#rcSolo').click()");
   assert.ok(await waitFor(c, "window.WaslaRace.state().count > 0 && !window.WaslaRace.state().menu", 4000), 'العدّ التنازلي بدأ');
-  const started = await waitFor(c, "window.WaslaRace.state().running === true", 8000);
+  // SwiftShader can deliver very few frames on a loaded CI worker; the countdown uses
+  // capped real-frame deltas, so allow time for it without changing production logic.
+  const started = await waitFor(c, "window.WaslaRace.state().running === true", 20000);
   if (!started) console.error('DEBUG race state:', await c.evaluate('JSON.stringify(window.WaslaRace.state())'));
   assert.ok(started, 'السباق بدأ بعد العدّ');
 

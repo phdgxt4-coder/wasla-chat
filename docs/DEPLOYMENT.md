@@ -23,6 +23,7 @@
 - البريد (واحد بس بيشتغل، `MAIL_PROVIDER` بيختار): `GMAIL_USER` `GMAIL_APP_PASSWORD` `BREVO_API_KEY` `MAILJET_API_KEY` `MAILJET_SECRET_KEY` `SMTP2GO_API_KEY` `SENDGRID_API_KEY` `SMTP_HOST` `SMTP_PORT` `SMTP_USER` `SMTP_PASS` `MAIL_FROM`. اللايف دلوقتي: `gmail` (من `/healthz`).
 - الإشعارات: `VAPID_PUBLIC` `VAPID_PRIVATE` `VAPID_SUBJECT` و`FCM_SERVICE_ACCOUNT` (لأندرويد).
 - المكالمات: `TURN_URLS` + (`TURN_SECRET` أو `TURN_USER`/`TURN_PASS`). من غيرهم بيستخدم STUN من Google بس؛ ده بيشتغل على أغلب الشبكات بس مش ورا NAT صعب. محتاج حساب TURN مجاني من صاحب المشروع (مثلاً Metered، خطتها المجانية بحد شهري)؛ مفيش بيانات اتخترعت. اتأكدنا على اللايف (2026-12-10، بحساب تجربة): `GET /api/calls/ice` بيرجع `turn: false` وسيرفر STUN واحد، يعني مفيش بيانات TURN متسجلة في Railway دلوقتي.
+- Gemini: يضاف `GEMINI_API_KEY` كسِر في Railway فقط، ولا يُكتب في Git. يكتشف التطبيق النماذج القابلة للنص من Google ويختار نموذجاً مجانياً موثقاً فقط. يظل التوليد مغلقاً حتى تعيين `GEMINI_FREE_TIER_CONFIRMED=1` بعد التحقق في Google AI Studio أن فوترة مدفوعة غير مفعّلة؛ لا يستطيع `ListModels` وحده كشف حالة الفوترة. إرسال الرسائل يحتاج موافقة المستخدم داخل محادثة البوت، وكل رسالة محدودة بـ1200 حرف و8 رسائل/ساعة لكل حساب وسقف 80/يوم للخدمة.
 - النسخ الاحتياطي: `SUPABASE_URL` `SUPABASE_SERVICE_KEY` `BACKUP_BUCKET` `BACKUP_KEEP`.
 - الفيديو: إعدادات Cloudinary في `src/video-hosts/cloudinary.js`.
 

@@ -31,7 +31,7 @@
 | validate.js | قواعد المدخلات (المرآة الخادمية لقواعد الواجهة) |
 | mail.js + mail-template.js | إرسال أكواد التأكيد/الاستعادة عبر Brevo أو SMTP مع قوالب |
 | push.js | Web Push + تسجيل توكن FCM لتطبيق أندرويد |
-| bot.js | بوت الترحيب |
+| gemini.js | اكتشاف نماذج Gemini المسموح بها وتوليد ردود نصية بلا أدوات؛ المفتاح خادمي فقط |
 | tags.js | الهاشتاجات والترندات |
 | photo-dimensions.js | قراءة أبعاد الصور من الهيدر لتفادي layout shift |
 | page-shell.js | هيكل الصفحات + أنماط inline لتقليل الطلبات الحاجبة |
@@ -62,7 +62,7 @@
 
 ## 4. الإعدادات (بدون قيم سرية)
 
-PORT, HOST, DATA_DIR, UPLOAD_DIR, NODE_ENV, COOKIE_SECURE, SESSION_DAYS, ALLOWED_ORIGINS, BOT_ENABLED, MUSIC_ADMIN_USERNAME، ومتغيرات البريد (BREVO_API_KEY/MAIL_FROM أو SMTP_* أو GMAIL_*). الأسرار كلها عبر متغيرات البيئة ولا يوجد سر مكتوب في المستودع.
+PORT, HOST, DATA_DIR, UPLOAD_DIR, NODE_ENV, COOKIE_SECURE, SESSION_DAYS, ALLOWED_ORIGINS, BOT_ENABLED, GEMINI_API_KEY, GEMINI_FREE_TIER_CONFIRMED, MUSIC_ADMIN_USERNAME، ومتغيرات البريد (BREVO_API_KEY/MAIL_FROM أو SMTP_* أو GMAIL_*). مفتاح Gemini لا يوضع في ملفات المستودع أو الواجهة. توليد ردوده متوقف افتراضياً حتى تأكيد عدم تفعيل فوترة Google المدفوعة.
 
 ## 5. تدفقات أساسية
 

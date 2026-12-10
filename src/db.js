@@ -103,6 +103,13 @@ function openDatabase(file) {
       created_at INTEGER NOT NULL,
       PRIMARY KEY (user_id, contact_id)
     );
+    -- Explicit opt-in for sending only the Wasla bot chat to Google Gemini.
+    -- No prompt text, IP address, or device/session data is recorded here.
+    CREATE TABLE IF NOT EXISTS bot_consents (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      accepted_at INTEGER NOT NULL,
+      terms_version TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS messages (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       from_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
