@@ -2952,6 +2952,8 @@ app.get(['/', '/index.html'], (req, res) => {
 app.get('/app', (req, res) => { if (pendingGreeting(req)) return sendGate(req, res); res.sendFile(path.join(PUBLIC_DIR, 'app.html')); });
 app.get('/download', (req, res) => { if (pendingGreeting(req)) return sendGate(req, res); res.sendFile(path.join(PUBLIC_DIR, 'app.html')); });
 app.get('/reels', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'reels.html')));
+// أوم تي في: صفحة جوّه وصلة بتعمل embed للموقع، ومعاها زرار يفتحه في تاب جديد.
+app.get('/omtv', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'omtv.html')));
 // صفحة النشر الوحيدة: منشور أو ريل أو قصة، وكل مسارات النشر بتروح عليها.
 // النشر مابقاش صفحة مستقلة: أي لينك دايركت على /publish بيفتح التطبيق وأوفرلاي النشر جواه.
 // الـ iframe بتاع الأوفرلاي هو الوحيد اللي بياخد الصفحة نفسها، وبـ embed=1.

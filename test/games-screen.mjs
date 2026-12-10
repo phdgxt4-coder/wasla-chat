@@ -55,5 +55,16 @@ ok(/\^\(explore\|games\|chat\|me\|settings\)\$/.test(app) && /\^\(explore\|games
 ok(/'games\.title': 'ألعاب'/.test(lang) && /'games\.title': 'Games'/.test(lang), 'الاسم مترجم عربي وإنجليزي');
 ok(/'games\.emptyNote'/.test(lang), 'نص الحالة الفاضية مترجم');
 
+// أوم تي في: صفحة جوّه التطبيق بتعمل embed للموقع ومعاها زرار تاب جديد.
+const omtv = read('public/omtv.html');
+ok(existsSync(join(ROOT, 'public/omtv.html')), 'صفحة ome.tv موجودة');
+ok(/<iframe[^>]+src="https:\/\/ome\.tv\/"/.test(omtv), 'الفريم بيحمّل ome.tv');
+ok(/allow="[^"]*camera[^"]*microphone[^"]*fullscreen[^"]*display-capture/.test(omtv), 'الفريم بيسمح بالكاميرا والميك والفل سكرين وتسجيل الشاشة');
+ok(/allowfullscreen/.test(omtv), 'الفريم بيسمح بالفل سكرين');
+ok(/target="_blank" rel="noopener noreferrer"/.test(omtv), 'زرار التاب الجديد موجود');
+ok(/app\.get\('\/omtv'/.test(read('server.js')), 'صفحة /omtv متعرّفة في السيرفر');
+ok(/id: 'omtv'/.test(app), 'كارت أوم تي في في قايمة الألعاب');
+
 console.log(failures ? `FAILURES: ${failures}` : 'games-screen: ok');
 process.exit(failures ? 1 : 0);
+

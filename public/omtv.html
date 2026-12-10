@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1119">
+<title>أوم تي في — وصلة</title>
+<style>
+  :root{color-scheme:dark}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#0b1119;color:#f3e7c8;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,"Noto Kufi Arabic",sans-serif}
+  body{display:flex;flex-direction:column;min-height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid rgba(231,199,102,.18);background:rgba(8,14,22,.92)}
+  header h1{margin:0;font-size:16px;font-weight:800;flex:1}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:14px;border:1px solid rgba(231,199,102,.45);background:linear-gradient(180deg,#f0d789,#b8942f);color:#20180a;font-weight:800;font-size:14px;padding:10px 14px;text-decoration:none;white-space:nowrap}
+  .btn.ghost{background:rgba(255,255,255,.06);color:#f3e7c8;border-color:rgba(255,255,255,.18);font-weight:700}
+  main{flex:1;display:flex;flex-direction:column;min-height:0;padding:10px 12px 12px;gap:10px}
+  .frameWrap{position:relative;flex:1;min-height:260px;border-radius:16px;overflow:hidden;border:1px solid rgba(231,199,102,.22);background:#070d14}
+  iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#070d14}
+  .bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .note{margin:0;color:#9fb0c2;font-size:12.5px;line-height:1.55}
+</style>
+</head>
+<body>
+<header>
+  <a class="btn ghost" href="/app">→ رجوع</a>
+  <h1>أوم تي في</h1>
+  <a class="btn" id="newTab" href="https://ome.tv/" target="_blank" rel="noopener noreferrer">افتح في تاب جديد</a>
+</header>
+<main>
+  <div class="frameWrap">
+    <iframe id="omtv" src="https://ome.tv/"
+      allow="camera; microphone; fullscreen; display-capture; autoplay; encrypted-media; clipboard-write"
+      allowfullscreen
+      referrerpolicy="no-referrer-when-downgrade"
+      title="ome.tv"></iframe>
+  </div>
+  <div class="bar">
+    <a class="btn" href="https://ome.tv/" target="_blank" rel="noopener noreferrer">افتح في تاب جديد</a>
+    <p class="note">لو الكاميرا أو الميك مشتغلوش جوّه وصلة، افتحه في تاب جديد — المتصفح أحيانًا بيمنع الكاميرا جوّه الفريمات.</p>
+  </div>
+</main>
+</body>
+</html>

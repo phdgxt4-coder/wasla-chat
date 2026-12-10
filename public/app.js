@@ -3493,6 +3493,13 @@ const GAMES = [
     icon: '<svg viewBox="0 0 24 24"><path d="M3.6 15.4h16.8M5.2 15.4l1.6-4.2c.3-.8 1-1.3 1.9-1.3h6.6c.9 0 1.6.5 1.9 1.3l1.6 4.2"/><circle cx="7.6" cy="16.6" r="1.9"/><circle cx="16.4" cy="16.6" r="1.9"/><path d="M9.6 9.9V7.4h4.8v2.5"/></svg>',
     open: () => loadGameScript('/games/rc12/race.js').then(() => { if (window.WaslaRace) window.WaslaRace.open(); }).catch(() => {}),
   },
+  {
+    id: 'omtv',
+    name: 'أوم تي في',
+    desc: 'كاميرا وميك — اتكلم مع ناس',
+    icon: '<svg viewBox="0 0 24 24"><rect x="3.2" y="6.4" width="12.2" height="11.2" rx="3"/><path d="M15.4 11.2l4.4-2.6v6.8l-4.4-2.6z"/></svg>',
+    open: () => { location.href = '/omtv'; },
+  },
 ];
 function renderGames() {
   const grid = $('#gamesGrid'), empty = $('#gamesEmpty');
