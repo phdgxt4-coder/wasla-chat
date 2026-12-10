@@ -2,19 +2,8 @@
    هوية البوابة: الحلقتين المتشابكين (شعار وصلة) بدل صورة المدينة، وكارت ثابت بلون الثيم.
    بيتحمّل بعد كل ملفات الستايل، فبيغطّي entry.css و modes.css لنفس العناصر بس. */
 
-html { --au-bg:#f3efe6; --au-ink:#1b1a17; --au-muted:#5f5a50; --au-card:#fffdf8; --au-line:#e2dccf; --au-field:#f8f5ee;
-  --au-acc:#0f6f66; --au-acc-ink:#ffffff; --au-r1:#0f6f66; --au-r2:#c08440; --au-err:#b3261e; --au-seg:#ebe5d8; }
-html[data-theme="emerald"] { --au-bg:#eef3ee; --au-card:#fbfdfb; --au-line:#d6e2d8; --au-field:#f3f8f4; --au-acc:#1d6b47; --au-r1:#1d6b47; --au-seg:#e1ebe3; }
-html[data-theme="rose"] { --au-bg:#f8eef0; --au-card:#fffbfc; --au-line:#ecd8dc; --au-field:#fbf3f5; --au-acc:#9d3a52; --au-r1:#9d3a52; --au-r2:#c08440; --au-seg:#f1e0e4; }
-html[data-theme="dark"] { --au-bg:#0b111b; --au-ink:#eef2f8; --au-muted:#9aa6b8; --au-card:#121a27; --au-line:#253044; --au-field:#0e1521;
-  --au-acc:#2fc6b3; --au-acc-ink:#04201c; --au-r1:#2fc6b3; --au-r2:#e2bd83; --au-err:#ff9a92; --au-seg:#1a2333; }
-html[data-theme="ocean"] { --au-bg:#071420; --au-ink:#eaf4fb; --au-muted:#93aabd; --au-card:#0d1e2e; --au-line:#1f3a52; --au-field:#0a1826;
-  --au-acc:#4cb8f0; --au-acc-ink:#03192a; --au-r1:#4cb8f0; --au-r2:#e2bd83; --au-err:#ff9a92; --au-seg:#13293d; }
-html[data-theme="gold"] { --au-bg:#0c0a07; --au-ink:#f5ecda; --au-muted:#b3a588; --au-card:#16120c; --au-line:#3a3020; --au-field:#100d08;
-  --au-acc:#d6a842; --au-acc-ink:#1a1204; --au-r1:#d6a842; --au-r2:#f1dfb5; --au-err:#ff9a92; --au-seg:#221b10; }
-
 html body #auth:not(.hidden), html body #unlock:not(.hidden) {
-  background: var(--au-bg) !important; color: var(--au-ink) !important;
+  background: var(--w-bg) !important; color: var(--w-ink) !important;
   display: flex !important; flex-direction: column; align-items: center; justify-content: flex-start;
   padding: max(18px, env(safe-area-inset-top, 0px)) 16px calc(18px + env(safe-area-inset-bottom, 0px)) !important;
 }
@@ -24,63 +13,63 @@ html body #auth .auth-main { max-width: 420px; width: 100%; margin: 0 auto; disp
 /* الحلقتين */
 #auth .auth-mark svg, #unlock .auth-mark svg { display: block; width: 100%; height: 100%; overflow: visible; }
 #auth .auth-mark circle, #unlock .auth-mark circle { fill: none; stroke-width: 6; }
-#auth .auth-mark .r1, #unlock .auth-mark .r1 { stroke: var(--au-r1); }
-#auth .auth-mark .r2, #unlock .auth-mark .r2 { stroke: var(--au-r2); }
+#auth .auth-mark .r1, #unlock .auth-mark .r1 { stroke: var(--w-r1); }
+#auth .auth-mark .r2, #unlock .auth-mark .r2 { stroke: var(--w-r2); }
 
 /* المسرح: الشعار والجملة، بيبدأ من البداية (يمين) مش متوسّط */
 #auth .auth-stage { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 10px; padding: 6px 6px 18px; text-align: start; }
 #auth .auth-mark { width: 52px; height: 33px; }
-#auth .auth-word { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: 0; color: var(--au-ink); line-height: 1; }
-#auth .auth-head { grid-column: 1 / -1; margin: 22px 0 0; font-size: clamp(26px, 7.4vw, 34px); line-height: 1.25; font-weight: 800; color: var(--au-ink); max-width: 20ch; text-wrap: balance; }
-html body #auth .auth-hero-sub { grid-column: 1 / -1; display: block !important; margin: 8px 0 0; font-size: 15px; line-height: 1.6; color: var(--au-muted) !important; text-shadow: none !important; text-align: start; }
+#auth .auth-word { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: 0; color: var(--w-ink); line-height: 1; }
+#auth .auth-head { grid-column: 1 / -1; margin: 22px 0 0; font-size: clamp(26px, 7.4vw, 34px); line-height: 1.25; font-weight: 800; color: var(--w-ink); max-width: 20ch; text-wrap: balance; }
+html body #auth .auth-hero-sub { grid-column: 1 / -1; display: block !important; margin: 8px 0 0; font-size: 15px; line-height: 1.6; color: var(--w-muted) !important; text-shadow: none !important; text-align: start; }
 
 /* الكارت */
 html body #auth .auth-card, html body #unlock .auth-card {
   max-width: 420px; width: 100%; padding: 18px 18px 16px !important; border-radius: 24px !important;
-  background: var(--au-card) !important; color: var(--au-ink) !important; border: 1px solid var(--au-line) !important;
-  box-shadow: 0 1px 0 var(--au-line), 0 18px 40px -28px rgba(0,0,0,.35) !important;
+  background: var(--w-card) !important; color: var(--w-ink) !important; border: 1px solid var(--w-line) !important;
+  box-shadow: 0 1px 0 var(--w-line), 0 18px 40px -28px rgba(0,0,0,.35) !important;
   -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
 }
 html body #auth .auth-card::before, html body #unlock .auth-card::before { content: none !important; }
 
 /* دخول | حساب جديد */
-#auth .auth-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--au-seg); margin-bottom: 14px; }
-#auth .auth-seg-b { min-height: 44px; border: 0; border-radius: 11px; background: transparent; color: var(--au-muted); font-size: 15px; font-weight: 700; cursor: pointer; transition: background-color .18s ease, color .18s ease; }
-#auth .auth-seg-b[aria-selected="true"] { background: var(--au-card); color: var(--au-ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
-#auth .auth-seg-b:focus-visible { outline: 2px solid var(--au-acc); outline-offset: 2px; }
+#auth .auth-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--w-seg); margin-bottom: 14px; }
+#auth .auth-seg-b { min-height: 44px; border: 0; border-radius: 11px; background: transparent; color: var(--w-muted); font-size: 15px; font-weight: 700; cursor: pointer; transition: background-color .18s ease, color .18s ease; }
+#auth .auth-seg-b[aria-selected="true"] { background: var(--w-card); color: var(--w-ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+#auth .auth-seg-b:focus-visible { outline: 2px solid var(--w-acc); outline-offset: 2px; }
 #auth:has(#authForm.hidden) .auth-seg { display: none; }
 #auth .auth-seg ~ .auth-title { font-size: 19px !important; }
 
-html body #auth .auth-title, html body #unlock .brand { color: var(--au-ink) !important; font-size: 21px !important; font-weight: 800; margin: 0 0 4px; text-align: start; }
-html body #unlock .sub { color: var(--au-muted) !important; text-align: start; }
-html body #auth .field > label, html body #unlock .field > label { color: var(--au-ink) !important; font-weight: 700; font-size: 14px; }
+html body #auth .auth-title, html body #unlock .brand { color: var(--w-ink) !important; font-size: 21px !important; font-weight: 800; margin: 0 0 4px; text-align: start; }
+html body #unlock .sub { color: var(--w-muted) !important; text-align: start; }
+html body #auth .field > label, html body #unlock .field > label { color: var(--w-ink) !important; font-weight: 700; font-size: 14px; }
 html body #auth .input, html body #unlock .input {
-  min-height: 50px !important; border-radius: 14px !important; background: var(--au-field) !important; border: 1px solid var(--au-line) !important; box-shadow: none !important;
+  min-height: 50px !important; border-radius: 14px !important; background: var(--w-field) !important; border: 1px solid var(--w-line) !important; box-shadow: none !important;
   transition: border-color .18s ease, box-shadow .18s ease;
 }
-html body #auth .input:focus-within, html body #unlock .input:focus-within { border-color: var(--au-acc) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--au-acc) 22%, transparent) !important; background: var(--au-field) !important; }
-html body #auth .input input, html body #unlock .input input { color: var(--au-ink) !important; font-size: 16px !important; }
-html body #auth .input input::placeholder, html body #unlock .input input::placeholder { color: color-mix(in srgb, var(--au-muted) 75%, transparent) !important; }
-html body #auth .pw-toggle { color: var(--au-acc) !important; min-height: 44px; min-width: 52px; font-weight: 700; }
+html body #auth .input:focus-within, html body #unlock .input:focus-within { border-color: var(--w-acc) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--w-acc) 22%, transparent) !important; background: var(--w-field) !important; }
+html body #auth .input input, html body #unlock .input input { color: var(--w-ink) !important; font-size: 16px !important; }
+html body #auth .input input::placeholder, html body #unlock .input input::placeholder { color: color-mix(in srgb, var(--w-muted) 75%, transparent) !important; }
+html body #auth .pw-toggle { color: var(--w-acc) !important; min-height: 44px; min-width: 52px; font-weight: 700; }
 
 html body #auth .btn, html body #unlock .btn {
   min-height: 50px !important; border-radius: 14px !important; border: 0 !important;
-  background: var(--au-acc) !important; color: var(--au-acc-ink) !important; box-shadow: none !important; font-weight: 800; font-size: 16px;
+  background: var(--w-acc) !important; color: var(--w-acc-ink) !important; box-shadow: none !important; font-weight: 800; font-size: 16px;
   transition: filter .18s ease, transform .15s ease;
 }
 html body #auth .btn:hover, html body #unlock .btn:hover { filter: brightness(1.06); }
 html body #auth .btn:active, html body #unlock .btn:active { transform: scale(.985); }
 html body #auth .btn::after, html body #unlock .btn::after { content: none !important; animation: none !important; }
-html body #auth .btn.ghost { background: transparent !important; color: var(--au-acc) !important; border: 1px solid var(--au-line) !important; }
+html body #auth .btn.ghost { background: transparent !important; color: var(--w-acc) !important; border: 1px solid var(--w-line) !important; }
 html body #auth .btn[disabled], html body #unlock .btn[disabled] { opacity: .5; }
 
-html body #auth .link, html body #auth .ul-teal, html body #auth .ul-gold, html body #unlock .link { color: var(--au-acc) !important; text-decoration-color: color-mix(in srgb, var(--au-acc) 45%, transparent) !important; min-height: 44px; }
-html body #auth .switch-txt, html body #auth .hint-txt, html body #auth .remember-row, html body #auth .lock-line, html body #unlock .hint-txt { color: var(--au-muted) !important; }
-html body #auth .remember-row input { accent-color: var(--au-acc); width: 20px; height: 20px; }
-html body #auth .lock-line svg { color: var(--au-acc) !important; stroke: currentColor; }
-html body #auth .explain, html body #auth .step-box .note { background: var(--au-field) !important; border: 1px solid var(--au-line) !important; color: var(--au-muted) !important; }
-html body #auth .err, html body #unlock .err { color: var(--au-err) !important; }
-html body #auth .rec-key { background: var(--au-field) !important; color: var(--au-ink) !important; border: 1px dashed var(--au-acc) !important; }
+html body #auth .link, html body #auth .ul-teal, html body #auth .ul-gold, html body #unlock .link { color: var(--w-acc) !important; text-decoration-color: color-mix(in srgb, var(--w-acc) 45%, transparent) !important; min-height: 44px; }
+html body #auth .switch-txt, html body #auth .hint-txt, html body #auth .remember-row, html body #auth .lock-line, html body #unlock .hint-txt { color: var(--w-muted) !important; }
+html body #auth .remember-row input { accent-color: var(--w-acc); width: 20px; height: 20px; }
+html body #auth .lock-line svg { color: var(--w-acc) !important; stroke: currentColor; }
+html body #auth .explain, html body #auth .step-box .note { background: var(--w-field) !important; border: 1px solid var(--w-line) !important; color: var(--w-muted) !important; }
+html body #auth .err, html body #unlock .err { color: var(--w-err) !important; }
+html body #auth .rec-key { background: var(--w-field) !important; color: var(--w-ink) !important; border: 1px dashed var(--w-acc) !important; }
 /* زرار "سجّل دلوقتي" بقى مكرّر مع التبويبات؛ بنسيبه للبرامج القارئة ونخفيه بصريًا بس في وضع الفورم */
 #auth .switch-txt { display: none; }
 

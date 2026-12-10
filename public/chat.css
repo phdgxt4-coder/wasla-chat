@@ -1,0 +1,147 @@
+/* chat.css — هوية الشات: مركّز وسريع.
+   - المحادثة على الموبايل بتاخد الشاشة كلها (التوب بار والتاب بار بيستخبوا) عشان الكلام بس اللي قدامك.
+   - فقاعاتي بلون القسم، وفقاعات التاني على كارت الثيم. ذيل صغير في ناحية اللي باعت.
+   - عدّاد الإعجاب بيظهر بس لما يبقى فيه إعجاب، والزرار نفسه موجود في قايمة الرسالة.
+   - القايمة: صفوف كثيفة، الاسم والوقت على سطر وآخر رسالة تحته، والعداد بلون القسم.
+   بيتحمّل بعد modes.css و sections.css، والألوان من palette.css. */
+
+#paneChat, #grpView { --c-acc: var(--hue-chat, var(--w-acc)); --c-acc-ink: #fff; }
+html:is([data-theme="dark"], [data-theme="ocean"]) #paneChat { --c-acc-ink: #04201c; }
+html[data-theme="gold"] #paneChat { --c-acc: #d6a842; --c-acc-ink: #1a1204; }
+html[data-theme="ocean"] #paneChat { --c-acc: #3fb6e8; --c-acc-ink: #03192a; }
+html[data-theme="rose"] #paneChat { --c-acc: #9d3a52; }
+html[data-theme="emerald"] #paneChat { --c-acc: #1d6b47; }
+
+/* ---------- المحادثة ---------- */
+html[data-theme] body #chatCol { background: var(--w-bg) !important; color: var(--w-ink); }
+html[data-theme] body #chatCol .chat-head {
+  min-height: 60px !important; padding: 6px 10px !important; gap: 8px; background: var(--w-card) !important;
+  border-bottom: 1px solid var(--w-line) !important; box-shadow: none !important;
+}
+html[data-theme] body #chatCol .chat-head .back { background: transparent !important; color: var(--w-ink) !important; border: 0 !important; width: 44px; height: 44px; min-width: 44px; }
+html[data-theme] body #chatCol .chat-head .avatar { width: 40px; height: 40px; min-width: 40px; font-size: 16px; background: color-mix(in srgb, var(--c-acc) 16%, var(--w-card)) !important; color: var(--c-acc) !important; border: 0 !important; }
+html[data-theme] body #chatCol .h-text { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+html[data-theme] body #chatCol .h-text b, html[data-theme] body #chatCol #peerName { color: var(--w-ink) !important; font-size: 16.5px; font-weight: 800; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+html[data-theme] body #chatCol #peerState { color: var(--w-muted) !important; font-size: 12.5px; direction: ltr; text-align: end; unicode-bidi: plaintext; }
+html[data-theme] body #chatCol #peerState.typing { color: var(--c-acc) !important; direction: rtl; }
+html[data-theme] body #chatCol .chat-head .icon-btn { width: 44px; height: 44px; min-width: 44px; border-radius: 12px !important; background: transparent !important; border: 0 !important; color: var(--w-ink) !important; box-shadow: none !important; }
+html[data-theme] body #chatCol .chat-head .icon-btn:hover { background: var(--w-field) !important; }
+html[data-theme] body #chatCol .timer-menu { background: var(--w-card) !important; border: 1px solid var(--w-line) !important; color: var(--w-ink) !important; border-radius: 16px; box-shadow: 0 18px 40px -18px rgba(0,0,0,.4) !important; }
+html[data-theme] body #chatCol .timer-menu button { color: var(--w-ink) !important; min-height: 44px; }
+html[data-theme] body #chatCol .timer-menu button[aria-checked="true"] { background: color-mix(in srgb, var(--c-acc) 14%, transparent) !important; color: var(--c-acc) !important; }
+
+/* سطر التشفير: سطر هادي بدل شريط */
+html[data-theme] body #chatCol .chat-note { background: transparent !important; border: 0 !important; color: var(--w-muted) !important; font-size: 12px; padding: 8px 12px 0; text-align: center; }
+html[data-theme] body #chatCol .chat-note::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 6px; border-radius: 50%; background: var(--c-acc); vertical-align: middle; }
+html[data-theme] body #chatCol .pin-bar { background: var(--w-card) !important; border-bottom: 1px solid var(--w-line) !important; color: var(--w-ink) !important; }
+
+html[data-theme] body #chatCol .msgs { background: var(--w-bg) !important; padding: 10px 12px 12px !important; gap: 3px !important; }
+html[data-theme] body #chatCol .row { margin: 0 !important; }
+/* مسافة أكبر لما اللي بيتكلم يتغيّر */
+html[data-theme] body #chatCol .row.mine + .row.theirs, html[data-theme] body #chatCol .row.theirs + .row.mine { margin-top: 10px !important; }
+
+html[data-theme] body #chatCol .bubble {
+  max-width: min(80%, 560px) !important; padding: 8px 12px 6px !important; border-radius: 20px !important;
+  background: var(--w-card) !important; color: var(--w-ink) !important; border: 1px solid var(--w-line) !important; box-shadow: none !important;
+}
+html[data-theme] body #chatCol .mine .bubble { background: var(--c-acc) !important; color: var(--c-acc-ink) !important; border-color: transparent !important; }
+/* الذيل: رسايلي في ناحية النهاية (شمال في العربي زي واتساب)، والذيل على آخر رسالة في المجموعة */
+html[data-theme] body #chatCol .row.mine:not(:has(+ .row.mine)) .bubble { border-end-end-radius: 6px !important; }
+html[data-theme] body #chatCol .row.theirs:not(:has(+ .row.theirs)) .bubble { border-end-start-radius: 6px !important; }
+html[data-theme] body #chatCol .bubble .txt { font-size: 16px; line-height: 1.6 !important; margin: 0; color: inherit !important; }
+html[data-theme] body #chatCol .bubble .meta { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 2px; font-size: 11.5px; color: var(--w-muted) !important; }
+html[data-theme] body #chatCol .mine .bubble .meta { color: color-mix(in srgb, var(--c-acc-ink) 72%, transparent) !important; }
+html[data-theme] body #chatCol .bubble .like { background: transparent !important; border: 0 !important; padding: 0 2px; min-height: 0; color: inherit !important; font-size: 11.5px; }
+html[data-theme] body #chatCol .bubble .like.zero { display: none !important; }
+html[data-theme] body #chatCol .row.show-acts .bubble .like.zero { display: inline-flex !important; }
+html[data-theme] body #chatCol .bubble .like.on { color: #e5484d !important; }
+html[data-theme] body #chatCol .mine .bubble .like.on { color: inherit !important; }
+html[data-theme] body #chatCol .quote { background: color-mix(in srgb, var(--w-ink) 6%, transparent) !important; border: 0 !important; border-inline-start: 3px solid var(--c-acc) !important; color: inherit !important; opacity: .9; border-radius: 10px; }
+html[data-theme] body #chatCol .mine .quote { background: color-mix(in srgb, var(--c-acc-ink) 14%, transparent) !important; border-inline-start-color: var(--c-acc-ink) !important; }
+html[data-theme] body #chatCol .fwd-tag { color: inherit !important; opacity: .75; font-size: 12px; }
+html[data-theme] body #chatCol .day-sep span { background: var(--w-card) !important; color: var(--w-muted) !important; border: 1px solid var(--w-line) !important; font-size: 12px; }
+html[data-theme] body #chatCol .rx-chip { background: var(--w-card) !important; border: 1px solid var(--w-line) !important; color: var(--w-ink) !important; }
+html[data-theme] body #chatCol .rx-chip.on { border-color: var(--c-acc) !important; }
+html[data-theme] body #chatCol .typing-dots { background: var(--w-card) !important; border: 1px solid var(--w-line); }
+html[data-theme] body #chatCol .typing-dots span { background: var(--c-acc) !important; }
+html[data-theme] body #chatCol .ctx-bar { background: var(--w-card) !important; border-top: 1px solid var(--w-line) !important; color: var(--w-ink) !important; border-inline-start: 3px solid var(--c-acc); }
+html[data-theme] body .jump-new { background: var(--c-acc, var(--w-acc)) !important; color: var(--c-acc-ink, #fff) !important; border: 0 !important; box-shadow: 0 8px 20px -8px rgba(0,0,0,.45) !important; }
+
+/* الكتابة */
+html[data-theme] body #chatCol .composer {
+  min-height: 0 !important; gap: 6px !important; padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+  background: var(--w-card) !important; border-top: 1px solid var(--w-line) !important; box-shadow: none !important;
+}
+html[data-theme] body #chatCol .composer .input { min-height: 46px !important; border-radius: 23px !important; background: var(--w-field) !important; border: 1px solid var(--w-line) !important; box-shadow: none !important; padding-inline: 14px; }
+html[data-theme] body #chatCol .composer .input:focus-within { border-color: var(--c-acc) !important; }
+html[data-theme] body #chatCol #msgInput { color: var(--w-ink) !important; font-size: 16px !important; }
+html[data-theme] body #chatCol #msgInput::placeholder { color: var(--w-muted) !important; }
+html[data-theme] body #chatCol .composer .attach, html[data-theme] body #chatCol .composer #attachBtn, html[data-theme] body #chatCol .composer .mic:not(.rec), html[data-theme] body #chatCol .composer #micBtn:not(.rec) {
+  width: 44px !important; height: 44px !important; min-width: 44px !important; border-radius: 50% !important;
+  background: transparent !important; color: var(--w-muted) !important; border: 0 !important; box-shadow: none !important;
+}
+html[data-theme] body #chatCol .composer .send, html[data-theme] body #chatCol .composer #sendBtn, html[data-theme] body #chatCol .composer #sendBtn.ready { width: 46px !important; height: 46px !important; min-width: 46px !important; border-radius: 50% !important; background: var(--c-acc) !important; color: var(--c-acc-ink) !important; border: 0 !important; box-shadow: none !important; }
+html[data-theme] body #chatCol .composer .send svg, html[data-theme] body #chatCol .composer #sendBtn svg { stroke: var(--c-acc-ink) !important; }
+/* السهم بيشاور في اتجاه الكتابة (شمال في العربي) */
+html[dir="rtl"] body #chatCol .composer .send .plane svg { transform: scaleX(-1); }
+
+/* الموبايل: المحادثة شاشة كاملة */
+@media (max-width: 1023px) {
+  html[data-theme] body #app:has(#chatCol.open) > .topbar,
+  html[data-theme] body #app:has(#chatCol.open) > .tabbar { display: none !important; }
+}
+
+/* ---------- القايمة ---------- */
+html[data-theme] body #paneChat .side { background: var(--w-bg) !important; }
+html[data-theme] body #paneChat .side-tabs { background: var(--w-seg) !important; border: 0 !important; padding: 4px !important; border-radius: 14px !important; margin: 10px 12px 6px !important; box-shadow: none !important; }
+html[data-theme] body #paneChat .side-tabs button { min-height: 44px; border-radius: 11px !important; color: var(--w-muted) !important; background: transparent !important; border: 0 !important; box-shadow: none !important; font-weight: 700; }
+html[data-theme] body #paneChat .side-tabs button.on { background: var(--w-card) !important; color: var(--w-ink) !important; box-shadow: 0 1px 2px rgba(0,0,0,.12) !important; }
+html[data-theme] body #paneChat .chat-filters { gap: 6px !important; padding: 4px 12px !important; background: transparent !important; border: 0 !important; justify-content: flex-start !important; }
+html[data-theme] body #paneChat .chat-filters button { min-height: 36px; padding: 0 14px !important; border-radius: 18px !important; border: 1px solid var(--w-line) !important; background: transparent !important; color: var(--w-muted) !important; box-shadow: none !important; font-size: 14px; }
+html[data-theme] body #paneChat .chat-filters button.on { background: var(--w-ink) !important; color: var(--w-bg) !important; border-color: var(--w-ink) !important; }
+/* الأزرار الصغيرة دي محتاجة مساحة لمس ٤٤ */
+html[data-theme] body #paneChat .chat-filters button::after { content: ""; position: absolute; inset: -4px 0; }
+html[data-theme] body #paneChat .chat-filters button { position: relative; }
+
+html[data-theme] body #paneChat #chatStart {
+  display: flex; align-items: center; gap: 10px; margin: 8px 12px !important; min-height: 48px !important; padding: 0 14px !important;
+  border-radius: 24px !important; background: var(--w-field) !important; border: 1px solid var(--w-line) !important; color: var(--w-muted) !important; box-shadow: none !important;
+}
+html[data-theme] body #paneChat #chatStart svg { width: 20px; height: 20px; stroke: var(--c-acc); stroke-width: 2.2; flex: none; }
+html[data-theme] body #paneChat #chatStart span { color: var(--w-ink) !important; font-weight: 700; }
+html[data-theme] body #paneChat #chatStart small { color: var(--w-muted) !important; margin-inline-start: auto; }
+
+html[data-theme] body #paneChat .contacts { padding: 4px 4px 12px !important; gap: 0 !important; }
+html[data-theme] body #paneChat .contact {
+  display: grid !important; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; min-height: 68px;
+  padding: 8px 10px !important; border-radius: 16px !important; background: transparent !important; border: 0 !important; box-shadow: none !important; color: var(--w-ink) !important;
+  transition: background-color .15s ease;
+}
+html[data-theme] body #paneChat .contact:hover { background: var(--w-field) !important; }
+html[data-theme] body #paneChat .contact.on { background: color-mix(in srgb, var(--c-acc) 12%, transparent) !important; }
+html[data-theme] body #paneChat .contact .avatar { width: 50px; height: 50px; min-width: 50px; font-size: 19px; background: color-mix(in srgb, var(--c-acc) 15%, var(--w-card)) !important; color: var(--c-acc) !important; border: 0 !important; }
+html[data-theme] body #paneChat .contact .cinfo { min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: start; }
+html[data-theme] body #paneChat .contact .cinfo b { color: var(--w-ink) !important; font-size: 16px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-theme] body #paneChat .contact .cinfo small { color: var(--w-muted) !important; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-theme] body #paneChat .contact .cmeta { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; align-self: start; padding-top: 6px; }
+html[data-theme] body #paneChat .contact .cmeta small { color: var(--w-muted) !important; font-size: 12px; }
+html[data-theme] body #paneChat .contact .badge { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--c-acc) !important; color: var(--c-acc-ink) !important; font-size: 12px; font-weight: 800; display: grid; place-items: center; }
+html[data-theme] body #paneChat .contact:has(.badge) .cinfo small { color: var(--w-ink) !important; font-weight: 700; }
+html[data-theme] body #paneChat .contact:has(.badge) .cmeta small { color: var(--c-acc) !important; font-weight: 700; }
+
+html[data-theme] body #paneChat .mail-nudge { margin: 6px 12px !important; border-radius: 16px !important; background: var(--w-card) !important; border: 1px solid var(--w-line) !important; color: var(--w-ink) !important; box-shadow: none !important; }
+html[data-theme] body #paneChat .mail-nudge .mini:not(.ghost) { background: var(--c-acc) !important; color: var(--c-acc-ink) !important; border: 0 !important; min-height: 40px; }
+html[data-theme] body #paneChat .mail-nudge .mini.ghost { background: transparent !important; color: var(--w-muted) !important; border: 0 !important; min-height: 40px; }
+html[data-theme] body #paneChat .empty-list { background: transparent !important; border: 1px dashed var(--w-line) !important; color: var(--w-muted) !important; box-shadow: none !important; border-radius: 18px !important; margin: 16px 12px !important; }
+
+/* الشاشة العريضة: القايمة على كارت والمحادثة جنبها */
+@media (min-width: 1024px) {
+  html[data-theme] body #paneChat .side { background: var(--w-card) !important; border-inline-end: 1px solid var(--w-line) !important; }
+  html[data-theme] body #paneChat .side-tabs { background: var(--w-seg) !important; }
+  html[data-theme] body #chatCol #chatEmpty { color: var(--w-muted) !important; }
+  html[data-theme] body #chatCol #chatEmpty h2 { color: var(--w-ink) !important; }
+  html[data-theme] body #chatCol #chatEmpty .ce-badge { background: color-mix(in srgb, var(--c-acc) 14%, transparent) !important; color: var(--c-acc) !important; border: 0 !important; box-shadow: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme] body #paneChat .contact { transition: none; }
+}

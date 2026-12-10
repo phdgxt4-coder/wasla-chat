@@ -1444,11 +1444,12 @@ function openChat(peer) {
   S.typingUntil = 0;
   const info = S.contactInfo.get(peer);
   $('#chatCol').classList.add('open');
-  $('#peerName').textContent = atUser(peer);
+  $('#peerName').textContent = (info && info.name) || atUser(peer);
+  $('#peerName').title = atUser(peer);
   $('#peerName').onclick = () => openProfile(peer);
   $('#peerAv').onclick = () => openProfile(peer);
   renderPinBar();
-  $('#peerAv').textContent = initial(peer);
+  $('#peerAv').textContent = initial((info && info.name) || peer);
   api('GET', '/api/profile/' + encodeURIComponent(peer)).then(r => {
     const a = r && r.profile && r.profile.avatar;
     if (a && S.chat === peer) $('#peerAv').replaceChildren(el('img', { src: a, alt: '' }));
@@ -1813,7 +1814,7 @@ function renderChatHead() {
   const typing = Date.now() < S.typingUntil;
   const st = $('#peerState');
   // مفيش متصل/غير متصل: السطر ده للكتابة ووصف البوت وبس.
-  st.textContent = typing ? 'بيكتب...' : (info && info.isBot ? 'بوت وصلة' : '');
+  st.textContent = typing ? 'بيكتب...' : (info && info.isBot ? 'بوت وصلة' : atUser(S.chat));
   st.classList.toggle('typing', typing);
   const note = $('#chatNote');
   if (note) {
@@ -1856,7 +1857,7 @@ function buildMsg(m) {
     m.expiresAt ? el('span', { class: 'timer-dot', text: '⏱', 'aria-label': 'الرسالة دي هتتمسح', title: 'الرسالة دي هتتمسح' }) : null,
     el('span', { class: 'time', text: fmtTime(m.ts) }),
     mine && tk.t ? el('span', { class: 'tick ' + tk.c, text: tk.t, 'aria-label': tk.c === 'fail' ? 'فشل الإرسال' : tk.c === 'sent' ? 'اتبعت' : 'جارٍ الإرسال' }) : null,
-    m.deleted ? null : el('button', { class: 'like', type: 'button', onclick: () => toggleMsgLike(m) }, [el('span', { text: '♥' }), el('span', { class: 'n', text: fmtCount(m.likes || 0) })]),
+    m.deleted ? null : el('button', { class: 'like' + (m.likes ? '' : ' zero'), type: 'button', onclick: () => toggleMsgLike(m) }, [el('span', { text: '♥' }), el('span', { class: 'n', text: fmtCount(m.likes || 0) })]),
   ]));
   if (m.id && !m.deleted) bubble.append(msgActions(m, mine));
   const row = el('div', { class: 'row ' + (mine ? 'mine' : 'theirs') }, [bubble]);
@@ -1885,6 +1886,7 @@ function patchMsg(node, m) {
     like.setAttribute('aria-pressed', String(!!m.liked));
     like.disabled = !m.id;
     like.querySelector('.n').textContent = fmtCount(m.likes || 0);
+    like.classList.toggle('zero', !m.likes);
   }
 }
 function patchMsgById(id) {
