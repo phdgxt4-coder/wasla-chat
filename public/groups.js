@@ -445,7 +445,15 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
       }
       return row;
     }));
-    if (near || !box.dataset.scrolled) { box.scrollTop = box.scrollHeight; box.dataset.scrolled = '1'; }
+    const jump = window.WaslaJump ? window.WaslaJump.attach(box) : null;
+    if (near || !box.dataset.scrolled) { box.scrollTop = box.scrollHeight; box.dataset.scrolled = '1'; if (jump) jump.hide(); }
+    else if (jump) {
+      const prevKey = G.jumpSeen && G.jumpSeen.id === id ? G.jumpSeen.key : null;
+      const kOf = m => m.id || m.cid;
+      const idx = prevKey ? list.findIndex(m => kOf(m) === prevKey) : -1;
+      if (idx >= 0) { const fresh = list.slice(idx + 1).filter(m => m.from !== S.me).length; if (fresh) jump.notify(fresh); }
+    }
+    { const last = list[list.length - 1]; G.jumpSeen = last ? { id, key: last.id || last.cid } : null; }
     paintPin();
   }
   async function markRead(id) {
@@ -512,6 +520,12 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
     if (!G.msgs.has(id)) G.msgs.set(id, []);
     G.msgs.get(id).push(local);
     renderMessages();
+    // الرسايل النصية بتتبعت واحدة ورا التانية بالترتيب: التشفير والطلب async، ومن غير الطابور
+    // رسالة اتكتبت بعد رسالة ممكن توصل السيرفر قبلها.
+    const prevSend = G.sendChain || Promise.resolve();
+    let releaseSend;
+    G.sendChain = new Promise(r => { releaseSend = r; });
+    try { await prevSend; } catch (_) { /* اللي قبلها فشلت: دي تكمل عادي */ }
     try {
       let tries = 0;
       for (;;) {
@@ -534,7 +548,7 @@ function atUser(u){ return '\u2066@' + u + '\u2069'; }
         toast('بنجهز مفتاح الغرفة… دوس تاني بعد لحظة');
         try { await loadDetail(id); } catch (_) { /* stay as it is */ }
       } else toast(gErr(e));
-    }
+    } finally { releaseSend(); }
     renderMessages();
   }
   async function sealBytes(id, epoch, bytes) {

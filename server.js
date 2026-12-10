@@ -3860,7 +3860,23 @@ wss.on('connection', (ws, req, me) => {
   ws.send(JSON.stringify({ type: 'hello', me: { username: me.username, name: me.name } }));
 
   ws.on('pong', () => { ws.alive = true; });
-  ws.on('message', raw => {
+  // رسايل الشات اللي بتعدّي الميزانية مابتترفضش: بتستنى في طابور بنفس ترتيبها وبتتنفذ أول ما يبقى فيه مكان،
+  // عشان اللي بيبعت بسرعة مايشوفش «فشلت» ولا الرسايل توصل ملخبطة. الطابور ليه سقف (٥٠).
+  ws.dmQueue = [];
+  ws.dmTimer = null;
+  const dmDrainLater = () => {
+    if (ws.dmTimer) return;
+    const wait = Math.max(200, 10000 - (Date.now() - (ws.msgTimes[0] || Date.now())) + 30);
+    ws.dmTimer = setTimeout(() => {
+      ws.dmTimer = null;
+      while (ws.dmQueue.length && ws.readyState === 1) {
+        const r = ws.dmQueue.shift();
+        if (onWsMessage(r, true) === 'requeued') break;
+      }
+    }, wait);
+    if (ws.dmTimer.unref) ws.dmTimer.unref();
+  };
+  const onWsMessage = (raw, queued) => {
     const now = Date.now();
     let data;
     try { data = JSON.parse(String(raw)); } catch (e) { data = null; }
@@ -3884,8 +3900,25 @@ wss.on('connection', (ws, req, me) => {
       ws.raceTimes.push(now);
       if (ws.raceTimes.length > 240) return ws.send(JSON.stringify({ type: 'error', code: 'rate_limited' }));
     } else {
+      const isDm = !!data && data.type === 'message';
+      const tellQueued = () => { if (typeof data.cid === 'string') try { ws.send(JSON.stringify({ type: 'msg_queued', cid: data.cid.slice(0, 64) })); } catch (e) { /* مقفول */ } };
+      if (isDm && !queued && ws.dmQueue.length) {
+        if (ws.dmQueue.length < 50) { ws.dmQueue.push(raw); dmDrainLater(); tellQueued(); return; }
+      }
       ws.msgTimes.push(now);
-      if (ws.msgTimes.length > 40) return ws.send(JSON.stringify({ type: 'error', code: 'rate_limited' }));
+      if (ws.msgTimes.length > 40) {
+        ws.msgTimes.pop();
+        if (isDm && (queued || ws.dmQueue.length < 50)) {
+          if (queued) ws.dmQueue.unshift(raw); else ws.dmQueue.push(raw);
+          dmDrainLater();
+          tellQueued();
+          return 'requeued';
+        }
+        // الرسالة اللي اترفضت بتتسمّى بالـcid ومعاها وقت الاستنى، فالجهاز بيعيدها لوحده بدل ما تبان «فشلت».
+        const rcid = data && data.type === 'message' && typeof data.cid === 'string' ? data.cid.slice(0, 64) : undefined;
+        const retryMs = Math.max(500, 10000 - (now - ws.msgTimes[0]) + 50);
+        return ws.send(JSON.stringify({ type: 'error', code: 'rate_limited', cid: rcid, retryMs }));
+      }
     }
     if (!data) return ws.send(JSON.stringify({ type: 'error', code: 'bad_json' }));
     if (typeof data !== 'object') return;
@@ -3997,9 +4030,12 @@ wss.on('connection', (ws, req, me) => {
       return;
     }
     if (data.type === 'ping') ws.send(JSON.stringify({ type: 'pong' }));
-  });
+  };
+  ws.on('message', raw => onWsMessage(raw, false));
 
   ws.on('close', () => {
+    if (ws.dmTimer) { clearTimeout(ws.dmTimer); ws.dmTimer = null; }
+    ws.dmQueue = [];
     try { raceLeave(ws, 'closed'); } catch (e) { /* ignore */ }
     try { vcLeaveRoom(ws, 'closed'); vcUnqueue(ws); } catch (e) { /* ignore */ }
     try { gcalls.leave(ws, 'closed'); } catch (e) { /* ignore */ }

@@ -342,3 +342,8 @@ html body button.gc-join { background: #1e8e50; border-color: transparent; color
 html body .gc-ring button.gc-btn { padding: 0 var(--sp-4); }
 @media (prefers-reduced-motion: reduce) { .gc-btn, .gc-av { transition: none; } }
 #chatCol .timer-menu .timer-export { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 10px; }
+
+/* زرار «رسايل جديدة ↓» */
+.jump-new { position: absolute; inset-inline-start: 50%; transform: translateX(50%); z-index: 5; min-height: var(--touch); padding: 0 var(--sp-4); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: 700; box-shadow: 0 6px 20px rgba(0,0,0,.16); cursor: pointer; transition: opacity .18s; }
+[dir="ltr"] .jump-new { transform: translateX(-50%); }
+.jump-new.hidden { display: none; }

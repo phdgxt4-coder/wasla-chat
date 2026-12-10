@@ -1182,6 +1182,12 @@ function onEvent(d) {
     case 'gone': onGone(d); break;
     case 'pin': onPinEvent(d); break;
     case 'error': onSendError(d); break;
+    case 'msg_queued': {
+      // السيرفر شايل الرسالة في الطابور بالترتيب: بنمد مهلة التأكيد بدل ما تبان «فشلت».
+      const m = findMsgByCid(d.cid);
+      if (m && !m.id) armAck(m);
+      break;
+    }
     case 'message': onIncoming(d.msg); if (window.WaslaPush) WaslaPush.maybeAsk(); break;
     case 'greeting': showGreetingNow(); break;
     case 'mlike': {
@@ -1291,6 +1297,23 @@ function onAck(d) {
 }
 function onSendError(d) {
   if (!d.cid) return;
+  // ضغط كتير في ثواني: السيرفر بيقول استنى قد إيه، فالرسالة بتفضل «بتتبعت» وبتتعاد لوحدها (لحد ٦ مرات).
+  if (d.code === 'rate_limited' && d.retryMs) {
+    const e = outboxRead().find(x => x.cid === d.cid);
+    if (e && (e.rlTries || 0) < 6) {
+      outboxUpdate(d.cid, { rlTries: (e.rlTries || 0) + 1, state: 'pending' });
+      clearAck(d.cid);
+      setTimeout(() => {
+        const cur = outboxRead().find(x => x.cid === d.cid);
+        if (!cur) return;
+        const m = findMsgByCid(d.cid);
+        if (m && m.id) return;
+        try { wsSend(cur.wire || outboxWire(cur)); } catch (err) { /* السوكت هيرجع ويبعت */ }
+        if (m) armAck(m);
+      }, Math.min(15000, Number(d.retryMs) || 2000) + Math.floor(Math.random() * 400));
+      return;
+    }
+  }
   clearAck(d.cid);
   outboxUpdate(d.cid, { state: 'failed' });
   for (const arr of S.msgs.values()) {
@@ -1882,12 +1905,21 @@ function renderMessages(scrollEnd) {
     prevDay = d;
   }
   const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+  const jump = window.WaslaJump ? window.WaslaJump.attach(box) : null;
+  if (jump && (scrollEnd || S.jumpChat !== S.chat)) { jump.hide(); S.jumpChat = S.chat; }
   syncList(box, list, m => m.key || ('m' + m.id), msgSig, buildMsg);
   for (const m of list) {
     const node = box.querySelector(`[data-key="${m.key || ('m' + m.id)}"]`);
     if (node) patchMsg(node, m);
   }
   if (scrollEnd || nearBottom) box.scrollTop = box.scrollHeight;
+  else if (jump) {
+    // بنعدّ اللي جه بعد آخر رسالة كانت ظاهرة بس، عشان تحميل الرسايل الأقدم مايتحسبش «جديد».
+    const prevLast = S.jumpLast && S.jumpLast.chat === S.chat ? S.jumpLast.key : null;
+    const idx = prevLast ? list.findIndex(m => (m.key || ('m' + m.id)) === prevLast) : -1;
+    if (idx >= 0) { const fresh = list.slice(idx + 1).filter(m => !m.mine).length; if (fresh) jump.notify(fresh); }
+  }
+  { const last = list[list.length - 1]; S.jumpLast = last ? { chat: S.chat, key: last.key || ('m' + last.id) } : null; }
   maybeWallpaper();
 }
 
@@ -1925,7 +1957,12 @@ async function queueMessage(peer, text, replyTo = null) {
       outboxPut({ cid, to: peer, ct: text, enc: 0, replyTo: replyTo || null, ts: m.ts, tries: 0, state: 'pending' });
       wsSend(m.wire); armAck(m); return;
     }
-    m.text = await seal(peer, { t: text });
+    // التشفير async: من غير الطابور ده، رسالة اتكتبت بعد رسالة ممكن تخلص تشفير قبلها وتوصل الأول.
+    const prev = S.sealChain || Promise.resolve();
+    let release;
+    S.sealChain = new Promise(r => { release = r; });
+    try { await prev; m.text = await seal(peer, { t: text }); }
+    finally { release(); }
     m.wire = { type: 'message', to: peer, text: m.text, enc: 1, cid, replyTo };
     outboxPut({ cid, to: peer, ct: m.text, enc: 1, replyTo: replyTo || null, ts: m.ts, tries: 0, state: 'pending' });
     wsSend(m.wire); armAck(m);
