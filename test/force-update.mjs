@@ -155,25 +155,46 @@ async function run() {
   const latest = JSON.parse(readFileSync(join(ROOT, 'apk', 'version.json'), 'utf8')).versionName;
   const browserWs = await startChrome();
 
-  // ١) تطبيق قديم (1.0) أقل من آخر نسخة: الشاشة بتظهر ومش بتتقفل
-  const A = await openTab(browserWs, null, BASE + '/', 'A', null, UA_OLD);
-  assert.ok(await waitFor(A, "!!document.getElementById('forceUpdate')", 12000), 'شاشة التحديث ظهرت للتطبيق القديم');
-  ok(await A.evaluate("document.querySelector('#forceUpdate h2').textContent.includes('لازم تحدّث التطبيق')"), 'العنوان مكتوب صح');
-  const txt = await A.evaluate("document.getElementById('forceUpdate').innerText");
-  ok(txt.includes('1.0') && txt.includes(latest), 'النسخة اللي عنده (' + '1.0' + ') وآخر نسخة (' + latest + ') مكتوبين: ' + JSON.stringify(txt.slice(0, 120)));
-  ok(await A.evaluate("(document.querySelector('#forceUpdate a.fu-go')||{}).getAttribute && document.querySelector('#forceUpdate a.fu-go').getAttribute('href') === '/app/wasla.apk'"), 'الزرار بينزّل /app/wasla.apk');
-  const geo = await A.evaluate("(()=>{const el=document.getElementById('forceUpdate');const s=getComputedStyle(el);const r=el.getBoundingClientRect();return JSON.stringify({pos:s.position,z:s.zIndex,w:Math.round(r.width),h:Math.round(r.height),vw:innerWidth,vh:innerHeight,top:Math.round(r.top)});})()");
-  const g = JSON.parse(geo);
-  ok(g.pos === 'fixed' && Number(g.z) >= 2147483000, 'الشاشة ثابتة وفوق أي حاجة: ' + geo);
-  ok(g.w === g.vw && g.h === g.vh && g.top === 0, 'بتغطي الشاشة كلها: ' + geo);
-  // مش بتتقفل بدوسة ولا برجوع
-  await A.evaluate("document.getElementById('forceUpdate').click()");
+  // ١) تطبيق قديم (1.0) أقل من آخر نسخة: شريط فوق، مش قفل
+  const cookie = await signup('fu' + Math.random().toString(36).slice(2, 7));
+  const A = await openTab(browserWs, cookie, BASE + '/', 'A', null, UA_OLD);
+  if (await waitFor(A, "!document.querySelector('#unlock').classList.contains('hidden')", 8000)) {
+    await A.evaluate("document.querySelector('#unlockPass').value = " + JSON.stringify(PASS) + "; document.querySelector('#unlockGo').click()");
+    await waitFor(A, "document.querySelector('#unlock').classList.contains('hidden')", 20000);
+  }
+  assert.ok(await waitFor(A, "!!document.getElementById('newVerBar')", 12000), 'شريط النسخة الجديدة ظهر للتطبيق القديم');
+  const txt = await A.evaluate("document.getElementById('newVerBar').innerText");
+  ok(txt.includes('فيه نسخة جديدة من وصلة') && txt.includes('تحديث'), 'نص الشريط زي المطلوب: ' + JSON.stringify(txt.slice(0, 60)));
+  ok(await A.evaluate("document.querySelector('#newVerBar a').getAttribute('href') === '/app/wasla.apk'"), 'الشريط بينزّل /app/wasla.apk');
+  ok(await A.evaluate("!document.getElementById('forceUpdate')"), 'مفيش أي شاشة قفل خالص');
+  const geo = JSON.parse(await A.evaluate(`(()=>{const b=document.getElementById('newVerBar').getBoundingClientRect();
+    const tb=document.querySelector('#app > .topbar');const bar=document.querySelector('.tabbar');
+    const tbr=tb?tb.getBoundingClientRect():null;const brr=bar?bar.getBoundingClientRect():null;
+    return JSON.stringify({top:Math.round(b.top),h:Math.round(b.height),w:Math.round(b.width),vw:innerWidth,
+      topbarTop:tbr?Math.round(tbr.top):null,tabBottom:brr?Math.round(brr.bottom):null,vh:innerHeight,
+      z:getComputedStyle(document.getElementById('newVerBar')).zIndex,
+      pos:getComputedStyle(document.getElementById('newVerBar')).position});})()`));
+  ok(geo.pos === 'fixed' && geo.top === 0 && geo.h > 0 && geo.w === geo.vw, 'الشريط فوق بعرض الشاشة: ' + JSON.stringify(geo));
+  ok(geo.topbarTop !== null && geo.topbarTop >= geo.h - 1, 'الشريط مش مغطّي التوب بار: ' + JSON.stringify(geo));
+  ok(geo.tabBottom !== null && geo.tabBottom <= geo.vh + 1, 'التاب بار كله ظاهر ومش متغطي: ' + JSON.stringify(geo));
+  const stack = JSON.parse(await A.evaluate(`(()=>{document.getElementById('callPick').classList.remove('hidden');
+    const z=getComputedStyle(document.getElementById('callPick')).zIndex;
+    const b=Number(getComputedStyle(document.getElementById('newVerBar')).zIndex);
+    document.getElementById('callPick').classList.add('hidden');
+    return JSON.stringify({sheet:z,bar:b});})()`));
+  ok(Number(stack.sheet) > stack.bar, 'الشيت فوق الشريط: ' + JSON.stringify(stack));
+  await A.evaluate("document.querySelector('#gamesBtn').click()");
+  await sleep(600);
+  ok(await A.evaluate("!document.getElementById('gamesGrid').closest('.screen').classList.contains('hidden')"), 'التطبيق شغال عادي والشريط مش مانع حاجة');
+  await A.shot('force-update-01-banner');
+  const hasStyle = await A.evaluate("!!document.getElementById('newVerStyle')");
+  await A.evaluate("document.querySelector('#newVerBar button.x').click()");
   await sleep(400);
-  ok(await A.evaluate("!!document.getElementById('forceUpdate')"), 'الدوسة مش بتقفلها');
-  await A.evaluate("history.back()");
-  await sleep(900);
-  ok(await A.evaluate("!!document.getElementById('forceUpdate') && getComputedStyle(document.getElementById('forceUpdate')).display !== 'none'"), 'زرار الرجوع مش بيقفلها');
-  await A.shot('force-update-01-blocked');
+  ok(await A.evaluate("!document.getElementById('newVerBar')"), 'زرار X قفل الشريط');
+  await A.send('Page.navigate', { url: BASE + '/' });
+  await waitFor(A, "document.readyState === 'complete'", 15000);
+  await sleep(2500);
+  ok(await A.evaluate("!document.getElementById('newVerBar')"), 'الشريط فضل مقفول بعد إعادة التحميل في نفس الجلسة');
 
   // ٢) تطبيق أحدث من آخر نسخة منشورة: مفيش قفل
   const B = await openTab(browserWs, null, BASE + '/', 'B', null, UA_NEW);
@@ -199,7 +220,7 @@ async function run() {
   const introErrs = all.filter(e => /intro\.js/i.test(e) && !/favicon|ResizeObserver/i.test(e));
   if (introErrs.length) console.log('INFO خطأ intro.js قديم مش من البوابة: ' + introErrs.length);
   ok(errs.length === 0, 'مفيش أخطاء جافاسكريبت من البوابة: ' + JSON.stringify(errs.slice(0, 2)));
-  ok(await A.evaluate("!!document.getElementById('forceUpdateStyle')") && !errs.some(e => /force-update/.test(e)), 'سكربت البوابة نفسه مبيرميش أخطاء');
+  ok(hasStyle && !errs.some(e => /force-update/.test(e)), 'سكربت الشريط نفسه مبيرميش أخطاء');
 
   for (const t of [A, B, C, D]) t.close();
   await stopServer();
