@@ -231,6 +231,10 @@ async function run() {
       s.you.x = 0; s.you.z = -16.5; s.you.face = Math.PI; s.joy.x = 0; s.joy.z = -1;
       s.ball.x = 0; s.ball.y = 0.42; s.ball.z = -17.6; s.ball.vx = 0; s.ball.vy = 0; s.ball.vz = 0;
       s.owner = null; s.noc = 1; s.charging = true; s.charge = 1;
+      // The match sim gives the goalkeeper a random chance to save even a hard shot.
+      // Move him out of this scripted open-goal shot so the score assertion is deterministic.
+      const keeper = s.foes.find(p => p.role === 'gk');
+      if (keeper) { keeper.x = 10.5; keeper.vx = 0; keeper.vz = 0; }
     })()`);
     await c.sleep(200);
     await c.evaluate('(() => { const s = window.WaslaFootball.state(); s.charging = false; window.WaslaFootball.shoot(); })()');
