@@ -3250,8 +3250,6 @@ function vcPairUp(me, ws, name) {
     const code = vcCode();
     if (!code) return false;
     vcQueue.splice(i, 1);
-    ws.vcLastPeer = { id: other.id, at: Date.now() };
-    other.ws.vcLastPeer = { id: me.id, at: Date.now() };
     const room = { code, createdAt: Date.now(), host: other, guest: { id: me.id, ws, name } };
     vcRooms.set(code, room);
     vcStartCall(room);
@@ -3288,6 +3286,14 @@ function vcHandle(ws, me, data) {
 
   // شخص جديد: دخول الطابور. vc_next معناها «تخطي اللي قدامي وهات غيره».
   if (t === 'vc_wait' || t === 'vc_next') {
+    // الفاصل دقيقتين بيتحسب لما حد يتخطى حد بس، مش لكل مكالمة — وإلا الاتنين
+    // مبيقدروش يتقابلوا تاني بعد ما المكالمة تقفل وهي شغالة.
+    const prevRoom = vcRoomOf(ws);
+    const prevPeer = prevRoom ? vcPeerOf(prevRoom, ws) : null;
+    if (t === 'vc_next' && prevPeer) {
+      ws.vcLastPeer = { id: prevPeer.id, at: Date.now() };
+      if (prevPeer.ws) prevPeer.ws.vcLastPeer = { id: me.id, at: Date.now() };
+    }
     const wasInCall = vcLeaveRoom(ws, t === 'vc_next' ? 'next' : 'left', true);
     vcUnqueue(ws);
     vcQueue.push({ id: me.id, ws, name, since: Date.now() });
@@ -3400,7 +3406,11 @@ function vcCallHandle(ws, me, data) {
     }, VC_RING_MS);
     if (call.timer.unref) call.timer.unref();
     vcCalls.set(call.id, call);
-    vcSay(call.callee, { type: 'call_incoming', callId: call.id, from: call.caller.name, username: call.caller.username, kind });
+    // بيرن على كل أجهزة/تابات اللي بيتصل عليه: ممكن يكون فاتح التطبيق في أكتر من مكان
+    for (const sock of sockets.get(target.id) || []) {
+      if (sock.readyState !== 1) continue;
+      try { sock.send(JSON.stringify({ type: 'call_incoming', callId: call.id, from: call.caller.name, username: call.caller.username, kind })); } catch (e) { /* اتقفل */ }
+    }
     return vcSay(call.caller, { type: 'call_ringing', callId: call.id, to: call.callee.name, username: call.callee.username, kind });
   }
 
@@ -3421,7 +3431,15 @@ function vcCallHandle(ws, me, data) {
     return vcSay({ ws }, { type: 'call_wait', callId: c.id, code: room.code });
   }
 
-  const call = vcCallOf(ws);
+  let call = vcCallOf(ws);
+  if (!call && data.callId) {
+    // الرسالة جاية من تاب/جهاز تاني لنفس المستخدم: بنربط المكالمة بالسوكت ده
+    const byId = vcCalls.get(String(data.callId));
+    if (byId && (byId.caller.id === me.id || byId.callee.id === me.id)) {
+      call = byId;
+      (byId.caller.id === me.id ? byId.caller : byId.callee).ws = ws;
+    }
+  }
   if (!call || (data.callId && String(data.callId) !== call.id)) {
     if (t === 'call_accept' || t === 'call_decline' || t === 'call_cancel' || t === 'call_hangup') {
       return vcSay({ ws }, { type: 'call_error', code: 'no_call' });

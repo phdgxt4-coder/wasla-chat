@@ -157,7 +157,9 @@ async function run() {
   await A.shot('vc-01-queue-a');
 
   const B = await openTab(browserWs, cookieB, BASE + '/vc', 'B');
-  assert.ok(await waitFor(A, "window.__vc.state === 'call'", 20000), 'أ: اتقابل مع ب من الطابور');
+  const dbgA = await A.evaluate("JSON.stringify({s:window.__vc.state,log:(window.__vcLog||[]).slice(-12)})");
+  const dbgB = await B.evaluate("JSON.stringify({s:window.__vc.state,log:(window.__vcLog||[]).slice(-12)})");
+  assert.ok(await waitFor(A, "window.__vc.state === 'call'", 20000), 'أ: اتقابل مع ب من الطابور A=' + dbgA + ' B=' + dbgB);
   assert.ok(await waitFor(B, "window.__vc.state === 'call'", 20000), 'ب: اتقابل مع أ من الطابور');
   ok(await A.evaluate("document.querySelector('#peerName').textContent.includes(" + JSON.stringify(b) + ")"), 'أ: شايف اسم ب فوق الفيديو');
   {
@@ -204,9 +206,9 @@ async function run() {
 
   // ب يرجع تاني: الاتنين بيتقابلوا تاني من الطابور
   await B.evaluate("window.location.href = " + JSON.stringify(BASE + '/vc'));
-  assert.ok(await waitFor(A, "window.__vc.state === 'call'", 20000), 'أ: في مكالمة تانية مع ب');
+  assert.ok(await waitFor(A, "window.__vc.state === 'call'", 20000), 'أ: في مكالمة تانية مع ب A=' + await A.evaluate("JSON.stringify({s:window.__vc.state,log:(window.__vcLog||[]).slice(-8)})") + ' B=' + await B.evaluate("JSON.stringify({s:window.__vc.state,log:(window.__vcLog||[]).slice(-8)})"));
   await A.evaluate("document.querySelector('#moreBtn').click(); document.querySelector('#blockGo').click()");
-  assert.ok(await waitFor(A, "window.__vc.state !== 'call'", 8000), 'أ: المكالمة اتقفلت بعد الحظر');
+  assert.ok(await waitFor(A, "window.__vc.state !== 'call'", 8000), 'أ: المكالمة اتقفلت بعد الحظر A=' + await A.evaluate("JSON.stringify({s:window.__vc.state,log:(window.__vcLog||[]).slice(-6),note:document.querySelector('#note').textContent,sheet:document.querySelector('#reportSheet').className})"));
 
   // ٩) المحظور مش بيتقابل مع اللي حظره، والتخطي بيرجّع للطابور
   await fetch(BASE + '/api/block/' + b, { method: 'POST', headers: { Cookie: cookieA, 'Content-Type': 'application/json' } }); // فك الحظر

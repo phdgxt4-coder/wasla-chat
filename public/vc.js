@@ -223,8 +223,9 @@
     document.body.classList.toggle('audio-call', S.kind === 'audio');
     if (S.kind === 'audio') audioLook(msg.peer);
     S.peer = msg.peer || 'شخص'; S.peerId = msg.peerId || null;
-    S.unread = 0; $('#chatN').classList.add('hidden');
-    $('#chatList').replaceChildren();
+    S.unread = 0;
+    var cn = $('#chatN'); if (cn) cn.classList.add('hidden');
+    var cl = $('#chatList'); if (cl) cl.replaceChildren();
     $('#remotePane').classList.remove('hidden');
     setName(S.peer);
     setState('call');
@@ -264,10 +265,13 @@
   // ---------- الرسايل من السيرفر ----------
   function handle(m) {
     if (!m || !m.type) return;
+    var lg = (window.__vcLog = window.__vcLog || []);
+    lg.push(m.type + (m.code ? ':' + m.code : '') + (m.reason ? ':' + m.reason : ''));
+    if (lg.length > 50) lg.shift();
     if (m.type === 'hello') { S.me = m.me; return; }
     if (m.type === 'vc_room') { S.code = m.code; S.role = 'host'; S.initiator = false; setState('room'); return; }
     if (m.type === 'call_wait') { waitCall(); return; }
-    if (m.type === 'vc_start') { beginCall(m); return; }
+    if (m.type === 'vc_start') { beginCall(m).catch(function (e) { (window.__vcLog = window.__vcLog || []).push('ERR:' + (e && e.message)); }); return; }
     if (m.type === 'vc_signal') { onSignal(m); return; }
     if (m.type === 'vc_peer_left') { endCall(m.reason || 'peer'); return; }
     if (m.type === 'vc_idle') { endCall('self'); setState('idle'); return; }
@@ -318,7 +322,7 @@
     setTimeout(function () { s.remove(); }, 2000);
   }
   function closeSheets() {
-    ['#joinSheet', '#chatSheet', '#reportSheet'].forEach(function (s) { $(s).classList.add('hidden'); });
+    ['#joinSheet', '#chatSheet', '#reportSheet'].forEach(function (s) { var el = $(s); if (el) el.classList.add('hidden'); });
   }
 
   // ---------- الاتصال بالسيرفر ----------
@@ -462,7 +466,9 @@
     if (!(cq && S.kind === 'audio')) await startCamera(S.facing);
     if (cq) { S.callId = String(cq).slice(0, 40); S.mode = 'call'; waitCall(); }
     connect();
-    if (!S.callId) { setState('queue'); send({ type: 'vc_wait' }); }
+    // الطابور بيتبعت مرة واحدة بس من ws.onopen — لو بعتناه هنا كمان السيرفر بيقفل
+    // المكالمة اللي لسه فاتحة ويعيد الترتيب، فالترتيب كان بيفضل يلف ويرجع للطابور.
+    if (!S.callId) setState('queue');
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

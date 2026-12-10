@@ -3667,7 +3667,7 @@ function renderGames() {
   const cards = GAMES.map(g => {
     const ico = el('span', { class: 'game-ico', 'aria-hidden': 'true' });
     if (g.icon) ico.innerHTML = g.icon;
-    const kids = [ico, el('b', { text: g.name }), el('small', { class: 'muted', text: g.desc || '' })];
+    const kids = [ico, el('b', { text: g.name })];
     if (g.href) return el('a', { class: 'game-card', href: g.href, target: '_blank', rel: 'noopener noreferrer', 'aria-label': g.name }, kids);
     return el('button', { class: 'game-card', type: 'button', 'aria-label': g.name, onclick: () => { if (typeof g.open === 'function') g.open(); } }, kids);
   });
@@ -4335,7 +4335,10 @@ function wire() {
   $('#profBlock').onclick = blockToggle;
   $('#profReport').onclick = reportUser;
   $('#gamesBtn').onclick = () => showTab('games');
-  if ($('#callBtn')) $('#callBtn').onclick = () => callStart('video');
+  if ($('#callBtn')) $('#callBtn').onclick = callPickOpen;
+  if ($('#pickVoice')) $('#pickVoice').onclick = () => { callPickClose(); callStart('audio'); };
+  if ($('#pickVideo')) $('#pickVideo').onclick = () => { callPickClose(); callStart('video'); };
+  if ($('#callPick')) $('#callPick').onclick = e => { if (e.target === $('#callPick')) callPickClose(); };
   if ($('#pickVoice')) $('#pickVoice').onclick = () => { callPickClose(); callStart('audio'); };
   if ($('#pickVideo')) $('#pickVideo').onclick = () => { callPickClose(); callStart('video'); };
   if ($('#callPick')) $('#callPick').onclick = e => { if (e.target === $('#callPick')) callPickClose(); };
