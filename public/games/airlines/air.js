@@ -15,8 +15,8 @@
   };
 
   const W = 390, H = 620;          // مساحة اللعب المنطقية (بتتمط على الشاشة)
-  const GATE_W = 46, GATE_GAP = 176, GATES = 6;
-  const SPEED = 96;               // بكسل/ثانية أفقي
+  const GATE_W = 46, GATE_GAP = 214, GATES = 6;
+  const SPEED = 88;               // بكسل/ثانية أفقي
   const GRAV = 150, LIFT = 300, MAX_V = 155;
   const RUNWAY_W = 190;
 
@@ -205,7 +205,7 @@
     const out = []; let x = W * 0.72;
     let prev = H / 2;
     for (let i = 0; i < GATES; i++) {
-      const gap = GATE_GAP - i * 8;
+      const gap = GATE_GAP - i * 10;
       // البوابة الجديدة قريبة من اللي قبلها، عشان الرحلة تبقى عادلة على أي موبايل
       const lo = Math.max(150, prev - 90), hi = Math.min(H - 150, prev + 90);
       const cy = lo + Math.random() * Math.max(1, hi - lo);
