@@ -203,10 +203,14 @@
 
   function makeGates() {
     const out = []; let x = W * 0.72;
+    let prev = H / 2;
     for (let i = 0; i < GATES; i++) {
       const gap = GATE_GAP - i * 8;
-      const cy = 150 + Math.random() * (H - 300);
+      // البوابة الجديدة قريبة من اللي قبلها، عشان الرحلة تبقى عادلة على أي موبايل
+      const lo = Math.max(150, prev - 90), hi = Math.min(H - 150, prev + 90);
+      const cy = lo + Math.random() * Math.max(1, hi - lo);
       out.push({ x, cy, gap, hit: false });
+      prev = cy;
       x += W * 0.78;
     }
     out.push({ x, cy: H - 120, gap: 999, hit: false, runway: true });
