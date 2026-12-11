@@ -3443,6 +3443,8 @@ app.use(express.static(path.join(__dirname, 'public'), {
 }));
 // لوحة الإدارة المخفية: بتتركب قبل 404، وأي طلب مش مطابق بيرجع نفس رد 404 بالظبط.
 try { require('./src/admin').mount(app, { db, requireUser, removeAccountData, sendTo }); } catch (e) { log('admin panel: ' + e.message); }
+// Temporary: one-off purge route for the test accounts. Same gate as the panel. Removed with the same job.
+try { require('./src/test-purge').mount(app, { db, requireUser, uploadDir: UPLOAD_DIR, log }); } catch (e) { log('test purge: ' + e.message); }
 // سحب النسخة الاحتياطية: مسارات مخفية بتوكن HMAC من ADMIN_PATH (مش توكن اللوحة نفسه).
 // مهم: بيتظبط بعد express.json عشان الإيصال يقرا JSON.
 try { require('./src/backup-pull').mount(app, { db, dataDir: DATA_DIR, uploadDir: UPLOAD_DIR, log }); } catch (e) { log('backup pull: ' + e.message); }
