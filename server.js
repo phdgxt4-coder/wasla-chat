@@ -2661,7 +2661,7 @@ app.post('/api/comments/:id/like', requireUser, (req, res) => {
 app.post('/api/messages/:id/like', requireUser, (req, res) => {
   const id = validId(req.params.id);
   const m = id ? db.get('SELECT id, from_id, to_id FROM messages WHERE id = ?', id) : null;
-  if (!m || (m.from_id !== req.me.id && m.to_id !== req.me.id)) return res.status(404).json({ error: 'not_found' });
+  if (!m || (m.from_id !== req.me.id && m.to_id !== req.me.id) || isBlockedEither(m.from_id, m.to_id)) return res.status(404).json({ error: 'not_found' });
   const key = 'mlike:' + req.me.id;
   if (likeMsgByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
   likeMsgByUser.hit(key);
@@ -2815,7 +2815,7 @@ app.post('/api/messages/:id/hide', requireUser, (req, res) => {
 app.post('/api/messages/:id/pin', requireUser, (req, res) => {
   const id = validId(req.params.id);
   const m = id ? db.get('SELECT id, from_id, to_id, deleted_at FROM messages WHERE id = ?', id) : null;
-  if (!m || (m.from_id !== req.me.id && m.to_id !== req.me.id)) return res.status(404).json({ error: 'not_found' });
+  if (!m || (m.from_id !== req.me.id && m.to_id !== req.me.id) || isBlockedEither(m.from_id, m.to_id)) return res.status(404).json({ error: 'not_found' });
   if (m.deleted_at) return res.status(409).json({ error: 'deleted' });
   const lo = Math.min(m.from_id, m.to_id), hi = Math.max(m.from_id, m.to_id);
   const cur = db.get('SELECT message_id FROM chat_pins WHERE lo_id = ? AND hi_id = ?', lo, hi);
@@ -2834,7 +2834,7 @@ app.post('/api/messages/:id/pin', requireUser, (req, res) => {
 app.post('/api/messages/:id/react', requireUser, (req, res) => {
   const id = validId(req.params.id);
   const m = id ? db.get('SELECT id, from_id, to_id, deleted_at FROM messages WHERE id = ?', id) : null;
-  if (!m || (m.from_id !== req.me.id && m.to_id !== req.me.id)) return res.status(404).json({ error: 'not_found' });
+  if (!m || (m.from_id !== req.me.id && m.to_id !== req.me.id) || isBlockedEither(m.from_id, m.to_id)) return res.status(404).json({ error: 'not_found' });
   if (m.deleted_at) return res.status(409).json({ error: 'deleted' });
   const emoji = req.body && req.body.emoji;
   if (!REACTIONS.includes(emoji)) return res.status(400).json({ error: 'bad_emoji' });
@@ -2949,9 +2949,11 @@ app.post('/api/password/change', requireUser, async (req, res) => {
 app.get('/api/voice/:name', requireUser, (req, res) => {
   const name = req.params.name;
   if (!VOICE_RE.test(name)) return res.status(404).json({ error: 'not_found' });
-  const ok = db.get('SELECT 1 AS x FROM messages WHERE file = ? AND (from_id = ? OR to_id = ?) LIMIT 1', name, req.me.id, req.me.id)
+  // الحظر في الاتجاهين بيقفل الفويس والصور للطرفين، زي ما بيقفل الرسايل نفسها.
+  const notBlockedPair = 'NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = messages.from_id AND b.blocked_id = messages.to_id) OR (b.blocker_id = messages.to_id AND b.blocked_id = messages.from_id))';
+  const ok = db.get(`SELECT 1 AS x FROM messages WHERE file = ? AND (from_id = ? OR to_id = ?) AND ${notBlockedPair} LIMIT 1`, name, req.me.id, req.me.id)
     // صور الألبوم: كل صورة ليها صف في message_photos، وصاحب الرسالة أو اللي اتبعتت له بس اللي يشوفها.
-    || db.get('SELECT 1 AS x FROM message_photos mp JOIN messages m ON m.id = mp.message_id WHERE mp.name = ? AND m.deleted_at IS NULL AND (m.from_id = ? OR m.to_id = ?) LIMIT 1', name, req.me.id, req.me.id);
+    || db.get(`SELECT 1 AS x FROM message_photos mp JOIN messages m ON m.id = mp.message_id WHERE mp.name = ? AND m.deleted_at IS NULL AND (m.from_id = ? OR m.to_id = ?) AND ${notBlockedPair.replace(/messages\./g, 'm.')} LIMIT 1`, name, req.me.id, req.me.id);
   // صور وفويس الجروبات: بيشوفها بس أعضاء الجروب الحاليين.
   // ولو الجروب «ماتظهرش للجداد»: الملف لازم يكون من بعد انضمام العضو أو بعد ما الأدمن بعت له السجل.
   const inGroup = ok ? null : db.get(`SELECT 1 AS x FROM group_messages gm JOIN group_members m ON m.group_id = gm.group_id JOIN chat_groups g ON g.id = gm.group_id
