@@ -77,8 +77,9 @@
     const t = T();
     const map = {
       no_room: t.noRoom, full: t.roomFull, busy: t.netErr, not_host: t.hostOnly,
-      need_players: t.needPlayers, already_started: t.netErr, not_drawer: t.netErr,
-      bad_word: t.netErr, not_now: t.netErr, already_right: t.netErr, drawer_cannot_guess: t.netErr,
+      need_players: t.needPlayers, already_started: t.alreadyStarted, not_drawer: t.notDrawer,
+      bad_word: t.badWord, not_now: t.notNow, already_right: t.alreadyRight, drawer_cannot_guess: t.drawerCantGuess,
+      rate_limited: t.slowDown, no_word: t.noWord,
     };
     return map[code] || t.netErr;
   }
