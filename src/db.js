@@ -339,6 +339,11 @@ function openDatabase(file) {
     if (!have.has(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} ${type}`);
   }
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email) WHERE email IS NOT NULL');
+  // تأكيد الإيميل بضغطة واحدة من الرسالة: توكن بيتخزن هاشه بس، وبيتستخدم مرة واحدة.
+  try {
+    const ecHave = new Set(all0(db, 'PRAGMA table_info(email_codes)').map(r => r.name));
+    if (!ecHave.has('link_token_hash')) db.exec('ALTER TABLE email_codes ADD COLUMN link_token_hash TEXT');
+  } catch (e) { /* الجدول لسه بيتعمل */ }
   // سجل محو الحسابات اللي لسه من غير إيميل: صف لكل حساب اتحذف، بأرقام اللي اتشال معاه.
   // مفيش مفتاح أجنبي على users عن قصد: الصف لازم يفضل موجود بعد ما الحساب يتمسح.
   db.exec(`CREATE TABLE IF NOT EXISTS email_sweep_log (

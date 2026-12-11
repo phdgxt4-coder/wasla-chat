@@ -423,11 +423,11 @@ async function deliver(opts) {
 }
 
 // Sends a 6-digit code. Resolves with the mode used; rejects with an Error whose .code says why.
-async function sendCode({ to, code, purpose, log }) {
+async function sendCode({ to, code, purpose, log, link }) {
   const what = purpose === 'link' ? 'ربط الإيميل بحسابك' : 'استعادة كلمة السر';
   // الشكل كله في mail-template.js؛ هنا بناخد العنوان والنص والـ HTML وبنبعته.
-  const mail = template.codeEmail({ code, purpose, minutes: 10 });
-  return deliver({ to, subject: mail.subject, text: mail.text, html: mail.html, onConsole: () => { if (log) log(`[وصلة - وضع الكونسول] كود ${what}: ${code} (صالح 10 دقايق)`); } });
+  const mail = template.codeEmail({ code, purpose, minutes: 10, link });
+  return deliver({ to, subject: mail.subject, text: mail.text, html: mail.html, onConsole: () => { if (log) log(`[وصلة - وضع الكونسول] كود ${what}: ${code} (صالح 10 دقايق)` + (link ? ` رابط ${what}: ${link}` : '')); } });
 }
 
 // Warning that an inactive account will be deleted. Sent once per inactive period.
@@ -440,4 +440,10 @@ async function sendWarning({ to, days }) {
   return deliver({ to, subject: mail.subject, text: mail.text, html: mail.html });
 }
 
-module.exports = { configured, mode, sendCode, sendWarning, mailError, lastError };
+// مفتاح استرجاع المحادثات: بيتبعت وخلاص. السيرفر مابيخزنهوش ولا بيطبعه، ومابيفضلش في الذاكرة بعده.
+async function sendRecoveryKey({ to, key }) {
+  const mail = template.recoveryEmail({ key });
+  return deliver({ to, subject: mail.subject, text: mail.text, html: mail.html });
+}
+
+module.exports = { configured, mode, sendCode, sendRecoveryKey, sendWarning, mailError, lastError };

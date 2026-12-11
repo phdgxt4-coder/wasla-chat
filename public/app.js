@@ -936,6 +936,8 @@ async function submitAuth(ev) {
       S.verifyRequired = true;
       S.mailDeadline = r.user.emailDeadlineAt || null;
       S.pendingRecovery = recKey;
+      // مفتاح الاسترجاع بيتبعت على الإيميل في نفس اللحظة، من غير ما يعطّل التسجيل لو الإرسال فشل.
+      api('POST', '/api/account/recovery-email', { key: recKey }).catch(() => {});
       // مفتاح الاسترجاع الأول، وبعدين تأكيد الإيميل: الحساب مش بيتفتح قبل الاتنين.
       showRecoveryStep(recKey, () => showMailStep(email, !!(r.verify && r.verify.sent)));
       return;

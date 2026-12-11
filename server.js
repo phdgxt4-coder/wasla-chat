@@ -218,7 +218,7 @@ function clearSessionCookie(res) {
 }
 function currentUser(req) { return userFromToken(parseCookies(req.headers.cookie)[COOKIE]); }
 
-const GATE_FREE = [/^\/api\/greeting/, /^\/api\/account\/email/, /^\/api\/me\b/, /^\/api\/logout/, /^\/api\/push/, /^\/api\/version/];
+const GATE_FREE = [/^\/api\/greeting/, /^\/api\/account\/email/, /^\/api\/account\/recovery-email$/, /^\/api\/me\b/, /^\/api\/logout/, /^\/api\/push/, /^\/api\/version/];
 function requireUser(req, res, next) {
   const me = currentUser(req);
   if (!me) return res.status(401).json({ error: 'not_signed_in' });
@@ -918,10 +918,11 @@ app.post('/api/signup', async (req, res) => {
   // كود التأكيد بيتبعت في نفس الطلب، عشان الرد يقول بصراحة اتبعت ولا لأ.
   // لو الإرسال فشل الحساب بيفضل موجود ولسه مقفول، والمستخدم يقدر يطلب كود تاني من نفس الشاشة.
   const code = newCode();
-  storeCode(id, 'link', code, email);
+  const linkTok = newToken();
+  storeCode(id, 'link', code, email, tokenHash(linkTok));
   const verify = { sent: false, error: null, to: maskEmail(email) };
   try {
-    await mail.sendCode({ to: email, code, purpose: 'link', log });
+    await mail.sendCode({ to: email, code, purpose: 'link', log, link: confirmLinkFor(req, linkTok) });
     verify.sent = true;
   } catch (e) {
     verify.error = (e && e.code) || 'unknown';
@@ -1271,14 +1272,19 @@ function checkCode(userId, purpose, code, keyOverride) {
   const left = Math.max(0, CODE_MAX_TRIES - attempts);
   return { err: 400, error: left ? 'bad_code' : 'code_expired', left };
 }
-function storeCode(userId, purpose, code, target) {
+function storeCode(userId, purpose, code, target, linkTokenHash) {
   db.tx(() => {
     db.run("UPDATE email_codes SET used = 1 WHERE user_id = ? AND purpose = ? AND used = 0", userId, purpose);
     db.run(
-      'INSERT INTO email_codes (user_id, purpose, code_hash, target, attempts, expires_at, used, created_at) VALUES (?, ?, ?, ?, 0, ?, 0, ?)',
-      userId, purpose, hashCode(userId, purpose, code), target, Date.now() + CODE_TTL_MS, Date.now()
+      'INSERT INTO email_codes (user_id, purpose, code_hash, target, attempts, expires_at, used, created_at, link_token_hash) VALUES (?, ?, ?, ?, 0, ?, 0, ?, ?)',
+      userId, purpose, hashCode(userId, purpose, code), target, Date.now() + CODE_TTL_MS, Date.now(), linkTokenHash || null
     );
   });
+}
+// رابط تأكيد بضغطة واحدة: التوكن نفسه هو الإذن، وبيتخزن هاشه بس، وبيشتغل مرة واحدة.
+function confirmLinkFor(req, token) {
+  const base = process.env.PUBLIC_URL || (req ? req.protocol + '://' + req.get('host') : '');
+  return String(base).replace(/\/$/, '') + '/api/account/email/link?t=' + encodeURIComponent(token);
 }
 
 app.get('/uploads/:name', requireUser, (req, res) => {
@@ -1375,14 +1381,49 @@ app.post('/api/account/email/start', requireUser, async (req, res) => {
   linkByIp.hit(clientIp(req));
   codeByUser.hit(key);
   const code = newCode();
-  storeCode(req.me.id, 'link', code, email);
+  const linkTok = newToken();
+  storeCode(req.me.id, 'link', code, email, tokenHash(linkTok));
   try {
-    await mail.sendCode({ to: email, code, purpose: 'link', log });
+    await mail.sendCode({ to: email, code, purpose: 'link', log, link: confirmLinkFor(req, linkTok) });
   } catch (e) {
     log('mail failed', e.code || 'unknown');
     return res.status(502).json({ error: 'mail_failed' });
   }
   res.json({ sent: true, to: maskEmail(email), expiresInSec: CODE_TTL_MS / 1000 });
+});
+
+// صفحة بسيطة بالعربي لحالتين: تم التأكيد، أو الرابط خلص/اتستخدم.
+function linkPage(title, line) {
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  return '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(title) + '</title></head>'
+    + '<body style="margin:0;background:#0c1220;color:#eef3f7;font-family:system-ui,Tahoma,Arial,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px">'
+    + '<div style="max-width:420px;text-align:center"><h1 style="font-size:1.35rem;margin:0 0 12px">' + esc(title) + '</h1>'
+    + '<p style="line-height:1.9;color:#9fb0bd;margin:0">' + esc(line) + '</p>'
+    + '<a href="/" style="display:inline-block;margin-top:20px;background:#42cbb7;color:#08221f;font-weight:800;text-decoration:none;padding:14px 26px;border-radius:12px">افتح وصلة</a></div></body></html>';
+}
+
+// تأكيد الإيميل بضغطة واحدة من الرسالة: التوكن هو الإذن، من غير جلسة، ومرة واحدة بس.
+app.get('/api/account/email/link', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const tok = String((req.query && req.query.t) || '').trim();
+  if (!tok || tok.length > 100) {
+    return res.status(400).type('html').send(linkPage('الرابط مش سليم', 'الرابط ده ناقص. افتح تطبيق وصلة وأدخل الكود اللي في الرسالة.'));
+  }
+  const row = db.get("SELECT id, user_id, target FROM email_codes WHERE link_token_hash = ? AND purpose = 'link' AND used = 0 AND expires_at > ?", tokenHash(tok), Date.now());
+  if (!row) {
+    return res.status(410).type('html').send(linkPage('الرابط استُخدم قبل كده أو انتهت صلاحيته', 'الروابط دي بتشتغل مرة واحدة ومدتها ١٠ دقايق. افتح التطبيق وأدخل الكود اللي في الرسالة، أو اطلب كود جديد.'));
+  }
+  try {
+    db.tx(() => {
+      db.run('UPDATE users SET email = ?, email_at = ?, must_verify = 0, pending_email = NULL WHERE id = ?', row.target, Date.now(), row.user_id);
+      db.run('UPDATE email_codes SET used = 1 WHERE id = ?', row.id);
+    });
+  } catch (e) {
+    return res.status(409).type('html').send(linkPage('الإيميل ده مربوط بحساب تاني', 'مقدرناش نربط الإيميل ده. افتح التطبيق وجرب إيميل تاني.'));
+  }
+  // الجلسة بتتفتح هنا عشان اللي داس من التليفون يلاقي نفسه جوه التطبيق وإيميله متأكد.
+  setSessionCookie(res, createSession(row.user_id, req.headers['user-agent']), true);
+  res.redirect(302, '/');
 });
 
 app.post('/api/account/email/confirm', requireUser, (req, res) => {
@@ -1402,6 +1443,28 @@ app.post('/api/account/email/confirm', requireUser, (req, res) => {
     return res.status(409).json({ error: 'email_taken' });
   }
   res.json({ emailLinked: true, email: maskEmail(r.row.target), deadlineAt: null });
+});
+
+// مفتاح استرجاع المحادثات بيتبعت على إيميل الحساب أول ما الحساب يتعمل، عشان ما يضيعش.
+// بيتبعت وخلاص: مفيش تخزين ومفيش لوج للمفتاح، والمفتاح نفسه بيفضل على جهاز صاحبه.
+const recoveryMailByUser = makeLimiter({ limit: 3, windowMs: 60 * 60 * 1000 });
+app.post('/api/account/recovery-email', requireUser, async (req, res) => {
+  const key = String((req.body && req.body.key) || '').trim().toUpperCase();
+  if (!/^[A-Z0-9]{4,10}(-[A-Z0-9]{4,10}){2,6}$/.test(key)) return res.status(400).json({ error: 'bad_recovery_key' });
+  const k = 'rk:' + req.me.id;
+  if (recoveryMailByUser.blocked(k)) return res.status(429).json({ error: 'too_many', retryAfterSec: recoveryMailByUser.retryAfterSec(k) });
+  const row = db.get('SELECT email, pending_email FROM users WHERE id = ?', req.me.id);
+  const to = (row && (row.email || row.pending_email)) || '';
+  if (!to) return res.status(400).json({ error: 'no_email' });
+  if (!mailUsable()) return res.status(503).json({ error: 'mail_unavailable' });
+  recoveryMailByUser.hit(k);
+  try {
+    await mail.sendRecoveryKey({ to, key });
+  } catch (e) {
+    log('recovery mail failed', (e && e.code) || 'unknown');
+    return res.status(502).json({ error: 'mail_failed' });
+  }
+  res.json({ sent: true, to: maskEmail(to) });
 });
 
 app.post('/api/password/reset/start', async (req, res) => {

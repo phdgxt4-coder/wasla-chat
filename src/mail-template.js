@@ -52,11 +52,11 @@ function codePanel(label, value, note) {
     + '</table>';
 }
 
-function button(text, gold) {
+function button(text, gold, href) {
   const bg = gold ? GOLD : TEAL;
   return '<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto"><tr>'
     + '<td align="center" style="background:' + bg + ';border-radius:4px;padding:14px 26px">'
-    + '<a href="' + esc('#') + '" style="color:' + (gold ? '#2d2415' : '#08221f') + ';font-size:14px;font-weight:800;text-decoration:none;font-family:Tahoma,Arial,sans-serif;display:inline-block">' + esc(text) + '</a>'
+    + '<a href="' + esc(href || '#') + '" style="color:' + (gold ? '#2d2415' : '#08221f') + ';font-size:14px;font-weight:800;text-decoration:none;font-family:Tahoma,Arial,sans-serif;display:inline-block">' + esc(text) + '</a>'
     + '</td></tr></table>';
 }
 
@@ -86,7 +86,7 @@ function shell(inner) {
     + '</table></td></tr></table></body></html>';
 }
 
-function codeEmail({ code, purpose, minutes = 10 }) {
+function codeEmail({ code, purpose, minutes = 10, link }) {
   const isReset = purpose === 'reset';
   const digits = String(code || '').replace(/\s+/g, '');
   const shown = digits.length === 6 ? digits.slice(0, 3) + ' ' + digits.slice(3) : digits;
@@ -104,7 +104,7 @@ function codeEmail({ code, purpose, minutes = 10 }) {
     + '<div style="font-size:25px;line-height:1.5;color:' + INK + ';font-weight:800;margin:0 0 12px;font-family:Tahoma,Arial,sans-serif">' + title + '</div>'
     + '<div style="font-size:15px;line-height:2;color:' + TEXT + ';max-width:430px;margin:0 auto 20px">' + desc + '</div>'
     + codePanel('رمز التحقق الخاص بك', shown, 'صالح لمدة ' + Number(minutes) + ' دقائق فقط')
-    + button(isReset ? 'استعادة كلمة السر' : 'تأكيد البريد الإلكتروني', false)
+    + button(isReset ? 'استعادة كلمة السر' : 'تأكيد البريد الإلكتروني', false, link)
     + '<div style="font-size:12px;color:#8b969e;margin-top:14px">أو أدخل الرمز داخل تطبيق وصلة</div>'
     + notice('لأمان حسابك، لا تشارك هذا الرمز مع أي شخص. وصلة لن تطلبه منك أبدًا.')
     + '</td></tr>'
@@ -138,4 +138,29 @@ function noticeEmail({ title, line, footerNote, when }) {
   return { subject: 'وصلة: تنبيه بخصوص حسابك', text, html: shell(inner) };
 }
 
-module.exports = { codeEmail, noticeEmail, CREDIT, BRAND };
+// مفتاح استرجاع المحادثات: بيوصل على إيميل الحساب أول ما الحساب يتعمل، عشان صاحبه ما يضيّعوش.
+function recoveryEmail({ key }) {
+  const shown = String(key || '').trim();
+  const inner = hero('CHAT RECOVERY · KEEP IT SAFE')
+    + '<tr><td style="background:#ffffff;padding:32px 26px 28px;text-align:center">'
+    + medallion('&#128273;')
+    + '<div style="color:#a08049;font-size:11px;letter-spacing:1.6px;font-weight:800;margin-bottom:10px">مفتاح استرجاع محادثاتك</div>'
+    + '<div style="font-size:25px;line-height:1.5;color:' + INK + ';font-weight:800;margin:0 0 12px;font-family:Tahoma,Arial,sans-serif">احفظ المفتاح ده</div>'
+    + '<div style="font-size:15px;line-height:2;color:' + TEXT + ';max-width:430px;margin:0 auto 20px">بالمفتاح ده تقدر تفتح محادثاتك المشفرة القديمة لو نسيت كلمة السر. من غيره مش هتتفتح تاني.</div>'
+    + codePanel('مفتاح استرجاع المحادثات', shown, 'خاص بحسابك، وميتشاركش مع حد')
+    + notice('أي حد معاه المفتاح ده ومعاه دخول على إيميلك يقدر يفتح محادثاتك. سيب الرسالة في مكان أمين.')
+    + '</td></tr>'
+    + footer('وصلة — لأن القرب يستحق', 'هذه رسالة آلية، يُرجى عدم الرد عليها.');
+  const text = [
+    'مفتاح استرجاع محادثاتك في وصلة',
+    '',
+    'المفتاح: ' + shown,
+    '',
+    'بالمفتاح ده تقدر تفتح محادثاتك المشفرة القديمة لو نسيت كلمة السر. من غيره مش هتتفتح تاني.',
+    'أي حد معاه المفتاح ده ومعاه دخول على إيميلك يقدر يفتح محادثاتك. سيب الرسالة في مكان أمين.',
+    '', 'من تطوير MORA — © Wasla ' + YEAR(),
+  ].join('\n');
+  return { subject: 'وصلة: مفتاح استرجاع محادثاتك', text, html: shell(inner) };
+}
+
+module.exports = { codeEmail, recoveryEmail, noticeEmail, CREDIT, BRAND };

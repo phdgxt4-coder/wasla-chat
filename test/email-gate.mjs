@@ -88,6 +88,39 @@ ok(r.status === 200, 'the newest code works');
 r = await call('GET', '/api/me');
 ok(r.data.user.emailLinked === true && r.data.user.emailDeadlineAt === null && r.data.user.verifyRequired === false, 'the account view after linking has no deadline left: ' + JSON.stringify(r.data.user));
 
+// مفتاح استرجاع المحادثات: بيتبعت على الإيميل، والسيرفر مابيخزنهوش ولا بيطبعه.
+const RK = 'ABCDE-FGHIJ-KLMNO-PQRST';
+r = await call('POST', '/api/account/recovery-email', { key: RK });
+ok(r.status === 200 && r.data.sent === true, 'the recovery key is accepted for the signed-in account: ' + r.status + ' ' + JSON.stringify(r.data));
+ok(!!r.data.to && !String(r.data.to).includes('ABCDE'), 'the answer masks the address and never echoes the key');
+r = await call('POST', '/api/account/recovery-email', { key: 'nope' });
+ok(r.status === 400, 'a malformed key is refused: ' + r.status);
+{
+  const fs = await import('node:fs');
+  const raw = fs.readFileSync(join(DATA_DIR, 'wasla.db'));
+  const wal = fs.existsSync(join(DATA_DIR, 'wasla.db-wal')) ? fs.readFileSync(join(DATA_DIR, 'wasla.db-wal')) : Buffer.alloc(0);
+  ok(!raw.includes(RK) && !wal.includes(RK), 'the key is not written to the database');
+  ok(!out.includes(RK), 'the key is not printed in the server log');
+}
+
+// زرار الرسالة: تأكيد بضغطة واحدة، من غير جلسة، ومرة واحدة بس.
+cookie = '';
+r = await call('POST', '/api/signup', { username: 'smokelink', name: 'Smoke Link', password: 'pass12345', email: 'smokelink@example.com' });
+ok(r.status === 201, 'signup for the one-tap link ok');
+const linkMatch = [...String(out).matchAll(/رابط ربط الإيميل بحسابك: (\S+)/g)];
+const oneTap = linkMatch.length ? linkMatch[linkMatch.length - 1][1] : '';
+ok(!!oneTap, 'the confirm link is printed in console mode: ' + oneTap.slice(0, 60));
+const noSess = await fetch(oneTap, { redirect: 'manual' });
+ok(noSess.status === 302, 'tapping the link without a session confirms and redirects: ' + noSess.status);
+const sc2 = noSess.headers.getSetCookie ? noSess.headers.getSetCookie() : [];
+ok(sc2.some(c => /wasla_sid=/.test(c)), 'the tap opens a session so the person lands inside the app');
+const afterTap = await fetch(BASE + '/api/me', { headers: { Cookie: (sc2[0] || '').split(';')[0] } }).then(x => x.json());
+ok(afterTap.user && afterTap.user.emailLinked === true && afterTap.user.verifyRequired === false, 'the account is verified after the tap');
+const again = await fetch(oneTap, { redirect: 'manual' });
+ok(again.status === 410, 'a second tap on the same link is refused politely: ' + again.status);
+const againText = await again.text();
+ok(againText.includes('انتهت صلاحيته'), 'and says it was used or expired');
+
 // حساب لسه ما أكدش إيميله لازم يقدر يمسح نفسه (تسجيل مهجور مايفضلش مقفول للأبد).
 cookie = '';
 r = await call('POST', '/api/signup', { username: 'smokethree', name: 'Smoke Three', password: 'pass12345', email: 'smoke3@example.com' });
