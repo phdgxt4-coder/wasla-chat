@@ -1,0 +1,252 @@
+/* وصلة — شخصية الزراير (مرحلة الهوية الإبداعية، الجزء ١).
+   كل زرار ليه "دور" بيحدد شكله، مش لون عشوائي:
+   - أساسي: واثق، مليان بلون القسم، لمعة خفيفة من فوق وظل ملوّن.
+   - ثانوي: هادي، شفاف بحد رفيع، بيتلوّن بلون القسم لما تقف عليه.
+   - خطر: أحمر واضح بس مش صارخ، والتأكيد النهائي بس هو اللي مليان.
+   - نجاح: أخضر مكافئ (قبول المكالمة، حفظت المفتاح).
+   - اجتماعي: القلب والمتابعة والتعليق ليهم ألوان ورد/دافية وحركة مرضية.
+   - إبداعي: النشر والقصة والريلز بتدرّج بنفسجي/وردي ولمعة لما تقف عليه.
+   - تنقّل: دواير زجاج، أيقونة كل وجهة بلون القسم اللي رايحله.
+   - وسائط: إرسال/تسجيل/تشغيل دواير معمولة للغرض ده.
+   كل الألوان من tokens.css و sections.css؛ مفيش ألوان ثابتة غير الأبيض على المليان في الفاتح.
+   الحركة 150–220ms، وبتتلغي مع تقليل الحركة. */
+
+:root {
+  --pb-ease: cubic-bezier(.2, .8, .2, 1);
+  --pb-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --pb-r: 14px;
+  /* لون مكتوب فوق لون القسم: غامق في الثيمات الغامقة، أبيض في الفاتح */
+  --sec-ink: var(--t-on-accent);
+  --love: #F472B6;
+  --love-ink: #2E0A1C;
+  --create-a: #C084FC;
+  --create-b: #F472B6;
+  --create-ink: #1E0B2B;
+}
+html[data-scheme="light"] {
+  --sec-ink: #FFFFFF;
+  --love: #BE185D;
+  --love-ink: #FFFFFF;
+  --create-a: #7E22CE;
+  --create-b: #BE185D;
+  --create-ink: #FFFFFF;
+}
+/* لو مفيش قسم (شاشة الدخول مثلًا) لون القسم = لون الثيم */
+body { --sec: var(--t-accent-fill); }
+#paneChat, #paneExplore, #paneMe, #profScreen, #paneGames, #paneSettings, #grpView, #reels, #publish, .side[data-view="groups"] {
+  --sec-ink: var(--t-on-accent);
+}
+html[data-scheme="light"] :is(#paneChat, #paneExplore, #paneMe, #profScreen, #paneGames, #paneSettings, #grpView, #reels, #publish, .side[data-view="groups"]) {
+  --sec-ink: #FFFFFF;
+}
+/* في الفاتح لون القسم نفسه (أغمق) من غير خلط، عشان الأبيض عليه يعدّي 4.5 */
+html[data-scheme="light"] :is(#paneChat, #paneExplore, #paneMe, #profScreen, #paneGames, #paneSettings, #grpView, #reels, #publish, .side[data-view="groups"]) {
+  --sec: var(--hue);
+}
+
+/* ============ ١) أساسي ============ */
+html[data-theme] body :is(#auth, #unlock, #mailStep, #recover, #recKeyStep, #newGuide) .btn:not(.ghost),
+html[data-theme] body #aGo, html[data-theme] body #unlockGo, html[data-theme] body #ngGo,
+html[data-theme] body :is(#paneChat, #paneSettings, #grpView, #paneExplore, .side) .mini:not(.ghost):not(.hidden):not(#profFollow),
+html[data-theme] body #grpCreateGo {
+  position: relative; isolation: isolate;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--sec) 86%, #fff 14%), var(--sec)) !important;
+  color: var(--sec-ink) !important;
+  border: 0 !important;
+  border-radius: var(--pb-r) !important;
+  font-weight: 800;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 8px 20px -10px color-mix(in oklab, var(--sec) 80%, transparent) !important;
+  transition: scale .16s var(--pb-ease), box-shadow .2s var(--pb-ease), filter .2s var(--pb-ease) !important;
+}
+html[data-theme] body :is(#auth, #unlock) .btn:not(.ghost) { --sec: var(--t-accent-fill); }
+html[data-theme] body :is(#aGo, #unlockGo, #ngGo, #grpCreateGo, .mini:not(.ghost)):hover { filter: brightness(1.06) saturate(1.05); }
+
+/* ============ ٢) ثانوي ============ */
+html[data-theme] body :is(#paneChat, #paneSettings, #grpView, #paneExplore, .side, #auth, #recover) :is(.mini.ghost, .btn.ghost),
+html[data-theme] body #grpCancel, html[data-theme] body #grpMembersClose {
+  background: transparent !important;
+  color: var(--t-ink) !important;
+  border: 1px solid color-mix(in oklab, var(--t-ink) 16%, transparent) !important;
+  border-radius: var(--pb-r) !important;
+  font-weight: 700;
+  box-shadow: none !important;
+  transition: background-color .18s var(--pb-ease), border-color .18s var(--pb-ease), scale .16s var(--pb-ease) !important;
+}
+html[data-theme] body :is(.mini.ghost, .btn.ghost):hover {
+  background: color-mix(in oklab, var(--sec) 10%, transparent) !important;
+  border-color: color-mix(in oklab, var(--sec) 45%, transparent) !important;
+}
+
+/* ============ ٣) خطر ============ */
+html[data-theme] body :is(.danger-btn, #profBlock, .act.del) {
+  color: var(--t-danger) !important;
+  background: rgba(var(--t-danger-solid-rgb), .08) !important;
+  border: 1px solid rgba(var(--t-danger-solid-rgb), .32) !important;
+  border-radius: var(--pb-r) !important;
+  font-weight: 800;
+  transition: background-color .18s var(--pb-ease), scale .16s var(--pb-ease) !important;
+}
+html[data-theme] body :is(.danger-btn, #profBlock, .act.del):hover { background: rgba(var(--t-danger-solid-rgb), .15) !important; }
+/* علامة تحذير صغيرة قبل الحذف النهائي: الزرار ده مش زي التاني */
+html[data-theme] body #deleteAccountBtn::before {
+  content: ""; inline-size: 16px; block-size: 16px; margin-inline-end: 8px; flex: none; display: inline-block; vertical-align: -3px;
+  background: currentColor;
+  -webkit-mask: url("/art/i-warn.svg") center / contain no-repeat; mask: url("/art/i-warn.svg") center / contain no-repeat;
+}
+/* التأكيد النهائي بس هو اللي مليان */
+html[data-theme] body #warnYes {
+  background: linear-gradient(180deg, #EF4444, #B91C1C) !important; color: #FFFFFF !important; border: 0 !important;
+  border-radius: var(--pb-r) !important; font-weight: 800;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 10px 24px -12px rgba(185, 28, 28, .9) !important;
+}
+
+/* ============ ٤) نجاح ============ */
+html[data-theme] body :is(#csAccept, #pickVideo),
+html[data-theme] body #recDone {
+  background: linear-gradient(180deg, #4ADE80, #16A34A) !important; color: #052E16 !important; border: 0 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 10px 26px -10px rgba(22, 163, 74, .85) !important;
+}
+html[data-theme] body #recDone { border-radius: var(--pb-r) !important; font-weight: 800; }
+html[data-theme] body #csDecline {
+  background: linear-gradient(180deg, #F87171, #DC2626) !important; color: #FFFFFF !important; border: 0 !important;
+  box-shadow: 0 10px 26px -10px rgba(220, 38, 38, .85) !important;
+}
+/* زرار قبول المكالمة بيتنفّس عشان يلفت النظر (بيقف مع تقليل الحركة) */
+html[data-theme] body #csAccept { animation: pb-breathe 1.6s var(--pb-ease) infinite; }
+@keyframes pb-breathe {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(74, 222, 128, .55), 0 10px 26px -10px rgba(22, 163, 74, .85); }
+  50% { box-shadow: 0 0 0 12px rgba(74, 222, 128, 0), 0 10px 26px -10px rgba(22, 163, 74, .85); }
+}
+
+/* ============ ٥) اجتماعي ============ */
+/* المتابعة: أهم زرار في بروفايل حد تاني */
+html[data-theme] body :is(#paneMe, #profHost) .prof #profFollow {
+  background: linear-gradient(135deg, var(--hue-me), var(--love)) !important; color: #FFFFFF !important;
+  border: 0 !important; font-weight: 800;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 10px 24px -12px color-mix(in oklab, var(--love) 85%, transparent) !important;
+  transition: background .2s var(--pb-ease), color .2s var(--pb-ease), scale .16s var(--pb-ease) !important;
+}
+html[data-scheme="dark"] body :is(#paneMe, #profHost) .prof #profFollow { color: #1A0710 !important; }
+html[data-theme] body :is(#paneMe, #profHost) .prof #profFollow:not(.on)::before {
+  content: "+"; font-weight: 900; margin-inline-end: 6px; font-size: 1.05em;
+}
+/* بعد المتابعة: يهدى ويبقى ثانوي بعلامة صح */
+html[data-theme] body :is(#paneMe, #profHost) .prof #profFollow.on {
+  background: transparent !important; color: var(--t-ink) !important;
+  border: 1px solid color-mix(in oklab, var(--love) 45%, transparent) !important; box-shadow: none !important;
+}
+html[data-theme] body :is(#paneMe, #profHost) .prof #profFollow.on::before {
+  content: "✓"; margin-inline-end: 6px; color: var(--love); font-weight: 900;
+}
+
+/* القلب: في الرسايل والمنشورات */
+html[data-theme] body :is(.like-post, .bubble .like) { transition: color .18s var(--pb-ease), scale .16s var(--pb-ease); }
+html[data-theme] body .like-post.on { color: var(--love) !important; }
+html[data-theme] body .like-post.on > span:first-child { display: inline-block; }
+html[data-theme] body #feed .post .actions .act.cmt > span:first-child::before {
+  content: ""; display: inline-block; inline-size: 15px; block-size: 15px; margin-inline-end: 5px; vertical-align: -2px;
+  background: currentColor; -webkit-mask: url("/art/i-bubble.svg") center / contain no-repeat; mask: url("/art/i-bubble.svg") center / contain no-repeat;
+}
+/* انفجار قلوب صغير لما تعمل لايك (ui.js بيضيف .pb-pop والقلوب) */
+.pb-pop { animation: pb-pop .34s var(--pb-spring); }
+@keyframes pb-pop { 0% { scale: 1; } 40% { scale: 1.22; } 100% { scale: 1; } }
+.pb-burst { position: absolute; pointer-events: none; inset-inline-start: 50%; top: 50%; width: 0; height: 0; z-index: 5; }
+.pb-burst i {
+  position: absolute; inline-size: 7px; block-size: 7px; border-radius: 50%; background: var(--love);
+  animation: pb-fly .5s var(--pb-ease) forwards;
+}
+.pb-burst i:nth-child(2n) { background: var(--hue-games); inline-size: 5px; block-size: 5px; }
+@keyframes pb-fly {
+  from { transform: translate(0, 0) scale(1); opacity: 1; }
+  to { transform: translate(var(--dx), var(--dy)) scale(.3); opacity: 0; }
+}
+
+/* ============ ٦) إبداعي ============ */
+html[data-theme] body :is(#postGo, #reelsPost),
+html[data-theme] body .cp-type.on {
+  background: linear-gradient(120deg, var(--create-a), var(--create-b)) !important;
+  color: var(--create-ink) !important; border: 0 !important; font-weight: 800;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 10px 24px -12px color-mix(in oklab, var(--create-b) 80%, transparent) !important;
+}
+html[data-theme] body :is(#postGo, #reelsPost) { position: relative; overflow: hidden; border-radius: var(--pb-r) !important; }
+/* لمعة بتعدّي على الزرار لما تقف عليه بس، مش طول الوقت */
+html[data-theme] body :is(#postGo, #reelsPost)::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .35) 50%, transparent 70%);
+  transform: translateX(-120%); transition: transform .5s var(--pb-ease);
+}
+html[data-theme] body :is(#postGo, #reelsPost):hover::after { transform: translateX(120%); }
+/* زرار النشر في الشريط اللي تحت: الأيقونة بتلف ربع لفة لما تدوس */
+html[data-theme] body .tabbar .plus-btn svg { transition: rotate .22s var(--pb-spring); }
+html[data-theme] body .tabbar .plus-btn:active svg { rotate: 90deg; }
+html[data-theme] body .cp-musicbtn { border-radius: 999px !important; }
+
+/* ============ ٧) تنقّل ============ */
+/* زراير الشريط اللي فوق: كل أيقونة بلون القسم اللي هتوديك عليه */
+html[data-theme] body .topbar :is(#gamesBtn, #reelsBtn, #acctBtn) {
+  background: rgba(var(--t-ink-rgb), .05) !important; border: 1px solid var(--t-line) !important; border-radius: 14px !important;
+  transition: scale .16s var(--pb-ease), background-color .18s var(--pb-ease), border-color .18s var(--pb-ease) !important;
+}
+html[data-theme] body .topbar :is(#gamesBtn, #reelsBtn, #acctBtn).on { border-color: color-mix(in oklab, currentColor 45%, transparent) !important; background: color-mix(in oklab, currentColor 12%, transparent) !important; }
+html[data-theme] body #gamesBtn { color: var(--hue-games) !important; }
+html[data-theme] body #reelsBtn { color: var(--hue-reels) !important; }
+html[data-theme] body #acctBtn { color: var(--hue-me) !important; }
+html[data-theme] body :is(#gamesBtn, #reelsBtn, #acctBtn):hover { background: color-mix(in oklab, currentColor 12%, transparent) !important; }
+
+/* ============ ٨) وسائط ============ */
+html[data-theme] body .post-poster-play {
+  inline-size: 64px; block-size: 64px; border-radius: 50%;
+  background: rgba(10, 17, 18, .45); color: #FFFFFF; border: 1px solid rgba(255, 255, 255, .35);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  font-size: 22px; padding-inline-start: 4px;
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, .6);
+  transition: scale .18s var(--pb-spring), background-color .18s var(--pb-ease);
+}
+html[data-theme] body .post-poster-play:hover { scale: 1.06; background: rgba(10, 17, 18, .6); }
+/* زرار الإرسال: السهم بيتزق لقدّام لما تدوس */
+html[data-theme] body :is(#sendBtn, #grpSend) svg { transition: translate .18s var(--pb-spring), scale .18s var(--pb-spring); }
+html[data-theme] body :is(#sendBtn, #grpSend):active svg { translate: -3px 0; scale: .92; }
+html[dir="ltr"] body :is(#sendBtn, #grpSend):active svg { translate: 3px 0; }
+
+/* ============ ضغطة موحدة لكل الزراير ============ */
+html[data-theme] body :is(button, [role="button"], .btn, .mini, .act):not(:disabled):active { scale: .97; }
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme] body #csAccept { animation: none; }
+  .pb-pop, .pb-burst i { animation: none !important; }
+  .pb-burst { display: none; }
+  html[data-theme] body :is(button, [role="button"], .btn, .mini, .act):active { scale: none; }
+  html[data-theme] body :is(#postGo, #reelsPost)::after { display: none; }
+}
+
+/* ===================== الهدهد: رسول وصلة في الحالات الفاضية =====================
+   كل وضعية ليها سبب: جواب = مفيش محادثات، عدسة = مفيش نتايج، نايم = مفيش محفوظات،
+   دراع لعب = الألعاب. الهالة الفاتحة ورا الرسمة عشان المنقار الغامق يبان في الوضع الغامق. */
+html[data-theme] body #paneChat .empty-list:not(.hidden)::before,
+html[data-theme] body #feedEmpty:not(.hidden)::before,
+html[data-theme] body #paneExplore #exREmpty:not(.hidden)::before,
+html[data-theme] body #paneExplore #exEmpty:not(.hidden)::before,
+html[data-theme] body #savedScreen .sv-empty .sv-ico,
+html[data-theme] body .games-empty .games-ico {
+  content: ""; display: block; inline-size: 112px; block-size: 112px; margin-inline: auto;
+  border: 0; border-radius: 50%;
+  -webkit-mask: none; mask: none;
+  background: url("/art/hoopoe-letter.svg") center 58% / 86% no-repeat,
+              radial-gradient(circle, color-mix(in oklab, var(--sec, var(--accent)) 18%, transparent) 0 62%, transparent 63%);
+  animation: wl-bob 3.2s ease-in-out infinite;
+}
+html[data-theme] body #feedEmpty:not(.hidden)::before,
+html[data-theme] body #paneExplore #exREmpty:not(.hidden)::before,
+html[data-theme] body #paneExplore #exEmpty:not(.hidden)::before { margin-block-end: 8px;
+  background-image: url("/art/hoopoe-search.svg"), radial-gradient(circle, color-mix(in oklab, var(--sec, var(--accent)) 18%, transparent) 0 62%, transparent 63%); }
+html[data-theme] body #savedScreen .sv-empty .sv-ico {
+  background-image: url("/art/hoopoe-sleep.svg"), radial-gradient(circle, color-mix(in oklab, var(--accent) 16%, transparent) 0 62%, transparent 63%); }
+html[data-theme] body .games-empty .games-ico {
+  background-image: url("/art/hoopoe-play.svg"), radial-gradient(circle, color-mix(in oklab, var(--sec, var(--accent)) 18%, transparent) 0 62%, transparent 63%); }
+html[data-theme] body .games-empty .games-ico svg { display: none; }
+@keyframes wl-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -4px; } }
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme] body #paneChat .empty-list::before, html[data-theme] body #feedEmpty::before,
+  html[data-theme] body #paneExplore #exREmpty::before, html[data-theme] body #paneExplore #exEmpty::before, html[data-theme] body #savedScreen .sv-ico,
+  html[data-theme] body .games-empty .games-ico { animation: none; }
+}

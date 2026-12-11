@@ -11,6 +11,8 @@
   body { margin: 0; display: grid; place-items: center; padding: 24px max(20px, env(safe-area-inset-right, 0px)) max(24px, env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px)); box-sizing: border-box; background: var(--t-bg, #0B1220); color: var(--t-ink, #F1F5F9); font-family: system-ui, Tahoma, sans-serif; line-height: 1.8; text-align: center; }
   main { max-width: 420px; width: 100%; }
   .mark { width: 72px; height: 72px; margin: 0 auto 18px; border-radius: 22px; display: grid; place-items: center; background: rgba(45, 212, 191, .12); border: 1px solid rgba(45, 212, 191, .35); }
+  .mark.hoopoe { width: 148px; height: 148px; border-radius: 50%; border: 0; background: radial-gradient(circle, rgba(45, 212, 191, .16) 0 62%, transparent 63%); }
+  .mark.hoopoe img { width: 124px; height: 124px; }
   .mark svg { width: 34px; height: 34px; fill: none; stroke: var(--t-accent-text, #2DD4BF); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   h1 { color: var(--t-ink, #F1F5F9); font-size: 24px; margin: 0 0 6px; }
   p { color: var(--t-ink, #CBD5E1); font-size: 16px; margin: 0 0 22px; }
@@ -26,7 +28,7 @@
 </head>
 <body>
 <main>
-  <div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M8.5 11h5"/></svg></div>
+  <div class="mark hoopoe" aria-hidden="true"><img src="/art/hoopoe-lost.svg" alt="" width="132" height="132"></div>
   <h1>الصفحة دي مش موجودة</h1>
   <p>ممكن اللينك اتغير أو اتكتب غلط. ارجع لوصلة وكمّل من هناك.</p>
   <a class="home" href="/">ارجع لوصلة</a>

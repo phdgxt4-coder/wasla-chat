@@ -54,4 +54,30 @@
   document.addEventListener('pointerup', end, { passive: true });
   document.addEventListener('pointercancel', end, { passive: true });
 
+  // 2) ردود فعل الزراير الاجتماعية: لايك = نبضة + قلوب صغيرة بتطير، متابعة = نبضة.
+  //    بنسمع بعد ما app.js يغيّر الحالة (microtask)، فمفيش أي تغيير في منطق اللايك نفسه.
+  function burst(btn) {
+    if (reduce()) return;
+    btn.classList.remove('pb-pop'); void btn.offsetWidth; btn.classList.add('pb-pop');
+    setTimeout(() => btn.classList.remove('pb-pop'), 380);
+    if (getComputedStyle(btn).position === 'static') btn.style.position = 'relative';
+    const b = document.createElement('span'); b.className = 'pb-burst'; b.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI * 2 * i) / 6 + Math.random() * 0.5, r = 18 + Math.random() * 10;
+      const dot = document.createElement('i');
+      dot.style.setProperty('--dx', Math.cos(a) * r + 'px'); dot.style.setProperty('--dy', Math.sin(a) * r + 'px');
+      b.appendChild(dot);
+    }
+    btn.appendChild(b);
+    setTimeout(() => b.remove(), 560);
+  }
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest && e.target.closest('.like-post, .bubble .like, #profFollow, .reels .act[data-a="like"]');
+    if (!t) return;
+    setTimeout(() => {
+      const on = t.classList.contains('on') || t.getAttribute('aria-pressed') === 'true';
+      if (on) burst(t);
+    }, 0);
+  });
+
 })();
