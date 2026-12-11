@@ -2,13 +2,20 @@
 // authenticated app becomes interactive, in the same order as the old tags.
 (function () {
   var ready = false, pending = null;
-  function script(src) {
+  // سكربت الميزة بيتحمّل مرة، ولو فشل (نافذة نشر، نت قطع) بنجرب تاني قبل ما نستسلم:
+  // من غير كده فشل سكربت واحد بيسيب التطبيق على شاشة التحميل.
+  function scriptOnce(src) {
     return new Promise(function (resolve, reject) {
       var s = document.createElement('script');
       s.src = src; s.async = false;
       s.onload = resolve;
       s.onerror = function () { s.remove(); reject(new Error('feature_load_failed')); };
       document.body.appendChild(s);
+    });
+  }
+  function script(src) {
+    return scriptOnce(src).catch(function () {
+      return new Promise(function (r) { setTimeout(r, 900); }).then(function () { return scriptOnce(src); });
     });
   }
   window.WaslaFeatures = {
