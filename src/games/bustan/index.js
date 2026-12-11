@@ -61,6 +61,25 @@ function mount(app, ctx) {
   }));
   get('/visit/:username', (me, q) => A.visitRead(me, q.username || (q && q.host)));
 
+  // لوحة الصدارة: أحسن ١٠ لاعبين في «بستان» من المحفظة المشتركة نفسها (مش أرقام مخزنة في اللعبة)
+  get('/leaderboard', (me) => {
+    const rows = db.all(
+      `SELECT u.username, u.name, w.xp, w.coins,
+              COALESCE((SELECT SUM(l.d_coins) FROM wallet_ledger l WHERE l.user_id = w.user_id AND l.game = 'bustan'), 0) AS farmCoins
+         FROM wallet w JOIN users u ON u.id = w.user_id
+        WHERE u.is_bot = 0
+        ORDER BY w.xp DESC, w.coins DESC LIMIT 10`
+    );
+    const mine = db.get('SELECT xp, coins FROM wallet WHERE user_id = ?', me.id) || { xp: 0, coins: 0 };
+    const rank = db.get('SELECT COUNT(*) c FROM wallet WHERE xp > ?', mine.xp).c + 1;
+    return {
+      ok: true,
+      game: 'bustan',
+      top: rows.map((r, i) => ({ rank: i + 1, username: r.username, name: r.name || r.username, xp: r.xp, level: R.levelForXp(r.xp), coins: r.coins, farmCoins: r.farmCoins })),
+      me: { rank, xp: mine.xp, coins: mine.coins, level: R.levelForXp(mine.xp) },
+    };
+  });
+
   post('/plant', (me, b) => A.plant(me, b));
   post('/water', (me, b) => A.water(me, b));
   post('/harvest', (me, b) => A.harvest(me, b));
