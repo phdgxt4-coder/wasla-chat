@@ -19,6 +19,7 @@ const redLight = require('./public/games/rlg12/rooms.js');
 const bustan = require('./src/games/bustan');
 const foodRush = require('./src/games/foodrush');
 const airlines = require('./src/games/airlines');
+const gamesWallet = require('./src/games/wallet-api');
 const { openDatabase } = require('./src/db');
 const { hashPassword, verifyPassword, newToken, tokenHash, makeLimiter } = require('./src/auth');
 const videoFormat = require('./src/video-format');
@@ -3276,6 +3277,7 @@ require('./src/routes/notifications').mount(app, { db, requireUser, userBrief })
 const bustanGame = bustan.mount(app, { db, requireUser, log });
 const foodRushGame = foodRush.mount(app, { db, requireUser, log });
 const airlinesGame = airlines.mount(app, { db, requireUser, log });
+const gamesWalletApi = gamesWallet.mount(app, { db, requireUser, log });
 
 app.delete('/api/posts/:id', requireUser, (req, res) => {
   const id = validId(req.params.id);

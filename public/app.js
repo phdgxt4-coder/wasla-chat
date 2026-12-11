@@ -4457,14 +4457,33 @@ const GAMES = [
     open: () => { location.href = '/vc'; },
   },
 ];
+let gamesWalletCache = 0;
+async function loadGamesWallet() {
+  if (gamesWalletCache && Date.now() - gamesWalletCache < 30000) return;
+  try {
+    const r = await fetch('/api/games/wallet', { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+    if (!r.ok) return;
+    const w = await r.json();
+    if (!w || !w.ok) return;
+    gamesWalletCache = Date.now();
+    document.querySelectorAll('.game-wallet').forEach((tag) => {
+      tag.textContent = w.coins + ' عملة · ليفل ' + w.level;
+      tag.hidden = false;
+    });
+  } catch (e) { /* المحفظة مش حرجة: الكارت بيفتح عادي من غيرها */ }
+}
 function renderGames() {
   const grid = $('#gamesGrid'), empty = $('#gamesEmpty');
   if (!grid) return;
+  loadGamesWallet();
   const cards = GAMES.map(g => {
     const ico = el('span', { class: 'game-ico', 'aria-hidden': 'true' });
     if (g.icon) ico.innerHTML = g.icon;
     const kids = [ico, el('b', { text: g.name })];
     if (g.desc) kids.push(el('span', { class: 'game-desc', text: g.desc }));
+    // رصيد اللاعب وليفله على كل كارت — بيتحط بعد ما نوصل المحفظة
+    const walletTag = el('span', { class: 'game-wallet', 'data-for': g.id, hidden: '' });
+    kids.push(walletTag);
     kids.push(el('span', { class: 'game-play', 'aria-hidden': 'true', text: window.WaslaLang ? window.WaslaLang.t('games.play') : 'العب' }));
     if (g.href) return el('a', { class: 'game-card', href: g.href, target: '_blank', rel: 'noopener noreferrer', 'aria-label': g.name }, kids);
     // الكارت بيتقفل وهو بيحمّل، ولو التحميل فشل بيقول، مش بيسيب الدوسة في الفراغ.
