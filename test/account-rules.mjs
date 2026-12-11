@@ -239,7 +239,7 @@ try {
   const postId = post.data && post.data.post && post.data.post.id;
   const strangerProfile = await call('GET', '/api/profile/bob_p', undefined, ann.cookie);
   const sp = strangerProfile.data && strangerProfile.data.profile;
-  ok(sp && sp.locked === true && sp.private === true, 'stranger sees a private profile as locked (live rule: name and counts still show)');
+  ok(sp && sp.locked === true && sp.private === true, 'stranger sees a private profile as locked (live rule: only the name shows)');
   ok(strangerProfile.data && Array.isArray(strangerProfile.data.items) && strangerProfile.data.items.length === 0, 'stranger sees no posts of a private profile');
   ok(postId && (await call('GET', `/api/posts/${postId}/comments`, undefined, ann.cookie)).status === 404, 'stranger cannot read comments on a private post');
   ok(postId && (await call('POST', `/api/posts/${postId}/comments`, { body: 'hi' }, ann.cookie)).status === 404, 'stranger cannot comment on a private post');
