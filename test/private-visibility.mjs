@@ -68,9 +68,9 @@ for (const id of ['wsMu', 'wsMo', 'wsCl', 'wsEX', 'wsEM', 'wsPV', 'wsSD']) {
 
 try {
   await startServer();
-  const bob = await call('POST', '/api/signup', { username: 'bob_v', name: 'بوب تجريبي', password: PASS });
-  const ann = await call('POST', '/api/signup', { username: 'ann_v', name: 'آن تجريبي', password: PASS });
-  const pub = await call('POST', '/api/signup', { username: 'pub_v', name: 'عام تجريبي', password: PASS });
+  const bob = await call('POST', '/api/signup', { username: 'bob_v', email: String('bob_v') + '@test.local', name: 'بوب تجريبي', password: PASS });
+  const ann = await call('POST', '/api/signup', { username: 'ann_v', email: String('ann_v') + '@test.local', name: 'آن تجريبي', password: PASS });
+  const pub = await call('POST', '/api/signup', { username: 'pub_v', email: String('pub_v') + '@test.local', name: 'عام تجريبي', password: PASS });
   await call('PUT', '/api/me/privacy', { private: true }, bob.cookie);
   ok(bob.status === 201 && ann.status === 201 && pub.status === 201, 'three test accounts created');
 

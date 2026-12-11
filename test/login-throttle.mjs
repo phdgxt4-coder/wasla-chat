@@ -46,7 +46,7 @@ async function call(method, path, body, ip) {
 }
 function start() {
   return new Promise((resolve, reject) => {
-    const env = { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', DATA_DIR, UPLOAD_DIR: join(DATA_DIR, 'uploads'), BOT_ENABLED: '0', NODE_ENV: 'production', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' };
+    const env = { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', DATA_DIR, UPLOAD_DIR: join(DATA_DIR, 'uploads'), BOT_ENABLED: '0', NODE_ENV: 'production', SMTP_HOST: '127.0.0.1', SMTP_PORT: '1', SMTP_USER: 'x', SMTP_PASS: 'y', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' };
     server = spawn(process.execPath, [join(ROOT, 'server.js')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     server.stdout.on('data', c => { out += c; if (out.includes('شغالة')) resolve(); });
@@ -58,7 +58,7 @@ function start() {
 const PASS = 'Throttle-pass-2026';
 try {
   await start();
-  const su = await call('POST', '/api/signup', { username: 'owner_lt', name: 'صاحب الحساب', password: PASS }, '10.0.0.9');
+  const su = await call('POST', '/api/signup', { username: 'owner_lt', email: String('owner_lt') + '@test.local', name: 'صاحب الحساب', password: PASS }, '10.0.0.9');
   check(su.status === 201, 'signup works');
 
   const unknown = await call('POST', '/api/login', { username: 'nobody_lt', password: 'x-wrong-1' }, '10.0.0.5');
@@ -85,7 +85,7 @@ try {
   check(afterTypo.status === 200, 'one typo then the right password logs in');
 
   // المحاولات الكتير لاسم تاني من نفس المكان ماتأثرش على الاسم ده
-  await call('POST', '/api/signup', { username: 'other_lt', name: 'حساب تاني', password: PASS }, '10.0.0.8');
+  await call('POST', '/api/signup', { username: 'other_lt', email: String('other_lt') + '@test.local', name: 'حساب تاني', password: PASS }, '10.0.0.8');
   const other = await call('POST', '/api/login', { username: 'other_lt', password: PASS }, attacker);
   check(other.status === 200, 'a block on one name does not block other accounts from that place');
 
@@ -97,7 +97,7 @@ try {
     const set = typeof r.headers.getSetCookie === 'function' ? r.headers.getSetCookie() : [];
     return { status: r.status, set };
   }
-  await call('POST', '/api/signup', { username: 'trust_lt', name: 'جهاز موثوق', password: PASS }, '10.0.1.1');
+  await call('POST', '/api/signup', { username: 'trust_lt', email: String('trust_lt') + '@test.local', name: 'جهاز موثوق', password: PASS }, '10.0.1.1');
   const first = await callTd({ username: 'trust_lt', password: PASS }, '10.0.1.2');
   const tdSet = first.set.find(c => c.startsWith('wasla_td='));
   check(first.status === 200 && !!tdSet, 'a successful login gives the device a trusted-device cookie');

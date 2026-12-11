@@ -94,13 +94,13 @@ async function deviceRecover(username, recoveryKey, newPass, tamper) {
 
 async function main() {
   await startServer();
-  const owner = await call('POST', '/api/signup', { username: OWNER, name: 'صاحب التطبيق', password: PASS });
+  const owner = await call('POST', '/api/signup', { username: OWNER, email: String(OWNER) + '@test.local', name: 'صاحب التطبيق', password: PASS });
 
   // Part 1: الاسترجاع بمفتاح الاسترجاع على الجهاز، لحساب من غير إيميل.
   {
     const RK = WW.generateRecoveryKey();
     const keys = await makeAccountKeys(PASS, RK);
-    const s = await call('POST', '/api/signup', { username: 'rk_user', name: 'من غير إيميل', password: PASS, publicKey: JSON.stringify(keys.pub), wrappedKey: JSON.stringify(keys.wrapped), recovery: JSON.stringify(keys.recovery) });
+    const s = await call('POST', '/api/signup', { username: 'rk_user', email: String('rk_user') + '@test.local', name: 'من غير إيميل', password: PASS, publicKey: JSON.stringify(keys.pub), wrappedKey: JSON.stringify(keys.wrapped), recovery: JSON.stringify(keys.recovery) });
     ok(s.status === 201, 'account with keys and a recovery blob is created without email');
     const old = await call('POST', '/api/password/reset/confirm', { username: 'rk_user', code: '123456', password: 'newpass12345', recoveryKey: RK });
     ok(old.status === 400 && old.data.error === 'use_device_recovery', 'the old reset path refuses a plaintext recovery key');
@@ -126,7 +126,7 @@ async function main() {
 
   // Part 2: حد الدخول بيشتغل قبل ما الباسورد يتراجع، والصاحب من مكان تاني مابيتقفلش.
   {
-    await call('POST', '/api/signup', { username: 'lim_user', name: 'عضو', password: PASS });
+    await call('POST', '/api/signup', { username: 'lim_user', email: String('lim_user') + '@test.local', name: 'عضو', password: PASS });
     const H = (ip) => ({ 'X-Real-IP': ip });
     const tryLogin = async (pw, ip) => { const r = await fetch(BASE + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', ...H(ip) }, body: JSON.stringify({ username: 'lim_user', password: pw }) }); return r.status; };
     const codes = [];
@@ -138,8 +138,8 @@ async function main() {
 
   // Part 3: توكن إشعار جهاز مملوك لجلسة شغالة مينفعش حساب تاني ياخده.
   {
-    const a = await call('POST', '/api/signup', { username: 'push_a', name: 'عضو أول', password: PASS });
-    const b = await call('POST', '/api/signup', { username: 'push_b', name: 'عضو تاني', password: PASS });
+    const a = await call('POST', '/api/signup', { username: 'push_a', email: String('push_a') + '@test.local', name: 'عضو أول', password: PASS });
+    const b = await call('POST', '/api/signup', { username: 'push_b', email: String('push_b') + '@test.local', name: 'عضو تاني', password: PASS });
     const token = 'tok_' + 'x'.repeat(60);
     const ra = await call('POST', '/api/push/register', { token, platform: 'android' }, a.cookie);
     ok(ra.status === 200, 'first account registers its device token');
@@ -163,7 +163,7 @@ async function main() {
 
   // Part 5: حدود الرفع المقطّع.
   {
-    const u = await call('POST', '/api/signup', { username: 'up_user', name: 'رافع', password: PASS });
+    const u = await call('POST', '/api/signup', { username: 'up_user', email: String('up_user') + '@test.local', name: 'رافع', password: PASS });
     const huge = await call('POST', '/api/uploads/init', { size: 900 * 1024 * 1024, kind: 'video' }, u.cookie);
     ok(huge.status >= 400 && huge.status < 600 && huge.status !== 500, 'an oversized upload is refused at init: ' + huge.status + ' ' + (huge.data && huge.data.error));
     const big = await fetch(BASE + '/api/me', { method: 'PUT', headers: { 'Content-Type': 'application/json', Cookie: u.cookie }, body: JSON.stringify({ x: 'a'.repeat(2 * 1024 * 1024) }) });
@@ -172,7 +172,7 @@ async function main() {
 
   // Part 6: «ماتظهرش السجل للأعضاء الجداد» متطبقة على السيرفر، وزرار «ابعت السجل» للأدمن بس.
   {
-    const mk = async (n) => { const r = await call('POST', '/api/signup', { username: n, name: 'عضو ' + n.slice(-1), password: PASS }); await call('PUT', '/api/keys', { publicKey: JSON.stringify({ kty: 'EC', crv: 'P-256', x: n, y: n }), wrappedKey: JSON.stringify({ v: 1, ct: 'x' }) }, r.cookie); return r.cookie; };
+    const mk = async (n) => { const r = await call('POST', '/api/signup', { username: n, email: String(n) + '@test.local', name: 'عضو ' + n.slice(-1), password: PASS }); await call('PUT', '/api/keys', { publicKey: JSON.stringify({ kty: 'EC', crv: 'P-256', x: n, y: n }), wrappedKey: JSON.stringify({ v: 1, ct: 'x' }) }, r.cookie); return r.cookie; };
     const A = await mk('hist_a'), B = await mk('hist_b'), C = await mk('hist_c');
     for (const [x, y] of [[A, 'hist_b'], [B, 'hist_a'], [A, 'hist_c'], [C, 'hist_a']]) await call('POST', '/api/contacts', { username: y }, x);
     const g = await call('POST', '/api/groups', { name: 'جروب السجل', members: ['hist_b'], keys: { hist_a: W(1), hist_b: W(2) } }, A);
@@ -202,7 +202,7 @@ async function main() {
 
   // Part 7: فيديو مشفّر في الجروب + علامة «محوّلة» + الملف مايتعادش استعماله.
   {
-    const mk = async (n) => { const r = await call('POST', '/api/signup', { username: n, name: 'عضو ' + n.slice(-1), password: PASS }); await call('PUT', '/api/keys', { publicKey: JSON.stringify({ kty: 'EC', crv: 'P-256', x: n, y: n }), wrappedKey: JSON.stringify({ v: 1, ct: 'x' }) }, r.cookie); return r.cookie; };
+    const mk = async (n) => { const r = await call('POST', '/api/signup', { username: n, email: String(n) + '@test.local', name: 'عضو ' + n.slice(-1), password: PASS }); await call('PUT', '/api/keys', { publicKey: JSON.stringify({ kty: 'EC', crv: 'P-256', x: n, y: n }), wrappedKey: JSON.stringify({ v: 1, ct: 'x' }) }, r.cookie); return r.cookie; };
     const A = await mk('vid_a'), B = await mk('vid_b'), X = await mk('vid_x');
     await call('POST', '/api/contacts', { username: 'vid_b' }, A); await call('POST', '/api/contacts', { username: 'vid_a' }, B);
     const g = await call('POST', '/api/groups', { name: 'جروب الفيديو', members: ['vid_b'], keys: { vid_a: W(1), vid_b: W(2) } }, A);
@@ -227,7 +227,7 @@ async function main() {
 
   // Part 8: مكالمة الجروب الصوتية — عضو بس، التوصيل بين المشاركين بس، وحد أقصى ٦.
   {
-    const mk = async (n) => { const r = await call('POST', '/api/signup', { username: n, name: 'عضو ' + n.slice(-1), password: PASS }); await call('PUT', '/api/keys', { publicKey: JSON.stringify({ kty: 'EC', crv: 'P-256', x: n, y: n }), wrappedKey: JSON.stringify({ v: 1, ct: 'x' }) }, r.cookie); return r.cookie; };
+    const mk = async (n) => { const r = await call('POST', '/api/signup', { username: n, email: String(n) + '@test.local', name: 'عضو ' + n.slice(-1), password: PASS }); await call('PUT', '/api/keys', { publicKey: JSON.stringify({ kty: 'EC', crv: 'P-256', x: n, y: n }), wrappedKey: JSON.stringify({ v: 1, ct: 'x' }) }, r.cookie); return r.cookie; };
     const names = ['gc_a', 'gc_b', 'gc_c', 'gc_d', 'gc_e', 'gc_f', 'gc_g'];
     const ck = {}; for (const n of names) ck[n] = await mk(n);
     const X = await mk('gc_x');

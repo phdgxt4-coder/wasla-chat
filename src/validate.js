@@ -67,4 +67,17 @@ function cleanEmail(v) {
   return s.length <= 120 && /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(s) ? s : '';
 }
 
-module.exports = { cleanUsername, validUsername, cleanName, validPassword, cleanText, cleanBody, cleanCode, cleanEmail, cleanCipher, cleanCipherAlbum, cleanKeyJson };
+// رقم الهاتف (اختياري). بنقبل الصيغة المصرية والدولية: أرقام، مسافات، شرطات، أقواس، و+ في الأول.
+// بيرجع '' لو الحقل فاضي (يعني مش مطلوب)، و null لو مكتوب بشكل مش مقبول، وغير كده الرقم من غير مسافات.
+function cleanPhone(v) {
+  const raw = typeof v === 'string' ? v.trim() : '';
+  if (!raw) return '';
+  if (raw.length > 24) return null;
+  if (!/^[+()\d\s-]+$/.test(raw)) return null;
+  const plus = raw.startsWith('+');
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length < 7 || digits.length > 15) return null;
+  return (plus ? '+' : '') + digits;
+}
+
+module.exports = { cleanUsername, validUsername, cleanName, validPassword, cleanText, cleanBody, cleanCode, cleanEmail, cleanPhone, cleanCipher, cleanCipherAlbum, cleanKeyJson };

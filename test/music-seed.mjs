@@ -57,7 +57,7 @@ try {
   writeFileSync(join(MUSIC, 'b.mp3'), Buffer.from('bbbb'));
   manifest([{ file: 'a.mp3', title: 'Song A', artist: 'X' }, { file: 'b.mp3', title: 'Song B', artist: 'X' }]);
   await start();
-  const u = await call('POST', '/api/signup', { username: 'music_user', name: 'اسم تجريبي', password: PASS });
+  const u = await call('POST', '/api/signup', { username: 'music_user', email: String('music_user') + '@test.local', name: 'اسم تجريبي', password: PASS });
   check(u.status === 201 || u.status === 200, 'test member signs up');
   check(await names(u.cookie) === 'Song A,Song B', 'both listed songs appear');
 
@@ -89,7 +89,7 @@ try {
   check(t && t.artist === 'Some Artist' && /one/.test(t.lyrics), 'a file named "Artist - Title" gets title, artist and its lyrics file');
 
   // Unread counter ignores a deleted message.
-  const bob = await call('POST', '/api/signup', { username: 'unread_bob', name: 'اسم تجريبي', password: PASS });
+  const bob = await call('POST', '/api/signup', { username: 'unread_bob', email: String('unread_bob') + '@test.local', name: 'اسم تجريبي', password: PASS });
   await stop();
   const d2 = new Database(join(DATA_DIR, 'wasla.db'));
   const idOf = n => d2.prepare('SELECT id FROM users WHERE username = ?').get(n).id;
@@ -100,7 +100,7 @@ try {
   d2.prepare('INSERT OR IGNORE INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?)').run(b, a, Date.now());
   d2.close();
   await start();
-  const bob2 = await call('POST', '/api/login', { username: 'unread_bob', name: 'اسم تجريبي', password: PASS });
+  const bob2 = await call('POST', '/api/login', { username: 'unread_bob', email: String('unread_bob') + '@test.local', name: 'اسم تجريبي', password: PASS });
   const contacts = await call('GET', '/api/contacts', undefined, bob2.cookie);
   const row = (contacts.data.contacts || contacts.data || []).find?.(c => c.username === 'music_user');
   check(row && row.unread === 1, 'unread counts the live message, not the deleted one');

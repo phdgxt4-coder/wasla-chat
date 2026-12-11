@@ -18,7 +18,7 @@ const { openDatabase } = require('./src/db');
 const { hashPassword, verifyPassword, newToken, tokenHash, makeLimiter } = require('./src/auth');
 const videoFormat = require('./src/video-format');
 const configSigning = require('./src/config-signing');
-const { cleanUsername, validUsername, validPassword, cleanName, cleanText, cleanBody, cleanCode, cleanEmail, cleanCipher, cleanCipherAlbum, cleanKeyJson } = require('./src/validate');
+const { cleanUsername, validUsername, validPassword, cleanName, cleanText, cleanBody, cleanCode, cleanEmail, cleanPhone, cleanCipher, cleanCipherAlbum, cleanKeyJson } = require('./src/validate');
 const uploads = require('./src/uploads');
 const mail = require('./src/mail');
 const accounts = require('./src/accounts');
@@ -122,6 +122,16 @@ const saveByUser = makeLimiter({ limit: 120, windowMs: 10 * 60 * 1000 });
 const nameByUser = makeLimiter({ limit: 10, windowMs: 60 * 60 * 1000 });
 const CODE_TTL_MS = 10 * 60 * 1000;
 const CODE_MAX_TRIES = 5;
+// الموعد النهائي لربط الإيميل: أي حساب لسه من غير إيميل مربوط بيتمسح بعده.
+// الافتراضي الأحد 13 ديسمبر 2026 الساعة 2 الضهر بتوقيت القاهرة. MAIL_DEADLINE_AT بياخد أي تاريخ ISO
+// (الاختبارات بتستعمله عشان تحرّك الساعة من غير ما تلمس الكود).
+const MAIL_DEADLINE_AT = (() => {
+  const fallback = Date.parse('2026-12-13T14:00:00+02:00');
+  const t = Date.parse(String(process.env.MAIL_DEADLINE_AT || '').trim());
+  return Number.isFinite(t) ? t : fallback;
+})();
+// الحسابات اللي بتتنط في المحو: البوت والحساب البديل للمحذوفين. دول بنية تحتية مش أشخاص.
+const SWEEP_SKIP = new Set(['deleted-account']);
 const STORY_TTL_MS = 24 * 60 * 60 * 1000;
 const STORY_MAX_ACTIVE = 30;
 const STORY_IMAGE_MAX = 3 * 1024 * 1024;
@@ -176,11 +186,11 @@ function createSession(userId, ua) {
 function userFromToken(token) {
   if (!token || typeof token !== 'string' || token.length > 100) return null;
   const row = db.get(
-    'SELECT u.id, u.username, u.name, u.is_bot, s.expires_at, s.token_hash AS session_hash FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?',
+    'SELECT u.id, u.username, u.name, u.is_bot, u.must_verify, u.email_at, s.expires_at, s.token_hash AS session_hash FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?',
     tokenHash(token)
   );
   if (!row || row.expires_at < Date.now()) return null;
-  return { id: row.id, username: row.username, name: row.name, isBot: !!row.is_bot, sessionHash: row.session_hash };
+  return { id: row.id, username: row.username, name: row.name, isBot: !!row.is_bot, mustVerify: !!row.must_verify, emailAt: row.email_at || null, sessionHash: row.session_hash };
 }
 function parseCookies(header) {
   const out = {};
@@ -213,8 +223,10 @@ function requireUser(req, res, next) {
   if (!me) return res.status(401).json({ error: 'not_signed_in' });
   accounts.touchActivity(db, me.id);
   req.me = me;
-  // بوابة التحية: الحساب مش بيتستخدم قبل ما يسمع التحية. السيرفر هو اللي بيقرر، مش المتصفح.
   if (/^\/api\//.test(req.path) && !GATE_FREE.some((re) => re.test(req.path))) {
+    // بوابة الإيميل الأول: الحساب اللي اتولد بالتسجيل الجديد مش بيتستخدم قبل ما يأكد إيميله.
+    if (me.mustVerify && !me.emailAt) return res.status(403).json({ error: 'email_unverified' });
+    // بوابة التحية: الحساب مش بيتستخدم قبل ما يسمع التحية. السيرفر هو اللي بيقرر، مش المتصفح.
     const pend = db.get('SELECT id FROM greetings WHERE user_id = ? AND played_at IS NULL LIMIT 1', me.id);
     if (pend) return res.status(403).json({ error: 'greeting_required' });
   }
@@ -675,6 +687,23 @@ app.get('/api/stats/totals', (req, res) => {
   });
 });
 
+// قايمة الحسابات اللي اتشالت في محو الإيميل، للمالك بس بنفس توكن الإدارة: مين اتشال وإيه اللي اتشال معاه.
+app.get('/api/stats/email-sweep', (req, res) => {
+  const tok = Buffer.from(String(process.env.ADMIN_PATH || '').trim(), 'utf8');
+  const got = Buffer.from(String(req.get('x-admin-token') || ''), 'utf8');
+  if (tok.length < 24 || got.length !== tok.length || !crypto.timingSafeEqual(tok, got)) return res.status(404).json({ error: 'not_found' });
+  const rows = db.all('SELECT ran_at, user_id, username, pending, counts, files, ok, note FROM email_sweep_log ORDER BY id DESC LIMIT 500');
+  res.json({
+    deadlineAt: MAIL_DEADLINE_AT,
+    deadlineCairo: new Date(MAIL_DEADLINE_AT).toISOString(),
+    rows: rows.map(r => ({
+      ranAt: r.ran_at, userId: r.user_id, username: r.username,
+      pending: !!r.pending, counts: (() => { try { return JSON.parse(r.counts || '{}'); } catch (e) { return {}; } })(),
+      files: r.files, ok: !!r.ok, note: r.note || null,
+    })),
+  });
+});
+
 // الذاكرة والبروسيسور: أرقام بس على /healthz — عشان تكلفة Railway (١٠ دولار لكل جيجا) تبقى مقيسة مش مخمّنة.
 const PROC_STARTED = Date.now();
 let peakRss = 0;
@@ -837,23 +866,36 @@ app.post('/api/signup', async (req, res) => {
   // The display name is required: an account cannot be created without one.
   const name = cleanName(req.body.name);
   const password = req.body.password;
+  // الإيميل بقى مطلوب في التسجيل، ورقم الهاتف اختياري.
+  const email = cleanEmail(req.body.email);
+  const phone = cleanPhone(req.body.phone);
   const pub = cleanKeyJson(req.body.publicKey);
   const wrapped = cleanKeyJson(req.body.wrappedKey);
   if (!validUsername(username)) return res.status(400).json({ error: 'bad_username' });
   if (!name) return res.status(400).json({ error: 'bad_name' });
   if (!validPassword(password)) return res.status(400).json({ error: 'bad_password' });
+  if (!email) return res.status(400).json({ error: 'bad_email' });
+  if (phone === null) return res.status(400).json({ error: 'bad_phone' });
   if (RESERVED.has(username) || db.get('SELECT 1 AS x FROM users WHERE username = ?', username)) {
     // Same time as a real sign-up, so a taken name cannot be told apart by how fast the answer comes back.
     await hashPassword(password);
     return res.status(409).json({ error: 'username_taken' });
   }
+  // إيميل واحد لحساب واحد: مربوط بحساب تاني، أو مستني تأكيد لحساب تاني.
+  if (emailInUse(email)) {
+    await hashPassword(password);
+    return res.status(409).json({ error: 'email_taken' });
+  }
+  // مفيش مسار إرسال شغال = مفيش تسجيل. حساب من غير كود مفيش طريقة يكمّل بيها،
+  // فبنرفض قبل ما نعمل أي حاجة بدل ما نسيب حساب مقفول على صاحبه.
+  if (!mailUsable()) return res.status(503).json({ error: 'mail_unavailable' });
   signupByIp.hit(clientIp(req));
   const hash = await hashPassword(password);
   const recovery = cleanKeyJson(req.body.recovery);
   let id;
   try {
-    const info = db.run('INSERT INTO users (username, name, named, pass_hash, is_bot, created_at, pub_key, wrapped_key, recovery_key) VALUES (?, ?, 1, ?, 0, ?, ?, ?, ?)',
-      username, name, hash, Date.now(), pub && wrapped ? pub : null, pub && wrapped ? wrapped : null, pub && wrapped && recovery ? recovery : null);
+    const info = db.run('INSERT INTO users (username, name, named, pass_hash, is_bot, created_at, pub_key, wrapped_key, recovery_key, phone, must_verify, pending_email) VALUES (?, ?, 1, ?, 0, ?, ?, ?, ?, ?, 1, ?)',
+      username, name, hash, Date.now(), pub && wrapped ? pub : null, pub && wrapped ? wrapped : null, pub && wrapped && recovery ? recovery : null, phone || null, email);
     id = Number(info.lastInsertRowid);
     log(`signup ok id=${id} pid=${process.pid} users_now=${db.get('SELECT COUNT(*) AS n FROM users').n}`);
   } catch (e) {
@@ -869,9 +911,21 @@ app.post('/api/signup', async (req, res) => {
     const sid = Number(db.run("INSERT INTO greeting_sends (created_by, kind, mode, recipients, created_at) VALUES (NULL, 'first_open', 'auto', 1, ?)", Date.now()).lastInsertRowid);
     db.run("INSERT INTO greetings (user_id, send_id, kind, created_by, created_at) VALUES (?, ?, 'first_open', NULL, ?)", id, sid, Date.now());
   } catch (e) { log('greeting row failed: ' + (e && e.message)); }
+  // كود التأكيد بيتبعت في نفس الطلب، عشان الرد يقول بصراحة اتبعت ولا لأ.
+  // لو الإرسال فشل الحساب بيفضل موجود ولسه مقفول، والمستخدم يقدر يطلب كود تاني من نفس الشاشة.
+  const code = newCode();
+  storeCode(id, 'link', code, email);
+  const verify = { sent: false, error: null, to: maskEmail(email) };
+  try {
+    await mail.sendCode({ to: email, code, purpose: 'link', log });
+    verify.sent = true;
+  } catch (e) {
+    verify.error = (e && e.code) || 'unknown';
+    log('signup mail failed', verify.error);
+  }
   // Remember Me on sign-up: the checkbox value decides the cookie length (missing = remembered, as before).
   setSessionCookie(res, createSession(id, req.headers['user-agent']), req.body.remember !== false);
-  res.status(201).json({ user: meView(id) });
+  res.status(201).json({ user: meView(id), verify });
 });
 
 // بعد دخول ناجح: الجهاز ياخد (أو يجدد) كوكي «جهاز موثوق» HttpOnly على /api بس. بنخزن الهاش بس.
@@ -939,11 +993,31 @@ app.post('/api/logout', (req, res) => {
   res.json({ ok: true });
 });
 
+// إيميل مستعمل؟ مربوط بحساب تاني، أو مستني تأكيد لحساب تاني.
+function emailInUse(email, exceptId) {
+  return !!db.get('SELECT 1 AS x FROM users WHERE id != ? AND (email = ? OR pending_email = ?)', exceptId || 0, email, email);
+}
+// مسار إرسال شغال؟ في الإنتاج لازم مزوّد مضبوط فعلاً. محليًا (وضع الكونسول) الكود بيتكتب في اللوج،
+// وده مسار التطوير والاختبار بس.
+function mailUsable() { return mail.configured() || process.env.NODE_ENV !== 'production'; }
+
+// الموعد النهائي لربط الإيميل، بيتعرض للحسابات اللي لسه من غير إيميل بس.
+function emailDeadlineFor(r) {
+  if (!r || r.email || r.is_bot) return null;
+  return MAIL_DEADLINE_AT;
+}
+
 // What the browser needs after sign-in: name, Gmail state and the end-to-end key blobs (still locked by the password).
 function meView(id) {
-  const r = db.get('SELECT username, name, named, email, pub_key, wrapped_key, recovery_key, title FROM users WHERE id = ?', id);
+  const r = db.get('SELECT username, name, named, email, pending_email, must_verify, phone, is_bot, pub_key, wrapped_key, recovery_key, title FROM users WHERE id = ?', id);
   return {
     id, username: r.username, name: r.name, named: !!r.named, emailLinked: !!r.email,
+    // الحساب اللي لسه ما أكدش إيميله: الواجهة بتعرض خطوة الكود بدل التطبيق.
+    verifyRequired: !!(r.must_verify && !r.email),
+    pendingEmail: r.pending_email ? maskEmail(r.pending_email) : null,
+    emailDeadlineAt: emailDeadlineFor(r),
+    phone: r.phone || null,
+    mailReady: mailUsable(),
     hasRecovery: !!r.recovery_key,
     title: TITLE_OF(r.title),
     tiktokImport: canTiktokLink(r.username),
@@ -1251,16 +1325,34 @@ app.patch('/api/me/profile', requireUser, (req, res) => {
 
 // Account: Gmail link (optional) and password reset by emailed code.
 app.get('/api/account', requireUser, (req, res) => {
-  const r = db.get('SELECT email FROM users WHERE id = ?', req.me.id);
-  res.json({ username: req.me.username, name: req.me.name, emailLinked: !!(r && r.email), email: r && r.email ? maskEmail(r.email) : null, mailReady: mail.configured() });
+  const r = db.get('SELECT email, pending_email, must_verify, phone, is_bot FROM users WHERE id = ?', req.me.id);
+  res.json({
+    username: req.me.username, name: req.me.name,
+    emailLinked: !!(r && r.email),
+    email: r && r.email ? maskEmail(r.email) : null,
+    pendingEmail: r && r.pending_email ? maskEmail(r.pending_email) : null,
+    verifyRequired: !!(r && r.must_verify && !r.email),
+    phone: (r && r.phone) || null,
+    deadlineAt: emailDeadlineFor(r),
+    now: Date.now(),
+    mailReady: mailUsable(),
+  });
 });
 
 app.post('/api/account/email/start', requireUser, async (req, res) => {
-  const email = cleanEmail(req.body && req.body.email);
+  // الحساب اللي اتولد بالتسجيل الجديد بيبعت على نفس العنوان اللي سجّل بيه لو ما بعتش عنوان تاني.
+  const row = db.get('SELECT email, pending_email FROM users WHERE id = ?', req.me.id);
+  const email = cleanEmail(req.body && req.body.email) || cleanEmail(row && row.pending_email) || '';
   if (!email) return res.status(400).json({ error: 'bad_email' });
   const key = 'link:' + req.me.id;
-  if (linkByIp.blocked(clientIp(req)) || codeByUser.blocked(key)) return res.status(429).json({ error: 'too_many', retryAfterSec: codeByUser.retryAfterSec(key) });
-  if (db.get('SELECT 1 AS x FROM users WHERE email = ? AND id != ?', email, req.me.id)) return res.status(409).json({ error: 'email_taken' });
+  const ipBlocked = linkByIp.blocked(clientIp(req));
+  if (ipBlocked || codeByUser.blocked(key)) {
+    // الحد مقصود: بنقول للمستخدم يستنى قد إيه بدل ما الشاشة تفضل تستنى من غير سبب.
+    const wait = Math.max(codeByUser.retryAfterSec(key), ipBlocked ? linkByIp.retryAfterSec(clientIp(req)) : 0, 60);
+    return res.status(429).json({ error: 'too_many', retryAfterSec: wait });
+  }
+  if (emailInUse(email, req.me.id)) return res.status(409).json({ error: 'email_taken' });
+  if (!mailUsable()) return res.status(503).json({ error: 'mail_unavailable' });
   linkByIp.hit(clientIp(req));
   codeByUser.hit(key);
   const code = newCode();
@@ -1271,7 +1363,7 @@ app.post('/api/account/email/start', requireUser, async (req, res) => {
     log('mail failed', e.code || 'unknown');
     return res.status(502).json({ error: 'mail_failed' });
   }
-  res.json({ sent: true, expiresInSec: CODE_TTL_MS / 1000 });
+  res.json({ sent: true, to: maskEmail(email), expiresInSec: CODE_TTL_MS / 1000 });
 });
 
 app.post('/api/account/email/confirm', requireUser, (req, res) => {
@@ -1283,13 +1375,14 @@ app.post('/api/account/email/confirm', requireUser, (req, res) => {
   if (!r.ok) return res.status(r.err).json({ error: r.error, left: r.left, retryAfterSec: r.retryAfterSec });
   try {
     db.tx(() => {
-      db.run('UPDATE users SET email = ?, email_at = ? WHERE id = ?', r.row.target, Date.now(), req.me.id);
+      // تأكيد الكود بيفتح بوابة الإيميل كمان: الحساب بقى إيميله مربوط ومتأكد.
+      db.run('UPDATE users SET email = ?, email_at = ?, must_verify = 0, pending_email = NULL WHERE id = ?', r.row.target, Date.now(), req.me.id);
       db.run('UPDATE email_codes SET used = 1 WHERE id = ?', r.row.id);
     });
   } catch (e) {
     return res.status(409).json({ error: 'email_taken' });
   }
-  res.json({ emailLinked: true, email: maskEmail(r.row.target) });
+  res.json({ emailLinked: true, email: maskEmail(r.row.target), deadlineAt: null });
 });
 
 app.post('/api/password/reset/start', async (req, res) => {
@@ -2795,16 +2888,18 @@ function closeSockets(userId) {
   for (const ws of sockets.get(userId) || []) ws.close();
 }
 // Deletes an account and everything it owns, posts included, then its files and open sockets.
-function removeAccountData(userId) {
+function removeAccountData(userId, opts) {
   // بناخد جروبات الحساب قبل المسح، وبعدها نمسح اللي فضل منها من غير أعضاء — وبس دي.
   let mine = [];
   try { mine = db.all('SELECT DISTINCT group_id FROM group_members WHERE user_id = ?', userId).map(r => r.group_id); } catch (_) {}
-  removeFiles(accounts.deleteAccount(db, userId));
+  const files = accounts.deleteAccount(db, userId, opts || {});
+  removeFiles(files);
   closeSockets(userId);
   // A deleted account must not keep receiving pushes: drop its device subscriptions too.
   try { db.run('DELETE FROM push_subs WHERE user_id = ?', userId); } catch (e) { /* table not created yet */ }
   try { db.run('DELETE FROM device_tokens WHERE user_id = ?', userId); } catch (e) { /* table not created yet */ }
   try { require('./src/groups').pruneEmptyGroups(db, mine); } catch (e) { log('groups prune: ' + e.message); }
+  return files.length;
 }
 
 // Account delete (owner). Live rule: needs the current password; any account with or without an email.
@@ -3507,7 +3602,8 @@ server.on('upgrade', (req, socket, head) => {
   if (!originAllowed(req)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); return socket.destroy(); }
   const me = userFromToken(parseCookies(req.headers.cookie)[COOKIE]);
   if (!me) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); return socket.destroy(); }
-  // نفس بوابة التحية: مفيش سوكيت قبل ما يسمع التحية
+  // نفس بوابات الـ API: مفيش سوكيت قبل تأكيد الإيميل وقبل ما يسمع التحية
+  if (me.mustVerify && !me.emailAt) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); return socket.destroy(); }
   try { if (db.get('SELECT id FROM greetings WHERE user_id = ? AND played_at IS NULL LIMIT 1', me.id)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); return socket.destroy(); } } catch (e) { /* الجدول لسه بيتعمل */ }
   wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req, me));
 });
@@ -4442,5 +4538,84 @@ if (require.main === module) {
   setInterval(accountSweep, accounts.DAY_MS).unref();
 }
 
+// ---------- محو الحسابات اللي لسه من غير إيميل ----------
+// الموعد النهائي حدده صاحب الموقع: أي حساب لسه من غير إيميل مربوط بعده بيتمسح هو وكل اللي وراه،
+// والمنشورات كمان. كل حساب بيتسجل في email_sweep_log (مين، وإيه اللي اتشال) عشان القايمة تفضل مقروءة بعد كده.
+const EMAIL_SWEEP_MS = Math.max(60000, Number(process.env.MAIL_SWEEP_MS) || 5 * 60 * 1000);
+// المحو مش مسلّح غير لما MAIL_SWEEP=on. افتراضيًا مقفول، عشان ميتشالش حساب قبل ما
+// مسار الربط والتأكيد يتجرب على النسخة المنشورة بحساب قديم حقيقي.
+const EMAIL_SWEEP_ON = String(process.env.MAIL_SWEEP || '').trim().toLowerCase() === 'on';
+let emailSweepRunning = false;
+let preSweepBackup = null;
+
+// نسخة أمان خاصة قبل أول حذف في التشغيل: ملف جوه المجلد المحفوظ، مش بيتقدم للسيرفر، وبصلاحيات المالك بس.
+// لو النسخة فشلت، مفيش حذف خالص.
+function makePreSweepBackup() {
+  if (preSweepBackup) return preSweepBackup;
+  const dir = path.join(DATA_DIR, 'backups');
+  const file = path.join(dir, 'pre-email-sweep-' + new Date().toISOString().replace(/[:.]/g, '-') + '.db');
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    db.run('PRAGMA wal_checkpoint(FULL)');
+    fs.copyFileSync(path.join(DATA_DIR, 'wasla.db'), file);
+    try { fs.chmodSync(file, 0o600); } catch (e) { /* best effort */ }
+    const size = fs.statSync(file).size;
+    log(`email sweep backup ${file} ${size} bytes`);
+    preSweepBackup = file;
+    return file;
+  } catch (e) {
+    log('email sweep backup failed: ' + ((e && e.message) || 'unknown'));
+    return null;
+  }
+}
+function accountContentCounts(userId) {
+  const n = (sql, ...args) => { try { return db.get(sql, ...args).n; } catch (e) { return 0; } };
+  return {
+    messages: n('SELECT COUNT(*) AS n FROM messages WHERE from_id = ? OR to_id = ?', userId, userId),
+    posts: n('SELECT COUNT(*) AS n FROM posts WHERE user_id = ?', userId),
+    stories: n('SELECT COUNT(*) AS n FROM stories WHERE user_id = ?', userId),
+    comments: n('SELECT COUNT(*) AS n FROM post_comments WHERE user_id = ?', userId),
+    groups: n('SELECT COUNT(*) AS n FROM group_members WHERE user_id = ?', userId),
+    sessions: n('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?', userId),
+  };
+}
+function emailSweep(nowMs) {
+  const at = nowMs === undefined ? Date.now() : nowMs;
+  if (!EMAIL_SWEEP_ON || at < MAIL_DEADLINE_AT || emailSweepRunning) return { ran: false, off: !EMAIL_SWEEP_ON, deleted: 0, failed: 0 };
+  emailSweepRunning = true;
+  const report = { ran: true, deleted: 0, failed: 0 };
+  try {
+    // كل حساب لسه من غير إيميل مربوط. الحسابات اللي إيميلها متأكد مش بتلمس، والبوت والحساب البديل بيتنطوا.
+    const rows = db.all('SELECT id, username, pending_email FROM users WHERE email IS NULL AND is_bot = 0 ORDER BY id');
+    // مفيش نسخة أمان = مفيش حذف.
+    if (rows.length && !makePreSweepBackup()) {
+      log('email sweep aborted: no backup');
+      emailSweepRunning = false;
+      return { ran: false, deleted: 0, failed: 0, aborted: 'no_backup' };
+    }
+    for (const r of rows) {
+      if (SWEEP_SKIP.has(r.username)) { log('email sweep skipped ' + r.username); continue; }
+      const counts = accountContentCounts(r.id);
+      let files = 0, ok = 1, note = null;
+      try { files = removeAccountData(r.id, { dropContent: true }); }
+      catch (e) { ok = 0; note = String((e && e.message) || 'unknown').slice(0, 160); }
+      try {
+        db.run('INSERT INTO email_sweep_log (ran_at, user_id, username, pending, counts, files, ok, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          Date.now(), r.id, r.username, r.pending_email ? 1 : 0, JSON.stringify(counts), files, ok, note);
+      } catch (e) { log('email sweep log failed: ' + e.message); }
+      if (ok) { report.deleted++; log(`email sweep deleted ${r.username} id=${r.id} files=${files} removed=${JSON.stringify(counts)}`); }
+      else { report.failed++; log(`email sweep failed ${r.username} id=${r.id}: ${note}`); }
+    }
+  } catch (e) {
+    log('email sweep failed: ' + ((e && e.message) || 'unknown'));
+  } finally { emailSweepRunning = false; }
+  return report;
+}
+if (require.main === module) {
+  log(`email sweep ${EMAIL_SWEEP_ON ? 'مسلّح' : 'مقفول'} (MAIL_SWEEP=${EMAIL_SWEEP_ON ? 'on' : 'off'})، الموعد ${new Date(MAIL_DEADLINE_AT).toISOString()}`);
+  setTimeout(() => { const r = emailSweep(); if (r.ran) log('email sweep', JSON.stringify(r)); }, 30 * 1000).unref();
+  setInterval(() => { const r = emailSweep(); if (r.ran && (r.deleted || r.failed)) log('email sweep', JSON.stringify(r)); }, EMAIL_SWEEP_MS).unref();
+}
+
 if (require.main === module) ready.then(start);
-module.exports = { app, server, start, db };
+module.exports = { app, server, start, db, emailSweep };

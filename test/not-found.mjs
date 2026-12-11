@@ -20,7 +20,7 @@ async function get(path, cookie) {
 }
 function start() {
   return new Promise((resolve, reject) => {
-    const env = { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', DATA_DIR, UPLOAD_DIR: join(DATA_DIR, 'uploads'), BOT_ENABLED: '0', NODE_ENV: 'production', ADMIN_PATH: TOKEN, ADMIN_USERS: 'boss_nf', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' };
+    const env = { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', DATA_DIR, UPLOAD_DIR: join(DATA_DIR, 'uploads'), BOT_ENABLED: '0', NODE_ENV: 'production', SMTP_HOST: '127.0.0.1', SMTP_PORT: '1', SMTP_USER: 'x', SMTP_PASS: 'y', ADMIN_PATH: TOKEN, ADMIN_USERS: 'boss_nf', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' };
     server = spawn(process.execPath, [join(ROOT, 'server.js')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     server.stdout.on('data', c => { out += c; if (out.includes('شغالة')) resolve(); });
@@ -43,7 +43,7 @@ try {
   const same = (r, name) => check(r.status === page.status && r.type === page.type && r.cache === page.cache && r.body === page.body, name + ' answers exactly like an unknown page');
   same(await get('/a/wrong-token-wrong-token-wrong-token'), 'admin path with a wrong token');
   same(await get('/a/' + TOKEN), 'admin path with the right token and no session');
-  const su = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'plain_nf', name: 'عادي', password: 'NotFound-pass-1' }) });
+  const su = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'plain_nf', email: String('plain_nf') + '@test.local', name: 'عادي', password: 'NotFound-pass-1' }) });
   completeTestGreetings(DATA_DIR);
   const cookie = (su.headers.get('set-cookie') || '').match(/wasla_sid=[^;]+/)?.[0];
   same(await get('/a/' + TOKEN, cookie), 'admin path with the right token for a non-admin member');

@@ -66,7 +66,7 @@ try {
   ok(r.status === 401, 'diag من غير تسجيل دخول: 401');
 
   // ٥) ?diag=1 للمالك: الحالة الكاملة
-  const su = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: USER, name: USER, password: PASS }) });
+  const su = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: USER, email: String(USER) + '@test.local', name: USER, password: PASS }) });
   completeTestGreetings(DATA_DIR);
   ok(su.status === 201, 'حساب الأدمن اتcreate');
   const cookie = (su.headers.get('set-cookie') || '').match(/wasla_sid=[^;]+/)[0];

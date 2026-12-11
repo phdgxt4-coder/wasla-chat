@@ -149,9 +149,9 @@ async function main() {
   await startServer();
   ok((await call('GET', '/healthz')).status === 200, 'server is up for feature checks');
 
-  const ann = await call('POST', '/api/signup', { username: 'ann_f', name: 'اسم تجريبي', password: PASS });
-  const ben = await call('POST', '/api/signup', { username: 'ben_f', name: 'اسم تجريبي', password: PASS });
-  const cara = await call('POST', '/api/signup', { username: 'cara_f', name: 'اسم تجريبي', password: PASS });
+  const ann = await call('POST', '/api/signup', { username: 'ann_f', email: String('ann_f') + '@test.local', name: 'اسم تجريبي', password: PASS });
+  const ben = await call('POST', '/api/signup', { username: 'ben_f', email: String('ben_f') + '@test.local', name: 'اسم تجريبي', password: PASS });
+  const cara = await call('POST', '/api/signup', { username: 'cara_f', email: String('cara_f') + '@test.local', name: 'اسم تجريبي', password: PASS });
   ok(ann.status === 201 && ben.status === 201 && cara.status === 201, 'three members sign up');
   await call('POST', '/api/contacts', { username: 'ben_f' }, ann.cookie);
   await call('POST', '/api/contacts', { username: 'ann_f' }, ben.cookie);
@@ -317,12 +317,12 @@ async function main() {
   ok(profPublic.data.profile.locked === false && profPublic.data.items.length > 0, 'an open account shows its posts to everyone');
 
   // ----- password change with the private key re-wrapped -----
-  const eve = await call('POST', '/api/signup', { username: 'eve_f', name: 'اسم تجريبي', password: PASS });
+  const eve = await call('POST', '/api/signup', { username: 'eve_f', email: String('eve_f') + '@test.local', name: 'اسم تجريبي', password: PASS });
   ok(eve.status === 201, 'a member signs up for the password change check');
   const { pkcs8, wrapped } = await makeWrapped(PASS);
   const keys = await call('PUT', '/api/keys', { publicKey: '{"kty":"EC","crv":"P-256"}', wrappedKey: JSON.stringify(wrapped) }, eve.cookie);
   ok(keys.status === 200, 'key material is stored for the member');
-  const other = await call('POST', '/api/login', { username: 'eve_f', name: 'اسم تجريبي', password: PASS });
+  const other = await call('POST', '/api/login', { username: 'eve_f', email: String('eve_f') + '@test.local', name: 'اسم تجريبي', password: PASS });
   const otherCookie = other.cookie;
   const pwWrong = await call('POST', '/api/password/change', { oldPassword: 'wrongpass1', newPassword: 'newpass1234', wrappedKey: '{}' }, eve.cookie);
   ok(pwWrong.status === 403 && pwWrong.data.error === 'wrong_password', 'a wrong current password is refused');
@@ -338,7 +338,7 @@ async function main() {
   ok(meOther.status === 401, 'other signed-in devices are signed out after the change');
   const meHere = await call('GET', '/api/me', undefined, eve.cookie);
   ok(meHere.status === 200, 'the device that made the change stays signed in');
-  const loginOld = await call('POST', '/api/login', { username: 'eve_f', name: 'اسم تجريبي', password: PASS });
+  const loginOld = await call('POST', '/api/login', { username: 'eve_f', email: String('eve_f') + '@test.local', name: 'اسم تجريبي', password: PASS });
   ok(loginOld.status === 401, 'the old password no longer logs in');
   const loginNew = await call('POST', '/api/login', { username: 'eve_f', password: NEW });
   ok(loginNew.status === 200, 'the new password logs in');

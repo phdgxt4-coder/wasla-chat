@@ -56,7 +56,7 @@ await new Promise((r) => proxy.listen(PROXY_PORT, '127.0.0.1', r));
 try{
   await startServer();
   const u='fr'+Math.random().toString(36).slice(2,7);
-  const su=await fetch(BASE+'/api/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,name:u,password:PASS})});
+  const su=await fetch(BASE+'/api/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u, email: String(u) + '@test.local',name:u,password:PASS})});
   assert.equal(su.status,201,'حساب جديد');
   completeTestGreetings(DATA_DIR); // من غير بوابة: عايزين نقيس الفتح نفسه
   const cookie=(su.headers.get('set-cookie')||'').match(/wasla_sid=[^;]+/)[0];

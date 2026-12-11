@@ -41,7 +41,7 @@ function connect(url){const ws=new WebSocket(url);let id=0;const pending=new Map
   const shot=async name=>{const r=await send('Page.captureScreenshot',{format:'png'});const p=join(SHOTS,name+'.png');writeFileSync(p,Buffer.from(r.data,'base64'));return p;};
   return {opened,send,evaluate,exceptions,shot,close:()=>ws.close()};}
 async function waitFor(c,expr,ms){const end=Date.now()+(ms||8000);while(Date.now()<end){if(await c.evaluate(expr).catch(()=>false))return true;await sleep(150);}return false;}
-async function signup(name){const r=await fetch(BASE+'/api/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:name,name,password:PASS})});assert.equal(r.status,201,'account '+name);completeTestGreetings(DATA_DIR);const m=(r.headers.get('set-cookie')||'').match(/wasla_sid=[^;]+/);assert.ok(m,'session '+name);return m[0];}
+async function signup(name){const r=await fetch(BASE+'/api/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:name, email: String(name) + '@test.local',name,password:PASS})});assert.equal(r.status,201,'account '+name);completeTestGreetings(DATA_DIR);const m=(r.headers.get('set-cookie')||'').match(/wasla_sid=[^;]+/);assert.ok(m,'session '+name);return m[0];}
 async function openTab(browserWs,cookie,label){const ver=await(await fetch(browserWs.replace('ws://','http://').replace(/\/devtools\/browser\/.*$/,'/json/version'))).json();
   const b=connect(ver.webSocketDebuggerUrl);await b.opened;
   const ctx=await b.send('Target.createBrowserContext',{});const t=await b.send('Target.createTarget',{url:'about:blank',browserContextId:ctx.browserContextId});await sleep(300);

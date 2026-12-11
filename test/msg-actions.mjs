@@ -55,7 +55,7 @@ async function main() {
   await startServer();
   const users = {};
   for (const n of ['hann', 'hben', 'hcara']) {
-    const r = await call('POST', '/api/signup', { username: n, name: 'اسم تجريبي', password: PASS });
+    const r = await call('POST', '/api/signup', { username: n, email: String(n) + '@test.local', name: 'اسم تجريبي', password: PASS });
     users[n] = r.cookie;
     await call('PUT', '/api/keys', { publicKey: JSON.stringify({ kty: 'EC', crv: 'P-256', x: n, y: n }), wrappedKey: JSON.stringify({ v: 1, ct: 'x' }) }, r.cookie);
   }

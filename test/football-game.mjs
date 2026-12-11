@@ -139,7 +139,7 @@ async function run() {
   const user = 'fb' + Math.random().toString(36).slice(2, 8);
   const signup = await fetch(BASE + '/api/signup', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: user, name: 'اختبار', password: PASS }),
+    body: JSON.stringify({ username: user, email: String(user) + '@test.local', name: 'اختبار', password: PASS }),
   });
   assert.equal(signup.status, 201, 'test account is created');
   completeTestGreetings(DATA_DIR);
@@ -252,7 +252,7 @@ async function run() {
   const u2 = 'fb' + Math.random().toString(36).slice(2, 8);
   const signup2 = await fetch(BASE + '/api/signup', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: u2, name: 'اختبار', password: PASS }),
+    body: JSON.stringify({ username: u2, email: String(u2) + '@test.local', name: 'اختبار', password: PASS }),
   });
   assert.equal(signup2.status, 201, 'the second test account is created');
   completeTestGreetings(DATA_DIR);

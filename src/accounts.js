@@ -59,9 +59,11 @@ function placeholderId(db) {
     PLACEHOLDER_USERNAME, 'حساب محذوف', now()
   ).lastInsertRowid);
 }
-function deleteAccount(db, userId) {
+// opts.dropContent = true: امسح المنشورات مع صاحبها كمان، بدل ما تفضل على الحساب المحذوف.
+// الافتراضي (من غير opts) هو السلوك القديم بالحرف، فكل النداءات القديمة زي ما هي.
+function deleteAccount(db, userId, opts = {}) {
   const owner = db.get('SELECT email, is_private, username FROM users WHERE id = ?', userId);
-  const keepPosts = !!owner && !owner.email && !owner.is_private && owner.username !== PLACEHOLDER_USERNAME;
+  const keepPosts = !opts.dropContent && !!owner && !owner.email && !owner.is_private && owner.username !== PLACEHOLDER_USERNAME;
   let files = accountFiles(db, userId);
   if (keepPosts) {
     const keptFiles = new Set(db.all('SELECT file FROM posts WHERE user_id = ? AND file IS NOT NULL', userId).map(r => r.file));

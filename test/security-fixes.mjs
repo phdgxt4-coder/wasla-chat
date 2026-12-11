@@ -59,8 +59,8 @@ function stopServer() { if (server) { server.kill(); server = null; } }
 
 async function main() {
   await startServer();
-  const owner = await call('POST', '/api/signup', { username: OWNER, name: 'صاحب التطبيق', password: PASS });
-  const plain = await call('POST', '/api/signup', { username: 'plain_user', name: 'عضو', password: PASS });
+  const owner = await call('POST', '/api/signup', { username: OWNER, email: String(OWNER) + '@test.local', name: 'صاحب التطبيق', password: PASS });
+  const plain = await call('POST', '/api/signup', { username: 'plain_user', email: String('plain_user') + '@test.local', name: 'عضو', password: PASS });
 
   // Part 1: diagnostics page.
   {
@@ -93,7 +93,7 @@ async function main() {
 
   // Part 2: reserved names cannot be taken by a name change.
   {
-    const a = await call('POST', '/api/signup', { username: 'rn_one', name: 'عضو', password: PASS });
+    const a = await call('POST', '/api/signup', { username: 'rn_one', email: String('rn_one') + '@test.local', name: 'عضو', password: PASS });
     const taken = [];
     for (const name of ['admin', 'system', OWNER, 'wasla_bot']) {
       const r = await call('POST', '/api/me/username', { username: name, password: PASS }, a.cookie);
@@ -106,7 +106,7 @@ async function main() {
     const me = await call('GET', '/api/me', undefined, a.cookie);
     ok(me.data && me.data.user && me.data.user.username === 'rn_one', 'refused reserved names leave the account name unchanged');
 
-    const b = await call('POST', '/api/signup', { username: 'rn_two', name: 'عضو', password: PASS });
+    const b = await call('POST', '/api/signup', { username: 'rn_two', email: String('rn_two') + '@test.local', name: 'عضو', password: PASS });
     const upper = await call('POST', '/api/me/username', { username: 'Admin', password: PASS }, b.cookie);
     ok(upper.status === 409 && upper.data.error === 'taken', 'reserved name is refused in any letter case');
     const good = await call('POST', '/api/me/username', { username: 'rn_two_new', password: PASS }, b.cookie);
@@ -115,9 +115,9 @@ async function main() {
 
   // Part 3: delete for everyone is the sender's right, and it removes the photo file from disk.
   {
-    const s1 = await call('POST', '/api/signup', { username: 'dl_sender', name: 'مرسل', password: PASS });
-    const s2 = await call('POST', '/api/signup', { username: 'dl_receiver', name: 'مستقبل', password: PASS });
-    const s3 = await call('POST', '/api/signup', { username: 'dl_outsider', name: 'بره', password: PASS });
+    const s1 = await call('POST', '/api/signup', { username: 'dl_sender', email: String('dl_sender') + '@test.local', name: 'مرسل', password: PASS });
+    const s2 = await call('POST', '/api/signup', { username: 'dl_receiver', email: String('dl_receiver') + '@test.local', name: 'مستقبل', password: PASS });
+    const s3 = await call('POST', '/api/signup', { username: 'dl_outsider', email: String('dl_outsider') + '@test.local', name: 'بره', password: PASS });
     for (const [c, n] of [[s1.cookie, 'dl_sender'], [s2.cookie, 'dl_receiver']]) {
       await call('PUT', '/api/keys', { publicKey: JSON.stringify({ kty: 'EC', crv: 'P-256', x: n, y: n }), wrappedKey: JSON.stringify({ v: 1, ct: 'x' }) }, c);
     }

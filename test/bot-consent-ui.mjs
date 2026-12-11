@@ -53,7 +53,7 @@ function connect(url) {
 try {
   await startServer();
   const u = 'botui' + Math.random().toString(36).slice(2, 6);
-  const r = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: u, name: u, password: PASS }) });
+  const r = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: u, email: String(u) + '@test.local', name: u, password: PASS }) });
   ok(r.status === 201, 'حساب جديد ' + u);
   completeTestGreetings(DATA_DIR);
   const cookie = (r.headers.get('set-cookie') || '').match(/wasla_sid=[^;]+/)[0];

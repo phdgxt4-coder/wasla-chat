@@ -231,9 +231,9 @@ async function call(method, path, body, cookie) {
 
 try {
   await startServer();
-  const bob = await call('POST', '/api/signup', { username: 'bob_p', name: 'اسم تجريبي', password: PASS });
-  const ann = await call('POST', '/api/signup', { username: 'ann_p', name: 'اسم تجريبي', password: PASS });
-  const dan = await call('POST', '/api/signup', { username: 'dan_p', name: 'اسم تجريبي', password: PASS });
+  const bob = await call('POST', '/api/signup', { username: 'bob_p', email: String('bob_p') + '@test.local', name: 'اسم تجريبي', password: PASS });
+  const ann = await call('POST', '/api/signup', { username: 'ann_p', email: String('ann_p') + '@test.local', name: 'اسم تجريبي', password: PASS });
+  const dan = await call('POST', '/api/signup', { username: 'dan_p', email: String('dan_p') + '@test.local', name: 'اسم تجريبي', password: PASS });
   await call('PUT', '/api/me/privacy', { private: true }, bob.cookie);
   const post = await call('POST', '/api/posts', { body: 'سر بوب' }, bob.cookie);
   const postId = post.data && post.data.post && post.data.post.id;
@@ -253,10 +253,10 @@ try {
 
   // Follow rules: a public account takes a follow at once. A private account takes a request, except that the
   // owner of a public account can follow it at once. A private account can follow a public one at once.
-  const pubK = await call('POST', '/api/signup', { username: 'pub_k', name: 'اسم تجريبي', password: PASS });
-  const privL = await call('POST', '/api/signup', { username: 'priv_l', name: 'اسم تجريبي', password: PASS });
-  const pubM = await call('POST', '/api/signup', { username: 'pub_m', name: 'اسم تجريبي', password: PASS });
-  const privN = await call('POST', '/api/signup', { username: 'priv_n', name: 'اسم تجريبي', password: PASS });
+  const pubK = await call('POST', '/api/signup', { username: 'pub_k', email: String('pub_k') + '@test.local', name: 'اسم تجريبي', password: PASS });
+  const privL = await call('POST', '/api/signup', { username: 'priv_l', email: String('priv_l') + '@test.local', name: 'اسم تجريبي', password: PASS });
+  const pubM = await call('POST', '/api/signup', { username: 'pub_m', email: String('pub_m') + '@test.local', name: 'اسم تجريبي', password: PASS });
+  const privN = await call('POST', '/api/signup', { username: 'priv_n', email: String('priv_n') + '@test.local', name: 'اسم تجريبي', password: PASS });
   await call('PUT', '/api/me/privacy', { private: true }, privL.cookie);
   await call('PUT', '/api/me/privacy', { private: true }, privN.cookie);
   await call('POST', '/api/posts', { body: 'خاص بليل' }, privL.cookie);
@@ -298,7 +298,7 @@ try {
   ok(postDan.status === 201, 'other members can still post after a deletion');
 
   // Account with a linked email: the owner deletes it after the password check (live rule).
-  const mailEve = await call('POST', '/api/signup', { username: 'eve_p', name: 'اسم تجريبي', password: PASS });
+  const mailEve = await call('POST', '/api/signup', { username: 'eve_p', email: String('eve_p') + '@test.local', name: 'اسم تجريبي', password: PASS });
   const evePost = await call('POST', '/api/posts', { body: 'بوست ايف' }, mailEve.cookie);
   ok(evePost.status === 201, 'a member with a linked email can publish before deleting');
   const feedBefore = await call('GET', '/api/feed', undefined, ann.cookie);

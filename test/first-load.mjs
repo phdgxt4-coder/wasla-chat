@@ -94,7 +94,7 @@ try {
     let cookie = process.env.COOKIE || null;
     if (i===0 || !cookie) {
       const u = 'fl' + Date.now().toString(36).slice(-5) + Math.floor(Math.random()*90);
-      const r = await fetch(BASE+'/api/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,name:u,password:'fl1234pass'})});
+      const r = await fetch(BASE+'/api/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u, email: String(u) + '@test.local',name:u,password:'fl1234pass'})});
       const setc = r.headers.get('set-cookie')||'';
       const m = setc.match(/wasla_sid=[^;]+/);
       console.log('signup', u, r.status, m?'cookie ok':'NO COOKIE');

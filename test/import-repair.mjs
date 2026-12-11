@@ -27,7 +27,7 @@ const server = spawn(process.execPath, [join(ROOT, 'server.js')], { env, stdio: 
 await new Promise((res, rej) => { let o = ''; server.stdout.on('data', d => { o += d; if (o.includes('شغالة')) res(); }); server.stderr.on('data', d => { o += d; }); setTimeout(() => rej(new Error('no start\n' + o)), 12000); });
 
 async function signup(username, name) {
-  const r = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username, name, password: PASS }) });
+  const r = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username, email: String(username) + '@test.local', name, password: PASS }) });
   if (r.status === 201) completeTestGreetings(DATA_DIR);
   return ((r.headers.getSetCookie ? r.headers.getSetCookie() : [])[0] || '').split(';')[0];
 }

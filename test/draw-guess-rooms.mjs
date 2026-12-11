@@ -49,7 +49,7 @@ async function call(method, path, body, cookie) {
 }
 
 async function signup(username) {
-  const r = await call('POST', '/api/signup', { username, name: 'لاعب تجريبي', password: PASS });
+  const r = await call('POST', '/api/signup', { username, email: String(username) + '@test.local', name: 'لاعب تجريبي', password: PASS });
   completeTestGreetings(DATA_DIR);
   return r;
 }

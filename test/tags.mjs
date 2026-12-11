@@ -89,8 +89,8 @@ async function call(method, path, body, cookie) {
 
 try {
   await startServer();
-  const ann = await call('POST', '/api/signup', { username: 'ann_tag', name: 'أن', password: PASS });
-  const ben = await call('POST', '/api/signup', { username: 'ben_tag', name: 'بن', password: PASS });
+  const ann = await call('POST', '/api/signup', { username: 'ann_tag', email: String('ann_tag') + '@test.local', name: 'أن', password: PASS });
+  const ben = await call('POST', '/api/signup', { username: 'ben_tag', email: String('ben_tag') + '@test.local', name: 'بن', password: PASS });
   ok(ann.status === 200 || ann.status === 201, 'signed up the first account');
   ok(ben.status === 200 || ben.status === 201, 'signed up the second account');
 

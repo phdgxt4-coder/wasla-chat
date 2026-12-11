@@ -128,13 +128,13 @@ async function main() {
   ok((await call('GET', '/healthz')).status === 200, 'server is up');
 
   // Sign up two users
-  const a = await call('POST', '/api/signup', { username: 'layla_e2e', name: 'اسم تجريبي', password: PASS });
+  const a = await call('POST', '/api/signup', { username: 'layla_e2e', email: String('layla_e2e') + '@test.local', name: 'اسم تجريبي', password: PASS });
   ok(a.status === 201 && a.cookie, 'signup alice returns 201 and a session cookie');
-  const b = await call('POST', '/api/signup', { username: 'omar_e2e', name: 'اسم تجريبي', password: PASS });
+  const b = await call('POST', '/api/signup', { username: 'omar_e2e', email: String('omar_e2e') + '@test.local', name: 'اسم تجريبي', password: PASS });
   ok(b.status === 201 && b.cookie, 'signup bob returns 201 and a session cookie');
-  const dup = await call('POST', '/api/signup', { username: 'LAYLA_e2e', name: 'اسم تجريبي', password: PASS });
+  const dup = await call('POST', '/api/signup', { username: 'LAYLA_e2e', email: String('LAYLA_e2e') + '@test.local', name: 'اسم تجريبي', password: PASS });
   ok(dup.status === 409 && dup.data.error === 'username_taken', 'duplicate username (any case) is refused');
-  const weak = await call('POST', '/api/signup', { username: 'weak_e2e', name: 'ضعيف', password: 'short' });
+  const weak = await call('POST', '/api/signup', { username: 'weak_e2e', email: String('weak_e2e') + '@test.local', name: 'ضعيف', password: 'short' });
   ok(weak.status === 400 && weak.data.error === 'bad_password', 'weak password is refused');
   const noCookie = await call('GET', '/api/me');
   ok(noCookie.status === 401, '/api/me without a session returns 401');
@@ -197,7 +197,7 @@ async function main() {
   // Restart the server and check history survives
   await stopServer();
   await startServer();
-  const login = await call('POST', '/api/login', { username: 'layla_e2e', name: 'اسم تجريبي', password: PASS });
+  const login = await call('POST', '/api/login', { username: 'layla_e2e', email: String('layla_e2e') + '@test.local', name: 'اسم تجريبي', password: PASS });
   ok(login.status === 200 && login.cookie, 'alice can log in again after restart');
   const hist2 = await call('GET', '/api/messages?with=omar_e2e&limit=100', undefined, login.cookie);
   ok(hist2.data.messages.length === 1 && !Object.hasOwn(hist2.data.messages[0], 'status'), 'history survives a restart without read/delivery status');
@@ -213,13 +213,13 @@ async function main() {
   ok(last.status === 429 && last.data.error === 'too_many', 'the 6th wrong login for the same name is rate limited');
 
   // Logout never deletes an account, with or without an email.
-  const disposable = await call('POST', '/api/signup', { username: 'logout_e2e', name: 'اسم تجريبي', password: PASS });
+  const disposable = await call('POST', '/api/signup', { username: 'logout_e2e', email: String('logout_e2e') + '@test.local', name: 'اسم تجريبي', password: PASS });
   const out = await call('POST', '/api/logout', {}, disposable.cookie);
   const me = await call('GET', '/api/me', undefined, disposable.cookie);
-  const stillLogin = await call('POST', '/api/login', { username: 'logout_e2e', name: 'اسم تجريبي', password: PASS });
+  const stillLogin = await call('POST', '/api/login', { username: 'logout_e2e', email: String('logout_e2e') + '@test.local', name: 'اسم تجريبي', password: PASS });
   ok(out.status === 200 && me.status === 401 && stillLogin.status === 200, 'logout of an unlinked account ends the session and keeps the account');
   const legacy = await call('POST', '/api/logout', { deleteUnlinked: true }, stillLogin.cookie);
-  const legacyLogin = await call('POST', '/api/login', { username: 'logout_e2e', name: 'اسم تجريبي', password: PASS });
+  const legacyLogin = await call('POST', '/api/login', { username: 'logout_e2e', email: String('logout_e2e') + '@test.local', name: 'اسم تجريبي', password: PASS });
   ok(legacy.status === 200 && legacyLogin.status === 200, 'the old deleteUnlinked flag no longer deletes anything');
 
   // Security headers
@@ -237,7 +237,7 @@ async function main() {
   };
 
   // Fresh session for alice (the earlier one was ended by logout)
-  const relog = await call('POST', '/api/login', { username: 'layla_e2e', name: 'اسم تجريبي', password: PASS });
+  const relog = await call('POST', '/api/login', { username: 'layla_e2e', email: String('layla_e2e') + '@test.local', name: 'اسم تجريبي', password: PASS });
   const AC = relog.cookie;
   ok(relog.status === 200 && !!AC, 'alice logs in again');
 
@@ -333,7 +333,7 @@ async function main() {
   ok(rsNo.status === 200 && rsNo.data.sent === true, 'reset start gives the same answer for unknown names');
 
   // حساب من غير إيميل: الغريب وناس تانية بياخدوا نفس الرد المتعادل، وصاحب الحساب بس بيعرف الحقيقة.
-  const nmSignup = await call('POST', '/api/signup', { username: 'nomail_e2e', name: 'من غير إيميل', password: PASS });
+  const nmSignup = await call('POST', '/api/signup', { username: 'nomail_e2e', email: String('nomail_e2e') + '@test.local', name: 'من غير إيميل', password: PASS });
   const NC = nmSignup.cookie;
   ok(nmSignup.status === 201 && !!NC, 'an account with no email is created for the reset check');
   const nmOut = await call('POST', '/api/password/reset/start', { username: 'nomail_e2e' });
@@ -345,7 +345,7 @@ async function main() {
   const newPass = 'newpass5678';
   const rc = await call('POST', '/api/password/reset/confirm', { username: 'layla_e2e', code: resetCode, password: newPass });
   ok(rc.status === 200 && rc.data.ok === true, 'reset works with the emailed code and a new password');
-  const oldLogin = await call('POST', '/api/login', { username: 'layla_e2e', name: 'اسم تجريبي', password: PASS });
+  const oldLogin = await call('POST', '/api/login', { username: 'layla_e2e', email: String('layla_e2e') + '@test.local', name: 'اسم تجريبي', password: PASS });
   ok(oldLogin.status === 401, 'the old password no longer works');
   const newLogin = await call('POST', '/api/login', { username: 'layla_e2e', password: newPass });
   ok(newLogin.status === 200 && !!newLogin.cookie, 'the new password logs alice in');
@@ -361,13 +361,13 @@ async function main() {
 async function extraChecks(linkedCookie) {
   const KEY = JSON.stringify({ kty: 'EC', crv: 'P-256', x: 'AAAA', y: 'AAAA' });
   const WRAP = JSON.stringify({ salt: 'AAAA', iv: 'AAAA', ct: 'AAAA' });
-  const m = await call('POST', '/api/signup', { username: 'mona_e2e', name: 'اسم تجريبي', password: PASS });
+  const m = await call('POST', '/api/signup', { username: 'mona_e2e', email: String('mona_e2e') + '@test.local', name: 'اسم تجريبي', password: PASS });
   ok(m.status === 201 && m.data.user.username === 'mona_e2e' && m.data.user.name === 'اسم تجريبي', 'signup stores the display name it was given');
-  const noName = await call('POST', '/api/signup', { username: 'nameless_e2e', password: PASS });
+  const noName = await call('POST', '/api/signup', { username: 'nameless_e2e', email: 'nameless_e2e@test.local', password: PASS });
   ok(noName.status === 400 && noName.data.error === 'bad_name', 'a signup with no display name is refused');
   const setName = await call('POST', '/api/me/name', { name: 'منى' }, m.cookie);
   ok(setName.status === 200 && setName.data.user.name === 'منى' && setName.data.user.named === true, 'an account can set its display name once');
-  const n = await call('POST', '/api/signup', { username: 'nour_e2e', name: 'نور', password: PASS, publicKey: KEY, wrappedKey: WRAP });
+  const n = await call('POST', '/api/signup', { username: 'nour_e2e', email: String('nour_e2e') + '@test.local', name: 'نور', password: PASS, publicKey: KEY, wrappedKey: WRAP });
   ok(n.status === 201 && n.data.user.keys && n.data.user.keys.wrapped.ct === 'AAAA', 'signup can carry the end-to-end key blobs');
   const up = await call('PUT', '/api/keys', { publicKey: KEY, wrappedKey: WRAP }, m.cookie);
   ok(up.status === 200, 'a user without keys uploads them once');
@@ -399,7 +399,7 @@ async function extraChecks(linkedCookie) {
   ok(hist.data.messages[0].likes === 1 && hist.data.messages[0].liked === false, 'history shows the like count for the viewer');
   const l2 = await call('POST', `/api/messages/${mid}/like`, undefined, n.cookie);
   ok(l2.data.liked === false && l2.data.likes === 0, 'a second tap on a message removes the like');
-  const kareem = await call('POST', '/api/signup', { username: 'kareem_e2e', name: 'اسم تجريبي', password: PASS });
+  const kareem = await call('POST', '/api/signup', { username: 'kareem_e2e', email: String('kareem_e2e') + '@test.local', name: 'اسم تجريبي', password: PASS });
   const lx = await call('POST', `/api/messages/${mid}/like`, undefined, kareem.cookie);
   ok(lx.status === 404, 'someone outside the chat cannot like the message');
 
@@ -439,7 +439,7 @@ async function extraChecks(linkedCookie) {
   ok(noPassDel.status === 403, 'account delete without a password is refused');
   const del = await call('DELETE', '/api/account', { password: PASS }, kareem.cookie);
   ok(del.status === 200, 'an account with no Gmail linked can be deleted with the password');
-  const gone = await call('POST', '/api/login', { username: 'kareem_e2e', name: 'اسم تجريبي', password: PASS });
+  const gone = await call('POST', '/api/login', { username: 'kareem_e2e', email: String('kareem_e2e') + '@test.local', name: 'اسم تجريبي', password: PASS });
   ok(gone.status === 401, 'a deleted account cannot sign in');
   const keep = await call('DELETE', '/api/account', { password: 'newpass5678' }, linkedCookie); // layla's password after the reset above
   ok(keep.status === 200, 'an account with Gmail linked can be deleted after password verification');

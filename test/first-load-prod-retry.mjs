@@ -22,7 +22,7 @@ function connect(url){const ws=new WebSocket(url);let id=0;const pending=new Map
   return {opened,send,evaluate,events};}
 
 const u = 'fp' + Date.now().toString(36).slice(-6);
-const su = await fetch(BASE+'/api/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,name:u,password:'fp1234pass'})});
+const su = await fetch(BASE+'/api/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u, email: String(u) + '@test.local',name:u,password:'fp1234pass'})});
 const cookie = (su.headers.get('set-cookie')||'').match(/wasla_sid=[^;]+/);
 console.log('signup', u, su.status, cookie?'cookie ok':'NO COOKIE');
 const ver = await (await fetch(wsUrl.replace('ws://','http://').replace(/\/devtools\/browser\/.*$/,'/json/version'))).json();

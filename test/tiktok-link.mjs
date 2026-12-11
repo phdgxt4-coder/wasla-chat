@@ -37,7 +37,7 @@ async function call(method, path, body, cookie) {
   return { status: r.status, data, cookie: m ? m[0] : null };
 }
 async function signup(name) {
-  const r = await call('POST', '/api/signup', { username: name, name: 'اسم تجريبي', password: PASS });
+  const r = await call('POST', '/api/signup', { username: name, email: String(name) + '@test.local', name: 'اسم تجريبي', password: PASS });
   if (!r.cookie) throw new Error('signup failed for ' + name + ' ' + JSON.stringify(r.data));
   return r.cookie;
 }

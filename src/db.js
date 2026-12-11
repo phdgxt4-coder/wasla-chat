@@ -21,6 +21,12 @@ const USER_COLUMNS = {
   warned_at: 'INTEGER',
   title: 'TEXT',           // لقب العضو من مكتبة الألقاب (بادج جنب الاسم)
   recovery_key: 'TEXT',  // private key wrapped with the recovery key passphrase (JSON blob), so a password reset can keep old messages readable
+  // رقم الهاتف (اختياري وقت التسجيل). بنخزنه زي ما اتكتب من غير مسافات، ومش بنستخدمه في أي حاجة تانية لحد دلوقتي.
+  phone: 'TEXT',
+  // التسجيل بقى بيطلب إيميل متأكد. must_verify = 1 معناها حساب اتولد بالتسجيل الجديد ولسه ما أكدش،
+  // و pending_email هو العنوان اللي مستني تأكيده. الحسابات القديمة كلها must_verify = 0 وبتشتغل زي ما هي.
+  must_verify: 'INTEGER NOT NULL DEFAULT 0',
+  pending_email: 'TEXT',
 };
 
 // Post columns added later: video posts keep only an external link.
@@ -333,6 +339,20 @@ function openDatabase(file) {
     if (!have.has(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} ${type}`);
   }
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email) WHERE email IS NOT NULL');
+  // سجل محو الحسابات اللي لسه من غير إيميل: صف لكل حساب اتحذف، بأرقام اللي اتشال معاه.
+  // مفيش مفتاح أجنبي على users عن قصد: الصف لازم يفضل موجود بعد ما الحساب يتمسح.
+  db.exec(`CREATE TABLE IF NOT EXISTS email_sweep_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ran_at INTEGER NOT NULL,
+    user_id INTEGER,
+    username TEXT,
+    pending INTEGER NOT NULL DEFAULT 0,
+    counts TEXT,
+    files INTEGER NOT NULL DEFAULT 0,
+    ok INTEGER NOT NULL DEFAULT 1,
+    note TEXT
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS email_sweep_log_ran ON email_sweep_log(ran_at)');
   const pvHave = new Set(all0(db, 'PRAGMA table_info(posts)').map(r => r.name));
   for (const [col, type] of Object.entries(POST_COLUMNS)) {
     if (!pvHave.has(col)) db.exec(`ALTER TABLE posts ADD COLUMN ${col} ${type}`);

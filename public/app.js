@@ -28,6 +28,11 @@ const ERR = {
   empty_file: 'الملف فاضي',
   not_image: 'لازم تختار صورة (JPG أو PNG أو GIF أو WEBP)',
   bad_email: 'الإيميل مش مكتوب صح. اكتبه كامل زي name@gmail.com',
+  bad_phone: 'رقم الهاتف مش مكتوب صح. اكتبه أرقام بس، أو سيبه فاضي.',
+  email_taken: 'الإيميل ده مربوط بحساب تاني. جرّب إيميل تاني.',
+  email_unverified: 'لازم تأكد إيميلك الأول',
+  mail_failed: 'الكود ما اتبعتش. جرّب تاني بعد شوية.',
+  mail_unavailable: 'إرسال الإيميلات واقف دلوقتي، فمش هنقدر نبعتلك كود. جرّب بعد شوية.',
   wrong_password: 'الباسورد مش صح',
   locked: 'الحساب مقفول مؤقتًا، جرب بعد شوية',
   story_limit: 'وصلت لحد القصص المسموح، جرب بعد شوية',
@@ -372,6 +377,8 @@ const S = {
   call: null, ackTimers: new Map(), typingUntil: 0, typingFrom: null, typingActive: false, typingStopTimer: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], connection: 'offline', historyBusy: new Set(), readBusy: new Set(), readAgain: new Set(), noMore: new Set(), chatOpenedAt: 0,
   feed: [], feedMore: true, feedBusy: false, feedLoaded: false, feedScope: 'all', feedSeq: 0, chatFilter: 'all', openComments: new Set(), profileUser: null, tab: 'chat',
   storyGroups: [], storyTimer: null, storyUi: null, mode: 'login', resetStep: 1, recording: false, pendingDelete: false, botState: null,
+  // الإيميل: هل الحساب محتاج تأكيد، والموعد النهائي لربطه (من السيرفر)، والعنوان اللي الكود اتبعت عليه.
+  verifyRequired: false, mailDeadline: null, mailEmail: null,
 };
 
 async function sharedKey(peer) {
@@ -432,8 +439,10 @@ function setMode(mode) {
   $('#authForm').classList.remove('hidden');
   $('#aNameField').classList.toggle('hidden', mode !== 'signup');
   $('#aEmailField').classList.toggle('hidden', mode !== 'signup');
+  $('#aPhoneField').classList.toggle('hidden', mode !== 'signup');
   $('#aExplain').classList.toggle('hidden', mode !== 'signup');
   $('#aEmail').value = mode === 'signup' ? $('#aEmail').value : '';
+  if (mode !== 'signup') $('#aPhone').value = '';
   $('#forgotBtn').classList.toggle('hidden', mode !== 'login');
   $('#rememberRow').classList.toggle('hidden', mode !== 'login');
   $('#rememberHint').classList.toggle('hidden', mode !== 'login');
@@ -490,23 +499,55 @@ function recDone() {
   if (window.WaslaGate) window.WaslaGate.prime();
   if (cb) cb();
 }
-// After sign-up: the account exists and the session is open. Offer the optional email code step.
-function showMailStep(email) {
-  S.mailEmail = email;
+// بعد التسجيل: الحساب اتعمل، ومحتاج تأكيد الإيميل قبل أي استخدام.
+function showMailStep(email, sentOk) {
+  S.mailEmail = email || S.mailEmail;
   $('#authForm').classList.add('hidden');
-  $('#authSub').textContent = 'حسابك اتعمل. خطوة واحدة بس.';
-  $('#mailTo').textContent = email;
+  $('#recStep').classList.add('hidden');
+  $('#authTitle').textContent = 'أكّد إيميلك';
+  $('#authSub').textContent = 'حسابك اتعمل. محتاج تأكيد الإيميل قبل ما تدخل.';
+  $('#mailTo').textContent = S.mailEmail || '';
   $('#mailCode').value = '';
-  $('#mailErr').textContent = '';
+  // لو الإرسال فشل وقت التسجيل بنقوله بصراحة، ومش بنسيب الشاشة تستنى كود مش جاي.
+  $('#mailErr').textContent = sentOk === false ? 'الكود ما اتبعتش. دوس «ابعت الكود تاني».' : '';
   $('#mailStep').classList.remove('hidden');
   setTimeout(() => $('#mailCode').focus(), 50);
 }
+// الحد على إعادة الإرسال: بنقوله يستنى قد إيه، والزرار مقفول لحد ما الوقت يخلص.
+async function startResendCooldown(btn, errEl, sec) {
+  if (!btn) return;
+  let left = Math.max(1, Math.ceil(sec));
+  const label = btn.textContent;
+  btn.disabled = true;
+  const tick = () => {
+    if (errEl) errEl.textContent = 'استنى ' + arNum(left) + ' ثانية وجرب تاني.';
+    btn.textContent = 'ابعت الكود تاني (' + arNum(left) + ')';
+    if (left-- <= 0) {
+      clearInterval(timer);
+      btn.disabled = false;
+      btn.textContent = label;
+      if (errEl) errEl.textContent = '';
+    }
+  };
+  const timer = setInterval(tick, 1000);
+  tick();
+}
+function cooldownSec(e) {
+  const d = (e && e.data) || {};
+  const s = Number(d.retryAfterSec || d.retry_after || 0);
+  return Number.isFinite(s) && s > 0 ? s : 0;
+}
 async function mailResend() {
+  const btn = $('#mailResend');
+  if (btn && btn.disabled) return;
   $('#mailErr').textContent = '';
   try {
-    await api('POST', '/api/account/email/start', { email: S.mailEmail });
+    const r = await api('POST', '/api/account/email/start', { email: S.mailEmail });
+    if (r && r.to) $('#mailTo').textContent = r.to;
     toast('الكود اتبعت تاني');
   } catch (e) {
+    const wait = cooldownSec(e);
+    if (wait) return startResendCooldown(btn, $('#mailErr'), wait);
     const fix = mailTypo(S.mailEmail);
     $('#mailErr').textContent = mailErrText(e) + (fix ? ' (هو العنوان مكتوب صح؟ تقصد ' + fix + '؟)' : '');
   }
@@ -519,8 +560,11 @@ async function mailConfirm() {
   try {
     await api('POST', '/api/account/email/confirm', { code });
     S.meEmail = true;
+    S.verifyRequired = false;
+    S.mailDeadline = null;
     S.mailEmail = null;
     paintMailNudge();
+    paintEmailBar();
     enterApp();
   } catch (e) { $('#mailErr').textContent = errText(e); }
 }
@@ -538,6 +582,10 @@ async function afterSignIn(user, password) {
   S.meNeedsName = user.named === false;
   S.meKeys = user.keys;
   if (typeof user.emailLinked === 'boolean') S.meEmail = user.emailLinked;
+  S.mailDeadline = user.emailDeadlineAt || null;
+  S.verifyRequired = !!user.verifyRequired;
+  // حساب لسه ما أكدش إيميله: شاشة الكود قبل التطبيق، مش بعده.
+  if (S.verifyRequired) { showOnly('auth'); setMode('signup'); showMailStep(user.pendingEmail || '', true); return; }
   if (!user.keys) {
     if (!password) return showUnlock('create');
     const k = await makeKeys(password);
@@ -709,6 +757,7 @@ function enterApp() {
     loadStories();
     if (!S.feed.length) loadFeed(true);
     paintMailNudge();
+    paintEmailBar();
   };
   if (window.WaslaGate) {
     gateUp = true;
@@ -861,6 +910,8 @@ async function submitAuth(ev) {
   if (S.mode === 'signup' && [...name].length < 2) return authErr(ERR.bad_name);
   if (S.mode === 'login' && !password) return authErr(ERR.invalid_credentials);
   const email = S.mode === 'signup' ? $('#aEmail').value.trim() : '';
+  const phone = S.mode === 'signup' ? $('#aPhone').value.trim() : '';
+  if (S.mode === 'signup' && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return authErr(ERR.bad_email);
   const btn = $('#aGo');
   btn.disabled = true;
   const originalText = btn.textContent;
@@ -874,7 +925,7 @@ async function submitAuth(ev) {
       // Recovery key: generated here, shown once, stored wrapped on the server. Old messages stay readable after a password reset.
       const recKey = WaslaWrap.generateRecoveryKey();
       const recBlob = await WaslaWrap.rewrap(password, recKey, k.wrapped);
-      const r = await api('POST', '/api/signup', { username, name, password, remember: $('#rememberMe').checked, publicKey: JSON.stringify(k.pubJwk), wrappedKey: JSON.stringify(k.wrapped), recovery: JSON.stringify(recBlob) });
+      const r = await api('POST', '/api/signup', { username, name, password, email, phone, remember: $('#rememberMe').checked, publicKey: JSON.stringify(k.pubJwk), wrappedKey: JSON.stringify(k.wrapped), recovery: JSON.stringify(recBlob) });
       S.meId = r.user.id;
       S.me = r.user.username;
       S.meName = r.user.name || name;
@@ -883,18 +934,11 @@ async function submitAuth(ev) {
       await saveLocalKey(k.priv);
       S.meKeys = r.user.keys;
       S.meEmail = false;
+      S.verifyRequired = true;
+      S.mailDeadline = r.user.emailDeadlineAt || null;
       S.pendingRecovery = recKey;
-      showRecoveryStep(recKey, () => {
-        if (email) {
-          showMailStep(email);
-          api('POST', '/api/account/email/start', { email }).then(() => toast('الكود اتبعت على الإيميل')).catch(e => {
-            const fix = mailTypo(email);
-            $('#mailErr').textContent = mailErrText(e) + (fix ? ' (هو العنوان مكتوب صح؟ تقصد ' + fix + '؟)' : '');
-          });
-          return;
-        }
-        enterApp();
-      });
+      // مفتاح الاسترجاع الأول، وبعدين تأكيد الإيميل: الحساب مش بيتفتح قبل الاتنين.
+      showRecoveryStep(recKey, () => showMailStep(email, !!(r.verify && r.verify.sent)));
       return;
     } else {
       const r = await api('POST', '/api/login', { username, password, remember: $('#rememberMe').checked });
@@ -1254,6 +1298,119 @@ function paintMailNudge() {
   box.classList.toggle('hidden', !show);
 }
 function mailNudgeHide() { try { localStorage.setItem('wasla.mailNudge.' + (S.me || ''), 'off'); } catch (e) { /* ignore */ } paintMailNudge(); }
+
+/* ---------- شريط المهلة: حساب من غير إيميل ---------- */
+// الشريط فوق كل الشاشات، مش بيتقفل، وببيعرض الوقت الباقي لحد الموعد النهائي اللي جاي من السيرفر.
+const EMAIL_UNITS = { day: ['يوم', 'يومين', 'أيام', 'يوم'], hour: ['ساعة', 'ساعتين', 'ساعات', 'ساعة'], minute: ['دقيقة', 'دقيقتين', 'دقايق', 'دقيقة'], second: ['ثانية', 'ثانيتين', 'ثواني', 'ثانية'] };
+function arUnit(n, forms) {
+  if (n === 1) return forms[0];
+  if (n === 2) return forms[1];
+  if (n >= 3 && n <= 10) return arNum(n) + ' ' + forms[2];
+  return arNum(n) + ' ' + forms[3];
+}
+function emailLeftText(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  if (s <= 0) return '';
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  if (d > 0) return arUnit(d, EMAIL_UNITS.day) + (h ? ' و' + arUnit(h, EMAIL_UNITS.hour) : '');
+  if (h > 0) return arUnit(h, EMAIL_UNITS.hour) + (m ? ' و' + arUnit(m, EMAIL_UNITS.minute) : '');
+  if (m > 0) return arUnit(m, EMAIL_UNITS.minute) + (sec ? ' و' + arUnit(sec, EMAIL_UNITS.second) : '');
+  return arUnit(sec, EMAIL_UNITS.second);
+}
+let emailBarTimer = 0;
+function paintEmailBar() {
+  const bar = $('#emailBar');
+  if (!bar) return;
+  const show = !!S.me && S.meEmail === false && !!S.mailDeadline;
+  bar.classList.toggle('hidden', !show);
+  if (!show) {
+    if (emailBarTimer) { clearInterval(emailBarTimer); emailBarTimer = 0; }
+    return;
+  }
+  const tick = () => {
+    const txt = $('#emailBarTxt');
+    if (!txt) return;
+    const left = S.mailDeadline - Date.now();
+    if (left > 0) txt.textContent = 'حسابك مش مربوط بإيميل. اربط إيميلك وأكّده قبل ' + emailLeftText(left) + '، وإلا الحساب هيتحذف بكل محتواه.';
+    else txt.textContent = 'حسابك مش مربوط بإيميل، والوقت خلص. الحساب هيتحذف بكل محتواه.';
+  };
+  tick();
+  if (!emailBarTimer) emailBarTimer = setInterval(tick, 1000);
+}
+
+/* ---------- لوحة ربط الإيميل من الشريط: نفس مسار الكود ---------- */
+function openEmailSheet() {
+  const sheet = $('#emailSheet');
+  if (!sheet) return;
+  $('#emailSheetAsk').classList.remove('hidden');
+  $('#emailSheetCode').classList.add('hidden');
+  $('#emailSheetErr').textContent = '';
+  $('#emailSheetCodeErr').textContent = '';
+  $('#emailSheetIn').value = '';
+  sheet.classList.remove('hidden');
+  setTimeout(() => $('#emailSheetIn').focus(), 50);
+}
+function closeEmailSheet() { const s = $('#emailSheet'); if (s) s.classList.add('hidden'); }
+async function emailSheetSend() {
+  const email = $('#emailSheetIn').value.trim();
+  const err = $('#emailSheetErr');
+  err.textContent = '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return (err.textContent = ERR.bad_email);
+  const btn = $('#emailSheetSend');
+  btn.disabled = true;
+  let cooling = false;
+  try {
+    const r = await api('POST', '/api/account/email/start', { email });
+    S.mailEmail = email;
+    $('#emailSheetTo').textContent = (r && r.to) || email;
+    $('#emailSheetCodeIn').value = '';
+    $('#emailSheetAsk').classList.add('hidden');
+    $('#emailSheetCode').classList.remove('hidden');
+    setTimeout(() => $('#emailSheetCodeIn').focus(), 50);
+  } catch (e) {
+    const wait = cooldownSec(e);
+    if (wait) { cooling = true; startResendCooldown(btn, err, wait); return; }
+    const fix = mailTypo(email);
+    err.textContent = mailErrText(e) + (fix ? ' (هو العنوان مكتوب صح؟ تقصد ' + fix + '؟)' : '');
+  } finally {
+    if (!cooling) btn.disabled = false;
+  }
+}
+async function emailSheetResend() {
+  const btn = $('#emailSheetResend');
+  if (btn && btn.disabled) return;
+  $('#emailSheetCodeErr').textContent = '';
+  try {
+    const r = await api('POST', '/api/account/email/start', { email: S.mailEmail });
+    if (r && r.to) $('#emailSheetTo').textContent = r.to;
+    toast('الكود اتبعت تاني');
+  } catch (e) {
+    const wait = cooldownSec(e);
+    if (wait) return startResendCooldown(btn, $('#emailSheetCodeErr'), wait);
+    $('#emailSheetCodeErr').textContent = mailErrText(e);
+  }
+}
+async function emailSheetConfirm() {
+  const code = $('#emailSheetCodeIn').value.trim();
+  const err = $('#emailSheetCodeErr');
+  err.textContent = '';
+  if (!/^\d{6}$/.test(code)) return (err.textContent = 'الكود 6 أرقام');
+  const btn = $('#emailSheetConfirm');
+  btn.disabled = true;
+  try {
+    await api('POST', '/api/account/email/confirm', { code });
+    S.meEmail = true;
+    S.verifyRequired = false;
+    S.mailDeadline = null;
+    S.mailEmail = null;
+    closeEmailSheet();
+    paintEmailBar();
+    paintMailNudge();
+    toast('الإيميل اتأكد');
+  } catch (e) {
+    err.textContent = mailErrText(e);
+  } finally { btn.disabled = false; }
+}
 
 function lastOf(peer) {
   const list = S.msgs.get(peer) || [];
@@ -4756,6 +4913,13 @@ function wire() {
   $('#postText').addEventListener('input', cpSync);
   const nudgeGo = $('#mailNudgeGo'); if (nudgeGo) nudgeGo.onclick = () => { openSettings(); const d = document.querySelector('#paneSettings details.set-row'); if (d) d.open = true; const inp = $('#linkMail'); if (inp) { inp.scrollIntoView({ block: 'center' }); inp.focus(); } };
   const nudgeOff = $('#mailNudgeOff'); if (nudgeOff) nudgeOff.onclick = mailNudgeHide;
+  $('#emailBarGo').onclick = openEmailSheet;
+  $('#emailSheetClose').onclick = closeEmailSheet;
+  $('#emailSheetSend').onclick = emailSheetSend;
+  $('#emailSheetResend').onclick = emailSheetResend;
+  $('#emailSheetConfirm').onclick = emailSheetConfirm;
+  $('#emailSheetCodeIn').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); emailSheetConfirm(); } });
+  $('#emailSheetIn').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); emailSheetSend(); } });
   $('#acctBtn').onclick = openSettings;
   $('#settingsBack').onclick = () => showTab(S.tab || 'chat');
   for (const button of $$('[data-theme-choice]')) {
@@ -4771,7 +4935,6 @@ function wire() {
   $('#linkGo1').onclick = linkStart;
   $('#mailGo').onclick = mailConfirm;
   $('#mailResend').onclick = mailResend;
-  $('#mailSkip').onclick = () => { $('#mailStep').classList.add('hidden'); enterApp(); };
   $('#linkGo2').onclick = linkConfirm;
   $('#recCopy').onclick = recCopy;
   $('#recDown').onclick = recDownload;

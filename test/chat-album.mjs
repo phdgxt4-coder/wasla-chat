@@ -79,8 +79,8 @@ async function upload(cookie, ticket) {
 const srv = await startServer();
 try {
   ok((await call('GET', '/healthz')).status === 200, 'server is up');
-  const a = await call('POST', '/api/signup', { username: 'alb_a', name: 'أحمد', password: PASS });
-  const b = await call('POST', '/api/signup', { username: 'alb_b', name: 'باسم', password: PASS });
+  const a = await call('POST', '/api/signup', { username: 'alb_a', email: String('alb_a') + '@test.local', name: 'أحمد', password: PASS });
+  const b = await call('POST', '/api/signup', { username: 'alb_b', email: String('alb_b') + '@test.local', name: 'باسم', password: PASS });
   completeTestGreetings(DATA_DIR);
   ok(a.status === 201 && b.status === 201, 'two accounts created');
   await call('POST', '/api/contacts', { username: 'alb_b' }, a.cookie);

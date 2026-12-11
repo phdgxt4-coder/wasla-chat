@@ -60,7 +60,7 @@ async function call(method, path, body, cookie, extra) {
 
 try {
   await startServer();
-  const me = await call('POST', '/api/signup', { username: 'cam_user', name: 'كام', password: PASS });
+  const me = await call('POST', '/api/signup', { username: 'cam_user', email: String('cam_user') + '@test.local', name: 'كام', password: PASS });
   ok(me.status === 201 || me.status === 200, 'signed up');
   const post = await call('POST', '/api/posts', { body: 'صورة للكاش' }, me.cookie);
   ok(!!post.data?.post?.id, 'published a post');

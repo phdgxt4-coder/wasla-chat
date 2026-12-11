@@ -55,7 +55,7 @@ async function main() {
   await startServer();
   const users = {};
   for (const n of ['uann', 'uben', 'ucara']) {
-    const r = await call('POST', '/api/signup', { username: n, name: 'اسم تجريبي', password: PASS });
+    const r = await call('POST', '/api/signup', { username: n, email: String(n) + '@test.local', name: 'اسم تجريبي', password: PASS });
     users[n] = r.cookie;
     await call('PUT', '/api/keys', { publicKey: JSON.stringify({ kty: 'EC', crv: 'P-256', x: n, y: n }), wrappedKey: JSON.stringify({ v: 1, ct: 'x' }) }, r.cookie);
   }
@@ -94,7 +94,7 @@ async function main() {
   await call('PUT', '/api/groups/' + G, { public: false }, uann);
   r = await call('GET', '/api/groups/search?q=the_sh', undefined, ucara);
   ok(r.data.groups.length === 0, 'a private group is not searchable');
-  const ucara2 = (await call('POST', '/api/signup', { username: 'udan', name: 'اسم تجريبي', password: PASS })).cookie;
+  const ucara2 = (await call('POST', '/api/signup', { username: 'udan', email: String('udan') + '@test.local', name: 'اسم تجريبي', password: PASS })).cookie;
   await call('PUT', '/api/keys', { publicKey: JSON.stringify({ kty: 'EC', crv: 'P-256', x: 'd', y: 'd' }), wrappedKey: JSON.stringify({ v: 1, ct: 'x' }) }, ucara2);
   r = await call('POST', '/api/groups/join', { username: 'the_shella' }, ucara2);
   ok(r.status === 404, 'a private group cannot be joined by username');

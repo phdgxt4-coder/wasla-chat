@@ -43,7 +43,7 @@ function stopServer() {
   });
 }
 async function signup(name) {
-  const r = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: name, name, password: PASS }) });
+  const r = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: name, email: String(name) + '@test.local', name, password: PASS }) });
   assert.equal(r.status, 201, 'account ' + name + ' created');
   completeTestGreetings(DATA_DIR);
   const m = (r.headers.get('set-cookie') || '').match(/wasla_sid=[^;]+/);

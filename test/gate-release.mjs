@@ -44,11 +44,11 @@ function connect(url){const ws=new WebSocket(url);let id=0;const pending=new Map
 try{
   await startServer();
   const u='gt'+Math.random().toString(36).slice(2,7);
-  const su=await fetch(BASE+'/api/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,name:u,password:PASS})});
+  const su=await fetch(BASE+'/api/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u, email: String(u) + '@test.local',name:u,password:PASS})});
   assert.equal(su.status,201,'حساب جديد');
   const cookie=(su.headers.get('set-cookie')||'').match(/wasla_sid=[^;]+/)[0];
   const u2='gh'+Math.random().toString(36).slice(2,7);
-  const su2=await fetch(BASE+'/api/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u2,name:u2,password:PASS})});
+  const su2=await fetch(BASE+'/api/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u2, email: String(u2) + '@test.local',name:u2,password:PASS})});
   const cookie2=(su2.headers.get('set-cookie')||'').match(/wasla_sid=[^;]+/)[0];
   const browserWs=await startChrome();
   const ver=await(await fetch(browserWs.replace('ws://','http://').replace(/\/devtools\/browser\/.*$/,'/json/version'))).json();
@@ -123,7 +123,7 @@ try{
   // سيناريو واقعي: المستخدم راح لتاب تاني ٣ ثواني ورجع والصوت شغال.
   if (process.env.GATE_SWITCH_TEST === '1') {
     const u3 = 'gs' + Math.random().toString(36).slice(2, 7);
-    const su3 = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: u3, name: u3, password: PASS }) });
+    const su3 = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: u3, email: String(u3) + '@test.local', name: u3, password: PASS }) });
     const cookie3 = (su3.headers.get('set-cookie') || '').match(/wasla_sid=[^;]+/)[0];
     const ctx3 = await b.send('Target.createBrowserContext', {});
     const t3 = await b.send('Target.createTarget', { url: 'about:blank', browserContextId: ctx3.browserContextId });

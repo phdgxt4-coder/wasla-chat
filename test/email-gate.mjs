@@ -1,0 +1,106 @@
+// بوابة الإيميل في التسجيل: إيميل مطلوب ومتأكد قبل أي استخدام، الهاتف اختياري،
+// الحسابات القديمة من غير إيميل بتشتغل زي ما هي، والكود الغلط/القديم بيترفض.
+// السيرفر بيشتغل مؤقت على قاعدة بيانات في /tmp، ووضع الكونسول بيطبع الكود في اللوج.
+import { spawn } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+process.env.NO_PROXY = '127.0.0.1,localhost';
+import { join as pjoin, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const ROOT = pjoin(dirname(fileURLToPath(import.meta.url)), '..');
+const DATA_DIR = mkdtempSync(join(tmpdir(), 'wasla-smoke-'));
+const PORT = 47999;
+const BASE = `http://127.0.0.1:${PORT}`;
+let out = '';
+const env = { ...process.env, NODE_ENV: 'development', PORT: String(PORT), HOST: '127.0.0.1', DATA_DIR, UPLOAD_DIR: join(DATA_DIR, 'uploads'), BOT_ENABLED: '0', GMAIL_USER: '', GMAIL_APP_PASSWORD: '', BREVO_API_KEY: '', MAIL_FROM: '', SMTP_HOST: '', SMTP_USER: '', SMTP_PASS: '', GMAIL_API_CLIENT_ID: '', GMAIL_API_CLIENT_SECRET: '', GMAIL_API_REFRESH_TOKEN: '', MAILJET_API_KEY: '', MAILJET_SECRET_KEY: '', SMTP2GO_API_KEY: '', SENDGRID_API_KEY: '' };
+const srv = spawn(process.execPath, [join(ROOT, 'server.js')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+const ready = new Promise((res, rej) => {
+  let buf = '';
+  srv.stdout.on('data', d => { buf += d; out += d; if (buf.includes('شغالة')) res(); });
+  srv.stderr.on('data', d => { out += d; });
+  setTimeout(() => rej(new Error('no start\n' + out)), 12000);
+});
+
+function lastCode(label) {
+  const all = [...out.matchAll(new RegExp(label + ': (\\d{6})', 'g'))];
+  return all.length ? all[all.length - 1][1] : null;
+}
+let cookie = '';
+async function call(method, path, body, useCookie = true) {
+  const headers = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (useCookie && cookie) headers.Cookie = cookie;
+  const r = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const sc = r.headers.getSetCookie ? r.headers.getSetCookie() : [];
+  if (sc.length) cookie = sc.map(c => c.split(';')[0]).join('; ');
+  let data = null; try { data = await r.json(); } catch (e) {}
+  return { status: r.status, data };
+}
+let failures = 0;
+const ok = (c, l) => { console.log((c ? 'PASS ' : 'FAIL ') + l); if (!c) failures++; };
+
+await ready;
+let r;
+r = await call('POST', '/api/signup', { username: 'smokeone', name: 'Smoke One', password: 'pass12345' });
+ok(r.status === 400 && r.data.error === 'bad_email', 'signup without email is refused: ' + r.status + ' ' + JSON.stringify(r.data));
+r = await call('POST', '/api/signup', { username: 'smokeone', name: 'Smoke One', password: 'pass12345', email: 'not-an-email' });
+ok(r.status === 400 && r.data.error === 'bad_email', 'bad email refused');
+r = await call('POST', '/api/signup', { username: 'smokeone', name: 'Smoke One', password: 'pass12345', email: 'smoke@example.com', phone: 'abc' });
+ok(r.status === 400 && r.data.error === 'bad_phone', 'bad phone refused: ' + r.status + ' ' + JSON.stringify(r.data));
+r = await call('POST', '/api/signup', { username: 'smokeone', name: 'Smoke One', password: 'pass12345', email: 'smoke@example.com', phone: '+20 101 390 5431' });
+ok(r.status === 201, 'signup with email+phone works: ' + r.status);
+ok(r.data && r.data.verify && r.data.verify.sent === true, 'verify.sent true in console mode: ' + JSON.stringify(r.data && r.data.verify));
+ok(r.data && r.data.user && r.data.user.verifyRequired === true, 'verifyRequired true in the signup answer');
+ok(r.data && r.data.user && r.data.user.phone === '+201013905431', 'phone stored normalized: ' + (r.data && r.data.user && r.data.user.phone));
+const code1 = lastCode('كود ربط الإيميل بحسابك');
+ok(!!code1, 'code printed to the console log: ' + code1);
+r = await call('GET', '/api/me');
+ok(r.status === 200 && r.data.user.verifyRequired === true, '/api/me still answers while unverified');
+ok(r.data.user.emailDeadlineAt && r.data.user.emailDeadlineAt > Date.now(), 'deadline in the future: ' + new Date(r.data.user.emailDeadlineAt).toISOString());
+r = await call('GET', '/api/contacts');
+ok(r.status === 403 && r.data.error === 'email_unverified', 'a gated API answers email_unverified: ' + r.status + ' ' + JSON.stringify(r.data));
+r = await call('POST', '/api/account/email/confirm', { code: '000000' });
+ok(r.status === 400 && (r.data.error === 'bad_code'), 'wrong code refused: ' + r.status + ' ' + JSON.stringify(r.data));
+r = await call('POST', '/api/account/email/confirm', { code: code1 });
+ok(r.status === 200 && r.data.emailLinked === true, 'right code confirms: ' + r.status + ' ' + JSON.stringify(r.data));
+r = await call('GET', '/api/me');
+ok(r.data.user.verifyRequired === false && r.data.user.emailLinked === true, 'account is verified now');
+r = await call('GET', '/api/contacts');
+ok(r.status === 403 && r.data.error === 'greeting_required', 'after email the greeting gate is next: ' + r.status + ' ' + JSON.stringify(r.data));
+
+// A second signup: resend path + email already taken.
+cookie = '';
+r = await call('POST', '/api/signup', { username: 'smoketwo', name: 'Smoke Two', password: 'pass12345', email: 'smoke@example.com' });
+ok(r.status === 409 && r.data.error === 'email_taken', 'same email on a second account is refused: ' + r.status + ' ' + JSON.stringify(r.data));
+r = await call('POST', '/api/signup', { username: 'smoketwo', name: 'Smoke Two', password: 'pass12345', email: 'smoke2@example.com' });
+ok(r.status === 201, 'second signup ok');
+const c2 = lastCode('كود ربط الإيميل بحسابك');
+r = await call('POST', '/api/account/email/start', {});
+ok(r.status === 200 && r.data.sent === true && /@/.test(r.data.to), 'resend without an address uses the pending one: ' + JSON.stringify(r.data));
+const c3 = lastCode('كود ربط الإيميل بحسابك');
+ok(c3 && c3 !== c2, 'resend makes a new code');
+r = await call('POST', '/api/account/email/confirm', { code: c2 });
+ok(r.status === 400, 'the older code stops working after a resend: ' + r.status);
+r = await call('POST', '/api/account/email/confirm', { code: c3 });
+ok(r.status === 200, 'the newest code works');
+r = await call('GET', '/api/me');
+ok(r.data.user.emailLinked === true && r.data.user.emailDeadlineAt === null && r.data.user.verifyRequired === false, 'the account view after linking has no deadline left: ' + JSON.stringify(r.data.user));
+
+// حساب قديم من غير إيميل (اتولد قبل ما الإيميل يبقى مطلوب) بيفضل شغال زي ما هو.
+import Database from 'better-sqlite3';
+{
+  const db = new Database(pjoin(DATA_DIR, 'wasla.db'), { timeout: 2000 });
+  db.prepare("UPDATE users SET email = NULL, email_at = NULL, pending_email = NULL, must_verify = 0 WHERE username = 'smokeone'").run();
+  db.prepare('UPDATE greetings SET played_at = ? WHERE played_at IS NULL').run(Date.now());
+  db.close();
+}
+cookie = '';
+r = await call('POST', '/api/login', { username: 'smokeone', password: 'pass12345' });
+ok(r.status === 200, 'an old account without an email still signs in: ' + r.status);
+r = await call('GET', '/api/contacts');
+ok(r.status === 200, 'and its APIs answer normally (no gate): ' + r.status + ' ' + JSON.stringify(r.data).slice(0, 80));
+
+srv.kill('SIGTERM');
+setTimeout(() => process.exit(failures ? 1 : 0), 500);

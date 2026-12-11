@@ -24,7 +24,7 @@ function check(condition, label) {
 }
 function start() {
   return new Promise((resolve, reject) => {
-    const env = { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', DATA_DIR, UPLOAD_DIR: join(DATA_DIR, 'uploads'), BOT_ENABLED: '0', NODE_ENV: 'production', SESSION_DAYS: '30', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' };
+    const env = { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', DATA_DIR, UPLOAD_DIR: join(DATA_DIR, 'uploads'), BOT_ENABLED: '0', NODE_ENV: 'production', SMTP_HOST: '127.0.0.1', SMTP_PORT: '1', SMTP_USER: 'x', SMTP_PASS: 'y', SESSION_DAYS: '30', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' };
     server = spawn(process.execPath, [join(ROOT, 'server.js')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     const onData = chunk => { out += chunk; if (out.includes('شغالة')) resolve(); };
@@ -60,9 +60,9 @@ async function call(method, path, body, cookie, origin) {
 
 try {
   await start();
-  const signup = await call('POST', '/api/signup', { username: 'remember_test', name: 'اسم تجريبي', password: PASS });
+  const signup = await call('POST', '/api/signup', { username: 'remember_test', email: String('remember_test') + '@test.local', name: 'اسم تجريبي', password: PASS });
   check(signup.status === 201 && signup.cookie && /Max-Age=2592000/i.test(signup.setCookie), 'sign-up uses the default 30-day remembered session');
-  const signupOff = await call('POST', '/api/signup', { username: 'remember_off', name: 'اسم تجريبي', password: PASS, remember: false });
+  const signupOff = await call('POST', '/api/signup', { username: 'remember_off', email: String('remember_off') + '@test.local', name: 'اسم تجريبي', password: PASS, remember: false });
   check(signupOff.status === 201 && signupOff.cookie && !/max-age=/i.test(signupOff.setCookie), 'sign-up with Remember Me off sets a browser-session cookie');
   check(/HttpOnly/i.test(signup.setCookie) && /SameSite=Lax/i.test(signup.setCookie) && /Secure/i.test(signup.setCookie), 'session cookie has HttpOnly, SameSite=Lax and Secure in production');
 
@@ -90,7 +90,7 @@ try {
   dbAfterLogout.close();
   check(removed === 1, 'unlinked logout keeps the account');
 
-  const expirySignup = await call('POST', '/api/signup', { username: 'expiry_test', name: 'اسم تجريبي', password: PASS });
+  const expirySignup = await call('POST', '/api/signup', { username: 'expiry_test', email: String('expiry_test') + '@test.local', name: 'اسم تجريبي', password: PASS });
   const expiryLogin = await call('POST', '/api/login', { username: 'expiry_test', password: PASS, remember: true });
   const expiryToken = decodeURIComponent(expiryLogin.cookie.split('=')[1]);
   const db2 = new Database(dbFile);

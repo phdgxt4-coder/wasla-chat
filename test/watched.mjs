@@ -59,8 +59,8 @@ const ids = list => (list || []).map(p => p.id);
 
 try {
   await startServer();
-  const ann = await call('POST', '/api/signup', { username: 'ann_watch', name: 'أن', password: PASS });
-  const ben = await call('POST', '/api/signup', { username: 'ben_watch', name: 'بن', password: PASS });
+  const ann = await call('POST', '/api/signup', { username: 'ann_watch', email: String('ann_watch') + '@test.local', name: 'أن', password: PASS });
+  const ben = await call('POST', '/api/signup', { username: 'ben_watch', email: String('ben_watch') + '@test.local', name: 'بن', password: PASS });
   ok(!!ann.cookie && !!ben.cookie, 'signed up two accounts');
   await call('POST', '/api/posts', { body: 'منشور نصي عادي' }, ann.cookie);
   // A video post needs an outside video host, so the row is written straight into the test database.

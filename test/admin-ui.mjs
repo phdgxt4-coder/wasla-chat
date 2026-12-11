@@ -29,7 +29,7 @@ const server = spawn(process.execPath, [join(ROOT, 'server.js')], { env, stdio: 
 await new Promise((res, rej) => { let o = ''; server.stdout.on('data', d => { o += d; if (o.includes('شغالة')) res(); }); server.stderr.on('data', d => { o += d; }); setTimeout(() => rej(new Error('no start\n' + o)), 20000); });
 
 async function signup(username) {
-  const r = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username, name: username, password: PASS }) });
+  const r = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username, email: String(username) + '@test.local', name: username, password: PASS }) });
   if (r.status === 201) completeTestGreetings(DATA_DIR);
   return ((r.headers.get('set-cookie') || '').match(/wasla_sid=[^;]+/) || [''])[0];
 }

@@ -40,7 +40,7 @@ function connect(url){const ws=new WebSocket(url);let id=0;const pending=new Map
 try{
   await startServer();
   const u='wm'+Math.random().toString(36).slice(2,7);
-  const su=await fetch(BASE+'/api/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,name:u,password:PASS})});
+  const su=await fetch(BASE+'/api/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u, email: String(u) + '@test.local',name:u,password:PASS})});
   const cookie=(su.headers.get('set-cookie')||'').match(/wasla_sid=[^;]+/)[0];
   const wsUrl=await startChrome();
   const ver=await(await fetch(wsUrl.replace('ws://','http://').replace(/\/devtools\/browser\/.*$/,'/json/version'))).json();
