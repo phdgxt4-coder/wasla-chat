@@ -687,7 +687,13 @@
     if (m.type === 'race_room') {
       NET.room = m.code; NET.role = m.role || 'host';
       const note = el && el.querySelector('#rcNetNote');
-      if (note) note.innerHTML = T.waiting + ' — <b style="font-size:20px;letter-spacing:.2em">' + String(m.code) + '</b>';
+      if (note) {
+        note.textContent = T.waiting + ' — ';
+        const cd = document.createElement('b');
+        cd.style.fontSize = '20px'; cd.style.letterSpacing = '.2em';
+        cd.textContent = String(m.code);
+        note.appendChild(cd);
+      }
       return;
     }
     if (m.type === 'race_start') {
@@ -768,7 +774,16 @@
     const title = el.querySelector('#rcOverT');
     const body = el.querySelector('#rcOverS');
     if (title) title.textContent = T.over;
-    if (body) body.innerHTML = (order || []).map((o, i) => (i + 1) + '. ' + o.name + ' — ' + fmt(o.time)).join('<br>');
+    // نتيجة بتتبني بعناصر DOM ونص صريح: اسم اللاعب عمره ما بيتحط جوه HTML
+    // (الاسم بيجي من البروفايل، فكان ممكن يتستغل كـ XSS على الخصم).
+    if (body) {
+      body.textContent = '';
+      (order || []).forEach((o, i) => {
+        const line = document.createElement('div');
+        line.textContent = (i + 1) + '. ' + String((o && o.name) || '') + ' — ' + fmt(o && o.time);
+        body.appendChild(line);
+      });
+    }
     if (card) card.classList.remove('hidden');
   }
 

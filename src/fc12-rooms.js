@@ -42,9 +42,23 @@ function sweep(now) {
   }
 }
 
+// نفس اللاعب ميتحجزش أكتر من مقعد: بيسيب أي غرفة قديمة قبل ما يدخل غيرها،
+// عشان الغرفة القديمة ما تفضلش محجوزة على الفاضي (مقعد يتيم لحد ما تنتهي).
+function vacate(user, now, exceptCode) {
+  const left = [];
+  for (const room of rooms.values()) {
+    if (room.code === exceptCode) continue;
+    let vacated = false;
+    for (let i = 0; i < 2; i++) if (room.sides[i] && room.sides[i].userId === user.userId) { room.sides[i] = null; vacated = true; }
+    if (vacated) { room.updatedAt = now || Date.now(); left.push(room); }
+  }
+  return left;
+}
+
 function create(user, now) {
   if (rooms.size >= MAX_ROOMS) return { error: 'busy' };
   sweep(now || Date.now());
+  const left = vacate(user, now, null);
   const code = newCode();
   if (!code) return { error: 'busy' };
   const room = {
@@ -55,7 +69,7 @@ function create(user, now) {
     lastStep: 0, lastSnap: 0, goalsSeen: [0, 0],
   };
   rooms.set(code, room);
-  return { room };
+  return { room, left };
 }
 
 function join(code, user, now) {
@@ -64,10 +78,11 @@ function join(code, user, now) {
   const side = room.sides.findIndex(s => s && s.userId === user.userId);
   if (side >= 0) return { room, side };                       // نفس اللاعب رجع
   if (room.sides[1]) return { error: 'full' };
+  const left = vacate(user, now, room.code);
   room.sides[1] = { userId: user.userId, username: user.username };
   room.updatedAt = now || Date.now();
   start(room, now || Date.now());
-  return { room, side: 1 };
+  return { room, side: 1, left };
 }
 
 function start(room, now) {
