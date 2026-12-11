@@ -104,9 +104,15 @@ class WaslaMessagingService : FirebaseMessagingService() {
 
     // ---------- message notification ----------
 
+    /**
+     * One notification per chat, updated in place, so a burst from the same person stacks into a
+     * single line with a count instead of a wall of separate alerts. The server sends no text, so
+     * the count is the most the notification can honestly say.
+     */
     private fun show(title: String, body: String, id: Long, chat: String?) {
         val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         channels(mgr)
+        val peer = chat.orEmpty()
         val open = PendingIntent.getActivity(
             this, 0,
             Intent(this, MainActivity::class.java).apply {
@@ -115,18 +121,43 @@ class WaslaMessagingService : FirebaseMessagingService() {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val count = bumpCount(peer)
+        val text = if (count > 1) count.toString() + " رسائل جديدة" else body
+        val notifId = chatNotifId(peer)
+        val markRead = PendingIntent.getBroadcast(
+            this, notifId,
+            Intent(this, ReadReceiver::class.java)
+                .putExtra(ReadReceiver.EXTRA_PEER, peer)
+                .putExtra(ReadReceiver.EXTRA_ID, notifId),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val n = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_wasla)
             .setContentTitle(title)
-            .setContentText(body)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setAutoCancel(true)
             .setContentIntent(open)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setGroup(GROUP_MESSAGES)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setShowWhen(true)
+            .setWhen(System.currentTimeMillis())
+            .addAction(0, getString(R.string.notif_read), markRead)
             .build()
         try {
-            NotificationManagerCompat.from(this).notify((id % Int.MAX_VALUE).toInt(), n)
+            NotificationManagerCompat.from(this).notify(notifId, n)
         } catch (_: SecurityException) {
         }
+    }
+
+    private fun bumpCount(peer: String): Int {
+        val p = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val key = "n:" + peer
+        val n = p.getInt(key, 0) + 1
+        p.edit().putInt(key, n).apply()
+        return n
     }
 
     private fun channels(mgr: NotificationManager) {
@@ -162,5 +193,19 @@ class WaslaMessagingService : FirebaseMessagingService() {
 
         /** Same id the service posts and the activity cancels, so a call never rings twice. */
         fun callNotifId(callId: String): Int = 7000 + (callId.hashCode() and 0x0FFF)
+
+        const val GROUP_MESSAGES = "wasla_messages_group"
+        const val PREFS = "wasla_notif"
+
+        /** One stable id per chat, so the next message from the same person updates the same line. */
+        fun chatNotifId(peer: String): Int = 4000 + (peer.hashCode() and 0x0FFF)
+
+        fun clearCount(ctx: Context, peer: String) {
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("n:" + peer).apply()
+        }
+
+        fun clearAllCounts(ctx: Context) {
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        }
     }
 }

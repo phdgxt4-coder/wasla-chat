@@ -63,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -1106,50 +1107,76 @@ private fun readScaledJpeg(ctx: android.content.Context, uri: Uri): ByteArray? =
 
 @Composable
 private fun CallScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
-    Box(Modifier.fillMaxSize().background(Color(0xFF0B1216))) {
+    Box(
+        Modifier.fillMaxSize()
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF14110D), WaslaBg)))
+    ) {
         Column(
             Modifier.fillMaxSize().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
             Box(
-                Modifier.size(96.dp).clip(CircleShape).background(WaslaBubbleMine),
+                Modifier.size(120.dp).clip(CircleShape)
+                    .background(Color(0x22E3B341))
+                    .padding(6.dp)
+                    .clip(CircleShape)
+                    .background(Color(0x33E3B341)),
                 contentAlignment = Alignment.Center,
-            ) { Text(ui.callPeer.take(1), color = WaslaText, fontSize = 36.sp, fontWeight = FontWeight.Bold) }
-            Spacer(Modifier.height(16.dp))
-            Text(ui.callPeer, color = WaslaText, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            ) { Avatar(ui.callPeer.ifEmpty { "؟" }, ui.callPeer, size = 100.dp) }
+            Spacer(Modifier.height(20.dp))
+            Text(ui.callPeer, color = WaslaText, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
-            Text(ui.callStatus, color = WaslaMuted, fontSize = 14.sp)
-            Spacer(Modifier.height(40.dp))
+            Text(
+                if (ui.callStatus.isBlank()) "مكالمة صوتية" else ui.callStatus,
+                color = WaslaMuted, fontSize = 14.sp,
+            )
+            Spacer(Modifier.height(56.dp))
             when (ui.callPhase) {
-                CallPhase.Incoming -> Row {
-                    Button(
-                        onClick = { vm.declineCall() },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E)),
-                    ) { Text("رفض") }
-                    Spacer(Modifier.width(16.dp))
-                    Button(
-                        onClick = { vm.acceptCall() },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E7D45)),
-                    ) { Text("قبول") }
+                CallPhase.Incoming -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    CallButton("رفض", Color(0xFFB3261E), rotate = true) { vm.declineCall() }
+                    Spacer(Modifier.width(48.dp))
+                    CallButton("قبول", WaslaAccent, tint = WaslaOnAccent) { vm.acceptCall() }
                 }
-                CallPhase.Outgoing -> Button(
-                    onClick = { vm.hangup() },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E)),
-                ) { Text("إلغاء") }
-                CallPhase.Active -> Row {
-                    TextButton(onClick = { vm.toggleMute() }) {
-                        Text(if (ui.callMuted) "شغّل المايك" else "اكتم", color = WaslaText)
-                    }
-                    Spacer(Modifier.width(16.dp))
-                    Button(
-                        onClick = { vm.hangup() },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E)),
-                    ) { Text("اقفل") }
+                CallPhase.Outgoing -> CallButton("إلغاء", Color(0xFFB3261E), rotate = true) { vm.hangup() }
+                CallPhase.Active -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    CallButton(
+                        if (ui.callMuted) "شغّل المايك" else "اكتم",
+                        if (ui.callMuted) WaslaAccent else WaslaBubbleOther,
+                        tint = if (ui.callMuted) WaslaOnAccent else WaslaText,
+                    ) { vm.toggleMute() }
+                    Spacer(Modifier.width(48.dp))
+                    CallButton("اقفل", Color(0xFFB3261E), rotate = true) { vm.hangup() }
                 }
                 CallPhase.None -> {}
             }
         }
+    }
+}
+
+/** One round call button with its label underneath, the way a phone app draws them. */
+@Composable
+private fun CallButton(
+    label: String,
+    color: Color,
+    tint: Color = Color.White,
+    rotate: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(68.dp).clip(CircleShape).background(color).clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.Call,
+                label,
+                tint = tint,
+                modifier = Modifier.size(28.dp).graphicsLayer(rotationZ = if (rotate) 135f else 0f),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(label, color = WaslaMuted, fontSize = 12.sp)
     }
 }
 

@@ -39,6 +39,10 @@
             </intent-filter>
         </service>
 
+        <receiver
+            android:name=".push.ReadReceiver"
+            android:exported="false" />
+
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="wasla_messages" />
