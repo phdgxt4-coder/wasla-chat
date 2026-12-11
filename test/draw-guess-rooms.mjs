@@ -165,8 +165,25 @@ async function main() {
   const append = await guesser.wait(m => m.type === 'dg:stroke' && m.k === 'append', 5000);
   ok(append.pts.length === 2, 'appended points reach the other player');
 
+  // الراسم بيكتب في نفس الشات، وكلامه مايتحسبش تخمين
+  drawer.send({ type: 'dg:say', text: 'شكلها سهلة كده؟' });
+  const drawerChat = await guesser.wait(m => m.type === 'dg:chat' && m.text === 'شكلها سهلة كده؟', 5000).catch(() => null);
+  ok(!!drawerChat, "the drawer's chat reaches the other player");
+  ok(drawerChat && drawerChat.drawer === true, 'the chat line is marked as coming from the drawer');
+  const drawerChatBack = await drawer.wait(m => m.type === 'dg:chat' && m.text === 'شكلها سهلة كده؟', 3000).catch(() => null);
+  ok(!!drawerChatBack, 'the drawer sees its own line in the same chat');
+  const scoredFromChat = await guesser.wait(m => m.type === 'dg:correct', 600).catch(() => null);
+  ok(!scoredFromChat, "the drawer's chat never scores as a guess");
+
+  // الكلمة نفسها ممنوعة على الراسم، ومابتوصلش لحد
+  drawer.send({ type: 'dg:say', text: 'هي ' + secret });
+  const noWord = await drawer.wait(m => m.type === 'dg:err' && m.code === 'no_word', 5000).catch(() => null);
+  ok(!!noWord, 'the drawer cannot type the word itself');
+  const leaked = await guesser.wait(m => m.type === 'dg:chat' && String(m.text || '').indexOf(secret) >= 0, 1200).catch(() => null);
+  ok(!leaked, 'the refused message never reached the guesser');
+
   guesser.send({ type: 'dg:guess', text: 'كلمة غلط خالص' });
-  const chat = await drawer.wait(byType('dg:chat'), 5000);
+  const chat = await drawer.wait(m => m.type === 'dg:chat' && m.text === 'كلمة غلط خالص', 5000);
   ok(chat.text === 'كلمة غلط خالص', 'a wrong guess is relayed as chat');
 
   await sleep(900);

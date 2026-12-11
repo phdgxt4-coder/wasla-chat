@@ -299,6 +299,23 @@ function handle(ws, me, data) {
     return;
   }
 
+  if (t === 'dg:say') {
+    // الراسم بيكتب في نفس الشات، بس كلامه عمره ما بيتحسب تخمين: مفيش نقط ولا نهاية جولة.
+    // والكلمة نفسها ممنوعة عليه، عشان مايسرّبهاش ويخلي اللعبة بلا معنى.
+    if (room.phase !== 'draw') return;
+    const nowSay = Date.now();
+    if (nowSay - (p.lastSayAt || 0) < 500) return;
+    p.lastSayAt = nowSay;
+    const text = String(data.text || '').slice(0, 120).replace(/[\r\n\t]+/g, ' ').trim();
+    if (!text) return;
+    const word = engine.norm(room.word || '');
+    if (word && word.length > 2 && engine.norm(text).indexOf(word) >= 0) {
+      return say(p, { type: 'dg:err', code: 'no_word' });
+    }
+    broadcast(room, { type: 'dg:chat', username: p.username, text, drawer: p.seat === room.drawerSeat });
+    return;
+  }
+
   if (t === 'dg:stroke') {
     if (room.phase !== 'draw' || p.seat !== room.drawerSeat) return;
     const pts = Array.isArray(data.pts) ? data.pts.slice(0, MAX_POINTS_PER_MSG) : null;

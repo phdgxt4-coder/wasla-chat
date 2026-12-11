@@ -22,6 +22,7 @@
       waitingDrawer: 'مستنيين الراسم يختار', timeUp: 'خلص الوقت', allGuessed: 'الكل عرف الكلمة',
       results: 'النتيجة', again: 'لعبة تانية', menu: 'القائمة', won: 'كسبت', lost: 'خسرت', draw: 'تعادل',
       hint: 'تلميح', eraser: 'ممحاة', undo: 'تراجع', clear: 'مسح', color: 'لون', size: 'سُمك',
+      chatPh: 'اتكلم مع اللاعبين — الكلمة ممنوعة عليك', noWord: 'مش هينفع تكتب الكلمة نفسها',
       close: 'قربت!', closeHot: 'قربت خالص!', history: 'الجولات', drewIt: 'رسمها', knewIt: 'عرفها', nobody: 'محدش عرفها', tryAgain: 'جرّب تاني',
       fill: 'دهان', redo: 'إعادة', confirm: 'متأكد؟',
       chooseCat: 'الفئة', youDraw: 'دورك ترسم', guessNow: 'خمّن الرسمة', drawerLeft: 'الراسم خرج',
@@ -44,6 +45,7 @@
       waitingDrawer: 'Waiting for the drawer', timeUp: 'Time is up', allGuessed: 'Everyone guessed it',
       results: 'Results', again: 'Play again', menu: 'Menu', won: 'You win', lost: 'You lost', draw: 'Draw',
       hint: 'Hint', eraser: 'Eraser', undo: 'Undo', clear: 'Clear', color: 'Colour', size: 'Size',
+      chatPh: 'Talk to the players — the word itself is off limits', noWord: 'You cannot type the word itself',
       close: 'Close!', closeHot: 'So close!', history: 'Rounds', drewIt: 'drew', knewIt: 'got it', nobody: 'nobody got it', tryAgain: 'try again',
       fill: 'Fill', redo: 'Redo', confirm: 'Sure?',
       chooseCat: 'Category', youDraw: 'Your turn to draw', guessNow: 'Guess the drawing', drawerLeft: 'The drawer left',
@@ -593,7 +595,9 @@
     S.phase = phase;
     const playing = phase === 'draw';
     if (ui.tools) ui.tools.classList.toggle('hidden', !(playing && S.isDrawer));
-    if (ui.guessForm) ui.guessForm.classList.toggle('hidden', !(playing && !S.isDrawer));
+    // الكومبوزر شغال للاتنين: الراسم بيكتب كلام عادي في نفس الشات
+    if (ui.guessForm) ui.guessForm.classList.toggle('hidden', !playing);
+    if (ui.guess) ui.guess.placeholder = S.isDrawer ? T.chatPh : T.guessPh;
     if (phase === 'menu') showModal('menu');
     else if (phase === 'lobby') showModal('lobby');
     else if (phase === 'choose') showModal(S.isDrawer ? 'choose' : null);
@@ -788,7 +792,10 @@
     if (!text) return;
     ui.guess.value = '';
     if (S.mode === 'solo') { if (window.WaslaDgSolo) window.WaslaDgSolo.guess(text); }
-    else if (window.WaslaDgNet) window.WaslaDgNet.send({ type: 'dg:guess', text });
+    else if (window.WaslaDgNet) {
+      if (S.isDrawer) window.WaslaDgNet.send({ type: 'dg:say', text });
+      else window.WaslaDgNet.send({ type: 'dg:guess', text });
+    }
   }
 
   function bindUi() {

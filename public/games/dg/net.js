@@ -316,6 +316,7 @@
         Snd().end();
         return;
       case 'dg:err': {
+        if (m.code === 'no_word') { C0.chatLine(t.noWord, 'sys'); return; }
         const text = errText(m.code);
         if (ui.netNote && S.phase === 'menu') ui.netNote.textContent = text;
         else C0.chatLine(text, 'sys');

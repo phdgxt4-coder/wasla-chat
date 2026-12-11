@@ -167,7 +167,7 @@ function compareMaps(a, b) {
   return { both, onlyA, onlyB, union, iou: union ? both / union : 1 };
 }
 
-async function drawCurve(c, points, stepMs) {
+async function drawCurve(c, points, stepMs, midHook) {
   const box = await c.evaluate("(() => { const r = document.querySelector('#dgCanvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()");
   const at = (p) => ({ x: box.x + box.w * p[0], y: box.y + box.h * p[1] });
   const first = at(points[0]);
@@ -175,6 +175,7 @@ async function drawCurve(c, points, stepMs) {
   for (let i = 1; i < points.length; i++) {
     const p = at(points[i]);
     await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y, button: 'left', buttons: 1 });
+    if (midHook && i === Math.floor(points.length / 2)) await midHook();
     await sleep(stepMs);
   }
   const last = at(points[points.length - 1]);
@@ -231,8 +232,13 @@ async function drawCurve(c, points, stepMs) {
       const t = i / 24;
       curve.push([0.2 + 0.6 * t, 0.5 + 0.28 * Math.sin(t * Math.PI * 1.4)]);
     }
+    // الراسم عنده كومبوزر شات، والكتابة وسط الخط مابتكسرش الخط
+    const composerForDrawer = await drawer.evaluate("(() => { const f = document.querySelector('#dgGuessForm'); const i = document.querySelector('#dgGuess'); return { shown: f && !f.classList.contains('hidden'), ph: i ? i.placeholder : '' }; })()");
+    ok(composerForDrawer.shown, "the drawer has the chat composer: " + composerForDrawer.ph);
     const growth = [], hand = [];
-    const drawPromise = drawCurve(drawer, curve, 70);
+    const drawPromise = drawCurve(drawer, curve, 70, async () => {
+      await drawer.evaluate("(() => { const i = document.querySelector('#dgGuess'); i.value = 'ثانية واخلص'; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#dgGuessForm').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); })()").catch(() => {});
+    });
     for (let i = 0; i < 12; i++) {
       await sleep(150);
       // بنقيس النقط على الشاشتين في نفس اللحظة: المشاهد لازم يمشي مع إيد الراسم مش يتأخر عنها
@@ -260,6 +266,14 @@ async function drawCurve(c, points, stepMs) {
     // فالتوقيت نفسه مش قابل للقياس هنا. اللي بيتقاس بدقة: الشاشتين متطابقتين، والمشاهد بيرسم
     // زيادات (٢٦ زيادة) من غير أي إعادة رسم كاملة. الإيقاع الحقيقي بيتقاس على الموقع بعد النشر.
     ok(growth[growth.length - 1] >= 0, 'note: headless Chrome delivers the mouse moves in one burst, so pacing is verified on the live site, not here');
+    const sawDrawerChat = await watcher.evaluate("Array.from(document.querySelectorAll('#dgChat .dg-line')).some(n => (n.textContent || '').indexOf('ثانية واخلص') >= 0)").catch(() => false);
+    ok(sawDrawerChat, "the drawer's message reached the watcher's chat");
+    if (!sawDrawerChat) {
+      const dw = await drawer.evaluate("Array.from(document.querySelectorAll('#dgChat .dg-line')).map(n => n.textContent).slice(-6)").catch(() => []);
+      const wt = await watcher.evaluate("Array.from(document.querySelectorAll('#dgChat .dg-line')).map(n => n.textContent).slice(-6)").catch(() => []);
+      console.log('DIAG drawer chat: ' + JSON.stringify(dw));
+      console.log('DIAG watcher chat: ' + JSON.stringify(wt));
+    }
 
     const beforeFast = await watcher.evaluate('window.WaslaDrawCore.stats()');
     const fast = [];
