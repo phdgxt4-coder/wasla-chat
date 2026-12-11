@@ -915,11 +915,16 @@ async function resetStart() {
   const username = $('#rUser').value.trim().toLowerCase();
   if (!checkUser(username)) return authErr(ERR.bad_username);
   try {
-    await api('POST', '/api/password/reset/start', { username });
+    const r = await api('POST', '/api/password/reset/start', { username });
+    // حسابك إنت ومفيش إيميل عليه: بنقول الحقيقة بدل ما نسيبه يستنى رسالة مش جاية.
+    if (r && r.sent === false && r.error === 'no_email') {
+      authErr('حسابك مش مربوط بإيميل، فمفيش رسالة هتوصل. سجّل دخولك من جهازك وضيف إيميلك من صفحة الحساب، وبعدها الكود هيوصلك. أو استرجع دلوقتي بمفتاح الاسترجاع.');
+      return;
+    }
     S.resetUser = username;
     $('#rStep1').classList.add('hidden');
     $('#rStep2').classList.remove('hidden');
-    toast('لو الحساب متربط بإيميل، الكود هيوصل عليه');
+    toast('لو الحساب متربط بإيميل، الكود هيوصل عليه. لو مفيش رسالة وصلت خلال دقيقة، يبقى حسابك مش مربوط بإيميل: سجّل دخولك من جهازك وضيفه، أو استرجع بمفتاح الاسترجاع.');
   } catch (e) { authErr(errText(e)); }
 }
 function resetByKeyStart() {

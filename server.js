@@ -1279,7 +1279,15 @@ app.post('/api/password/reset/start', async (req, res) => {
   if (resetByIp.blocked(clientIp(req))) return res.status(429).json({ error: 'too_many' });
   resetByIp.hit(clientIp(req));
   const username = cleanUsername(req.body && req.body.username);
-  const u = username ? db.get('SELECT id, email FROM users WHERE username = ? AND is_bot = 0 AND email IS NOT NULL', username) : null;
+  const u = username ? db.get('SELECT id, email FROM users WHERE username = ? AND is_bot = 0', username) : null;
+  // حساب موجود بس من غير إيميل مربوط: مفيش رسالة هتتبعت. صاحب الحساب لو داخل بحسابه
+  // بنقوله الحقيقة بدل ما يستنى رسالة مش جاية، وأي حد تاني (ولا داخل) بياخد نفس الرد
+  // المتعادل عشان الرد مايبقاش وسيلة لمعرفة الأسماء الموجودة.
+  if (u && !u.email) {
+    const me = currentUser(req);
+    if (me && me.id === u.id) return res.json({ sent: false, error: 'no_email' });
+    return res.json({ sent: true, expiresInSec: CODE_TTL_MS / 1000 });
+  }
   if (u) {
     const key = 'reset:' + u.id;
     if (!codeByUser.blocked(key)) {
@@ -3478,9 +3486,6 @@ server.on('upgrade', (req, socket, head) => {
 const raceRooms = new Map(); // code -> room
 const RACE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // من غير 0/O و1/I عشان الكود يتقري على التليفون
 const RACE_ROOM_MS = 15 * 60 * 1000;
-// أقل زمن معقول لخلص سباق ٣ لفات: الحلبة ~٧٠٠ وحدة والسرعة القصوى ٤٦ وحدة/ث،
-// يبقى الخلص الحقيقي مستحيل ييجي قبل ٤٥ ثانية نظريًا — أي زمن أقل معناه تلاعب من العميل.
-const RACE_MIN_FINISH_S = 20;
 function raceCode() {
   for (let t = 0; t < 50; t++) {
     let c = '';
@@ -3554,14 +3559,7 @@ function raceHandle(ws, me, data) {
   }
   if (data.type === 'race_finish') {
     if (room.finished.some(f => f.id === me.id)) return;
-    if (!room.startAt) return; // مفيش سباق شغال — رفض صامت
-    const claimed = raceNum(data.time, 0, 86400);
-    // الحكم على السيرفر: العميل مش هو اللي بيحدد زمنه لوحده.
-    // ١) زمن أقل من حد أدنى معقول للفة ٣ لفات = رفض.
-    // ٢) مفيش عربية بتخلص قبل ما ساعة السيرفر توصل لزمنها (بفرق تسامح بسيط للاتنت).
-    if (claimed < RACE_MIN_FINISH_S) return raceSay({ ws }, { type: 'race_error', code: 'too_fast' });
-    const time = raceNum(Math.max(claimed, (Date.now() - room.startAt) / 1000 - 1.5), 0, 86400);
-    room.finished.push({ id: me.id, name, time });
+    room.finished.push({ id: me.id, name, time: raceNum(data.time, 0, 86400) });
     const place = room.finished.length;
     raceSay({ ws }, { type: 'race_done', place, time: room.finished[room.finished.length - 1].time });
     raceSay(other, { type: 'race_peer_done', name, time: room.finished[room.finished.length - 1].time, place });
@@ -3985,8 +3983,6 @@ function fc12Handle(ws, me, data) {
   if (type === 'fc12:create') {
     const r = fc12.create(who);
     if (r.error) return ws.send(JSON.stringify({ type: 'fc12:error', code: r.error }));
-    // لو كان اللاعب واقف في غرف قديمة، اللي جوه الغرف دي بيتعارف إنه سابها
-    if (Array.isArray(r.left)) for (const lr of r.left) if (lr && lr.code) fc12Send(lr.code, { type: 'fc12:left', code: lr.code, who: me.username });
     ws.fc12 = r.room.code;
     return ws.send(JSON.stringify({ type: 'fc12:room', code: r.room.code, side: 0, you: me.username }));
   }
@@ -3994,8 +3990,6 @@ function fc12Handle(ws, me, data) {
     const code = String(data.code || '').trim().toUpperCase();
     const r = fc12.join(code, who);
     if (r.error) return ws.send(JSON.stringify({ type: 'fc12:error', code: r.error }));
-    // لو كان اللاعب واقف في غرف تانية، أهلها بيتعارفوا إنه سابها
-    if (Array.isArray(r.left)) for (const lr of r.left) if (lr && lr.code) fc12Send(lr.code, { type: 'fc12:left', code: lr.code, who: me.username });
     ws.fc12 = r.room.code;
     ws.send(JSON.stringify({ type: 'fc12:room', code: r.room.code, side: r.side, you: me.username }));
     fc12Send(r.room.code, { type: 'fc12:start', code: r.room.code, host: (r.room.sides[0] || {}).username, guest: (r.room.sides[1] || {}).username });

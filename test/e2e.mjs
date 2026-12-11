@@ -331,6 +331,17 @@ async function main() {
   ok(!!resetCode, 'the reset code is printed in the server log');
   const rsNo = await call('POST', '/api/password/reset/start', { username: 'nobody_xyz_e2e' });
   ok(rsNo.status === 200 && rsNo.data.sent === true, 'reset start gives the same answer for unknown names');
+
+  // حساب من غير إيميل: الغريب وناس تانية بياخدوا نفس الرد المتعادل، وصاحب الحساب بس بيعرف الحقيقة.
+  const nmSignup = await call('POST', '/api/signup', { username: 'nomail_e2e', name: 'من غير إيميل', password: PASS });
+  const NC = nmSignup.cookie;
+  ok(nmSignup.status === 201 && !!NC, 'an account with no email is created for the reset check');
+  const nmOut = await call('POST', '/api/password/reset/start', { username: 'nomail_e2e' });
+  ok(nmOut.status === 200 && nmOut.data.sent === true, 'a signed-out request for a no-email account keeps the neutral answer');
+  const nmOther = await call('POST', '/api/password/reset/start', { username: 'nomail_e2e' }, AC);
+  ok(nmOther.status === 200 && nmOther.data.sent === true, 'another signed-in member gets the neutral answer too');
+  const nmIn = await call('POST', '/api/password/reset/start', { username: 'nomail_e2e' }, NC);
+  ok(nmIn.status === 200 && nmIn.data.sent === false && nmIn.data.error === 'no_email', 'the member with no email is told the truth instead of waiting for mail');
   const newPass = 'newpass5678';
   const rc = await call('POST', '/api/password/reset/confirm', { username: 'layla_e2e', code: resetCode, password: newPass });
   ok(rc.status === 200 && rc.data.ok === true, 'reset works with the emailed code and a new password');
