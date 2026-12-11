@@ -28,8 +28,8 @@ android {
         applicationId = "com.mora.wasla"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.1"   // stays 0.x until it replaces the WebView shell
+        versionCode = 10
+        versionName = "1.8"
         resourceConfigurations += listOf("ar", "en")
         // WebRTC ships big native libraries; keep the two phone ABIs that matter (no x86 emulator builds).
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }

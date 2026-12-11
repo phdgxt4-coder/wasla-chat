@@ -14,6 +14,8 @@ import com.mora.wasla.net.ApiException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -65,6 +67,12 @@ data class Ui(
     val adminStories: List<com.mora.wasla.data.AdminStory> = emptyList(),
     val adminReels: List<com.mora.wasla.data.AdminReelSource> = emptyList(),
     val adminReports: List<com.mora.wasla.data.AdminReport> = emptyList(),
+    // Self-update: the app reads the published build and offers the newer APK.
+    val updateReady: Boolean = false,
+    val updateBusy: Boolean = false,
+    val updateName: String = "",
+    val updateNotes: String = "",
+    val updateFile: String? = null,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -99,7 +107,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             repo.socket.events.collect { onEvent(it) }
         }
         viewModelScope.launch {
-            repo.socket.connected.collect { c -> _ui.update { it.copy(connected = c) } }
+            repo.socket.connected.collect { c ->
+                _ui.update { it.copy(connected = c) }
+                if (c) applyPendingCall()
+            }
         }
     }
 
@@ -144,6 +155,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         loadContacts()
         loadGroupsNow()
         _ui.update { it.copy(screen = Screen.List, busy = false, error = null, me = repo.displayName) }
+        applyPendingCall()
     }
 
     private suspend fun showGate() {
@@ -484,6 +496,105 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         call.stop()
         _ui.update { it.copy(callPhase = CallPhase.None, callId = "", callStatus = "", callMuted = false, error = reason) }
     }
+
+    // ---------- a call that arrived by push ----------
+
+    private data class PushCall(val id: String, val peer: String, val kind: String, val action: String)
+
+    /** Set when a call notification opened the app; applied as soon as the session is ready. */
+    private var pendingCall: PushCall? = null
+
+    /**
+     * The app was opened from a call notification: show the ringing screen, or answer or decline it
+     * when that is the button he pressed. The server accepts an answer by callId, so this works even
+     * though the call invite itself was never seen by a socket.
+     */
+    fun callFromPush(callId: String, peer: String, kind: String, action: String) {
+        if (callId.isBlank()) return
+        pendingCall = PushCall(callId, peer, if (kind == "video") "video" else "audio", action)
+        applyPendingCall()
+    }
+
+    private fun applyPendingCall() {
+        val pc = pendingCall ?: return
+        val s = _ui.value
+        if (s.screen == Screen.Boot || s.screen == Screen.Login || s.screen == Screen.Gate) return
+        when (pc.action) {
+            "decline" -> {
+                pendingCall = null
+                repo.socket.send(com.mora.wasla.data.Wire.callDecline(pc.id))
+                _ui.update { it.copy(callPhase = CallPhase.None, callId = "", callStatus = "") }
+            }
+            "accept" -> {
+                _ui.update {
+                    it.copy(
+                        callPhase = CallPhase.Incoming, callId = pc.id, callPeer = pc.peer,
+                        callKind = pc.kind, callStatus = "بندخل المكالمة...",
+                    )
+                }
+                if (repo.socket.connected.value) {
+                    pendingCall = null
+                    acceptCall()
+                }
+            }
+            else -> {
+                pendingCall = null
+                _ui.update {
+                    it.copy(
+                        callPhase = CallPhase.Incoming, callId = pc.id, callPeer = pc.peer,
+                        callKind = pc.kind, callStatus = "مكالمة واردة",
+                    )
+                }
+            }
+        }
+    }
+
+    // ---------- self-update ----------
+
+    private var updateInfo: com.mora.wasla.net.Updates.Info? = null
+
+    /** Reads the published manifest; offers the new build only when it is actually newer. */
+    fun checkUpdate() {
+        if (_ui.value.updateReady || _ui.value.updateBusy || _ui.value.updateFile != null) return
+        viewModelScope.launch {
+            val info = withContext(Dispatchers.IO) {
+                com.mora.wasla.net.Updates.fetch(com.mora.wasla.net.Updates.MANIFEST_URL)
+            } ?: return@launch
+            val mine = com.mora.wasla.net.Updates.installedVersionCode(getApplication())
+            if (info.versionCode > mine) {
+                updateInfo = info
+                _ui.update { it.copy(updateReady = true, updateName = info.versionName, updateNotes = info.changelog) }
+            }
+        }
+    }
+
+    /** Downloads the published APK and checks its checksum. A failure never blocks the app. */
+    fun startUpdate() {
+        val info = updateInfo ?: return
+        if (_ui.value.updateBusy) return
+        _ui.update { it.copy(updateBusy = true) }
+        viewModelScope.launch {
+            val f = withContext(Dispatchers.IO) {
+                com.mora.wasla.net.Updates.download(getApplication(), info)
+            }
+            if (f == null) {
+                _ui.update {
+                    it.copy(
+                        updateBusy = false, updateReady = false,
+                        error = "التحديث مشي، كمّل عادي وجرب تاني بعدين",
+                    )
+                }
+            } else {
+                _ui.update { it.copy(updateBusy = false, updateFile = f.absolutePath) }
+            }
+        }
+    }
+
+    fun dismissUpdate() = _ui.update { it.copy(updateReady = false) }
+
+    fun updateLaunched() = _ui.update { it.copy(updateReady = false, updateFile = null) }
+
+    fun updateNote(msg: String) = _ui.update { it.copy(updateReady = false, updateFile = null, error = msg) }
 
     // ---------- groups ----------
 
@@ -1012,7 +1123,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun onEvent(d: JSONObject) {
         when (d.optString("type")) {
-            "hello" -> loadContacts()
+            "hello" -> {
+                loadContacts()
+                applyPendingCall()
+            }
             "message" -> {
                 val m = d.optJSONObject("msg") ?: return
                 val from = m.optString("from")

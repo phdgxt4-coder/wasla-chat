@@ -109,6 +109,7 @@ fun AppRoot(vm: AppViewModel) {
                 Screen.Admin -> AdminScreen(vm, ui)
             }
             if (ui.callPhase != CallPhase.None) CallScreen(vm, ui)
+            UpdateGate(vm)
         }
     }
 }
