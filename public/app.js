@@ -4360,14 +4360,17 @@ const GAMES = [
     name: 'ارسم وخمّن',
     desc: 'ارسم كلمة وخلي أصحابك يخمنوها — لوحدك أو أونلاين مع أصحابك',
     icon: '<svg viewBox="0 0 24 24"><path d="M4 20l1-4.4 9.6-9.6 3.4 3.4L8.4 19 4 20z"/><path d="M13.6 7.1l3.4 3.4"/><path d="M15.9 4.8a1.9 1.9 0 0 1 2.7 0l.6.6a1.9 1.9 0 0 1 0 2.7l-1.1 1.1-3.4-3.4z"/></svg>',
-    open: () => loadGameScript('/games/dg/sound.js').then(() => loadGameScript('/games/dg/draw.js')).then(() => { if (window.WaslaDraw) window.WaslaDraw.open(); }).catch(() => {}),
+    open: () => loadGameScript('/games/dg/sound.js').then(() => loadGameScript('/games/dg/draw.js')).then(() => { if (!window.WaslaDraw) throw new Error('draw missing'); window.WaslaDraw.open(); }),
   },
   {
     id: 'rlg',
     name: 'الضوء الأحمر',
     desc: 'اجري والنور أخضر، واقف أول ما يبقى أحمر — لوحدك أو مع صحابك',
     icon: '<svg viewBox="0 0 24 24"><rect x="9" y="2.6" width="6" height="18.8" rx="3"/><circle cx="12" cy="7" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="17" r="1.7"/></svg>',
-    open: () => loadGameScript('/games/rlg12/game.js').then(() => { if (window.WaslaRlg) window.WaslaRlg.open(); }).catch(() => {}),
+    // الملفات اللي اللعبة محتاجاها بتتحمّل قبل ما القائمة تظهر، عشان الضغط على «العب لوحدك» ما يبقاش في الفراغ
+    open: () => Promise.all(['/games/rlg12/rules.js', '/games/rlg12/view.js', '/games/rlg12/net.js'].map(loadGameScript))
+      .then(() => loadGameScript('/games/rlg12/game.js'))
+      .then(() => { if (!window.WaslaRlg) throw new Error('rlg missing'); window.WaslaRlg.open(); }),
   },
   {
     id: 'football',
@@ -4375,14 +4378,14 @@ const GAMES = [
     desc: 'ماتش كورة ١١ ضد ١١ — ٢٢ لاعب على الملعب',
     icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4"/><path d="M12 7.6l3.5 2.6-1.3 4.1h-4.4L8.5 10.2z"/><path d="M12 3.6v4M4.1 10.6l4.4-.4M19.9 10.6l-4.4-.4M7 19.1l3.2-4.8M17 19.1l-3.2-4.8"/></svg>',
     // محرّك الماتش الأول (نفس الملف اللي السيرفر بيشغّله) وبعدها ملف اللعبة
-    open: () => loadGameScript('/games/fc12/sim.js').then(() => loadGameScript('/games/fc12/football.js')).then(() => { if (window.WaslaFootball) window.WaslaFootball.open(); }).catch(() => {}),
+    open: () => loadGameScript('/games/fc12/sim.js').then(() => loadGameScript('/games/fc12/football.js')).then(() => { if (!window.WaslaFootball) throw new Error('football missing'); window.WaslaFootball.open(); }),
   },
   {
     id: 'racing',
     name: 'RC 1/2',
     desc: 'سباق عربيات بالعرض',
     icon: '<svg viewBox="0 0 24 24"><path d="M3.6 15.4h16.8M5.2 15.4l1.6-4.2c.3-.8 1-1.3 1.9-1.3h6.6c.9 0 1.6.5 1.9 1.3l1.6 4.2"/><circle cx="7.6" cy="16.6" r="1.9"/><circle cx="16.4" cy="16.6" r="1.9"/><path d="M9.6 9.9V7.4h4.8v2.5"/></svg>',
-    open: () => loadGameScript('/games/rc12/race.js').then(() => { if (window.WaslaRace) window.WaslaRace.open(); }).catch(() => {}),
+    open: () => loadGameScript('/games/rc12/race.js').then(() => { if (!window.WaslaRace) throw new Error('race missing'); window.WaslaRace.open(); }),
   },
   {
     id: 'omtv',
@@ -4403,7 +4406,28 @@ function renderGames() {
     if (g.desc) kids.push(el('span', { class: 'game-desc', text: g.desc }));
     kids.push(el('span', { class: 'game-play', 'aria-hidden': 'true', text: window.WaslaLang ? window.WaslaLang.t('games.play') : 'العب' }));
     if (g.href) return el('a', { class: 'game-card', href: g.href, target: '_blank', rel: 'noopener noreferrer', 'aria-label': g.name }, kids);
-    return el('button', { class: 'game-card', type: 'button', 'data-game': g.id, 'aria-label': g.name, onclick: () => { if (typeof g.open === 'function') g.open(); } }, kids);
+    // الكارت بيتقفل وهو بيحمّل، ولو التحميل فشل بيقول، مش بيسيب الدوسة في الفراغ.
+    const card = el('button', { class: 'game-card', type: 'button', 'data-game': g.id, 'aria-label': g.name }, kids);
+    const tag = kids[kids.length - 1];
+    card.addEventListener('click', async () => {
+      if (typeof g.open !== 'function' || card.dataset.busy === '1') return;
+      card.dataset.busy = '1';
+      card.disabled = true;
+      card.setAttribute('aria-busy', 'true');
+      const was = tag ? tag.textContent : '';
+      if (tag) tag.textContent = 'بتحمّل…';
+      try {
+        await g.open();
+      } catch (e) {
+        toast('اللعبة مش راضية تفتح، جرّب تاني');
+      } finally {
+        delete card.dataset.busy;
+        card.disabled = false;
+        card.removeAttribute('aria-busy');
+        if (tag) tag.textContent = was;
+      }
+    });
+    return card;
   });
   grid.replaceChildren(...cards);
   if (empty) empty.classList.toggle('hidden', cards.length > 0);
