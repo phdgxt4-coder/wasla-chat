@@ -1222,7 +1222,22 @@ const storyBody = (req, res, next) => (/^application\/json\b/i.test(String(req.h
   : rawImage(req, res, next));
 const UPLOAD_ABS = path.resolve(UPLOAD_DIR);
 const photoUrl = f => (f ? '/uploads/' + f : null);
-const maskEmail = e => e.split('@')[0].slice(0, 2) + '***@' + e.split('@')[1];
+// الإيميل المقنّع: أول ٣ حروف وآخر حرفين، والدومين مقنّع برضه، واللاحقة (.com) بتفضل عشان الشكل يبان مألوف.
+// كفاية إن صاحبه يعرف إيميله، ومش كفاية لحد تاني.
+const maskEmail = (e) => {
+  const s = String(e || '');
+  const at = s.lastIndexOf('@');
+  if (at < 1) return '';
+  const local = s.slice(0, at), domain = s.slice(at + 1);
+  const dot = domain.lastIndexOf('.');
+  const host = dot > 0 ? domain.slice(0, dot) : domain;
+  const tld = dot > 0 ? domain.slice(dot) : '';
+  const maskLocal = local.length >= 8 ? local.slice(0, 3) + '•••' + local.slice(-2)
+    : local.length >= 4 ? local.slice(0, 3) + '•••'
+      : local.slice(0, 1) + '•••';
+  const maskHost = host.length >= 4 ? host.slice(0, 3) + '•••' : host.slice(0, 1) + '•••';
+  return maskLocal + '@' + maskHost + tld;
+};
 const newCode = () => String(crypto.randomInt(0, 1000000)).padStart(6, '0');
 const hashCode = (userId, purpose, code) => tokenHash(`${userId}|${purpose}|${code}`);
 const validId = v => { const n = Number(v); return Number.isSafeInteger(n) && n > 0 ? n : 0; };
