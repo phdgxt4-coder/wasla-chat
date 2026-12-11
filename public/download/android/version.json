@@ -1,0 +1,9 @@
+{
+  "versionCode": 10,
+  "versionName": "1.8",
+  "publishedAt": "2026-12-11",
+  "size": 25403559,
+  "sha256": "5f237935a1820c188155c741886eb4b5486d389f600a168bd72c8b96b84be90c",
+  "apkUrl": "https://wasla-chat-production.up.railway.app/download/android/wasla-native.apk",
+  "changelog": "أول نسخة من تطبيق وصلة الجديد: شاشة مكالمة كاملة مع رنة لما حد يتصل بيك حتى لو التطبيق مقفول، والتطبيق بيحدّث نفسه من الموقع."
+}
