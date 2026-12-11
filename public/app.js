@@ -1313,9 +1313,11 @@ function emailLeftText(ms) {
   if (s <= 0) return '';
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
   const parts = [];
+  // الوحدات اللي قيمتها صفر مبتظهرش (عشان مايبقاش "و٠ دقيقة")، والثواني دايمًا موجودة.
   if (d > 0) parts.push(arUnit(d, EMAIL_UNITS.day));
-  if (d > 0 || h > 0) parts.push(arUnit(h, EMAIL_UNITS.hour));
-  parts.push(arUnit(m, EMAIL_UNITS.minute), arUnit(sec, EMAIL_UNITS.second));
+  if (h > 0) parts.push(arUnit(h, EMAIL_UNITS.hour));
+  if (m > 0) parts.push(arUnit(m, EMAIL_UNITS.minute));
+  parts.push(arUnit(sec, EMAIL_UNITS.second));
   return parts.join(' و');
 }
 let emailBarTimer = 0;
