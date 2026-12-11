@@ -88,7 +88,7 @@ function startMatch(room) {
   room.rounds = Math.max(ROUNDS_MIN, Math.min(ROUNDS_MAX, room.players.length));
   room.drawerSeat = Math.floor(Math.random() * room.players.length);
   room.word = null; room.revealed = []; room.category = '';
-  room.strokes = []; room.strokeSeq = 0;
+  room.strokes = []; room.strokeSeq = 0; room.redo = [];
   room.roundCorrect = []; room.lastWord = null; room.gains = [];
   for (const p of room.players) { p.score = 0; p.ready = false; p.lastGuessAt = 0; }
 }
@@ -96,7 +96,7 @@ function startMatch(room) {
 function beginChoose(room) {
   room.phase = 'choose';
   room.round += 1;
-  room.strokes = []; room.strokeSeq = 0;
+  room.strokes = []; room.strokeSeq = 0; room.redo = [];
   room.revealed = []; room.roundCorrect = []; room.gains = []; room.category = '';
   room.choices = engine.wordChoices(3, { last: room.lastWord });
   room.deadline = Date.now() + CHOOSE_MS;
@@ -115,14 +115,14 @@ function beginDraw(room, word) {
   room.revealed = [];
   room.roundCorrect = [];
   room.gains = [];
-  room.strokes = []; room.strokeSeq = 0;
+  room.strokes = []; room.strokeSeq = 0; room.redo = [];
   room.deadline = Date.now() + DRAW_MS;
   room.phaseStart = Date.now();
   room.hintAt = [0.55, 0.76, 0.9];
   room.hintsUsed = 0;
   const drawer = room.players[room.drawerSeat];
   broadcast(room, turnView(room));
-  broadcast(room, { type: 'dg:board', strokes: [] });
+  broadcast(room, { type: 'dg:board', ops: [] });
   // الراسم بس هو اللي بيشوف الكلمة
   if (drawer) say(drawer, { type: 'dg:word', word, category: room.category, left: DRAW_MS });
   sendRoom(room);
@@ -201,7 +201,7 @@ function handle(ws, me, data) {
     if (room.phase === 'draw' || room.phase === 'choose' || room.phase === 'reveal') {
       say(p, turnView(room));
       if (room.phase === 'draw') {
-        say(p, { type: 'dg:board', strokes: room.strokes });
+        say(p, { type: 'dg:board', ops: room.strokes });
         if (p.seat === room.drawerSeat && room.word) say(p, { type: 'dg:word', word: room.word, category: room.category, left: Math.max(0, room.deadline - Date.now()) });
         else say(p, { type: 'dg:hint', mask: engine.maskWord(room.word, room.revealed) });
       }
@@ -296,20 +296,36 @@ function handle(ws, me, data) {
       clean.push([Math.round(Math.max(0, Math.min(1, x)) * 1000) / 1000, Math.round(Math.max(0, Math.min(1, y)) * 1000) / 1000]);
     }
     if (!clean.length) return;
-    const width = Math.max(1, Math.min(40, Number(data.w) || 4));
+    const width = Math.max(1, Math.min(90, Number(data.w) || 6));
     const color = /^#[0-9a-fA-F]{6}$/.test(String(data.c || '')) ? String(data.c) : '#111111';
+    const eraser = data.e === 1 || data.e === true ? 1 : 0;
     const fresh = data.k !== 'append';
     if (fresh && room.strokes.length >= MAX_STROKES) return;
     const id = fresh ? ++room.strokeSeq : (Number(data.id) || room.strokeSeq);
-    if (fresh) room.strokes.push({ id, w: width, c: color, pts: clean });
-    else {
+    if (fresh) {
+      room.strokes.push({ id, t: 's', w: width, c: color, e: eraser, pts: clean });
+      room.redo = [];
+    } else {
       const last = room.strokes.find(s => s.id === id);
-      if (!last) return;
+      if (!last || last.t === 'f') return;
       for (const pt of clean) last.pts.push(pt);
       if (last.pts.length > 4000) last.pts.splice(0, last.pts.length - 4000);
     }
     room.updatedAt = now_();
-    broadcast(room, { type: 'dg:stroke', id, w: width, c: color, pts: clean, k: fresh ? 'new' : 'append' }, me.id);
+    broadcast(room, { type: 'dg:stroke', id, w: width, c: color, e: eraser, pts: clean, k: fresh ? 'new' : 'append' }, me.id);
+    return;
+  }
+
+  if (t === 'dg:fill') {
+    if (room.phase !== 'draw' || p.seat !== room.drawerSeat) return;
+    const x = Number(data.x), y = Number(data.y);
+    if (!isFinite(x) || !isFinite(y)) return;
+    const color = /^#[0-9a-fA-F]{6}$/.test(String(data.c || '')) ? String(data.c) : '#111111';
+    if (room.strokes.length >= MAX_STROKES) return;
+    const id = ++room.strokeSeq;
+    room.strokes.push({ id, t: 'f', x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)), c: color });
+    room.redo = [];
+    broadcast(room, { type: 'dg:fill', id, x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)), c: color }, me.id);
     return;
   }
 
@@ -317,14 +333,26 @@ function handle(ws, me, data) {
     if (room.phase !== 'draw' || p.seat !== room.drawerSeat) return;
     const last = room.strokes.pop();
     if (!last) return;
-    broadcast(room, { type: 'dg:undo', id: last.id });
+    room.redo.push(last);
+    if (room.redo.length > 80) room.redo.shift();
+    broadcast(room, { type: 'dg:undo', id: last.id }, me.id);
+    return;
+  }
+
+  if (t === 'dg:redo') {
+    if (room.phase !== 'draw' || p.seat !== room.drawerSeat) return;
+    const op = room.redo.pop();
+    if (!op) return;
+    room.strokes.push(op);
+    broadcast(room, { type: 'dg:redo', op }, me.id);
     return;
   }
 
   if (t === 'dg:clear') {
     if (room.phase !== 'draw' || p.seat !== room.drawerSeat) return;
     room.strokes = [];
-    broadcast(room, { type: 'dg:clear' });
+    room.redo = [];
+    broadcast(room, { type: 'dg:clear' }, me.id);
     return;
   }
 }

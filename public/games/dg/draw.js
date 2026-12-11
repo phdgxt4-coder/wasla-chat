@@ -22,6 +22,7 @@
       waitingDrawer: 'مستنيين الراسم يختار', timeUp: 'خلص الوقت', allGuessed: 'الكل عرف الكلمة',
       results: 'النتيجة', again: 'لعبة تانية', menu: 'القائمة', won: 'كسبت', lost: 'خسرت', draw: 'تعادل',
       hint: 'تلميح', eraser: 'ممحاة', undo: 'تراجع', clear: 'مسح', color: 'لون', size: 'سُمك',
+      fill: 'دهان', redo: 'إعادة', confirm: 'متأكد؟',
       chooseCat: 'الفئة', youDraw: 'دورك ترسم', guessNow: 'خمّن الرسمة', drawerLeft: 'الراسم خرج',
       scores: 'النقط', waitingStart: 'مستنيين صاحب الغرفة يبدأ', copied: 'الكود اتنسخ',
       offlineSolo: 'الخصم بيرسم وبيخمّن لوحده، ومش بيشوف الكلمة',
@@ -42,6 +43,7 @@
       waitingDrawer: 'Waiting for the drawer', timeUp: 'Time is up', allGuessed: 'Everyone guessed it',
       results: 'Results', again: 'Play again', menu: 'Menu', won: 'You win', lost: 'You lost', draw: 'Draw',
       hint: 'Hint', eraser: 'Eraser', undo: 'Undo', clear: 'Clear', color: 'Colour', size: 'Size',
+      fill: 'Fill', redo: 'Redo', confirm: 'Sure?',
       chooseCat: 'Category', youDraw: 'Your turn to draw', guessNow: 'Guess the drawing', drawerLeft: 'The drawer left',
       scores: 'Scores', waitingStart: 'Waiting for the host to start', copied: 'Code copied',
       offlineSolo: 'The opponent draws and guesses on its own, and never sees the word',
@@ -53,8 +55,10 @@
     T = TXT[code] || TXT.ar;
   }
 
-  const COLORS = ['#1b1b1f', '#e0483c', '#f2a20c', '#2f9e44', '#1c7ed6', '#7048e8', '#d6336c', '#8a5a2b'];
-  const SIZES = [4, 9, 18];
+  // لوحة ألوان حقيقية (١٤ لون + أي لون من اختياره) وأربع سُمكات، بمقاس البافر (٧٢٠).
+  const COLORS = ['#1b1b1f', '#5c5f66', '#a6a9ad', '#ffffff', '#e03131', '#f76707', '#f2c20c', '#2f9e44',
+    '#0ca678', '#1c7ed6', '#4dabf7', '#7048e8', '#d6336c', '#8a5a2b'];
+  const SIZES = [4, 10, 22, 40];
 
   const CSS = ''
     + '#dgOverlay{position:fixed;inset:0;z-index:120;display:flex;flex-direction:column;direction:rtl;'
@@ -151,10 +155,40 @@
     + '.dg-chat{max-height:120px;padding-inline:max(14px,calc((100% - 760px)/2))}'
     + '.dg-guess{padding-inline:max(12px,calc((100% - 760px)/2))}.dg-tools{padding-inline:max(12px,calc((100% - 760px)/2))}}';
 
+  // شريط الأدوات: صف ألوان وصف أدوات، الاتنين بيتحركوا بالعرض، ومش بيغطّوا الكانفس
+  const CSS2 = ''
+    + '.dg-tools{flex-direction:column;align-items:stretch;gap:6px;padding:6px 10px calc(14px + env(safe-area-inset-bottom,0px))}'
+    + '.dg-row{display:flex;align-items:center;gap:7px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch}'
+    + '.dg-row::-webkit-scrollbar{display:none}'
+    + '.dg-row2{gap:6px}'
+    + '.dg-sw{width:26px;height:26px;border-radius:50%;border:2px solid rgba(255,255,255,.3);flex:none;padding:0;position:relative;overflow:hidden}'
+    + '.dg-sw.on{box-shadow:0 0 0 3px #ffe9a8;border-color:#fff}'
+    + '.dg-custom{background:conic-gradient(#e03131,#f2c20c,#2f9e44,#1c7ed6,#7048e8,#e03131);display:grid;place-items:center}'
+    + '.dg-custom input{position:absolute;inset:0;opacity:0;width:100%;height:100%;border:0;padding:0}'
+    + '.dg-size{width:34px;height:34px;flex:none;border-radius:11px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);display:grid;place-items:center;padding:0}'
+    + '.dg-size.on{background:#ffe9a8;border-color:#ffe9a8}'
+    + '.dg-size .dg-dot{display:block;border-radius:50%;background:#f6f1e7}'
+    + '.dg-size.on .dg-dot{background:#241d3a}'
+    + '.dg-tbtn.warn{background:#e03131;border-color:#e03131;color:#fff}'
+    + '.dg-ico{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:11px;'
+    + 'border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:#f6f1e7;padding:0;'
+    + 'font:inherit;font-size:12px;font-weight:800}'
+    + '.dg-ico .dg-ic{display:grid;place-items:center}'
+    + '.dg-ico svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}'
+    + '.dg-ico.on{background:#ffe9a8;border-color:#ffe9a8;color:#241d3a}'
+    + '.dg-ico.warn{background:#e03131;border-color:#e03131;color:#fff;width:auto;padding:0 10px}'
+    + '.dg-ico.on.dg-red{background:#e03131;border-color:#e03131;color:#fff}'
+    + '.dg-ico.on.dg-blue{background:#1c7ed6;border-color:#1c7ed6;color:#fff}'
+    + '.dg-ico.dg-blue{color:#9ad0ff}'
+    + '.dg-ico.dg-red{color:#ffb3a8}'
+    + '@media (max-width:360px){.dg-ico,.dg-size{width:28px;height:28px;border-radius:9px}'
+    + '.dg-ico svg{width:16px;height:16px}.dg-row2{gap:4px}.dg-tools{padding-inline:8px}}';
   function inject() {
     if (document.getElementById('dgCss')) return;
     const s = document.createElement('style'); s.id = 'dgCss'; s.textContent = CSS;
+    const s2 = document.createElement('style'); s2.id = 'dgCss2'; s2.textContent = CSS2;
     document.head.appendChild(s);
+    document.head.appendChild(s2);
   }
 
   function h(tag, attrs, kids) {
@@ -178,14 +212,28 @@
     deadline: 0, duration: 60000, scores: {}, players: [],
     isDrawer: false, myName: '', host: '', code: '',
   };
-  let strokes = [];      // [{ id, w, c, pts:[[x,y],...] }]
-  let tool = { color: COLORS[0], size: SIZES[1], eraser: false };
+  let strokes = [];      // عمليات الرسم بالترتيب: {t:'s', w, c, e, pts:[[x,y],...]} أو {t:'f', x, y, c}
+  let redoOps = [];      // اللي اتشال بالتراجع، للتراجع العكسي
+  let tool = { color: COLORS[0], size: SIZES[1], eraser: false, fill: false };
   let drawing = null;    // الخط اللي بيتعمل دلوقتي (راسم بس)
   let pending = [];      // نقاط لسه ما اتبعتتش للسيرفر
   let aiQueue = [];      // خطوط الخصم اللي بتترسم بالتدريج
   let tickTimer = 0, soloTimers = [];
 
   // ---------- الكانفس ----------
+  // الرسم بيتم على بافر ثابت المقاس (٧٢٠×٧٢٠) وبعدين بيتكبّر على الشاشة:
+  // الممحاة بتمسح فعلًا (destination-out) مش بترسم أبيض فوق الخطوط، والدهان بيطلع نفس النتيجة
+  // على كل الأجهزة، ومقاس شاشة حد مبيغيّرش شكل الرسمة اللي بيشوفها التاني.
+  const LOG = 720;
+  let buf = null, bctx = null;
+
+  function ensureBuf() {
+    if (buf) return;
+    buf = document.createElement('canvas');
+    buf.width = LOG; buf.height = LOG;
+    bctx = buf.getContext('2d', { willReadFrequently: true });
+  }
+
   function resize() {
     if (!cv) return;
     const r = cv.getBoundingClientRect();
@@ -197,33 +245,79 @@
     draw();
   }
 
-  function paintStroke(s) {
-    if (!s.pts || s.pts.length < 1) return;
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.strokeStyle = s.c; ctx.fillStyle = s.c;
-    const W = cv.width, H = cv.height;
-    const w = Math.max(1, s.w * dpr * 0.55);
-    ctx.lineWidth = w;
-    if (s.pts.length === 1) {
-      const p = s.pts[0];
-      ctx.beginPath(); ctx.arc(p[0] * W, p[1] * H, w / 2, 0, Math.PI * 2); ctx.fill();
+  function hexToRgb(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+    if (!m) return [0, 0, 0];
+    const n = parseInt(m[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  // خط واحد على البافر. e=1 معناها ممحاة (بتشيل البكسل مش بترسم فوقه).
+  function opPath(g, op) {
+    const S = LOG;
+    g.globalCompositeOperation = op.e ? 'destination-out' : 'source-over';
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    g.strokeStyle = op.c; g.fillStyle = op.c;
+    g.lineWidth = Math.max(1, Number(op.w) || 6);
+    const pts = op.pts || [];
+    if (!pts.length) return;
+    if (pts.length === 1) {
+      g.beginPath();
+      g.arc(pts[0][0] * S, pts[0][1] * S, g.lineWidth / 2, 0, Math.PI * 2);
+      g.fill();
       return;
     }
-    ctx.beginPath();
-    ctx.moveTo(s.pts[0][0] * W, s.pts[0][1] * H);
-    for (let i = 1; i < s.pts.length; i++) ctx.lineTo(s.pts[i][0] * W, s.pts[i][1] * H);
-    ctx.stroke();
+    g.beginPath();
+    g.moveTo(pts[0][0] * S, pts[0][1] * S);
+    for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0] * S, pts[i][1] * S);
+    g.stroke();
+  }
+
+  // دهان: بيملا المنطقة المتصلة بلون. بيشتغل على بكسل البافر، فالنتيجة واحدة على كل جهاز.
+  function floodFill(nx, ny, color) {
+    ensureBuf();
+    const W = LOG, H = LOG;
+    const x0 = Math.max(0, Math.min(W - 1, Math.round(nx * W)));
+    const y0 = Math.max(0, Math.min(H - 1, Math.round(ny * H)));
+    const img = bctx.getImageData(0, 0, W, H);
+    const d = img.data;
+    const at = (x, y) => (y * W + x) * 4;
+    const i0 = at(x0, y0);
+    const t = [d[i0], d[i0 + 1], d[i0 + 2], d[i0 + 3]];
+    const rgb = hexToRgb(color);
+    if (Math.abs(t[0] - rgb[0]) < 6 && Math.abs(t[1] - rgb[1]) < 6 && Math.abs(t[2] - rgb[2]) < 6 && t[3] > 250) return;
+    const near = i => Math.abs(d[i] - t[0]) < 30 && Math.abs(d[i + 1] - t[1]) < 30 && Math.abs(d[i + 2] - t[2]) < 30 && Math.abs(d[i + 3] - t[3]) < 30;
+    const stack = [x0, y0];
+    let guard = 0;
+    while (stack.length && guard++ < 4 * W * H) {
+      const y = stack.pop(), x = stack.pop();
+      if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      const i = at(x, y);
+      if (!near(i)) continue;
+      d[i] = rgb[0]; d[i + 1] = rgb[1]; d[i + 2] = rgb[2]; d[i + 3] = 255;
+      stack.push(x + 1, y, x - 1, y, x, y + 1, x, y - 1);
+    }
+    bctx.putImageData(img, 0, 0);
+  }
+
+  function redrawBuf() {
+    ensureBuf();
+    bctx.setTransform(1, 0, 0, 1, 0, 0);
+    bctx.clearRect(0, 0, LOG, LOG);
+    for (const op of strokes) {
+      if (op.t === 'f') floodFill(op.x, op.y, op.c);
+      else opPath(bctx, op);
+    }
   }
 
   function draw() {
     if (!ctx || !cv) return;
     dirty = false;
+    ensureBuf();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, cv.width, cv.height);
-    ctx.fillStyle = '#fffdf7';
-    ctx.fillRect(0, 0, cv.width, cv.height);
-    for (const s of strokes) paintStroke(s);
-    if (drawing) paintStroke(drawing);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(buf, 0, 0, cv.width, cv.height);
   }
 
   function loop() {
@@ -405,37 +499,58 @@
 
   function buildTools() {
     if (!ui.tools) return;
-    const kids = [];
-    for (const c of COLORS) {
-      kids.push(h('button', {
-        class: 'dg-sw' + (tool.color === c && !tool.eraser ? ' on' : ''), type: 'button', 'data-color': c,
-        style: 'background:' + c, 'aria-label': T.color + ' ' + c,
-      }));
-    }
-    kids.push(h('span', { class: 'dg-sep' }));
-    for (const s of SIZES) {
-      kids.push(h('button', {
-        class: 'dg-tbtn' + (tool.size === s && !tool.eraser ? ' on' : ''), type: 'button', 'data-size': String(s),
-        text: '\u2022', style: 'font-size:' + (8 + s) + 'px', 'aria-label': T.size + ' ' + s,
-      }));
-    }
-    kids.push(h('span', { class: 'dg-sep' }));
-    kids.push(h('button', { class: 'dg-tbtn' + (tool.eraser ? ' on' : ''), id: 'dgEraser', type: 'button', text: T.eraser }));
-    kids.push(h('button', { class: 'dg-tbtn', id: 'dgUndo', type: 'button', text: T.undo }));
-    kids.push(h('button', { class: 'dg-tbtn', id: 'dgClear', type: 'button', text: T.clear }));
-    ui.tools.replaceChildren(...kids);
+    const armed = Date.now() - clearArmAt < 3500;
+    const swatches = COLORS.map(c => h('button', {
+      class: 'dg-sw' + (tool.color === c && !tool.eraser && !tool.fill ? ' on' : ''), type: 'button', 'data-color': c,
+      style: 'background:' + c, 'aria-label': T.color + ' ' + c,
+    }));
+    const custom = h('label', { class: 'dg-sw dg-custom' + (COLORS.indexOf(tool.color) < 0 ? ' on' : '') });
+    const cinp = h('input', { type: 'color', value: tool.color, 'aria-label': T.color });
+    cinp.oninput = () => { tool.color = cinp.value; tool.eraser = false; tool.fill = false; buildTools(); };
+    custom.appendChild(cinp);
+    const sizes = SIZES.map(sz => {
+      const px = Math.min(20, Math.round(3 + sz * 0.42));
+      return h('button', {
+        class: 'dg-size' + (tool.size === sz && !tool.eraser ? ' on' : ''), type: 'button', 'data-size': String(sz),
+        'aria-label': T.size + ' ' + sz,
+      }, [h('span', { class: 'dg-dot', style: 'width:' + px + 'px;height:' + px + 'px' })]);
+    });
+    const row1 = h('div', { class: 'dg-row' }, swatches.concat([custom]));
+    // أيقونات مش كلام: تسع أدوات بتوصل كلها بالإبهام على شاشة ٣٢٠ من غير سحب
+    const icon = svg => h('span', { class: 'dg-ic', html: svg });
+    const ico = (id, label, svg, on, tone) => h('button', {
+      class: 'dg-ico' + (on ? ' on' : '') + (tone ? ' dg-' + tone : ''), id, type: 'button', 'aria-label': label, title: label,
+    }, [icon(svg)]);
+    const row2 = h('div', { class: 'dg-row dg-row2' }, sizes.concat([
+      ico('dgEraser', T.eraser, '<svg viewBox="0 0 24 24"><path d="M4.5 16.2 13 7.7a2 2 0 0 1 2.8 0l3.5 3.5a2 2 0 0 1 0 2.8l-4.4 4.4H7.5z" fill="currentColor" stroke="none"/><path d="M4.5 16.2h14.8" stroke="#241d3a" stroke-width="1.7" fill="none"/></svg>', tool.eraser, 'red'),
+      ico('dgFill', T.fill, '<svg viewBox="0 0 24 24"><path d="M12 3.5c3.6 4.3 6 7.4 6 10a6 6 0 0 1-12 0c0-2.6 2.4-5.7 6-10z" fill="currentColor" stroke="none"/><path d="M9.2 14.2a2.9 2.9 0 0 0 2.9 2.9" stroke="#241d3a" stroke-width="1.6" fill="none"/></svg>', tool.fill, 'blue'),
+      ico('dgUndo', T.undo, '<svg viewBox="0 0 24 24"><path d="M9 8H5V4"/><path d="M5 8a8 8 0 1 1 3 9"/></svg>', false),
+      ico('dgRedo', T.redo, '<svg viewBox="0 0 24 24"><path d="M15 8h4V4"/><path d="M19 8a8 8 0 1 0-3 9"/></svg>', false),
+      armed
+        ? h('button', { class: 'dg-ico warn', id: 'dgClear', type: 'button', 'aria-label': T.clear, title: T.clear, text: T.confirm })
+        : ico('dgClear', T.clear, '<svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 13h9l1-13"/><path d="M10 11v6M14 11v6"/></svg>', false),
+    ]));
+    ui.tools.replaceChildren(row1, row2);
     ui.tools.querySelectorAll('[data-color]').forEach(b => {
-      b.onclick = () => { tool.color = b.getAttribute('data-color'); tool.eraser = false; buildTools(); };
+      b.onclick = () => { tool.color = b.getAttribute('data-color'); tool.eraser = false; tool.fill = false; buildTools(); };
     });
     ui.tools.querySelectorAll('[data-size]').forEach(b => {
       b.onclick = () => { tool.size = Number(b.getAttribute('data-size')); tool.eraser = false; buildTools(); };
     });
     const er = ui.tools.querySelector('#dgEraser');
-    if (er) er.onclick = () => { tool.eraser = !tool.eraser; buildTools(); };
+    if (er) er.onclick = () => { tool.eraser = !tool.eraser; if (tool.eraser) tool.fill = false; buildTools(); };
+    const fi = ui.tools.querySelector('#dgFill');
+    if (fi) fi.onclick = () => { tool.fill = !tool.fill; if (tool.fill) tool.eraser = false; buildTools(); };
     const un = ui.tools.querySelector('#dgUndo');
     if (un) un.onclick = () => doUndo();
+    const re = ui.tools.querySelector('#dgRedo');
+    if (re) re.onclick = () => doRedo();
     const cl = ui.tools.querySelector('#dgClear');
     if (cl) cl.onclick = () => doClear();
+    // لو المسح متسلّح، بيرجع لشكله العادي بعد ٣.٥ ثانية
+    if (armed && !ui.tools.dgArmTimer) {
+      ui.tools.dgArmTimer = setTimeout(() => { ui.tools.dgArmTimer = null; clearArmAt = 0; buildTools(); }, 3600);
+    }
   }
 
   function setPhase(phase) {
@@ -454,9 +569,13 @@
   }
 
   // ---------- الرسم: ماوس ولمس ----------
-  let strokeSeq = 0;
+  let opSeq = 0;
   let lastSend = 0;
   let ro = null;
+  let activePointer = null;
+  let activeOp = null;
+  let pendingPts = [];
+  let clearArmAt = 0;
 
   function localPoint(ev) {
     const r = cv.getBoundingClientRect();
@@ -466,72 +585,112 @@
     ];
   }
 
+  function canDraw() { return !!(S.isDrawer && S.phase === 'draw' && cv); }
+
+  // السُمك بيتبع القلم: القلم بيرسم أرفع/أتخن حسب الضغط، والإصبع بيمشي على السُمك المختار.
+  function widthFor(ev) {
+    if (tool.eraser) return Math.max(18, tool.size * 1.6);
+    const base = tool.size;
+    if (ev && ev.pointerType === 'pen' && ev.pressure > 0) return Math.max(2, base * (0.55 + ev.pressure * 0.9));
+    return base;
+  }
+
   function beginStroke(ev) {
-    if (!S.isDrawer || S.phase !== 'draw' || !cv) return;
+    if (!canDraw()) return;
+    if (activePointer !== null && ev.pointerId !== activePointer) return;
     ev.preventDefault();
-    const p = localPoint(ev);
-    const s = { id: ++strokeSeq, w: tool.eraser ? 26 : tool.size, c: tool.eraser ? '#fffdf7' : tool.color, pts: [p] };
-    strokes.push(s);
-    drawing = s;
-    pending = [p];
-    lastSend = Date.now();
-    dirty = true; kick();
+    activePointer = ev.pointerId;
     try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* مش كل المتصفحات */ }
-    if (S.mode === 'online' && window.WaslaDgNet) window.WaslaDgNet.send({ type: 'dg:stroke', id: s.id, pts: [p], k: 'new', w: s.w, c: s.c });
+    if (tool.fill) { doFill(localPoint(ev)); return; }
+    const p = localPoint(ev);
+    const op = { id: ++opSeq, t: 's', w: widthFor(ev), c: tool.eraser ? '#000000' : tool.color, e: tool.eraser ? 1 : 0, pts: [p] };
+    strokes.push(op);
+    activeOp = op;
+    pendingPts = [p];
+    lastSend = Date.now();
+    opPath(bctx, op);
+    dirty = true; kick();
+    if (S.mode === 'online' && window.WaslaDgNet) window.WaslaDgNet.send({ type: 'dg:stroke', id: op.id, pts: [p], k: 'new', w: op.w, c: op.c, e: op.e });
   }
 
   function moveStroke(ev) {
-    if (!drawing) return;
+    if (!activeOp || ev.pointerId !== activePointer) return;
     ev.preventDefault();
     const p = localPoint(ev);
-    const last = drawing.pts[drawing.pts.length - 1];
-    if (last && Math.abs(last[0] - p[0]) < 0.0015 && Math.abs(last[1] - p[1]) < 0.0015) return;
-    drawing.pts.push(p);
-    pending.push(p);
+    const last = activeOp.pts[activeOp.pts.length - 1];
+    if (last && Math.abs(last[0] - p[0]) < 0.0012 && Math.abs(last[1] - p[1]) < 0.0012) return;
+    opPath(bctx, { w: activeOp.w, c: activeOp.c, e: activeOp.e, pts: [last || p, p] });
+    activeOp.pts.push(p);
+    pendingPts.push(p);
     dirty = true; kick();
-    if (pending.length >= 4 || Date.now() - lastSend > 90) flushStroke();
+    if (pendingPts.length >= 4 || Date.now() - lastSend > 90) flushStroke();
   }
 
   function endStroke(ev) {
-    if (!drawing) return;
+    if (!activeOp && activePointer === null) return;
+    if (ev && ev.pointerId !== undefined && activePointer !== null && ev.pointerId !== activePointer) return;
     if (ev && ev.preventDefault) ev.preventDefault();
     flushStroke();
-    drawing = null;
-    pending = [];
+    const id = activePointer;
+    activeOp = null;
+    activePointer = null;
+    pendingPts = [];
+    try { if (id !== null) cv.releasePointerCapture(id); } catch (e) { /* راح لوحده */ }
   }
 
   function flushStroke() {
-    if (!pending.length) return;
-    const pts = pending;
-    pending = [];
+    if (!pendingPts.length) return;
+    const pts = pendingPts;
+    pendingPts = [];
     lastSend = Date.now();
-    if (S.mode === 'online' && window.WaslaDgNet && drawing) {
-      window.WaslaDgNet.send({ type: 'dg:stroke', id: drawing.id, pts, k: 'append', w: drawing.w, c: drawing.c });
+    if (S.mode === 'online' && window.WaslaDgNet && activeOp) {
+      window.WaslaDgNet.send({ type: 'dg:stroke', id: activeOp.id, pts, k: 'append', w: activeOp.w, c: activeOp.c, e: activeOp.e });
     }
   }
 
-  function doUndo() {
-    if (!S.isDrawer || S.phase !== 'draw') return;
-    strokes.pop();
+  function doFill(p) {
+    if (!canDraw()) return;
+    const op = { id: ++opSeq, t: 'f', x: p[0], y: p[1], c: tool.color };
+    strokes.push(op);
+    floodFill(op.x, op.y, op.c);
     dirty = true; kick();
+    if (S.mode === 'online' && window.WaslaDgNet) window.WaslaDgNet.send({ type: 'dg:fill', x: op.x, y: op.y, c: op.c });
+  }
+
+  function doUndo() {
+    if (!canDraw() || !strokes.length) return;
+    redoOps.push(strokes.pop());
+    redrawBuf(); dirty = true; kick();
     if (S.mode === 'online' && window.WaslaDgNet) window.WaslaDgNet.send({ type: 'dg:undo' });
   }
 
+  function doRedo() {
+    if (!canDraw() || !redoOps.length) return;
+    strokes.push(redoOps.pop());
+    redrawBuf(); dirty = true; kick();
+    if (S.mode === 'online' && window.WaslaDgNet) window.WaslaDgNet.send({ type: 'dg:redo' });
+  }
+
+  // المسح دوسة أولى بتسلّح، والدوسة التانية في خلال ٣.٥ ثانية بتمسح فعلًا
   function doClear() {
-    if (!S.isDrawer || S.phase !== 'draw') return;
-    strokes = [];
-    dirty = true; kick();
+    if (!canDraw()) return;
+    if (Date.now() - clearArmAt > 3500) { clearArmAt = Date.now(); buildTools(); return; }
+    clearArmAt = 0;
+    strokes.length = 0;
+    redoOps.length = 0;
+    redrawBuf(); dirty = true; kick(); buildTools();
     if (S.mode === 'online' && window.WaslaDgNet) window.WaslaDgNet.send({ type: 'dg:clear' });
   }
 
   function bindCanvas() {
     if (!cv) return;
+    cv.style.touchAction = 'none';
     cv.addEventListener('pointerdown', beginStroke);
     cv.addEventListener('pointermove', moveStroke);
     cv.addEventListener('pointerup', endStroke);
     cv.addEventListener('pointercancel', endStroke);
     cv.addEventListener('pointerleave', endStroke);
-    cv.addEventListener('touchstart', e => { if (S.isDrawer) e.preventDefault(); }, { passive: false });
+    cv.addEventListener('contextmenu', e => e.preventDefault());
   }
 
   // ---------- الساعة على الشاشة ----------
@@ -699,7 +858,8 @@
       isDrawer: S.isDrawer, word: S.mode === 'solo' ? S.word : '', mask: S.mask, category: S.category,
       scores: Object.assign({}, S.scores), players: S.players.map(p => ({ username: p.username, name: p.name, score: p.score })),
       left: S.deadline ? Math.max(0, S.deadline - Date.now()) : 0,
-      strokes: strokes.length, level: S.level, code: S.code || '',
+      strokes: strokes.length, redo: redoOps.length, tool: { color: tool.color, size: tool.size, eraser: !!tool.eraser, fill: !!tool.fill },
+      level: S.level, code: S.code || '',
       net: window.WaslaDgNet ? window.WaslaDgNet.state() : null,
       chat: ui.chat ? Array.from(ui.chat.children).map(n => n.textContent) : [],
     };
@@ -711,14 +871,34 @@
     setPhase, setTimer, veil, chatLine, chatSay, renderPlayers, renderRound, showModal, buildTools,
     kick: () => { dirty = true; kick(); },
     strokes: () => strokes, setStrokes: v => { strokes = v; },
+    redoOps: () => redoOps,
+    redrawBuf, doRedo, doFill, floodFill,
+    // خطّافات للاختبار: لون بكسل على البافر (٠..١) وأدوات الرسم الحالية
+    pixel: (nx, ny) => {
+      ensureBuf();
+      const x = Math.max(0, Math.min(LOG - 1, Math.round(nx * LOG)));
+      const y = Math.max(0, Math.min(LOG - 1, Math.round(ny * LOG)));
+      const d = bctx.getImageData(x, y, 1, 1).data;
+      return [d[0], d[1], d[2], d[3]];
+    },
+    toolState: () => ({ color: tool.color, size: tool.size, eraser: !!tool.eraser, fill: !!tool.fill }),
     get aiQueue() { return aiQueue; }, setAiQueue: v => { aiQueue = v; },
     avatarFor, showBest, saveBest, goMenu, paintLevel,
     tool: () => tool,
-    redraw: () => { dirty = true; kick(); },
+    redraw: () => { redrawBuf(); dirty = true; kick(); },
   };
 
   window.WaslaDraw = {
     open, close, state,
+    // خطّافات للاختبار: بكسل على البافر وأدوات الرسم الحالية
+    corepixel: (nx, ny) => {
+      ensureBuf();
+      const x = Math.max(0, Math.min(LOG - 1, Math.round(nx * LOG)));
+      const y = Math.max(0, Math.min(LOG - 1, Math.round(ny * LOG)));
+      const d = bctx.getImageData(x, y, 1, 1).data;
+      return [d[0], d[1], d[2], d[3]];
+    },
+    tools: () => ({ color: tool.color, size: tool.size, eraser: !!tool.eraser, fill: !!tool.fill }),
     startSolo: level => { if (window.WaslaDgSolo) window.WaslaDgSolo.start(level); },
     guess: text => submitGuess(),
     mode: m => { S.mode = m; },

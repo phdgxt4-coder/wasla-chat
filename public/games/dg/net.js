@@ -219,12 +219,14 @@
         C0.veil(null);
         return;
       case 'dg:board':
-        C0.setStrokes((m.strokes || []).map(s => ({ id: s.id, w: s.w, c: s.c, pts: (s.pts || []).slice() })));
+        C0.setStrokes((m.ops || m.strokes || []).map(op => (op.t === 'f'
+          ? { id: op.id, t: 'f', x: op.x, y: op.y, c: op.c }
+          : { id: op.id, t: 's', w: op.w, c: op.c, e: op.e ? 1 : 0, pts: (op.pts || []).slice() })));
         C0.redraw();
         return;
       case 'dg:stroke': {
         const list = C0.strokes();
-        if (m.k === 'new') list.push({ id: m.id, w: m.w, c: m.c, pts: (m.pts || []).slice() });
+        if (m.k === 'new') list.push({ id: m.id, t: 's', w: m.w, c: m.c, e: m.e ? 1 : 0, pts: (m.pts || []).slice() });
         else {
           const s = list.find(x => x.id === m.id);
           if (s && Array.isArray(m.pts)) for (const p of m.pts) s.pts.push(p);
@@ -232,15 +234,28 @@
         C0.redraw();
         return;
       }
+      case 'dg:fill': {
+        C0.strokes().push({ id: m.id, t: 'f', x: m.x, y: m.y, c: m.c });
+        C0.redraw();
+        return;
+      }
       case 'dg:undo': {
         const list = C0.strokes();
         const i = list.findIndex(x => x.id === m.id);
-        if (i >= 0) list.splice(i, 1);
+        if (i >= 0) C0.redoOps().push(list.splice(i, 1)[0]);
+        C0.redraw();
+        return;
+      }
+      case 'dg:redo': {
+        if (m.op) C0.strokes().push(m.op.t === 'f'
+          ? { id: m.op.id, t: 'f', x: m.op.x, y: m.op.y, c: m.op.c }
+          : { id: m.op.id, t: 's', w: m.op.w, c: m.op.c, e: m.op.e ? 1 : 0, pts: (m.op.pts || []).slice() });
         C0.redraw();
         return;
       }
       case 'dg:clear':
         C0.setStrokes([]);
+        C0.redoOps().length = 0;
         C0.redraw();
         return;
       case 'dg:hint':

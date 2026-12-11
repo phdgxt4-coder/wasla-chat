@@ -68,6 +68,7 @@
     SOLO.done = false;
     S.round = SOLO.round;
     C0.strokes().length = 0;
+    C0.redoOps().length = 0;
     C0.redraw();
     SOLO.drawer = SOLO.round % 2 === 1 ? 'you' : 'ai';
     syncPlayers();
@@ -113,6 +114,7 @@
     SOLO.duration = 60000;
     S.deadline = Date.now() + SOLO.duration;
     C0.strokes().length = 0;
+    C0.redoOps().length = 0;
     C0.redraw();
     C0.veil(null);
     setMask();
@@ -150,6 +152,7 @@
     SOLO.duration = 60000;
     S.deadline = Date.now() + SOLO.duration;
     C0.strokes().length = 0;
+    C0.redoOps().length = 0;
     C0.redraw();
     setMask();
     C0.setPhase('draw');
@@ -167,7 +170,7 @@
       if (!SOLO.active) return;
       if (i >= list.length) return;
       const src = list[i++];
-      const s = { id: 50000 + i, w: src.w, c: '#1b1b1f', pts: [] };
+      const s = { id: 50000 + i, t: 's', w: Math.max(7, (src.w || 4) * 2), c: '#1b1b1f', e: 0, pts: [] };
       C().strokes().push(s);
       let j = 0;
       const drip = () => {
