@@ -499,13 +499,14 @@ function recDone() {
   if (cb) cb();
 }
 // بعد التسجيل: الحساب اتعمل، ومحتاج تأكيد الإيميل قبل أي استخدام.
-function showMailStep(email, sentOk) {
+function showMailStep(email, sentOk, masked) {
   S.mailEmail = email || S.mailEmail;
   $('#authForm').classList.add('hidden');
   $('#recStep').classList.add('hidden');
   $('#authTitle').textContent = 'أكّد إيميلك';
   $('#authSub').textContent = 'حسابك اتعمل. محتاج تأكيد الإيميل قبل ما تدخل.';
-  $('#mailTo').textContent = S.mailEmail || '';
+  // العنوان بيتعرض مقنّع زي باقي الشاشات، مش كامل.
+  $('#mailTo').textContent = masked || S.mailEmail || '';
   $('#mailCode').value = '';
   // لو الإرسال فشل وقت التسجيل بنقوله بصراحة، ومش بنسيب الشاشة تستنى كود مش جاي.
   $('#mailErr').textContent = sentOk === false ? 'الكود ما اتبعتش. دوس «ابعت الكود تاني».' : '';
@@ -612,7 +613,7 @@ async function afterSignIn(user, password) {
   S.mailDeadline = user.emailDeadlineAt || null;
   S.verifyRequired = !!user.verifyRequired;
   // حساب لسه ما أكدش إيميله: شاشة الكود قبل التطبيق، مش بعده.
-  if (S.verifyRequired) { showOnly('auth'); setMode('signup'); showMailStep(user.pendingEmail || '', true); return; }
+  if (S.verifyRequired) { showOnly('auth'); setMode('signup'); showMailStep('', true, user.pendingEmail || ''); return; }
   if (!user.keys) {
     if (!password) return showUnlock('create');
     const k = await makeKeys(password);
@@ -967,7 +968,7 @@ async function submitAuth(ev) {
       // مفتاح الاسترجاع بيتبعت على الإيميل في نفس اللحظة، من غير ما يعطّل التسجيل لو الإرسال فشل.
       api('POST', '/api/account/recovery-email', { key: recKey }).catch(() => {});
       // مفتاح الاسترجاع الأول، وبعدين تأكيد الإيميل: الحساب مش بيتفتح قبل الاتنين.
-      showRecoveryStep(recKey, () => showMailStep(email, !!(r.verify && r.verify.sent)));
+      showRecoveryStep(recKey, () => showMailStep(email, !!(r.verify && r.verify.sent), (r.verify && r.verify.to) || ''));
       return;
     } else {
       const r = await api('POST', '/api/login', { username, password, remember: $('#rememberMe').checked });
