@@ -10,6 +10,7 @@ jobs:
   test:
     name: Test
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout
@@ -21,11 +22,37 @@ jobs:
           node-version: "22"
           cache: "npm"
 
+      # Browser tests (screens-audit, call-ui, jump-new-ui, keyboard-composer, ...)
+      # print "skipped (no Chromium)" and exit 0 when no browser is found.
+      # That must never count as a green run, so we fail loudly here instead.
+      - name: Ensure a browser is available (no silent test skips)
+        run: |
+          for p in /usr/bin/google-chrome /usr/bin/google-chrome-stable /usr/bin/chromium; do
+            if [ -x "$p" ]; then
+              echo "CHROME_BIN=$p" >> "$GITHUB_ENV"
+              "$p" --version
+              exit 0
+            fi
+          done
+          echo "::error::No Chromium/Chrome found on this runner; the Chromium test suites would be silently skipped. Install a browser or update the known paths in this step."
+          exit 1
+
       - name: Install dependencies
         run: npm ci --omit=dev
 
       - name: Run tests
-        run: npm test
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee test-log.txt
+
+      - name: Upload test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-log
+          path: test-log.txt
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Audit dependencies
         run: npm audit --audit-level=high
