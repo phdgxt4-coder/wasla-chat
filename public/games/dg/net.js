@@ -141,6 +141,7 @@
         if (m.me && m.me.username) NET.me = m.me.username;
         return;
       case 'dg:room': {
+        S.mode = 'online';   // من هنا الرسم بيروح على السوكيت بدل الكانفس المحلي
         NET.code = m.code || ''; NET.phase = m.phase || 'lobby'; NET.host = m.host || '';
         S.code = m.code || ''; S.host = m.host || ''; S.round = m.round || 0; S.rounds = m.rounds || 0;
         S.players = (m.players || []).map(p => ({
@@ -157,6 +158,7 @@
       }
       case 'dg:info':
         if (m.code) {
+          S.mode = 'online';
           if (ui.netNote) ui.netNote.textContent = t.waiting;
           S.code = m.code;
           C0.setPhase('lobby');
