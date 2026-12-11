@@ -176,8 +176,8 @@
       h('div', { class: 'ar-card' }, [
         h('h3', { text: S.ended === 'landed' ? TXT.landed : TXT.over, style: 'margin:0;font-size:20px' }),
         h('p', { text: TXT.score + ': ' + acc + ' · ' + TXT.gates + ' ' + S.passed + '/' + GATES + (S.ended === 'landed' ? ' · ' + TXT.landed : ''), style: 'margin:0;opacity:.86' }),
-        h('p', { id: 'arReward', text: '', style: 'margin:0;color:#bfe0ff;font-weight:800' }),
-        h('p', { id: 'arRace', text: '', style: 'margin:0;color:#eef3ff;font-weight:800' }),
+        h('p', { id: 'arReward', text: S.rewardText || '', style: 'margin:0;color:#bfe0ff;font-weight:800' }),
+        h('p', { id: 'arRace', text: S.raceText || '', style: 'margin:0;color:#eef3ff;font-weight:800' }),
       ]),
       h('button', { class: 'ar-btn', type: 'button', text: TXT.again, onclick: startFlight }),
       h('button', { class: 'ar-btn ghost', type: 'button', text: TXT.board, onclick: openBoard }),
@@ -290,7 +290,7 @@
   function startFlight() {
     S.gates = (S.room && Array.isArray(S.room.gates) && S.room.gates.length) ? S.room.gates.map((g) => ({ x: g.x, cy: g.cy, gap: g.gap, hit: false, runway: !!g.runway })) : makeGates();
     S.clouds = makeClouds();
-    S.screen = 'fly'; S.t = 0; S.x = 60; S.y = (S.gates[0] && S.gates[0].cy) || H / 2; S.vy = 0; S.hold = false; S.passed = 0; S.score = 0; S.ended = ''; S.landBonus = 0; S.saved = false;
+    S.screen = 'fly'; S.t = 0; S.x = 60; S.y = (S.gates[0] && S.gates[0].cy) || H / 2; S.vy = 0; S.hold = false; S.passed = 0; S.score = 0; S.ended = ''; S.landBonus = 0; S.saved = false; S.rewardText = ''; S.raceText = '';
     S.roundId = 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     render();
     beep(700, 110); beep(980, 110);
@@ -482,13 +482,12 @@
         if (j && j.ok) {
           S.room = j; startPoll();
           const gain = j.reward || null;
-          if (reward && gain) reward.textContent = '+' + gain.coins + ' ' + TXT.coins + ' · +' + gain.xp + ' ' + TXT.xp + ' · ' + TXT.saved;
+          if (gain) { S.rewardText = '+' + gain.coins + ' ' + TXT.coins + ' · +' + gain.xp + ' ' + TXT.xp + ' · ' + TXT.saved; if (reward) reward.textContent = S.rewardText; }
+          if (j.status !== 'done') S.raceText = 'مستنيين صاحبك يخلص…';
+          else if (!j.winner) S.raceText = TXT.draw;
+          else S.raceText = TXT.winner + ': ' + j.winner;
           const race = document.getElementById('arRace');
-          if (race) {
-            if (j.status !== 'done') race.textContent = 'مستنيين صاحبك يخلص…';
-            else if (!j.winner) race.textContent = TXT.draw;
-            else race.textContent = TXT.winner + ': ' + j.winner;
-          }
+          if (race) race.textContent = S.raceText;
         } else if (reward) reward.textContent = TXT.offline;
       } catch (e) { if (reward) reward.textContent = TXT.offline; }
       return;
