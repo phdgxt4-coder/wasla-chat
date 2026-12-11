@@ -195,7 +195,7 @@
     body.appendChild(h('div', { class: 'fr-grid' }, ING.map((i) => h('button', {
       class: 'fr-ing' + (S.picked.indexOf(i.id) >= 0 ? ' on' : ''), type: 'button', 'data-ing': i.id,
       onclick: () => toggleIng(i.id),
-    }, [h('span', { text: i.e }), h('span', { text: i.ar })]))));
+    }, [h('span', { class: 'fr-ico', html: ICON[i.id] }), h('span', { text: i.ar })]))));
     body.appendChild(h('div', { class: 'fr-row' }, [
       h('button', { class: 'fr-btn', type: 'button', text: TXT.send, onclick: submit }),
       h('button', { class: 'fr-btn ghost', type: 'button', text: TXT.clear, onclick: () => { S.picked = []; beep(320, 60); render(); } }),
