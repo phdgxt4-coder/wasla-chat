@@ -2955,7 +2955,7 @@ app.get('/api/voice/:name', requireUser, (req, res) => {
   // صور وفويس الجروبات: بيشوفها بس أعضاء الجروب الحاليين.
   // ولو الجروب «ماتظهرش للجداد»: الملف لازم يكون من بعد انضمام العضو أو بعد ما الأدمن بعت له السجل.
   const inGroup = ok ? null : db.get(`SELECT 1 AS x FROM group_messages gm JOIN group_members m ON m.group_id = gm.group_id JOIN chat_groups g ON g.id = gm.group_id
-    WHERE gm.file = ? AND m.user_id = ? AND m.pending = 0
+    WHERE gm.file = ? AND m.user_id = ? AND m.pending = 0 AND gm.deleted_at IS NULL
       AND (COALESCE(g.history_perm, 'all') <> 'none' OR gm.ts >= COALESCE(m.history_from, m.joined_at)) LIMIT 1`, name, req.me.id);
   const p = path.join(UPLOAD_ABS, name);
   if ((!ok && !inGroup) || !fs.existsSync(p)) return res.status(404).json({ error: 'not_found' });
