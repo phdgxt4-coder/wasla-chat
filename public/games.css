@@ -39,6 +39,15 @@ html[data-theme] body #paneGames .game-card[data-game="draw"]::before {
     linear-gradient(to top, rgba(0,0,0,.42), transparent 60%);
 }
 html[data-theme] body #paneGames .game-card[data-game="draw"] b { font-size: 27px !important; direction: rtl; }
+/* الضوء الأحمر: بلاطة بعرض السطر (زي football وdraw) بلمبة حمرا، والعنوان عربي فبيتقري من اليمين */
+html[data-theme] body #paneGames .game-card[data-game="rlg"] { grid-column: 1 / -1; min-block-size: 196px; --g1: #b3231f; --g2: #2a0b10; --g-pill: #ffe9a8; --g-pill-ink: #2a1113; }
+html[data-theme] body #paneGames .game-card[data-game="rlg"]::before {
+  background:
+    radial-gradient(circle at 76% 42%, rgba(255,70,70,.5) 0 24px, transparent 25px),
+    radial-gradient(circle at 76% 42%, rgba(255,0,0,.3) 0 58px, transparent 60px),
+    linear-gradient(to top, rgba(0,0,0,.5), transparent 60%);
+}
+html[data-theme] body #paneGames .game-card[data-game="rlg"] b { direction: rtl; }
 /* السباق: أسفلت وحافة حمرا وبيضا */
 html[data-theme] body #paneGames .game-card[data-game="racing"] { --g1: #2b2f36; --g2: #17191d; --g-pill: #ff5a36; --g-pill-ink: #fff; }
 html[data-theme] body #paneGames .game-card[data-game="racing"]::before {
@@ -90,4 +99,5 @@ html[data-theme] body #paneGames .game-card:focus-visible { outline: 3px solid v
   html[data-theme] body #paneGames .game-card { min-block-size: 280px; }
   html[data-theme] body #paneGames .game-card[data-game="football"] { grid-column: auto; min-block-size: 280px; }
   html[data-theme] body #paneGames .game-card[data-game="draw"] { grid-column: auto; min-block-size: 280px; }
+  html[data-theme] body #paneGames .game-card[data-game="rlg"] { grid-column: auto; min-block-size: 280px; }
 }

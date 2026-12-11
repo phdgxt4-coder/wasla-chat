@@ -14,6 +14,7 @@ const express = require('express');
 const { WebSocketServer, WebSocket } = require('ws');
 const fc12 = require('./src/fc12-rooms.js');
 const drawGuess = require('./src/games/draw-guess.js');
+const redLight = require('./public/games/rlg12/rooms.js');
 const { openDatabase } = require('./src/db');
 const { hashPassword, verifyPassword, newToken, tokenHash, makeLimiter } = require('./src/auth');
 const videoFormat = require('./src/video-format');
@@ -4170,6 +4171,10 @@ drawGuess.configure({
 const dgLoop = setInterval(() => { try { drawGuess.tick(); } catch (e) { /* غرفة بايظة متوقفش الباقي */ } }, 250);
 if (dgLoop.unref) dgLoop.unref();
 
+// «الضوء الأحمر»: السيرفر بيحكم الحركة كل ٥٠ مللي
+const rlgLoop = setInterval(() => { try { redLight.tick(); } catch (e) { /* غرفة بايظة متوقفش الباقي */ } }, 50);
+if (rlgLoop.unref) rlgLoop.unref();
+
 wss.on('connection', (ws, req, me) => {
   ws.userId = me.id; ws.username = me.username; ws.alive = true;
   ws.msgTimes = [];
@@ -4207,6 +4212,8 @@ wss.on('connection', (ws, req, me) => {
     const fc12Msg = !!data && typeof data.type === 'string' && data.type.indexOf('fc12:') === 0;
     // رسايل «ارسم وخمّن»: الخطوط بتيجي مجمّعة ~١٢ مرة في الثانية، فليها ميزانيتها
     const dgMsg = !!data && typeof data.type === 'string' && data.type.indexOf('dg:') === 0;
+    // رسايل «الضوء الأحمر»: مدخلات ١٠ في الثانية + اتهامات، فليها ميزانيتها
+    const rlgMsg = !!data && typeof data.type === 'string' && data.type.indexOf('rlg:') === 0;
     // رسايل الفيديو (اتفاق الاتصال والتفاعل) ليها ميزانيتها برضه، منفصلة عن الشات
     const vcMsg = !!data && typeof data.type === 'string' && (data.type.indexOf('vc_') === 0 || data.type.indexOf('gcall_') === 0);
     ws.msgTimes = ws.msgTimes.filter(t => now - t < 10000);
@@ -4218,6 +4225,10 @@ wss.on('connection', (ws, req, me) => {
       ws.fc12Times = (ws.fc12Times || []).filter(t => now - t < 1000);
       ws.fc12Times.push(now);
       if (ws.fc12Times.length > 40) return;
+    } else if (rlgMsg) {
+      ws.rlgTimes = (ws.rlgTimes || []).filter(t => now - t < 1000);
+      ws.rlgTimes.push(now);
+      if (ws.rlgTimes.length > 120) return;
     } else if (dgMsg) {
       ws.dgTimes = (ws.dgTimes || []).filter(t => now - t < 10000);
       ws.dgTimes.push(now);
@@ -4253,6 +4264,7 @@ wss.on('connection', (ws, req, me) => {
     if (typeof data !== 'object') return;
 
     if (dgMsg) { try { drawGuess.handle(ws, me, data); } catch (e) { /* الغرفة بتتنضف لوحدها */ } return; }
+    if (rlgMsg) { try { redLight.handle(ws, me, data); } catch (e) { /* الغرفة بتتنضف لوحدها */ } return; }
     if (fc12Msg) { try { fc12Handle(ws, me, data); } catch (e) { /* الغرفة بتتنضف لوحدها */ } return; }
     if (raceMsg) { try { raceHandle(ws, me, data); } catch (e) { /* الغرفة بتتنضف لوحدها */ } return; }
     if (vcMsg && data.type.indexOf('gcall_') === 0) { try { gcalls.handle(ws, me, data); } catch (e) { /* المكالمة بتتقفل لوحدها */ } return; }
@@ -4376,6 +4388,7 @@ wss.on('connection', (ws, req, me) => {
     ws.dmQueue = [];
     try { raceLeave(ws, 'closed'); } catch (e) { /* ignore */ }
     try { drawGuess.leaveRoom(ws, me.id, 'closed'); } catch (e) { /* ignore */ }
+    try { redLight.leaveRoom(ws, me.id, 'closed'); } catch (e) { /* ignore */ }
     try { vcLeaveRoom(ws, 'closed'); vcUnqueue(ws); } catch (e) { /* ignore */ }
     try { gcalls.leave(ws, 'closed'); } catch (e) { /* ignore */ }
     try {

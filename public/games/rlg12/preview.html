@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>الضوء الأحمر — معاينة</title>
+<style>html,body{margin:0;height:100%;background:#0d0b16;font-family:system-ui,"Segoe UI",Tahoma,sans-serif}</style>
+</head>
+<body>
+<script src="rules.js"></script>
+<script src="view.js"></script>
+<script src="net.js"></script>
+<script src="game.js"></script>
+<script>
+  var q0 = new URLSearchParams(location.search);
+  if (q0.get('tut') === '0') { try { localStorage.setItem('wasla.rlg.tut', '1'); } catch (e) {} }
+  WaslaRlg.open();
+  var q = new URLSearchParams(location.search);
+  if (q.get('solo') === '1') {
+    setTimeout(function () { var b = document.querySelector('#rlgMenu .rlg-btn'); if (b) b.click(); }, 60);
+  }
+</script>
+</body>
+</html>

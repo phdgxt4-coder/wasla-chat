@@ -4329,6 +4329,13 @@ const GAMES = [
     open: () => loadGameScript('/games/dg/sound.js').then(() => loadGameScript('/games/dg/draw.js')).then(() => { if (window.WaslaDraw) window.WaslaDraw.open(); }).catch(() => {}),
   },
   {
+    id: 'rlg',
+    name: 'الضوء الأحمر',
+    desc: 'اجري والنور أخضر، واقف أول ما يبقى أحمر — لوحدك أو مع صحابك',
+    icon: '<svg viewBox="0 0 24 24"><rect x="9" y="2.6" width="6" height="18.8" rx="3"/><circle cx="12" cy="7" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="17" r="1.7"/></svg>',
+    open: () => loadGameScript('/games/rlg12/game.js').then(() => { if (window.WaslaRlg) window.WaslaRlg.open(); }).catch(() => {}),
+  },
+  {
     id: 'football',
     name: 'FC 1/2',
     desc: 'ماتش كورة ١١ ضد ١١ — ٢٢ لاعب على الملعب',
