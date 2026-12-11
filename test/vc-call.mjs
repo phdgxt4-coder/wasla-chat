@@ -148,6 +148,7 @@ async function run() {
   const cookieB = await signup(b);
   const browserWs = await startChrome();
   const A = await openTab(browserWs, cookieA, BASE + '/vc', 'A');
+  await A.evaluate("document.querySelector('#newBtn').click()");
   assert.ok(await waitFor(A, "window.__vc && window.__vc.state === 'queue'", 15000), 'أ: الصفحة دخلت المطابقة العشوائية على طول');
   assert.ok(await waitFor(A, "!!window.__vc.local && window.__vc.local.getVideoTracks().length === 1", 15000), 'أ: الكاميرا شغالة');
   ok(await A.evaluate("window.__vc.local.getAudioTracks().length === 1"), 'أ: الميك شغال كمان');
@@ -157,6 +158,7 @@ async function run() {
   await A.shot('vc-01-queue-a');
 
   const B = await openTab(browserWs, cookieB, BASE + '/vc', 'B');
+  await B.evaluate("document.querySelector('#newBtn').click()");
   const dbgA = await A.evaluate("JSON.stringify({s:window.__vc.state,log:(window.__vcLog||[]).slice(-12)})");
   const dbgB = await B.evaluate("JSON.stringify({s:window.__vc.state,log:(window.__vcLog||[]).slice(-12)})");
   assert.ok(await waitFor(A, "window.__vc.state === 'call'", 20000), 'أ: اتقابل مع ب من الطابور A=' + dbgA + ' B=' + dbgB);
@@ -217,6 +219,8 @@ async function run() {
 
   // ب يرجع تاني: الاتنين بيتقابلوا تاني من الطابور
   await B.evaluate("window.location.href = " + JSON.stringify(BASE + '/vc'));
+  await waitFor(B, "document.querySelector('#newBtn')", 10000);
+  await B.evaluate("document.querySelector('#newBtn').click()");
   assert.ok(await waitFor(A, "window.__vc.state === 'call'", 20000), 'أ: في مكالمة تانية مع ب A=' + await A.evaluate("JSON.stringify({s:window.__vc.state,log:(window.__vcLog||[]).slice(-8)})") + ' B=' + await B.evaluate("JSON.stringify({s:window.__vc.state,log:(window.__vcLog||[]).slice(-8)})"));
   await A.evaluate("document.querySelector('#moreBtn').click(); document.querySelector('#blockGo').click()");
   assert.ok(await waitFor(A, "window.__vc.state !== 'call'", 8000), 'أ: المكالمة اتقفلت بعد الحظر A=' + await A.evaluate("JSON.stringify({s:window.__vc.state,log:(window.__vcLog||[]).slice(-6),note:document.querySelector('#note').textContent,sheet:document.querySelector('#reportSheet').className})"));
@@ -225,7 +229,13 @@ async function run() {
   await fetch(BASE + '/api/block/' + b, { method: 'POST', headers: { Cookie: cookieA, 'Content-Type': 'application/json' } }); // فك الحظر
   await A.evaluate("window.location.href = " + JSON.stringify(BASE + '/vc'));
   await B.evaluate("window.location.href = " + JSON.stringify(BASE + '/vc'));
-  assert.ok(await waitFor(A, "window.__vc.state === 'call'", 25000), 'أ: اتقابل مع ب بعد فك الحظر');
+  await waitFor(A, "document.querySelector('#newBtn')", 10000);
+  await waitFor(B, "document.querySelector('#newBtn')", 10000);
+  await waitFor(A, "window.__vc && window.__vc.ws && window.__vc.ws.readyState === 1", 10000);
+  await waitFor(B, "window.__vc && window.__vc.ws && window.__vc.ws.readyState === 1", 10000);
+  await A.evaluate("document.querySelector('#newBtn').click()");
+  await B.evaluate("document.querySelector('#newBtn').click()");
+  assert.ok(await waitFor(A, "window.__vc.state === 'call'", 25000), 'أ: اتقابل مع ب بعد فك الحظر A=' + await A.evaluate("JSON.stringify({s:window.__vc.state,log:(window.__vcLog||[]).slice(-12)})") + ' B=' + await B.evaluate("JSON.stringify({s:window.__vc.state,log:(window.__vcLog||[]).slice(-12)})"));
   assert.ok(await waitFor(B, "window.__vc.state === 'call'", 25000), 'ب: اتقابل مع أ بعد فك الحظر');
   assert.ok(await waitFor(A, "window.__vc.pc && window.__vc.pc.connectionState === 'connected'", 25000), 'أ: المكالمة العشوائية وصلت');
   ok(await A.evaluate("document.querySelector('#peerName').textContent.includes(" + JSON.stringify(b) + ")"), 'أ: شايف مين قدامه');
