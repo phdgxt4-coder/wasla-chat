@@ -75,6 +75,11 @@ setImmediate(() => { try { storage.reconcile(); } catch (e) { log('storage recon
 
 // Expired sessions are dropped at boot.
 db.run('DELETE FROM sessions WHERE expires_at < ?', Date.now());
+// Greeting rows for accounts that no longer exist. The account delete removes its own rows now
+// (src/accounts.js); this clears what earlier deletions left behind. Nothing valid can match it.
+// Guarded on purpose: during a deploy the outgoing process can still hold the write lock, and a
+// cleanup must never be the reason a boot fails. If it is skipped, the next boot runs it again.
+try { db.run('DELETE FROM greetings WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.id = greetings.user_id)'); } catch (e) { log('greetings sweep: ' + e.message); }
 
 // الوسوم: المنشورات القديمة اللي فيها # بتتسجل في جدول الوسوم مرة واحدة بعد التحديث.
 const tagsBackfilled = postTags.backfillTags(db);

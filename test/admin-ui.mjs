@@ -37,6 +37,9 @@ const boss = await signup('boss');
 const other = await signup('member_one');
 const postRes = await (await fetch(BASE + '/api/posts', { method: 'POST', headers: { 'content-type': 'application/json', cookie: other }, body: JSON.stringify({ body: 'منشور تجريبي للوحة' }) })).json();
 const postId = postRes.post?.id || postRes.id;
+// قصة كمان، عشان اللوحة لازم تعرض القصص بتاريخ انتهائها وتقدر تحذفها.
+const storyRes = await (await fetch(BASE + '/api/stories', { method: 'POST', headers: { 'content-type': 'application/json', cookie: other }, body: JSON.stringify({ kind: 'text', text: 'قصة تجريبية للوحة' }) })).json();
+const storyId = storyRes.story?.id || storyRes.id;
 const third = await signup('member_two');
 const repR = await fetch(BASE + '/api/posts/' + postId + '/report', { method: 'POST', headers: { 'content-type': 'application/json', cookie: third }, body: JSON.stringify({ code: 'spam' }) });
 ok(repR.status === 200 || repR.status === 201, 'بلاغ على منشور اتسجل (' + repR.status + ')');
@@ -73,7 +76,12 @@ for (const [w, h] of [[390, 844], [1280, 860]]) {
       ok(st.over <= 1, w + ' ' + mode + ' ' + p + ': مفيش عرض زيادة (' + st.over + ')');
       if (p === 'people') ok(await waitFor("document.querySelector('#users').textContent.includes('member_one')"), 'المستخدمين ظاهرين');
       if (p === 'reports') ok(await waitFor("document.querySelector('#reports').textContent.includes('سبام') && document.querySelector('#reports').textContent.includes('منشور تجريبي') && !!document.querySelector('#reports [data-rh]')"), 'البلاغ ظاهر في تبويب البلاغات بالسبب والمقتطف');
-      if (p === 'content') ok(await waitFor("document.querySelector('#posts').textContent.includes('منشور تجريبي')"), 'المنشور ظاهر في المحتوى');
+      if (p === 'content') {
+        ok(await waitFor("document.querySelector('#posts').textContent.includes('منشور تجريبي')"), 'المنشور ظاهر في المحتوى');
+        ok(await waitFor("document.querySelector('#stories').textContent.includes('قصة تجريبية')"), 'القصة ظاهرة في المحتوى');
+        ok(await waitFor("document.querySelector('#stories').textContent.includes('بتنتهي') || document.querySelector('#stories th') && document.querySelector('#stories').textContent.includes('خلصت') === false"), 'عمود الانتهاء موجود في القصص');
+        ok(await waitFor("document.querySelector('#contentCounts').textContent.includes('member_one')"), 'عدد المحتوى لكل حساب ظاهر');
+      }
       await shot('admin-' + p + '-' + mode + '-' + w);
     }
   }
@@ -103,6 +111,21 @@ const rh404 = await fetch(BASE + '/a/' + TOKEN + '/api/reports/1/handle', { meth
 ok(rh404.status === 404, 'قفل البلاغ مقفول على غير الأدمن (' + rh404.status + ')');
 await ev("document.querySelector('.nav [data-pane=audit]').click(); true");
 ok(await waitFor("document.querySelector('#audit').textContent.includes('/handle')"), 'قفل البلاغ اتسجل في السجل');
+// حذف القصة من تبويب المحتوى: تأكيد، تختفي، وتتسجل في السجل.
+await ev("window.confirm = function () { return true; }; true");
+await ev("document.querySelector('.nav [data-pane=content]').click(); true");
+await waitFor("!!document.querySelector('#stories [data-s]')");
+ok(await ev("!!document.querySelector('#stories [data-s]')"), 'زرار حذف القصة موجود في المحتوى');
+await ev("document.querySelector('#stories [data-s]').click(); true");
+ok(await waitFor("!document.querySelector('#stories [data-s]') && !document.querySelector('#stories').textContent.includes('قصة تجريبية')"), 'القصة اتمسحت من اللوحة');
+await ev("document.querySelector('.nav [data-pane=audit]').click(); true");
+ok(await waitFor("document.querySelector('#audit').textContent.includes('/stories/')"), 'حذف القصة اتسجل في السجل');
+await ev("document.querySelector('.nav [data-pane=content]').click(); true");
+await waitFor("!!document.querySelector('#posts [data-p]')");
+await ev("document.querySelector('#posts [data-p]').click(); true");
+ok(await waitFor("!document.querySelector('#posts').textContent.includes('منشور تجريبي')"), 'المنشور اتمسح من اللوحة');
+await ev("document.querySelector('.nav [data-pane=audit]').click(); true");
+ok(await waitFor("document.querySelector('#audit').textContent.includes('/posts/')"), 'حذف المنشور اتسجل في السجل');
 ok(errors.length === 0, 'مفيش أخطاء في الصفحة ' + errors.slice(0, 2).join(' | '));
 
 ws.close(); chrome.kill('SIGKILL'); server.kill('SIGTERM');

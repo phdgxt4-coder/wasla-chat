@@ -71,6 +71,9 @@ function deleteAccount(db, userId, opts = {}) {
   }
   db.tx(() => {
     if (keepPosts) db.run('UPDATE posts SET user_id = ? WHERE user_id = ?', placeholderId(db), userId);
+    // Greetings have no foreign key to users, so nothing cascades them: the account's own greeting rows
+    // (the welcome one and anything the panel sent it) are deleted here, or they would outlive the account.
+    db.run('DELETE FROM greetings WHERE user_id = ?', userId);
     db.run('DELETE FROM users WHERE id = ?', userId);
   });
   return files;

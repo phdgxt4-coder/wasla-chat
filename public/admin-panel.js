@@ -119,32 +119,66 @@
     });
   }
 
+  var KIND_ICON = { photo: '🖼️', video: '🎬', audio: '🎵', text: '✏️' };
+  var KIND_AR = { photo: 'صورة', video: 'فيديو', audio: 'صوت', text: 'نص' };
+  // تاريخ قصير للبطاقات: يوم/شهر ساعة:دقيقة، معزول باتجاه LTR عشان الأرقام ما تتقلبش في النص العربي.
+  function dt2(t) {
+    if (!t) return '';
+    var d = new Date(Number(t) < 1e12 ? Number(t) * 1000 : Number(t));
+    var p2 = function (n) { return String(n).padStart(2, '0'); };
+    return '<span dir="ltr" style="unicode-bidi:isolate">' + p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + ' ' +
+      p2(d.getHours()) + ':' + p2(d.getMinutes()) + '</span>';
+  }
+  // مصغّرة للمحتوى: الصورة نفسها لو فيه ملف، وأيقونة النوع لو مفيش.
+  function thumb(kind, file) {
+    if (file) return '<img class="thumb" src="/uploads/' + encodeURIComponent(file) + '" alt="" loading="lazy">';
+    return '<div class="thumb-none">' + (KIND_ICON[kind] || '•') + '</div>';
+  }
   function content() {
     api('/content').then(function (x) {
+      var counts = ((x.d && x.d.byAccount) || []).map(function (a) {
+        return '<tr><td>' + esc(a.username) + '</td><td>' + a.posts + '</td><td>' + a.stories + '</td></tr>';
+      }).join('');
+      var summary = $('contentCounts');
+      if (summary) {
+        summary.innerHTML = '<table><tr><th>الحساب</th><th>منشورات</th><th>قصص</th></tr>' +
+          (counts || '<tr><td colspan="3">مفيش محتوى</td></tr>') + '</table>';
+      }
+      // كل صف محتوى بطاقة: المصغّرة، صاحب المحتوى والنوع، النص، والتواريخ، وزرار الحذف دايمًا ظاهر.
+      // الجداول العريضة كانت بتقّص عمود الحذف على الموبايل، وده اللي كان بيمنع الحذف من التليفون.
+      function card(o) {
+        return '<div class="citem">' + thumb(o.kind, o.file) +
+          '<div class="cmain"><div class="chead"><b>#' + o.id + '</b> · @' + esc(o.owner) + ' · ' + esc(KIND_AR[o.kind] || o.kind) + '</div>' +
+          (o.text ? '<div class="ctext">' + esc(o.text) + '</div>' : '') +
+          '<div class="cmeta' + (o.expired ? ' expired' : '') + '">' + o.meta + '</div></div>' +
+          '<button class="danger" ' + o.attr + '>حذف</button></div>';
+      }
       var posts = ((x.d && x.d.posts) || []).map(function (p) {
-        return '<tr><td>' + p.id + '</td><td>' + esc(p.username) + '</td><td>' + esc((p.body || '').slice(0, 90)) +
-          '</td><td>' + dt(p.created_at) + '</td><td><button class="danger" data-p="' + p.id + '">حذف</button></td></tr>';
+        return card({ id: p.id, kind: p.kind, file: p.file, owner: p.username,
+          text: (p.body || '').slice(0, 120), meta: 'اتعمل ' + dt2(p.created_at), attr: 'data-p="' + p.id + '"' });
       }).join('');
-      $('posts').innerHTML = '<table><tr><th>#</th><th>صاحب المنشور</th><th>النص</th><th>التاريخ</th><th></th></tr>' +
-        (posts || '<tr><td colspan="5">مفيش منشورات</td></tr>') + '</table>';
+      $('posts').innerHTML = posts || '<small>مفيش منشورات</small>';
+      var now = Date.now();
       var stories = ((x.d && x.d.stories) || []).map(function (s) {
-        return '<tr><td>' + s.id + '</td><td>' + esc(s.username) + '</td><td>' + esc(s.kind) + '</td><td>' +
-          esc((s.text || s.caption || '').slice(0, 60)) + '</td><td><button class="danger" data-s="' + s.id + '">حذف</button></td></tr>';
+        var expired = s.expires_at && Number(s.expires_at) < now;
+        var meta = 'اتعملت ' + dt2(s.created_at) + ' · ' +
+          (s.expires_at ? 'بتنتهي ' + dt2(s.expires_at) + (expired ? ' (خلصت)' : '') : 'من غير انتهاء');
+        return card({ id: s.id, kind: s.kind, file: s.file, owner: s.username,
+          text: (s.text || s.caption || '').slice(0, 90), meta: meta, expired: expired, attr: 'data-s="' + s.id + '"' });
       }).join('');
-      $('stories').innerHTML = '<table><tr><th>#</th><th>صاحب القصة</th><th>النوع</th><th>النص</th><th></th></tr>' +
-        (stories || '<tr><td colspan="5">مفيش قصص</td></tr>') + '</table>';
+      $('stories').innerHTML = stories || '<small>مفيش قصص</small>';
       var reels = (x.d && x.d.reels) || { total: 0, sources: [] };
       var blocks = (reels.sources || []).map(function (src) {
         var label = src.handle ? '@' + esc(src.handle) : 'من غير مصدر';
         var rows = (src.posts || []).map(function (r) {
-          return '<tr><td>' + r.id + '</td><td>' + esc(r.source_video_id || '') + '</td><td>' +
-            esc((r.body || '').slice(0, 70)) + '</td><td>' + dt(r.created_at) + '</td><td>' +
-            '<button class="danger" data-p="' + r.id + '">حذف</button></td></tr>';
+          return card({ id: r.id, kind: 'video', file: r.file, owner: r.username,
+            text: (r.body || '').slice(0, 90),
+            meta: 'اتعمل ' + dt2(r.created_at) + (r.source_video_id ? ' · فيديو تيك توك ' + esc(r.source_video_id) : ''),
+            attr: 'data-p="' + r.id + '"' });
         }).join('');
         return '<details' + (src.count <= 40 ? ' open' : '') + '><summary>' + label + ' — ' + src.count + ' ريل' +
           (src.handle ? ' <button class="danger" data-src="' + esc(src.handle) + '">حذف ريلز الحساب ده</button>' : '') +
-          '</summary><table><tr><th>#</th><th>فيديو تيك توك</th><th>الوصف</th><th>التاريخ</th><th></th></tr>' +
-          (rows || '<tr><td colspan="5">مفيش</td></tr>') + '</table></details>';
+          '</summary>' + (rows || '<small>مفيش</small>') + '</details>';
       }).join('');
       $('reels').innerHTML = '<div class="row"><small>إجمالي الريلز: ' + (reels.total || 0) + ' — ' +
         (reels.sources || []).length + ' حساب مصدر</small></div>' + (blocks || '<small>مفيش ريلز</small>');

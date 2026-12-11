@@ -329,7 +329,8 @@ function mount(app, { db, requireUser, removeAccountData, sendTo }) {
 
   // ===== مراجعة المحتوى =====
   app.get(base + '/api/content', gate, (req, res) => {
-    const rows = db.all(`SELECT p.id, p.kind, p.body, p.created_at, COALESCE(p.surface, 'feed') AS surface,
+    res.setHeader('Cache-Control', 'no-store');
+    const rows = db.all(`SELECT p.id, p.kind, p.body, p.file, p.created_at, COALESCE(p.surface, 'feed') AS surface,
         p.source_handle, p.source_video_id, p.source_batch, u.username
       FROM posts p JOIN users u ON u.id = p.user_id ORDER BY p.id DESC LIMIT 400`);
     const isReel = (r) => r.kind === 'video' && r.surface === 'reels';
@@ -343,8 +344,16 @@ function mount(app, { db, requireUser, removeAccountData, sendTo }) {
     }
     const sources = [...bySource.entries()].map(([handle, list]) => ({ handle, count: list.length, posts: list.slice(0, 200) }))
       .sort((a, b) => b.count - a.count);
-    const stories = db.all('SELECT s.id, s.kind, s.text, s.caption, s.created_at, u.username FROM stories s JOIN users u ON u.id = s.user_id ORDER BY s.id DESC LIMIT 50');
-    res.json({ posts, stories, reels: { total: reels.length, sources } });
+    const stories = db.all('SELECT s.id, s.kind, s.text, s.caption, s.file, s.created_at, s.expires_at, u.username ' +
+      'FROM stories s JOIN users u ON u.id = s.user_id ORDER BY s.id DESC LIMIT 50');
+    // عدد المنشورات والقصص لكل حساب: المالك يشوف على طول مين عنده إيه، من غير ما يفتح الجداول كلها.
+    const byAccount = db.all(`SELECT username, posts, stories FROM (
+        SELECT u.username AS username,
+          (SELECT COUNT(*) FROM posts p WHERE p.user_id = u.id) AS posts,
+          (SELECT COUNT(*) FROM stories s WHERE s.user_id = u.id) AS stories
+        FROM users u)
+      WHERE posts > 0 OR stories > 0 ORDER BY posts DESC, stories DESC, username`);
+    res.json({ posts, stories, reels: { total: reels.length, sources }, byAccount });
   });
 
   // حذف كل ريلز حساب مصدر واحد مرة واحدة.
@@ -449,6 +458,15 @@ button{background:var(--acc);border:0;color:var(--acc-ink);border-radius:10px;pa
 button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
 button.danger{background:var(--err-soft);color:var(--err)}
+img.thumb{width:40px;height:40px;border-radius:9px;object-fit:cover;display:block;background:var(--line)}
+.thumb-none{width:40px;height:40px;border-radius:9px;display:grid;place-items:center;background:var(--line);font-size:16px;opacity:.8}
+.expired{color:var(--err);font-weight:700}
+.citem{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 2px;border-bottom:1px solid var(--line2)}
+.cmain{min-width:0}
+.chead{font-size:13px;color:var(--muted)}
+.ctext{font-size:14px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmeta{font-size:12px;color:var(--muted);margin-top:2px}
+.citem .danger{white-space:nowrap}
 button.mini{min-height:36px;padding:0 10px;font-size:12.5px;border-radius:8px}
 td button{min-height:36px;padding:0 12px;font-size:13px}
 select.mini{min-height:36px;padding:4px 8px;font-size:14px}
@@ -510,6 +528,7 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--muted);font-size:13.5p
 </section>
 
 <section class="pane" data-pane="content">
+  <h2>المحتوى لكل حساب</h2><div id="contentCounts"></div>
   <h2>القصص</h2><div id="stories"></div>
   <h2>المنشورات العادية</h2><div id="posts"></div>
   <h2>الريلز</h2><div id="reels"></div>

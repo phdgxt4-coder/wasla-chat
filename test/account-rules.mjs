@@ -174,6 +174,21 @@ const exists = id => !!db.get('SELECT id FROM users WHERE id = ?', id);
   accounts.deleteAccount(db, again);
   ok(db.get('SELECT COUNT(*) AS n FROM users WHERE username = ?', 'deleted-account').n === 1, 'only one placeholder account is ever created');
   ok(db.get('SELECT 1 AS x FROM posts WHERE id = ?', pid2) !== undefined, 'a second deleted account also leaves its post');
+  // Greetings have no foreign key to users, so nothing cascades them: the delete has to remove them itself.
+  const greeted = insertUser('greeted_del', { lastActive: T0 });
+  db.run("INSERT INTO greetings (user_id, kind, created_at) VALUES (?, 'auto', ?)", greeted, T0);
+  db.run("INSERT INTO greetings (user_id, kind, created_at) VALUES (?, 'admin', ?)", greeted, T0);
+  const bystander = insertUser('stays_alive', { lastActive: T0 });
+  db.run("INSERT INTO greetings (user_id, kind, created_at) VALUES (?, 'auto', ?)", bystander, T0);
+  accounts.deleteAccount(db, greeted);
+  ok(db.get('SELECT COUNT(*) AS n FROM greetings WHERE user_id = ?', greeted).n === 0, 'deleting an account removes every greeting row it owned');
+  ok(db.get('SELECT COUNT(*) AS n FROM greetings WHERE user_id = ?', bystander).n === 1, 'another account keeps its greeting row');
+  // The boot sweep clears rows left behind by deletions that happened before the delete did this itself.
+  const ghost = 999999;
+  db.run("INSERT INTO greetings (user_id, kind, created_at) VALUES (?, 'auto', ?)", ghost, T0);
+  db.run('DELETE FROM greetings WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.id = greetings.user_id)');
+  ok(db.get('SELECT COUNT(*) AS n FROM greetings WHERE user_id = ?', ghost).n === 0, 'the boot sweep removes a greeting row whose account is gone');
+  ok(db.get('SELECT COUNT(*) AS n FROM greetings WHERE user_id = ?', bystander).n === 1, 'the boot sweep keeps the greetings of accounts that still exist');
   const sweepAfter = await sweep(T0 + 400 * DAY);
   ok(db.get('SELECT 1 AS x FROM users WHERE username = ?', 'deleted-account') !== undefined, 'the placeholder is never deleted by the inactivity sweep');
 }
