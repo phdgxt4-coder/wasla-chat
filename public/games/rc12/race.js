@@ -643,9 +643,11 @@
     const cv = el.querySelector('#rcCanvas');
     if (!cv) return;
     const raw = (ts - last) / 1000 || 0.016;
-    const dt = Math.min(0.05, raw);
     last = ts;
-    step(dt, Math.min(0.5, raw));
+    // نفس فكرة FC: خطوات ثابتة ١/٦٠ بتعوّض الفريم الطويل، بس بسقف ربع ثانية عشان مايحصلش قفزة
+    let acc = Math.min(0.25, raw);
+    let guard = 0;
+    while (acc > 1e-4 && guard < 32) { const h = Math.min(1 / 60, acc); step(h, h); acc -= h; guard++; }
     render(cv);
     updateHud();
   }

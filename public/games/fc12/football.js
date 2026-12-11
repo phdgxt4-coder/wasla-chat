@@ -1030,7 +1030,10 @@
   function frame(ts) {
     raf = requestAnimationFrame(frame);
     if (!el || !gl) return;
-    const dt = Math.min(0.05, (ts - last) / 1000 || 0.016); last = ts;
+    // بنعوّض الوقت اللي فات لو الجهاز بطيء: خطوات فيزيا ثابتة لحد ربع ثانية في الفريم،
+    // فالفريم الطويل مايحصلش فيه قفزة، والجهاز البطيء مايبقاش بيبطّأ اللعب.
+    const raw = (ts - last) / 1000 || 0.016; last = ts;
+    const dt = Math.min(0.25, raw);
     if (st.charging) st.charge = Math.min(1, st.charge + dt * 1.6);
     if (net.online) {
       net.acc += dt;
