@@ -17,7 +17,7 @@
   const W = 390, H = 620;          // مساحة اللعب المنطقية (بتتمط على الشاشة)
   const GATE_W = 46, GATE_GAP = 132, GATES = 6;
   const SPEED = 118;               // بكسل/ثانية أفقي
-  const GRAV = 300, LIFT = 520, MAX_V = 240;
+  const GRAV = 175, LIFT = 330, MAX_V = 175;
   const RUNWAY_W = 190;
 
   const S = { screen: 'menu', t: 0, x: 0, y: 0, vy: 0, hold: false, gates: [], passed: 0, score: 0, ended: '', raf: 0, last: 0, roundId: '', sound: true, tut: false, board: undefined, landBonus: 0, best: 0 };
@@ -213,8 +213,8 @@
     return out;
   }
   function startFlight() {
-    S.screen = 'fly'; S.t = 0; S.x = 60; S.y = H / 2; S.vy = 0; S.hold = false; S.passed = 0; S.score = 0; S.ended = ''; S.landBonus = 0;
     S.gates = makeGates();
+    S.screen = 'fly'; S.t = 0; S.x = 60; S.y = (S.gates[0] && S.gates[0].cy) || H / 2; S.vy = 0; S.hold = false; S.passed = 0; S.score = 0; S.ended = ''; S.landBonus = 0;
     S.roundId = 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     render();
     beep(700, 110); beep(980, 110);

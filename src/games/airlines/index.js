@@ -42,7 +42,7 @@ function mount(app, ctx) {
         WHERE u.is_bot = 0
         ORDER BY gameCoins DESC, w.xp DESC LIMIT 10`
     );
-    const mine = db.get('SELECT u.username, w.xp, w.coins FROM wallet w JOIN users u ON u.id = w.user_id WHERE w.user_id = ?', req.me.id) || { username: '', xp: 0, coins: 0 };
+    const mine = db.get('SELECT u.username, COALESCE(w.xp,0) AS xp, COALESCE(w.coins,0) AS coins FROM users u LEFT JOIN wallet w ON w.user_id = u.id WHERE u.id = ?', req.me.id) || { username: '', xp: 0, coins: 0 };
     res.json({ ok: true, game: 'airlines', top: rows.map((r, i) => ({ rank: i + 1, username: r.username, name: safeName(r.name, r.username), coins: r.coins, xp: r.xp, gameCoins: r.gameCoins })), me: { username: mine.username, coins: mine.coins, xp: mine.xp } });
   });
 
