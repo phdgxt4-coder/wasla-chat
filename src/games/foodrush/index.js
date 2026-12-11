@@ -7,6 +7,15 @@ const MAX_SCORE = 1500;      // أقصى نقط ممكنة في ٦٠ ثانية
 const MAX_ACTIONS = 220;     // أقصى عدد طلبات صح أو غلط
 const MIN_MS = 45000;        // الجولة لازم تكون قعدت وقتها تقريبًا
 
+
+// اسم اللاعب بيتعرض لو حروفه سليمة؛ أي رموز غريبة أو ترميز مكسور بيرجع لاسم المستخدم
+function safeName(name, username) {
+  const n = String(name == null ? '' : name).normalize('NFC').trim();
+  if (!n) return username;
+  if (!/^[\p{L}\p{M}\p{N} _.-]{1,24}$/u.test(n)) return username;
+  return n;
+}
+
 function rewardFor(score) {
   const s = Math.max(0, Math.min(MAX_SCORE, Math.round(Number(score) || 0)));
   return { coins: Math.min(60, Math.round(s / 10)), xp: Math.min(40, Math.round(s / 12)) };
@@ -39,11 +48,11 @@ function mount(app, ctx) {
         ORDER BY gameCoins DESC, w.xp DESC LIMIT 10`
     );
     const mine = db.get('SELECT u.username, w.xp, w.coins FROM wallet w JOIN users u ON u.id = w.user_id WHERE w.user_id = ?', me(req)) || { username: '', xp: 0, coins: 0 };
-    res.json({ ok: true, game: 'foodrush', top: rows.map((r, i) => ({ rank: i + 1, username: r.username, name: r.name || r.username, coins: r.coins, xp: r.xp, gameCoins: r.gameCoins })), me: { username: mine.username, coins: mine.coins, xp: mine.xp } });
+    res.json({ ok: true, game: 'foodrush', top: rows.map((r, i) => ({ rank: i + 1, username: r.username, name: safeName(r.name, r.username), coins: r.coins, xp: r.xp, gameCoins: r.gameCoins })), me: { username: mine.username, coins: mine.coins, xp: mine.xp } });
   });
 
   function me(req) { return req.me.id; }
   return { mounted: true, rewardFor };
 }
 
-module.exports = { mount, rewardFor, MAX_SCORE };
+module.exports = { mount, rewardFor, safeName, MAX_SCORE };
