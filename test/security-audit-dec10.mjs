@@ -64,7 +64,8 @@ async function startServer(extraEnv) {
       return { status: r.status, data };
     },
     async signup(username) {
-      const r = await h.call('POST', '/api/signup', { username, name: 'حساب ' + username, password: PASS });
+      const r = await h.call('POST', '/api/signup', { username, email: String(username) + '@test.local', name: 'حساب ' + username, password: PASS });
+      if (r.status !== 201 || !r.cookie) throw new Error('signup failed for ' + username + ': ' + r.status + ' ' + JSON.stringify(r.data));
       return { cookie: r.cookie, status: r.status };
     },
   };
