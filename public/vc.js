@@ -60,7 +60,7 @@
       setName('');
     } else if (name === 'idle') {
       $('#stateTitle').textContent = 'فيديو مباشر';
-      $('#stateText').textContent = 'دوس «شخص جديد» وهنوصّلك بواحد عشوائي. الصورة والصوت بينك وبينه على طول، ومش بيتسجلوا في أي مكان.';
+      $('#stateText').textContent = 'دوس «شخص جديد» وهنسألك عن إذن الكاميرا والميك، وبعدها هنوصّلك بواحد عشوائي. الصورة والصوت بينك وبينه على طول، ومش بيتسجلوا في أي مكان.';
       hdr('');
       stopTimer();
       setTop('لسه مفيش مكالمة', '');
@@ -373,7 +373,8 @@
       // مكالمة من الشات: بناخد مكاننا في المكالمة اللي اتعملت على السيرفر
       if (S.callId) { send({ type: 'call_join', callId: S.callId }); return; }
       // الصفحة دي مطابقة عشوائية بس: أول ما السوكت يفتح بندخل الطابور على طول
-      if (S.state === 'queue' || S.state === 'boot') { setState('queue'); send({ type: 'vc_wait' }); }
+      // إعادة الطابور بس لو المستخدم كان فعلاً مستني (مش أوتوماتيك مع فتح الصفحة)
+      if (S.state === 'queue') send({ type: 'vc_wait' });
     };
     ws.onmessage = function (e) {
       var m = null;
@@ -448,7 +449,13 @@
     }, 200);
   }
   function startRandom() {
-    whenReady(function () { S.mode = 'random'; send({ type: 'vc_wait' }); setState('queue'); });
+    whenReady(function () {
+      S.mode = 'random';
+      send({ type: 'vc_wait' });
+      setState('queue');
+      // إذن الكاميرا والميك بيتطلب أول ما المستخدم يطلب الماتش بنفسه
+      if (S.kind !== 'audio' && !S.local) startCamera(S.facing);
+    });
   }
   function hangup() {
     if (S.callId) {
@@ -499,12 +506,13 @@
     var cq = params.get('call');
     if (params.get('kind') === 'audio') S.kind = 'audio';
     if (S.kind === 'audio') { document.body.classList.add('audio-call'); }
-    if (!(cq && S.kind === 'audio')) await startCamera(S.facing);
+    // الإذن والطابور مبيبدأوش لوحدهم مع فتح الصفحة: الصفحة بتفتح على شاشة «ابدأ»،
+    // والكاميرا والإذن والطابور بيبدأوا من زر «شخص جديد» (أو مكالمة جاية من الشات).
     if (cq) { S.callId = String(cq).slice(0, 40); S.mode = 'call'; waitCall(); }
     connect();
     // الطابور بيتبعت مرة واحدة بس من ws.onopen — لو بعتناه هنا كمان السيرفر بيقفل
     // المكالمة اللي لسه فاتحة ويعيد الترتيب، فالترتيب كان بيفضل يلف ويرجع للطابور.
-    if (!S.callId) setState('queue');
+    if (!S.callId) setState('idle');
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
