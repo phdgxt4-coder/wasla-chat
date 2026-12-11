@@ -227,6 +227,11 @@ function mount(app, { db, requireUser, sockets, log, sessionHashOf }) {
       call: true,
     }, 45);
   }
+  // قفل إشعار المكالمة على المتصفح لما المكالمة تخلص (قبول/رفض/إلغاء/مهلة)
+  function webCallEnd(userId, call) {
+    const id = String((call && call.id) || '');
+    webSend(userId, { t: 'call_end', call: id, tag: 'call:' + id }, 0);
+  }
   function webCallMissed(userId, call) {
     const u = String((call && call.from && call.from.username) || '').replace(/^@/, '');
     webSend(userId, {
@@ -258,7 +263,7 @@ function mount(app, { db, requireUser, sockets, log, sessionHashOf }) {
     }
   }
 
-  return { enabled, releaseSession, afterMessage, afterGroupMessage, dropToken, hasTokens, hasWebSubs, webCall, webCallMissed, sendCallData, sendToDevices, fcmOn, fcmSource: fcm.source(), lastFcm: fcm.lastSend };
+  return { enabled, releaseSession, afterMessage, afterGroupMessage, dropToken, hasTokens, hasWebSubs, webCall, webCallEnd, webCallMissed, sendCallData, sendToDevices, fcmOn, fcmSource: fcm.source(), lastFcm: fcm.lastSend };
 }
 
 module.exports = { mount };

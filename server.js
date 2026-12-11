@@ -3789,16 +3789,16 @@ function vcCallPushInvite(call) {
     }, { ttlSeconds: 45, priority: 'high', collapseKey: 'call_' + call.id });
   } catch (e) { /* push مايكسرش مكالمة */ }
 }
-// قفل الرنين على الموبايل: لو الجهاز معندوش سوكت مفتوح، السوكت مش هيوصله الإلغاء
+// قفل الرنين على الموبايل. مش بنسكت الإلغاء لما يبقى فيه سوكت: الرنة نفسها بقت بتروح
+// لكل الأجهزة حتى مع سوكت مفتوح، فلازم الإلغاء كمان يوصلها في كل الحالات.
 function vcCallPushCancel(call, reason, force) {
   if (!call || !call.callee || !call.callee.id) return;
-  if (!force) {
-    const live = [...(sockets.get(call.callee.id) || [])].some((s) => s.readyState === 1);
-    if (live) return;
-  }
   try {
     push.sendCallData(call.callee.id, { t: 'call_end', call: call.id, reason: String(reason || '') }, { ttlSeconds: 0, priority: 'high', collapseKey: 'call_' + call.id });
   } catch (e) { /* push مايكسرش مكالمة */ }
+  // إشعار المتصفح: بنقفله. لو المكالمة فاتت، vcCallWebMissed بتحط «مكالمة فائتة» مكانه،
+  // وفي الحالة دي منقفلوش بعدها وإلا الإشعار الجديد يتشال.
+  if (call.webPushed && !call.webMissedSent) { try { push.webCallEnd(call.callee.id, { id: call.id }); } catch (e) { /* مايكسرش */ } }
 }
 // إشعار المتصفح «بيتصل بيك» بيتبدل لـ«مكالمة فائتة» لو المكالمة خلصت من غير رد (مهلة أو المتصل لغى).
 function vcCallWebMissed(call) {
@@ -3820,9 +3820,10 @@ function vcCallHandle(ws, me, data) {
     if (vcUserBusy(target.id)) return vcSay({ ws }, { type: 'call_error', code: 'busy' });
     const targetWs = [...(sockets.get(target.id) || [])].find(s => s.readyState === 1);
     const kind = data.kind === 'audio' ? 'audio' : 'video';
-    // مفيش سوكت: لو عنده موبايل مسجّل بنرن عليه بإشعار FCM، وإلا زي الأول offline
-    const fcmRing = !targetWs && push.fcmOn && push.hasTokens(target.id);
-    const webRing = !targetWs && typeof push.hasWebSubs === 'function' && push.hasWebSubs(target.id);
+    // الرنة بتروح على كل أجهزة اللي بيتصل عليه، حتى لو فيه سوكت مفتوح: السوكت ممكن يكون
+    // تاب في الخلفية أو تطبيق في الخلفية، وصاحبه مش شايف حاجة. ممنوع نكتم الرنة عشان سوكت حي.
+    const fcmRing = push.fcmOn && push.hasTokens(target.id);
+    const webRing = typeof push.hasWebSubs === 'function' && push.hasWebSubs(target.id);
     const pushRing = fcmRing || webRing;
     if (!targetWs && !pushRing) return vcSay({ ws }, { type: 'call_error', code: 'offline' });
     const call = { id: vcCallIdNew(), kind, caller: mine, callee: { id: target.id, ws: targetWs || null, name: target.name || target.username, username: target.username }, state: 'ringing', pushed: !!pushRing };
@@ -3905,6 +3906,8 @@ function vcCallHandle(ws, me, data) {
   if (t === 'call_decline') {
     if (iAmCaller || call.state !== 'ringing') return;
     vcCallDrop(call);
+    // الرد بالرفض من جهاز واحد لازم يوقف رنين باقي الأجهزة (موبايل/تاب) ويقفل إشعارها
+    vcCallPushCancel(call, 'declined', true);
     vcSay(call.caller, { type: 'call_declined', callId: call.id, by: call.callee.name });
     return vcSay(call.callee, { type: 'call_ended', callId: call.id, reason: 'declined' });
   }
