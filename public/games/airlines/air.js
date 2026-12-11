@@ -76,6 +76,7 @@
     '.ar-lb b{width:26px;text-align:center;color:#bfe0ff}',
     '.ar-lbn{flex:1;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
     '.ar-lbc{font-size:13px;opacity:.85}',
+    '.ar-shake{animation:arShake .42s ease-in-out}@keyframes arShake{0%,100%{transform:translate(0,0)}25%{transform:translate(-5px,3px)}50%{transform:translate(4px,-3px)}75%{transform:translate(-3px,2px)}}',
     '.ar-flash{position:absolute;left:50%;top:16%;transform:translate(-50%,-50%);font-weight:900;font-size:18px;padding:8px 16px;border-radius:14px;opacity:0;transition:opacity .2s;pointer-events:none}',
     '.ar-flash.on{opacity:1}',
     '.ar-flash.ok{background:rgba(67,224,138,.92);color:#08210f}',
@@ -217,11 +218,29 @@
     return out;
   }
   function startFlight() {
-    S.gates = makeGates();
+    S.gates = makeGates(); S.clouds = makeClouds();
     S.screen = 'fly'; S.t = 0; S.x = 60; S.y = (S.gates[0] && S.gates[0].cy) || H / 2; S.vy = 0; S.hold = false; S.passed = 0; S.score = 0; S.ended = ''; S.landBonus = 0;
     S.roundId = 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     render();
     beep(700, 110); beep(980, 110);
+  }
+  function roundRect(x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, Math.abs(h) / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+    ctx.fill();
+  }
+  function makeClouds() {
+    const out = [];
+    for (let i = 0; i < 14; i++) {
+      out.push({ x: Math.random() * (W * 6), y: 40 + Math.random() * (H - 180), s: 0.5 + Math.random() * 0.9, a: 0.05 + Math.random() * 0.09 });
+    }
+    return out;
   }
   function draw() {
     if (!ctx || !S.scale) return;
@@ -229,31 +248,101 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, cv.width, cv.height);
     ctx.setTransform(sc, 0, 0, sc, ox, oy);
+    // سما بدرجات هادية
+    const sky = ctx.createLinearGradient(0, -240, 0, H + 240);
+    sky.addColorStop(0, '#1d2a4d'); sky.addColorStop(0.55, '#16203a'); sky.addColorStop(1, '#0d1326');
+    ctx.fillStyle = sky; ctx.fillRect(-240, -240, W + 480, H + 480);
+    // سحاب بطيء على طبقتين (parallax)
+    for (const c of (S.clouds || [])) {
+      const cx = ((c.x - S.x * 0.28) % (W + 260) + W + 260) % (W + 260) - 130;
+      ctx.globalAlpha = c.a;
+      ctx.fillStyle = '#cfe2ff';
+      ctx.beginPath();
+      ctx.ellipse(cx, c.y, 46 * c.s, 16 * c.s, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx + 30 * c.s, c.y + 4 * c.s, 30 * c.s, 12 * c.s, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
     // أرضية
-    ctx.fillStyle = 'rgba(255,255,255,.05)'; ctx.fillRect(0, H - 46, W, 46);
+    const gr = ctx.createLinearGradient(0, H - 46, 0, H);
+    gr.addColorStop(0, 'rgba(120,160,220,.16)'); gr.addColorStop(1, 'rgba(120,160,220,.05)');
+    ctx.fillStyle = gr; ctx.fillRect(-200, H - 46, W + 400, 300);
+    ctx.fillStyle = 'rgba(191,224,255,.28)'; ctx.fillRect(-200, H - 46, W + 400, 2);
     // بوابات
     for (const g of S.gates) {
       const gx = g.x - S.x;
-      if (gx < -80 || gx > W + 80) continue;
+      if (gx < -140 || gx > W + 140) continue;
       if (g.runway) {
-        ctx.fillStyle = '#7fe0a2'; ctx.fillRect(gx, H - 46, RUNWAY_W, 12);
-        ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.font = '900 12px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText('مدرج', gx + RUNWAY_W / 2, H - 54);
+        // مدرج: العلامات بتكبر وانت قريب
+        const near = Math.max(0, Math.min(1, 1 - gx / 420));
+        ctx.fillStyle = 'rgba(127,224,162,' + (0.18 + near * 0.5) + ')';
+        ctx.fillRect(gx, H - 48, RUNWAY_W, 10);
+        ctx.fillStyle = 'rgba(255,255,255,' + (0.35 + near * 0.5) + ')';
+        for (let i = 0; i < 6; i++) {
+          const w = 10 + near * 14;
+          ctx.fillRect(gx + 14 + i * ((RUNWAY_W - 28) / 6), H - 44, w, 3);
+        }
+        // أنوار المدرج
+        for (let i = 0; i < 5; i++) {
+          const lx = gx + 8 + i * ((RUNWAY_W - 16) / 4);
+          const on = Math.sin(S.t * 6 + i) > 0;
+          ctx.fillStyle = on ? 'rgba(255,233,168,.95)' : 'rgba(255,233,168,.35)';
+          ctx.beginPath(); ctx.arc(lx, H - 52, 2.4, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.font = '900 12px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('مدرج', gx + RUNWAY_W / 2, H - 60);
         continue;
       }
       const top = g.cy - g.gap / 2, bot = g.cy + g.gap / 2;
-      ctx.fillStyle = 'rgba(160,200,255,.35)';
-      ctx.fillRect(gx, 0, GATE_W, Math.max(0, top));
-      ctx.fillRect(gx, bot, GATE_W, Math.max(0, H - 46 - bot));
-      ctx.fillStyle = g.hit ? 'rgba(120,255,170,.6)' : 'rgba(191,224,255,.85)';
-      ctx.fillRect(gx, Math.max(0, top - 8), GATE_W, 8);
-      ctx.fillRect(gx, bot, GATE_W, 8);
+      // إطار البوابة
+      ctx.fillStyle = g.hit ? 'rgba(127,224,162,.30)' : 'rgba(150,190,250,.26)';
+      roundRect(gx, -240, GATE_W, Math.max(0, top + 240 - 10), 10);
+      roundRect(gx, bot + 10, GATE_W, Math.max(0, H + 240 - bot - 10), 10);
+      // حواف مضيئة
+      const glow = g.hit ? 'rgba(127,224,162,.95)' : 'rgba(191,224,255,.9)';
+      ctx.fillStyle = glow;
+      roundRect(gx, Math.max(0, top - 12), GATE_W, 10, 5);
+      roundRect(gx, bot + 2, GATE_W, 10, 5);
+      if (g.hit) {
+        ctx.globalAlpha = 0.25; ctx.fillStyle = '#7fe0a2';
+        roundRect(gx - 6, Math.max(0, top - 18), GATE_W + 12, 22, 11);
+        roundRect(gx - 6, bot - 4, GATE_W + 12, 22, 11);
+        ctx.globalAlpha = 1;
+      }
     }
-    // الطيارة
+    // أثر المحرك
     const px = 60, py = S.y;
-    ctx.save(); ctx.translate(px, py); ctx.rotate(Math.max(-0.5, Math.min(0.5, S.vy / 400)));
-    ctx.fillStyle = '#eef3ff';
-    ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(-12, -10); ctx.lineTo(-4, 0); ctx.lineTo(-12, 10); ctx.closePath(); ctx.fill();
+    for (let i = 1; i <= 5; i++) {
+      ctx.globalAlpha = 0.22 - i * 0.035;
+      ctx.fillStyle = '#cfe2ff';
+      ctx.beginPath(); ctx.arc(px - 16 - i * 7, py + i * 1.2, 3.4 - i * 0.4, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // الطيارة
+    const tilt = Math.max(-0.42, Math.min(0.42, S.vy / 320));
+    ctx.save(); ctx.translate(px, py); ctx.rotate(tilt);
+    ctx.fillStyle = 'rgba(0,0,0,.28)';
+    ctx.beginPath(); ctx.ellipse(0, 12, 22, 5, 0, 0, Math.PI * 2); ctx.fill();
+    // بدن
+    const body = ctx.createLinearGradient(-20, -8, 20, 8);
+    body.addColorStop(0, '#dfe9ff'); body.addColorStop(1, '#9fb6dd');
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.moveTo(24, 0);
+    ctx.quadraticCurveTo(10, -8, -16, -6);
+    ctx.quadraticCurveTo(-24, -3, -16, 6);
+    ctx.quadraticCurveTo(10, 8, 24, 0);
+    ctx.closePath(); ctx.fill();
+    // جناح
+    ctx.fillStyle = '#8fa8d2';
+    ctx.beginPath(); ctx.moveTo(2, 2); ctx.lineTo(-10, 16); ctx.lineTo(6, 6); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, -1); ctx.lineTo(-12, -12); ctx.lineTo(4, -4); ctx.closePath(); ctx.fill();
+    // ذيل
+    ctx.fillStyle = '#c2d3f0';
+    ctx.beginPath(); ctx.moveTo(-16, -5); ctx.lineTo(-24, -12); ctx.lineTo(-14, -2); ctx.closePath(); ctx.fill();
+    // كابينة
+    ctx.fillStyle = 'rgba(20,32,60,.85)';
+    ctx.beginPath(); ctx.ellipse(12, -1.5, 4.4, 2.6, 0, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
   function flash(text, kind) {
@@ -305,7 +394,7 @@
     S.ended = how;
     S.screen = 'over';
     try { if (S.score > S.best) { S.best = S.score; localStorage.setItem('wasla.air.best', String(S.score)); } } catch (e) {}
-    if (how === 'landed') { beep(660, 140); beep(880, 160); beep(1180, 200); buzz(24); } else { beep(240, 220, 'square'); buzz(40); }
+    if (how === 'landed') { beep(660, 140); beep(880, 160); beep(1180, 200); buzz(24); } else { beep(240, 220, 'square'); buzz(40); const st = $('.ar-stage'); if (st) { st.classList.add('ar-shake'); setTimeout(() => st.classList.remove('ar-shake'), 420); } flash(S.why === 'runway' ? 'هبوط وحش!' : 'خبطة!', 'bad'); }
     render();
   }
   async function saveRound() {

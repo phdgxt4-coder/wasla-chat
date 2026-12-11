@@ -4,6 +4,8 @@ const r = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'Conten
 const cookie = (r.headers.get('set-cookie') || '').match(/wasla_sid=[^;]+/)[0];
 console.log('signup', r.status);
 const a = { cookie, PASS: 'test1234pass' };
+const g0 = await (await fetch(BASE + '/api/greeting', { headers: { Cookie: cookie } })).json();
+if (g0.pending) { await fetch(BASE + '/api/greeting/' + g0.pending.id + '/start', { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: '{}' }); await sleep(22000); await fetch(BASE + '/api/greeting/' + g0.pending.id + '/complete', { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ posMs: 21000, durMs: 21000 }) }); console.log('greet done'); }
 const c = await openBrowser(a, '/tmp/airlocal', 'x1');
 await c.evaluate("(() => { const s = document.createElement('script'); s.src = '/games/airlines/air.js'; document.head.appendChild(s); })()");
 for (let i = 0; i < 10; i++) { if (await c.evaluate('!!window.WaslaAirlines')) break; await sleep(600); }
@@ -26,6 +28,7 @@ await c.evaluate(`(() => {
   }, 25);
   return 'on';
 })()`);
+await sleep(1500); console.log('shot', await c.shot('/tmp/airshots', 'art-local'));
 let last = null, done = false;
 for (let i = 0; i < 60 && !done; i++) {
   await sleep(300);
