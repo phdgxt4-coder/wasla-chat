@@ -217,7 +217,9 @@ module.exports = function buildActions(store) {
       const row = store.prepare(me);
       store.guardRevision(row, body.revision);
       const step = Number(body.step);
-      if (!Number.isInteger(step) || step !== row.tutorial_step + 1) throw err(409, 'wrong_step');
+      // «تخطي» بيبعت ٨ من أي خطوة، فلازم يتقبل من غير ما يكون اللي بعد الحالية بالظبط
+      const skip = step === R.TUTORIAL_DONE && row.tutorial_step < R.TUTORIAL_DONE;
+      if (!Number.isInteger(step) || (!skip && step !== row.tutorial_step + 1)) throw err(409, 'wrong_step');
       if (step === 3) {
         const t0 = findTile(row, 0);
         if (!t0 || t0.c !== null) throw err(409, 'tile_busy');
