@@ -90,29 +90,35 @@ function codeEmail({ code, purpose, minutes = 10, link }) {
   const isReset = purpose === 'reset';
   const digits = String(code || '').replace(/\s+/g, '');
   const shown = digits.length === 6 ? digits.slice(0, 3) + ' ' + digits.slice(3) : digits;
-  const title = isReset ? 'رمز استعادة كلمة السر في وصلة' : 'كود تأكيد بريدك في وصلة';
+  const kicker = isReset ? 'SECURE ACCESS · PASSWORD RESET' : 'A MORE CONNECTED WORLD';
+  const eyebrow = isReset ? 'استعادة حسابك' : 'خطوة أخيرة للانضمام';
+  const title = isReset ? 'ده رمز استعادة كلمة السر' : 'خلّينا نتأكد إن ده بريدك';
+  const desc = isReset
+    ? 'وصلنا طلب لتغيير كلمة سر حسابك في وصلة. أدخل الرمز التالي لتكمل، ولو مش انت اللي طلبت تجاهل الرسالة.'
+    : 'أهلًا بك في وصلة. أدخل رمز التحقق التالي لتأكيد بريدك الإلكتروني وإكمال إعداد حسابك بأمان.';
   const subject = isReset ? 'وصلة: رمز استعادة كلمة السر' : 'وصلة: كود ربط الإيميل بحسابك';
-  // رسالة قصيرة بسيطة زي رسايل الأكواد: من غير صور ولا تصميم تقيل ولا لينكات كتير.
-  // التصميم الكبير كان بيتبعت في مجلد الرسايل المزعجة عند جوجل.
-  const html = '<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;font-size:16px;line-height:1.9;color:#10273b">'
-    + '<p style="margin:0 0 14px">' + esc(title) + '</p>'
-    + '<p style="margin:0 0 4px">الكود:</p>'
-    + '<p style="margin:0 0 14px;font-size:26px;font-weight:700;letter-spacing:4px;direction:ltr;text-align:right">' + esc(shown) + '</p>'
-    + '<p style="margin:0 0 14px">صالح لمدة ' + Number(minutes) + ' دقائق.</p>'
-    + (link ? '<p style="margin:0 0 14px"><a href="' + esc(link) + '">تأكيد البريد الإلكتروني</a></p>' : '')
-    + '<p style="margin:0;color:#5d6d7c;font-size:14px">لو مش انت اللي طلبت ده، تجاهل الرسالة. متشاركش الكود مع أي حد.</p>'
-    + '</div>';
+  const inner = hero(kicker)
+    + '<tr><td style="background:#ffffff;padding:32px 26px 28px;text-align:center">'
+    + medallion(isReset ? '&#128273;' : '&#9993;')
+    + '<div style="color:#a08049;font-size:11px;letter-spacing:1.6px;font-weight:800;margin-bottom:10px">' + eyebrow + '</div>'
+    + '<div style="font-size:25px;line-height:1.5;color:' + INK + ';font-weight:800;margin:0 0 12px;font-family:Tahoma,Arial,sans-serif">' + title + '</div>'
+    + '<div style="font-size:15px;line-height:2;color:' + TEXT + ';max-width:430px;margin:0 auto 20px">' + desc + '</div>'
+    + codePanel('رمز التحقق الخاص بك', shown, 'صالح لمدة ' + Number(minutes) + ' دقائق فقط')
+    + button(isReset ? 'استعادة كلمة السر' : 'تأكيد البريد الإلكتروني', false, link)
+    + '<div style="font-size:12px;color:#8b969e;margin-top:14px">أو أدخل الرمز داخل تطبيق وصلة</div>'
+    + notice('لأمان حسابك، لا تشارك هذا الرمز مع أي شخص. وصلة لن تطلبه منك أبدًا.')
+    + '</td></tr>'
+    + footer(isReset ? 'وصلة — حسابك في أمان' : 'وصلة — لأن القرب يستحق', 'هذه رسالة آلية، يُرجى عدم الرد عليها.');
   const text = [
-    title,
+    isReset ? 'رمز استعادة كلمة السر في وصلة' : 'كود تأكيد بريدك في وصلة',
     '',
-    'الكود: ' + shown,
+    'الرمز: ' + shown,
     'صالح لمدة ' + Number(minutes) + ' دقائق فقط.',
-    link ? ('أو من الرابط: ' + link) : '',
     '',
-    'لو مش انت اللي طلبت ده، تجاهل الرسالة. متشاركش الكود مع أي حد.',
-    '', 'من تطوير MORA — © Wasla ' + YEAR(),
-  ].filter(l => l !== '').join('\n');
-  return { subject, text, html };
+    'لو مش انت اللي طلبت ده، تجاهل الرسالة. متشاركش الرمز مع أي حد.',
+    '', 'من تطوير ' + 'MORA' + ' — © Wasla ' + YEAR(),
+  ].join('\n');
+  return { subject, text, html: shell(inner) };
 }
 
 function noticeEmail({ title, line, footerNote, when }) {
@@ -135,17 +141,18 @@ function noticeEmail({ title, line, footerNote, when }) {
 // مفتاح استرجاع المحادثات: بيوصل على إيميل الحساب أول ما الحساب يتعمل، عشان صاحبه ما يضيّعوش.
 function recoveryEmail({ key }) {
   const shown = String(key || '').trim();
-  const title = 'مفتاح استرجاع محادثاتك في وصلة';
-  // نفس الشكل البسيط بتاع الكود: من غير تصميم تقيل، عشان يوصل للإنبوكس.
-  const html = '<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;font-size:16px;line-height:1.9;color:#10273b">'
-    + '<p style="margin:0 0 14px">' + esc(title) + '</p>'
-    + '<p style="margin:0 0 4px">المفتاح:</p>'
-    + '<p style="margin:0 0 14px;font-size:18px;font-weight:700;letter-spacing:2px;direction:ltr;text-align:right">' + esc(shown) + '</p>'
-    + '<p style="margin:0 0 14px">بالمفتاح ده تقدر تفتح محادثاتك المشفرة القديمة لو نسيت كلمة السر. من غيره مش هتتفتح تاني.</p>'
-    + '<p style="margin:0;color:#5d6d7c;font-size:14px">أي حد معاه المفتاح ده ومعاه دخول على إيميلك يقدر يفتح محادثاتك. سيب الرسالة في مكان أمين.</p>'
-    + '</div>';
+  const inner = hero('CHAT RECOVERY · KEEP IT SAFE')
+    + '<tr><td style="background:#ffffff;padding:32px 26px 28px;text-align:center">'
+    + medallion('&#128273;')
+    + '<div style="color:#a08049;font-size:11px;letter-spacing:1.6px;font-weight:800;margin-bottom:10px">مفتاح استرجاع محادثاتك</div>'
+    + '<div style="font-size:25px;line-height:1.5;color:' + INK + ';font-weight:800;margin:0 0 12px;font-family:Tahoma,Arial,sans-serif">احفظ المفتاح ده</div>'
+    + '<div style="font-size:15px;line-height:2;color:' + TEXT + ';max-width:430px;margin:0 auto 20px">بالمفتاح ده تقدر تفتح محادثاتك المشفرة القديمة لو نسيت كلمة السر. من غيره مش هتتفتح تاني.</div>'
+    + codePanel('مفتاح استرجاع المحادثات', shown, 'خاص بحسابك، وميتشاركش مع حد')
+    + notice('أي حد معاه المفتاح ده ومعاه دخول على إيميلك يقدر يفتح محادثاتك. سيب الرسالة في مكان أمين.')
+    + '</td></tr>'
+    + footer('وصلة — لأن القرب يستحق', 'هذه رسالة آلية، يُرجى عدم الرد عليها.');
   const text = [
-    title,
+    'مفتاح استرجاع محادثاتك في وصلة',
     '',
     'المفتاح: ' + shown,
     '',
@@ -153,7 +160,7 @@ function recoveryEmail({ key }) {
     'أي حد معاه المفتاح ده ومعاه دخول على إيميلك يقدر يفتح محادثاتك. سيب الرسالة في مكان أمين.',
     '', 'من تطوير MORA — © Wasla ' + YEAR(),
   ].join('\n');
-  return { subject: 'وصلة: مفتاح استرجاع محادثاتك', text, html };
+  return { subject: 'وصلة: مفتاح استرجاع محادثاتك', text, html: shell(inner) };
 }
 
 module.exports = { codeEmail, recoveryEmail, noticeEmail, CREDIT, BRAND };
