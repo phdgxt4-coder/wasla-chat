@@ -11,6 +11,7 @@
     coins: 'عملة', xp: 'نقطة', best: 'أحسن نتيجة', sound: 'الصوت',
     howto: 'دوس على الشاشة تطلع، وسيب إيدك تنزل. عدّي البوابات، وفي الآخر نزّل الطيارة على المدرج بهدوء.',
     ok: 'فهمت', saved: 'النتيجة اتحفظت', offline: 'مش قادر أحفظ النتيجة دلوقتي',
+    online: 'العب مع صاحبك', room: 'غرفة', openRoom: 'افتح غرفة', joinRoom: 'ادخل بالكود', codePh: 'كود الغرفة', waiting: 'مستنيين صاحبك يدخل…', ready: 'يلا نطير', winner: 'كسبان', draw: 'تعادل', youWon: 'كسبت!', youLost: 'خسرت', raceDone: 'خلصتوا الاتنين',
     loading: 'بجيب الترتيب…', noplayers: 'مفيش طيار لعب لسه — كن الأول', you: 'رصيدك',
   };
 
@@ -20,7 +21,7 @@
   const GRAV = 150, LIFT = 300, MAX_V = 155;
   const RUNWAY_W = 190;
 
-  const S = { screen: 'menu', t: 0, x: 0, y: 0, vy: 0, hold: false, gates: [], passed: 0, score: 0, ended: '', raf: 0, last: 0, roundId: '', sound: true, tut: false, board: undefined, landBonus: 0, best: 0 };
+  const S = { screen: 'menu', t: 0, x: 0, y: 0, vy: 0, hold: false, gates: [], passed: 0, score: 0, ended: '', raf: 0, last: 0, roundId: '', sound: true, tut: false, board: undefined, landBonus: 0, best: 0, room: null, poll: 0 };
   try { S.sound = localStorage.getItem('wasla.air.sound') !== 'off'; } catch (e) {}
   try { S.tut = localStorage.getItem('wasla.air.tut') === '1'; } catch (e) {}
   try { S.best = Number(localStorage.getItem('wasla.air.best') || 0) || 0; } catch (e) {}
@@ -71,6 +72,7 @@
     '.ar-btn{border:0;border-radius:16px;padding:14px;font:900 16px inherit;font-family:inherit;min-block-size:52px;background:linear-gradient(160deg,#bfe0ff,#7fb6f0);color:#0a1020}',
     '.ar-btn.ghost{background:rgba(255,255,255,.08);color:#eef3ff;border:1px solid rgba(255,255,255,.16)}',
     '.ar-btn:active{transform:scale(.98)}',
+    '.ar-code{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:14px;color:#eef3ff;font:800 18px inherit;font-family:inherit;text-align:center;letter-spacing:4px;text-transform:uppercase}',
     '.ar-lb{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:12px;background:rgba(255,255,255,.05)}',
     '.ar-lb.me{background:rgba(191,224,255,.18);border:1px solid rgba(191,224,255,.5)}',
     '.ar-lb b{width:26px;text-align:center;color:#bfe0ff}',
@@ -112,6 +114,7 @@
     if (S.screen === 'menu') return renderMenu();
     if (S.screen === 'over') return renderOver();
     if (S.screen === 'board') return renderBoard();
+    if (S.screen === 'online') return renderOnline();
     return renderFly();
   }
   function renderMenu() {
@@ -124,6 +127,7 @@
         S.best ? h('p', { text: TXT.best + ': ' + S.best, style: 'margin:0;color:#bfe0ff;font-weight:800' }) : null,
       ]),
       h('button', { class: 'ar-btn', type: 'button', text: TXT.start, onclick: startFlight }),
+      h('button', { class: 'ar-btn', type: 'button', text: TXT.online, onclick: openOnline }),
       h('button', { class: 'ar-btn ghost', type: 'button', text: TXT.board, onclick: openBoard }),
       h('button', { class: 'ar-btn ghost', type: 'button', text: TXT.menu, onclick: close }),
     ]));
@@ -173,12 +177,77 @@
         h('h3', { text: S.ended === 'landed' ? TXT.landed : TXT.over, style: 'margin:0;font-size:20px' }),
         h('p', { text: TXT.score + ': ' + acc + ' · ' + TXT.gates + ' ' + S.passed + '/' + GATES + (S.ended === 'landed' ? ' · ' + TXT.landed : ''), style: 'margin:0;opacity:.86' }),
         h('p', { id: 'arReward', text: '', style: 'margin:0;color:#bfe0ff;font-weight:800' }),
+        h('p', { id: 'arRace', text: '', style: 'margin:0;color:#eef3ff;font-weight:800' }),
       ]),
       h('button', { class: 'ar-btn', type: 'button', text: TXT.again, onclick: startFlight }),
       h('button', { class: 'ar-btn ghost', type: 'button', text: TXT.board, onclick: openBoard }),
       h('button', { class: 'ar-btn ghost', type: 'button', text: TXT.menu, onclick: () => { S.screen = 'menu'; render(); } }),
     ]));
     saveRound();
+  }
+  function stopPoll() { if (S.poll) { clearInterval(S.poll); S.poll = 0; } }
+  function startPoll() {
+    stopPoll();
+    S.poll = setInterval(async () => {
+      if (!S.room || !S.room.code) return;
+      try {
+        const r = await fetch('/api/games/airlines/room/' + S.room.code, { headers: { Accept: 'application/json' } });
+        if (!r.ok) return;
+        const v = await r.json();
+        const wasDone = S.room.status === 'done';
+        S.room = v;
+        if (S.screen === 'online' && !wasDone) render();
+        if (S.screen === 'over' && v.status === 'done' && !wasDone) render();
+      } catch (e) { /* ignore */ }
+    }, 2200);
+  }
+  async function createRoom() {
+    try {
+      const r = await fetch('/api/games/airlines/room', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const v = await r.json();
+      if (v && v.ok) { S.room = v; startPoll(); render(); }
+    } catch (e) { /* ignore */ }
+  }
+  async function joinRoom() {
+    const inp = $('#arCode');
+    const code = (inp && inp.value || '').trim().toUpperCase();
+    if (code.length < 4) return;
+    try {
+      const r = await fetch('/api/games/airlines/room/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
+      const v = await r.json();
+      if (v && v.ok) { S.room = v; startPoll(); render(); }
+      else flash(v && v.error === 'full' ? 'الغرفة كاملة' : 'الكود غلط', 'bad');
+    } catch (e) { /* ignore */ }
+  }
+  function renderOnline() {
+    el.appendChild(header(TXT.online, () => { stopPoll(); S.room = null; S.screen = 'menu'; render(); }));
+    const body = h('div', { class: 'ar-body' });
+    const v = S.room;
+    if (!v) {
+      body.appendChild(h('div', { class: 'ar-card' }, [
+        h('h3', { text: TXT.online, style: 'margin:0;font-size:17px' }),
+        h('p', { text: 'افتح غرفة وابعت الكود لصاحبك، أو ادخل بكود جالك. الاتنين بتطيروا نفس البوابات بالظبط، واللي يجيب نقط أكتر يكسب.', style: 'margin:0;opacity:.82;font-size:13px;line-height:1.8' }),
+      ]));
+      body.appendChild(h('button', { class: 'ar-btn', type: 'button', text: TXT.openRoom, onclick: createRoom }));
+      body.appendChild(h('div', { class: 'ar-card' }, [
+        h('input', { id: 'arCode', class: 'ar-code', type: 'text', inputmode: 'text', maxlength: '6', placeholder: TXT.codePh, autocomplete: 'off' }),
+        h('button', { class: 'ar-btn', type: 'button', text: TXT.joinRoom, onclick: joinRoom }),
+      ]));
+      body.appendChild(h('button', { class: 'ar-btn ghost', type: 'button', text: TXT.menu, onclick: () => { S.screen = 'menu'; render(); } }));
+    } else {
+      body.appendChild(h('div', { class: 'ar-card' }, [
+        h('h3', { text: TXT.room + ' ' + v.code, style: 'margin:0;font-size:24px;letter-spacing:2px;color:#bfe0ff' }),
+        h('p', { text: v.status === 'waiting' ? TXT.waiting : (v.status === 'done' ? TXT.raceDone : TXT.ready), style: 'margin:0;opacity:.82;font-size:13px' }),
+      ]));
+      body.appendChild(h('div', { class: 'ar-card' }, v.players.map((p, i) => h('div', { class: 'ar-lb' }, [
+        h('b', { text: String(i + 1) }),
+        h('span', { class: 'ar-lbn', text: p.name || p.username }),
+        h('span', { class: 'ar-lbc', text: p.done ? (p.score + ' ' + TXT.score) : '…' }),
+      ]))));
+      if (v.players.length >= 2) body.appendChild(h('button', { class: 'ar-btn', type: 'button', text: TXT.start, onclick: () => startFlight(true) }));
+      body.appendChild(h('button', { class: 'ar-btn ghost', type: 'button', text: TXT.menu, onclick: () => { stopPoll(); S.room = null; S.screen = 'menu'; render(); } }));
+    }
+    el.appendChild(body);
   }
   function openBoard() {
     S.screen = 'board'; S.board = undefined; render();
@@ -218,7 +287,8 @@
     return out;
   }
   function startFlight() {
-    S.gates = makeGates(); S.clouds = makeClouds();
+    S.gates = (S.room && Array.isArray(S.room.gates) && S.room.gates.length) ? S.room.gates.map((g) => ({ x: g.x, cy: g.cy, gap: g.gap, hit: false, runway: !!g.runway })) : makeGates();
+    S.clouds = makeClouds();
     S.screen = 'fly'; S.t = 0; S.x = 60; S.y = (S.gates[0] && S.gates[0].cy) || H / 2; S.vy = 0; S.hold = false; S.passed = 0; S.score = 0; S.ended = ''; S.landBonus = 0;
     S.roundId = 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     render();
@@ -399,6 +469,27 @@
   }
   async function saveRound() {
     const reward = document.getElementById('arReward');
+    if (S.room && S.room.code) {
+      try {
+        const r = await fetch('/api/games/airlines/room/' + S.room.code + '/finish', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ score: S.score, gates: S.passed, landed: S.ended === 'landed', ms: Math.round(S.t * 1000) }),
+        });
+        const j = await r.json();
+        if (j && j.ok) {
+          S.room = j; startPoll();
+          const gain = j.reward || null;
+          if (reward && gain) reward.textContent = '+' + gain.coins + ' ' + TXT.coins + ' · +' + gain.xp + ' ' + TXT.xp + ' · ' + TXT.saved;
+          const race = document.getElementById('arRace');
+          if (race) {
+            if (j.status !== 'done') race.textContent = TXT.waiting;
+            else if (!j.winner) race.textContent = TXT.draw;
+            else race.textContent = TXT.winner + ': ' + j.winner;
+          }
+        } else if (reward) reward.textContent = TXT.offline;
+      } catch (e) { if (reward) reward.textContent = TXT.offline; }
+      return;
+    }
     try {
       const r = await fetch('/api/games/airlines/round', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
