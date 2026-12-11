@@ -1308,14 +1308,16 @@ function arUnit(n, forms) {
   if (n >= 3 && n <= 10) return arNum(n) + ' ' + forms[2];
   return arNum(n) + ' ' + forms[3];
 }
+// كل الوحدات اللي فاضلة: يوم وساعة ودقيقة وثانية، وبنسيب الوحدات اللي فوق لوحدها لو صفر.
 function emailLeftText(ms) {
   const s = Math.max(0, Math.floor(ms / 1000));
   if (s <= 0) return '';
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
-  if (d > 0) return arUnit(d, EMAIL_UNITS.day) + (h ? ' و' + arUnit(h, EMAIL_UNITS.hour) : '');
-  if (h > 0) return arUnit(h, EMAIL_UNITS.hour) + (m ? ' و' + arUnit(m, EMAIL_UNITS.minute) : '');
-  if (m > 0) return arUnit(m, EMAIL_UNITS.minute) + (sec ? ' و' + arUnit(sec, EMAIL_UNITS.second) : '');
-  return arUnit(sec, EMAIL_UNITS.second);
+  const parts = [];
+  if (d > 0) parts.push(arUnit(d, EMAIL_UNITS.day));
+  if (d > 0 || h > 0) parts.push(arUnit(h, EMAIL_UNITS.hour));
+  parts.push(arUnit(m, EMAIL_UNITS.minute), arUnit(sec, EMAIL_UNITS.second));
+  return parts.join(' و');
 }
 let emailBarTimer = 0;
 function paintEmailBar() {
@@ -1331,7 +1333,7 @@ function paintEmailBar() {
     const txt = $('#emailBarTxt');
     if (!txt) return;
     const left = S.mailDeadline - Date.now();
-    if (left > 0) txt.textContent = 'حسابك مش مربوط بإيميل. اربط إيميلك وأكّده قبل ' + emailLeftText(left) + '، وإلا الحساب هيتحذف بكل محتواه.';
+    if (left > 0) txt.textContent = 'حسابك مش مربوط بإيميل. اربط إيميلك وأكّده، وإلا الحساب هيتحذف بكل محتواه. باقي ' + emailLeftText(left) + '.';
     else txt.textContent = 'حسابك مش مربوط بإيميل، والوقت خلص. الحساب هيتحذف بكل محتواه.';
   };
   tick();
