@@ -20,3 +20,9 @@ apk/**/*.apk filter=lfs diff=lfs merge=lfs -text
 # The APK must stay a normal blob: the deploy checkout does not pull LFS, and an LFS
 # pointer served as wasla.apk is a 131-byte text file instead of an installable app.
 apk/wasla.apk -filter -diff -merge -text
+
+# The gate clips must stay normal blobs for the same reason as the APK: the deploy
+# checkout and CI do not pull LFS, and a pointer served as a video is a 132-byte text
+# file, so the fire clip never plays and assets-integrity fails on every commit.
+public/gate/fire.mp4 -filter -diff -merge -text
+public/gate/scene0.mp4 -filter -diff -merge -text
