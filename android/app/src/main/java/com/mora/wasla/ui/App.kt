@@ -91,6 +91,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.URL
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.SmallFloatingActionButton
 
 @Composable
 fun AppRoot(vm: AppViewModel) {
@@ -103,7 +116,16 @@ fun AppRoot(vm: AppViewModel) {
                 }
                 Screen.Login -> LoginScreen(vm, ui.busy, ui.error)
                 Screen.Gate -> GateScreen(vm, ui.gate, ui.error)
-                Screen.List -> ListScreen(vm, ui)
+                Screen.List -> HomeScreen(ui, HomeActions(
+                    openChat = vm::openChat,
+                    openGroup = vm::openGroup,
+                    loadGroups = vm::loadGroups,
+                    refresh = vm::refresh,
+                    signOut = vm::signOut,
+                    openAdmin = vm::openAdmin,
+                    adminLogin = vm::adminLogin,
+                    adminError = ui.adminError,
+                ))
                 Screen.GroupChat -> GroupChatScreen(vm, ui)
                 Screen.Chat -> ChatScreen(vm, ui)
                 Screen.Admin -> AdminScreen(vm, ui)
@@ -464,6 +486,7 @@ private fun ContactRow(c: Contact, onClick: () -> Unit) {
 private fun ChatScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
     var draft by remember { mutableStateOf("") }
     val state = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     var timerMenu by remember { mutableStateOf(false) }
 
@@ -472,50 +495,81 @@ private fun ChatScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
         if (ui.messages.isNotEmpty()) state.animateScrollToItem(ui.messages.lastIndex)
     }
 
+    // Day separators and "these two came from the same person a moment apart" grouping.
+    val rows = remember(ui.messages) {
+        val out = ArrayList<ChatRow>(ui.messages.size + 8)
+        var lastDay = ""
+        var prev: Msg? = null
+        for (m in ui.messages) {
+            val day = dayKey(m.ts)
+            if (day != lastDay) { out.add(ChatRow.Day(dayLabel(m.ts))); lastDay = day; prev = null }
+            val grouped = prev != null && prev.mine == m.mine && prev.kind == m.kind &&
+                prev.replyText == null && m.replyText == null && m.ts - prev.ts < 4 * 60_000L
+            out.add(ChatRow.Line(m, grouped))
+            prev = m
+        }
+        out
+    }
+
     Scaffold(
+        containerColor = WaslaBg,
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(ui.chatName, fontWeight = FontWeight.SemiBold)
-                        if (ui.timer > 0) Text(
-                            if (ui.timer >= 604800) "الرسايل بتتمسح بعد ٧ أيام" else "الرسايل بتتمسح بعد ٢٤ ساعة",
-                            fontSize = 11.sp, color = WaslaMuted,
-                        )
+            Row(
+                Modifier.fillMaxWidth().background(WaslaSurface).padding(start = 2.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { vm.backToList() }) {
+                    Icon(Icons.Filled.ArrowBack, "رجوع", tint = WaslaText)
+                }
+                Avatar(ui.chatName, ui.chat ?: ui.chatName, size = 40.dp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        ui.chatName, color = WaslaText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        when {
+                            ui.timer >= 604800 -> "الرسايل بتتمسح بعد ٧ أيام"
+                            ui.timer > 0 -> "الرسايل بتتمسح بعد ٢٤ ساعة"
+                            else -> "مشفّر من طرف لطرف"
+                        },
+                        color = WaslaMuted, fontSize = 12.sp, maxLines = 1,
+                    )
+                }
+                IconButton(onClick = { ui.chat?.let { vm.startCall(it) } }) {
+                    Icon(Icons.Filled.Call, "مكالمة", tint = WaslaAccent)
+                }
+                Box {
+                    IconButton(onClick = { timerMenu = true }) { Icon(Icons.Filled.MoreVert, "المزيد", tint = WaslaMuted) }
+                    DropdownMenu(expanded = timerMenu, onDismissRequest = { timerMenu = false }) {
+                        DropdownMenuItem(text = { Text("الرسايل تفضل") }, onClick = { timerMenu = false; vm.setTimer(0) })
+                        DropdownMenuItem(text = { Text("تتمسح بعد ٢٤ ساعة") }, onClick = { timerMenu = false; vm.setTimer(86400) })
+                        DropdownMenuItem(text = { Text("تتمسح بعد ٧ أيام") }, onClick = { timerMenu = false; vm.setTimer(604800) })
                     }
-                },
-                navigationIcon = { TextButton(onClick = { vm.backToList() }) { Text("رجوع") } },
-                actions = {
-                    TextButton(onClick = { ui.chat?.let { vm.startCall(it) } }) { Text("📞", fontSize = 18.sp) }
-                    Box {
-                        TextButton(onClick = { timerMenu = true }) { Text("⏱") }
-                        DropdownMenu(expanded = timerMenu, onDismissRequest = { timerMenu = false }) {
-                            DropdownMenuItem(text = { Text("الرسايل تفضل") }, onClick = { timerMenu = false; vm.setTimer(0) })
-                            DropdownMenuItem(text = { Text("تتمسح بعد ٢٤ ساعة") }, onClick = { timerMenu = false; vm.setTimer(86400) })
-                            DropdownMenuItem(text = { Text("تتمسح بعد ٧ أيام") }, onClick = { timerMenu = false; vm.setTimer(604800) })
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = WaslaSurface, titleContentColor = WaslaText),
-            )
+                }
+            }
+            HorizontalDivider(color = WaslaDivider, thickness = 0.6.dp)
         },
         bottomBar = {
             Column(Modifier.fillMaxWidth().background(WaslaSurface).imePadding()) {
                 ui.pinned?.let { p ->
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        Modifier.fillMaxWidth().background(WaslaBubbleOther).padding(horizontal = 14.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("📌", fontSize = 12.sp)
-                        Spacer(Modifier.width(6.dp))
+                        Text("\uD83D\uDCCC", fontSize = 12.sp)
+                        Spacer(Modifier.width(8.dp))
                         Text(p, fontSize = 12.sp, color = WaslaMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 if (ui.replyTo != null || ui.editing != null) {
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        Box(Modifier.width(3.dp).height(34.dp).clip(RoundedCornerShape(2.dp)).background(WaslaAccent))
+                        Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
                                 if (ui.editing != null) "بتعدّل الرسالة" else "رد على",
@@ -526,39 +580,89 @@ private fun ChatScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
                                 fontSize = 12.sp, color = WaslaMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        TextButton(onClick = { vm.cancelComposeMode() }) { Text("إلغاء") }
+                        IconButton(onClick = { vm.cancelComposeMode() }) {
+                            Icon(Icons.Filled.Close, "إلغاء", tint = WaslaMuted, modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
                 Row(
-                    Modifier.fillMaxWidth().padding(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.Bottom,
                 ) {
-                    OutlinedTextField(
-                        value = draft, onValueChange = { draft = it },
-                        placeholder = { Text("اكتب رسالة") },
-                        modifier = Modifier.weight(1f),
-                        maxLines = 4,
-                    )
-                    Spacer(Modifier.width(4.dp))
                     AttachButtons(
                         onPhoto = { bytes -> vm.sendPhoto(bytes, "image/jpeg") },
                         onVoice = { bytes, dur -> vm.sendVoice(bytes, "audio/mp4", dur) },
                     )
-                    Button(
-                        onClick = { val t = draft; draft = ""; vm.send(t) },
-                        enabled = draft.isNotBlank(),
-                    ) { Text(if (ui.editing != null) "عدّل" else "ابعت") }
+                    Spacer(Modifier.width(4.dp))
+                    Box(
+                        Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(WaslaBubbleOther)
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                    ) {
+                        BasicTextField(
+                            value = draft,
+                            onValueChange = { draft = it },
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = WaslaText, fontSize = 15.sp),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(WaslaAccent),
+                            maxLines = 5,
+                            modifier = Modifier.fillMaxWidth(),
+                            decorationBox = { inner ->
+                                if (draft.isEmpty()) Text("اكتب رسالة", color = WaslaMuted, fontSize = 15.sp)
+                                inner()
+                            },
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    val canSend = draft.isNotBlank()
+                    Box(
+                        Modifier.size(46.dp).clip(CircleShape)
+                            .background(if (canSend) WaslaAccent else WaslaBubbleOther),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        IconButton(
+                            onClick = {
+                                if (canSend) { val t = draft; draft = ""; vm.send(t) }
+                            },
+                            enabled = canSend,
+                        ) {
+                            Icon(
+                                Icons.Filled.Send,
+                                if (ui.editing != null) "عدّل" else "ابعت",
+                                tint = if (canSend) WaslaOnAccent else WaslaMuted,
+                            )
+                        }
+                    }
                 }
             }
         },
+        floatingActionButton = {
+            if (ui.messages.isNotEmpty() && state.firstVisibleItemIndex < ui.messages.size - 5) {
+                SmallFloatingActionButton(
+                    onClick = { scope.launch { state.animateScrollToItem(ui.messages.lastIndex) } },
+                    containerColor = WaslaSurface,
+                    contentColor = WaslaMuted,
+                ) { Icon(Icons.Filled.KeyboardArrowDown, "آخر الرسايل") }
+            }
+        },
     ) { pad ->
-        Box(Modifier.fillMaxSize().padding(pad)) {
+        Box(
+            Modifier.fillMaxSize().padding(pad)
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(WaslaBg, Color(0xFF0E1A20))))
+        ) {
             if (ui.loadingChat) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = WaslaAccent) }
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = WaslaAccent)
+                }
             } else {
-                LazyColumn(state = state, modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp)) {
-                    items(ui.messages, key = { it.id.toString() + "-" + (it.cid ?: "") }) { m ->
-                        Bubble(m, onLong = { vm.openSheet(m) })
+                LazyColumn(
+                    state = state,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                ) {
+                    items(rows) { row ->
+                        when (row) {
+                            is ChatRow.Day -> DaySeparator(row.label)
+                            is ChatRow.Line -> Bubble(row.m, row.grouped, onLong = { vm.openSheet(row.m) })
+                        }
                     }
                 }
             }
@@ -570,6 +674,35 @@ private fun ChatScreen(vm: AppViewModel, ui: com.mora.wasla.Ui) {
         MessageSheet(vm, sheetMsg, ui) {
             clipboard.setText(AnnotatedString(sheetMsg.text))
             vm.closeSheet()
+        }
+    }
+}
+
+/** One rendered line of the conversation: a day marker, or a message. */
+private sealed interface ChatRow {
+    data class Day(val label: String) : ChatRow
+    data class Line(val m: Msg, val grouped: Boolean) : ChatRow
+}
+
+private fun dayKey(ts: Long): String {
+    val c = java.util.Calendar.getInstance().apply { timeInMillis = ts }
+    return c.get(java.util.Calendar.YEAR).toString() + "-" + (c.get(java.util.Calendar.DAY_OF_YEAR))
+}
+
+private fun dayLabel(ts: Long): String {
+    val d = java.util.Calendar.getInstance().apply { timeInMillis = ts }
+    val t = java.util.Calendar.getInstance()
+    val y = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, -1) }
+    if (d.get(java.util.Calendar.YEAR) == t.get(java.util.Calendar.YEAR) && d.get(java.util.Calendar.DAY_OF_YEAR) == t.get(java.util.Calendar.DAY_OF_YEAR)) return "اليوم"
+    if (d.get(java.util.Calendar.YEAR) == y.get(java.util.Calendar.YEAR) && d.get(java.util.Calendar.DAY_OF_YEAR) == y.get(java.util.Calendar.DAY_OF_YEAR)) return "امبارح"
+    return java.text.SimpleDateFormat("d MMMM", java.util.Locale("ar", "EG")).format(java.util.Date(ts))
+}
+
+@Composable
+private fun DaySeparator(label: String) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.clip(RoundedCornerShape(12.dp)).background(WaslaBubbleOther).padding(horizontal = 12.dp, vertical = 4.dp)) {
+            Text(label, color = WaslaMuted, fontSize = 11.sp)
         }
     }
 }
@@ -695,25 +828,42 @@ private fun SheetAction(label: String, onClick: () -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Bubble(m: Msg, onLong: () -> Unit) {
+private fun Bubble(m: Msg, grouped: Boolean = false, onLong: () -> Unit) {
+    val shape = RoundedCornerShape(
+        topStart = 16.dp,
+        topEnd = 16.dp,
+        bottomEnd = if (m.mine) 4.dp else 16.dp,
+        bottomStart = if (m.mine) 16.dp else 4.dp,
+    )
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        Modifier.fillMaxWidth().padding(top = if (grouped) 1.dp else 4.dp, bottom = 1.dp),
         horizontalArrangement = if (m.mine) Arrangement.Start else Arrangement.End,
     ) {
         Box(
             Modifier
-                .fillMaxWidth(0.78f)
-                .clip(RoundedCornerShape(14.dp))
+                .fillMaxWidth(0.80f)
+                .clip(shape)
                 .background(if (m.mine) WaslaBubbleMine else WaslaBubbleOther)
                 .combinedClickable(onClick = {}, onLongClick = onLong)
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .padding(horizontal = 11.dp, vertical = 7.dp)
         ) {
             Column {
                 m.replyText?.let { q ->
-                    Text("↩ " + q, fontSize = 11.sp, color = WaslaMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(3.dp))
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0x33000000))
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.width(2.5.dp).height(26.dp).clip(RoundedCornerShape(2.dp)).background(WaslaAccent))
+                        Spacer(Modifier.width(8.dp))
+                        Text(q, fontSize = 11.5.sp, color = WaslaMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    Spacer(Modifier.height(5.dp))
                 }
-                m.fwdFrom?.let { Text("↪ محوّلة من @" + it, fontSize = 11.sp, color = WaslaMuted) }
+                m.fwdFrom?.let {
+                    Text("محوّلة من @" + it, fontSize = 11.sp, color = WaslaAccent)
+                    Spacer(Modifier.height(2.dp))
+                }
                 if (m.kind == "photo" && m.localPath != null) {
                     val bmp = remember(m.localPath) { BitmapFactory.decodeFile(m.localPath) }
                     if (bmp != null) {
@@ -726,26 +876,49 @@ private fun Bubble(m: Msg, onLong: () -> Unit) {
                     } else Text(m.text, color = WaslaText)
                 } else if (m.kind == "voice") {
                     VoiceRow(m.localPath, m.durSec)
+                } else if (m.deleted) {
+                    Text("اتمسحت", color = WaslaMuted, fontSize = 14.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
                 } else {
-                    Text(m.text, color = WaslaText)
+                    Text(m.text, color = WaslaText, fontSize = 15.sp)
                 }
                 if (m.reactions.isNotEmpty()) {
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        m.reactions.joinToString("  ") { r -> r.emoji + (if (r.count > 1) " " + r.count else "") },
-                        fontSize = 12.sp,
-                    )
+                    Spacer(Modifier.height(4.dp))
+                    Row {
+                        m.reactions.forEach { r ->
+                            Box(
+                                Modifier.clip(RoundedCornerShape(10.dp))
+                                    .background(if (r.mine) Color(0x3325D366) else Color(0x22000000))
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                            ) {
+                                Text(r.emoji + if (r.count > 1) " " + r.count else "", fontSize = 11.5.sp)
+                            }
+                            Spacer(Modifier.width(4.dp))
+                        }
+                    }
                 }
-                Text(
-                    when {
-                        m.failed -> "مش اتبعتت"
-                        m.pending -> "بيتبعت…"
-                        m.edited -> "اتعدّلت"
-                        else -> ""
-                    },
-                    fontSize = 10.sp,
-                    color = if (m.failed) Color(0xFFFF7A7A) else WaslaMuted,
-                )
+                Spacer(Modifier.height(2.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (m.mine) Arrangement.Start else Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (m.edited) {
+                        Text("اتعدّلت", fontSize = 10.sp, color = WaslaMuted)
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Text(
+                        if (m.ts > 0) java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(m.ts)) else "",
+                        fontSize = 10.sp, color = WaslaMuted,
+                    )
+                    if (m.mine) {
+                        Spacer(Modifier.width(4.dp))
+                        when {
+                            m.failed -> Icon(Icons.Filled.Warning, "مش اتبعتت", tint = Color(0xFFFF7A7A), modifier = Modifier.size(13.dp))
+                            m.pending -> Text("\uD83D\uDD53", fontSize = 10.sp)
+                            else -> Icon(Icons.Filled.Check, "اتبعتت", tint = WaslaMuted, modifier = Modifier.size(14.dp))
+                        }
+                    }
+                }
             }
         }
     }
