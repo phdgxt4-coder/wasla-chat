@@ -1380,6 +1380,8 @@ app.post('/api/account/email/start', requireUser, async (req, res) => {
   if (!mailUsable()) return res.status(503).json({ error: 'mail_unavailable' });
   linkByIp.hit(clientIp(req));
   codeByUser.hit(key);
+  // حساب لسه ما أكدش: العنوان اللي بيستنى التأكيد بيتبع آخر عنوان اتبعت عليه كود.
+  try { db.run('UPDATE users SET pending_email = ? WHERE id = ? AND must_verify = 1 AND email IS NULL', email, req.me.id); } catch (e) { /* ignore */ }
   const code = newCode();
   const linkTok = newToken();
   storeCode(req.me.id, 'link', code, email, tokenHash(linkTok));
@@ -1399,7 +1401,8 @@ function linkPage(title, line) {
     + '<body style="margin:0;background:#0c1220;color:#eef3f7;font-family:system-ui,Tahoma,Arial,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px">'
     + '<div style="max-width:420px;text-align:center"><h1 style="font-size:1.35rem;margin:0 0 12px">' + esc(title) + '</h1>'
     + '<p style="line-height:1.9;color:#9fb0bd;margin:0">' + esc(line) + '</p>'
-    + '<a href="/" style="display:inline-block;margin-top:20px;background:#42cbb7;color:#08221f;font-weight:800;text-decoration:none;padding:14px 26px;border-radius:12px">افتح وصلة</a></div></body></html>';
+    + '<a href="/" style="display:inline-block;margin-top:20px;background:#42cbb7;color:#08221f;font-weight:800;text-decoration:none;padding:14px 26px;border-radius:12px">افتح وصلة</a>'
+    + '<div style="margin-top:14px"><a href="/" style="color:#9fb0bd;text-decoration:underline;font-size:.9rem">رجوع</a></div></div></body></html>';
 }
 
 // تأكيد الإيميل بضغطة واحدة من الرسالة: التوكن هو الإذن، من غير جلسة، ومرة واحدة بس.

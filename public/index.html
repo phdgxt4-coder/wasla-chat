@@ -712,6 +712,11 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
         <p id="mailErr" class="err" aria-live="polite"></p>
         <button id="mailGo" class="btn" type="button">تأكيد</button>
         <div class="link-row"><button id="mailResend" class="link" type="button">ابعت الكود تاني</button></div>
+        <div id="mailFix" class="hidden" style="margin-top:12px">
+          <div class="field"><label for="mailFixIn">الإيميل الصح</label><div class="input"><input id="mailFixIn" class="ltr" type="email" inputmode="email" autocomplete="email" maxlength="120" placeholder="name@example.com"></div></div>
+          <button id="mailFixGo" class="btn ghost" type="button">ابعت الكود على العنوان ده</button>
+        </div>
+        <div class="link-row split"><button id="mailBack" class="link" type="button">رجوع</button><button id="mailEdit" class="link" type="button">الإيميل غلط؟ عدّله</button></div>
       </div>
       <div id="resetBox" class="step-box hidden">
         <div id="rStep1">

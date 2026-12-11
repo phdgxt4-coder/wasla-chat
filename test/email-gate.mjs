@@ -103,6 +103,20 @@ ok(r.status === 400, 'a malformed key is refused: ' + r.status);
   ok(!out.includes(RK), 'the key is not printed in the server log');
 }
 
+// إيميل غلط وقت التسجيل: يتعدل من نفس الشاشة، والكود يروح للعنوان الجديد، والحساب يفضل هو.
+cookie = '';
+r = await call('POST', '/api/signup', { username: 'smoketypo', name: 'Smoke Typo', password: 'pass12345', email: 'typo@exmaple.com' });
+ok(r.status === 201, 'signup with a typo goes through');
+r = await call('POST', '/api/account/email/start', { email: 'typo@example.com' });
+ok(r.status === 200 && r.data.sent === true, 'the corrected address is accepted from the code screen: ' + r.status);
+r = await call('GET', '/api/me');
+ok(r.data.user.pendingEmail && r.data.user.pendingEmail.startsWith('typ') && r.data.user.pendingEmail.includes('exa'), 'the pending address follows the correction: ' + JSON.stringify(r.data.user.pendingEmail));
+const fixedCode = lastCode('كود ربط الإيميل بحسابك');
+r = await call('POST', '/api/account/email/confirm', { code: fixedCode });
+ok(r.status === 200 && r.data.emailLinked === true, 'the code at the corrected address confirms: ' + r.status);
+r = await call('GET', '/api/me');
+ok(r.data.user.verifyRequired === false, 'and the account is usable');
+
 // زرار الرسالة: تأكيد بضغطة واحدة، من غير جلسة، ومرة واحدة بس.
 cookie = '';
 r = await call('POST', '/api/signup', { username: 'smokelink', name: 'Smoke Link', password: 'pass12345', email: 'smokelink@example.com' });

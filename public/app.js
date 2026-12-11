@@ -551,6 +551,34 @@ async function mailResend() {
     $('#mailErr').textContent = mailErrText(e) + (fix ? ' (هو العنوان مكتوب صح؟ تقصد ' + fix + '؟)' : '');
   }
 }
+// رجوع خطوة: من شاشة الكود لخطوة مفتاح الاسترجاع.
+function mailBack() {
+  $('#mailStep').classList.add('hidden');
+  $('#mailFix').classList.add('hidden');
+  if (S.pendingRecovery) { $('#recKeyVal').textContent = S.pendingRecovery; $('#recConfirm').value = ''; $('#recDone').disabled = true; $('#recStep').classList.remove('hidden'); }
+  else { $('#authForm').classList.remove('hidden'); }
+}
+// العنوان غلط: نكتبه تاني ونبعت كود جديد على نفس الحساب.
+async function mailFixSend() {
+  const email = $('#mailFixIn').value.trim();
+  const err = $('#mailErr');
+  err.textContent = '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return (err.textContent = ERR.bad_email);
+  const btn = $('#mailFixGo');
+  btn.disabled = true;
+  try {
+    const r = await api('POST', '/api/account/email/start', { email });
+    S.mailEmail = email;
+    $('#mailTo').textContent = (r && r.to) || email;
+    $('#mailCode').value = '';
+    $('#mailFix').classList.add('hidden');
+    toast('بعتنالك كود على العنوان الجديد');
+  } catch (e) {
+    const wait = cooldownSec(e);
+    if (wait) return startResendCooldown(btn, err, wait);
+    err.textContent = mailErrText(e);
+  } finally { btn.disabled = false; }
+}
 async function mailConfirm() {
   if (window.WaslaGate) window.WaslaGate.prime();
   const code = $('#mailCode').value.trim();
@@ -4947,6 +4975,9 @@ function wire() {
   $('#linkGo1').onclick = linkStart;
   $('#mailGo').onclick = mailConfirm;
   $('#mailResend').onclick = mailResend;
+  $('#mailBack').onclick = mailBack;
+  $('#mailEdit').onclick = () => { const f = $('#mailFix'); f.classList.toggle('hidden'); if (!f.classList.contains('hidden')) { $('#mailFixIn').value = S.mailEmail || ''; $('#mailFixIn').focus(); } };
+  $('#mailFixGo').onclick = mailFixSend;
   $('#linkGo2').onclick = linkConfirm;
   $('#recCopy').onclick = recCopy;
   $('#recDown').onclick = recDownload;
