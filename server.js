@@ -5,6 +5,7 @@ const https = require('https');
 const net = require('net');
 const fs = require('fs');
 const zlib = require('zlib');
+const dns = require('dns');
 const path = require('path');
 const { titleOf: TITLE_OF } = require('./src/titles');
 const videoHosts = require('./src/video-hosts');
@@ -898,6 +899,8 @@ app.post('/api/signup', async (req, res) => {
   if (!name) return res.status(400).json({ error: 'bad_name' });
   if (!validPassword(password)) return res.status(400).json({ error: 'bad_password' });
   if (!email) return res.status(400).json({ error: 'bad_email' });
+  // عنوان مستحيل يوصل عليه بريد بيترفض هنا، قبل أي إرسال: الباونس بتضر سمعة المرسل.
+  if (!(await emailDeliverable(email)).ok) return res.status(400).json({ error: 'email_undeliverable' });
   if (phone === null) return res.status(400).json({ error: 'bad_phone' });
   if (RESERVED.has(username) || db.get('SELECT 1 AS x FROM users WHERE username = ?', username)) {
     // Same time as a real sign-up, so a taken name cannot be told apart by how fast the answer comes back.
@@ -1024,6 +1027,46 @@ function emailInUse(email, exceptId) {
 // مسار إرسال شغال؟ في الإنتاج لازم مزوّد مضبوط فعلاً. محليًا (وضع الكونسول) الكود بيتكتب في اللوج،
 // وده مسار التطوير والاختبار بس.
 function mailUsable() { return mail.configured() || process.env.NODE_ENV !== 'production'; }
+// عنوان مش هيوصل عليه بريد = مفيش إرسال. الباونس بتضر سمعة الإيميل اللي بيبعت منه الأكواد،
+// فبنرفض قبل الإرسال: نطاقات محجوزة للاختبار (.local .test .invalid .example ...) أو دومين مالوش MX.
+const RESERVED_MAIL_SUFFIX = ['.local', '.localhost', '.test', '.invalid', '.example', '.internal', '.home', '.lan', '.localdomain'];
+const mxCache = new Map();
+// الفحص شغال مع أي مزوّد حقيقي بيبعت على النت (جيميل API أو مزوّد HTTP). سيرفر SMTP وهمي في الاختبارات
+// مش بيوصّل حاجة أصلاً، فمفيش باونس منه. MAIL_VERIFY_DOMAIN=on/off بيجبر الفحص أو بيقفله.
+const REAL_MAIL_MODES = ['gmail_api', 'brevo', 'sendgrid', 'smtp2go', 'mailjet'];
+function mailDomainCheckOn() {
+  const forced = String(process.env.MAIL_VERIFY_DOMAIN || '').toLowerCase();
+  if (forced === 'on') return true;
+  if (forced === 'off') return false;
+  try { return REAL_MAIL_MODES.includes(mail.mode()); } catch (e) { return false; }
+}
+async function emailDeliverable(email) {
+  // في التطوير والاختبار مفيش إرسال حقيقي أصلاً (الكود بيتطبع في اللوج)، فمفيش باونس ومفيش داعي نسأل DNS.
+  if (!mailDomainCheckOn()) return { ok: true };
+  const dom = String(email || '').split('@')[1] || '';
+  const lower = dom.toLowerCase();
+  if (!lower) return { ok: false, reason: 'fake' };
+  if (RESERVED_MAIL_SUFFIX.some(t => lower === t.slice(1) || lower.endsWith(t))) return { ok: false, reason: 'fake' };
+  const hit = mxCache.get(lower);
+  if (hit && hit.exp > Date.now()) return hit.val;
+  let val;
+  try {
+    const mx = await dns.promises.resolveMx(lower);
+    const usable = Array.isArray(mx) && mx.some(r => r && r.exchange && r.exchange !== '.');
+    if (usable) val = { ok: true };
+    else {
+      // دومين بياخد بريد على سجل A بس (نادر لكن موجود) — منرفضهوش.
+      const a = await dns.promises.resolve4(lower).catch(() => []);
+      val = a && a.length ? { ok: true } : { ok: false, reason: 'nodomain' };
+    }
+  } catch (e) {
+    const code = (e && e.code) || '';
+    // الدومين مش موجود خالص = مرفوض. أي عطل تاني في DNS بتاعنا = منرفضش المستخدم بسببه.
+    val = (code === 'ENOTFOUND' || code === 'ENODATA' || code === 'NXDOMAIN') ? { ok: false, reason: 'nodomain' } : { ok: true };
+  }
+  mxCache.set(lower, { val, exp: Date.now() + 10 * 60 * 1000 });
+  return val;
+}
 
 // الموعد النهائي لربط الإيميل، بيتعرض للحسابات اللي لسه من غير إيميل بس.
 function emailDeadlineFor(r) {
@@ -1395,6 +1438,7 @@ app.post('/api/account/email/start', requireUser, async (req, res) => {
     const wait = Math.max(codeByUser.retryAfterSec(key), ipBlocked ? linkByIp.retryAfterSec(clientIp(req)) : 0, 60);
     return res.status(429).json({ error: 'too_many', retryAfterSec: wait });
   }
+  if (!(await emailDeliverable(email)).ok) return res.status(400).json({ error: 'email_undeliverable' });
   if (emailInUse(email, req.me.id)) return res.status(409).json({ error: 'email_taken' });
   if (!mailUsable()) return res.status(503).json({ error: 'mail_unavailable' });
   linkByIp.hit(clientIp(req));
@@ -1485,6 +1529,7 @@ app.post('/api/account/email/change/start', requireUser, async (req, res) => {
   if (!(await verifyPassword(password, (u && u.pass_hash) || ''))) return res.status(403).json({ error: 'wrong_password' });
   if (!email) return res.status(400).json({ error: 'bad_email' });
   if (!mailUsable()) return res.status(503).json({ error: 'mail_unavailable' });
+  if (!(await emailDeliverable(email)).ok) return res.status(400).json({ error: 'email_undeliverable' });
   if (emailInUse(email, req.me.id)) return res.status(409).json({ error: 'email_taken' });
   codeByUser.hit(key);
   const code = newCode();

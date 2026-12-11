@@ -85,6 +85,7 @@ function mailTypo(email) {
 }
 function mailErrText(e) {
   const d = (e && e.data) || {};
+  if (d.error === 'email_undeliverable') return 'الإيميل ده مش هيوصل عليه رسايل. اتأكد من العنوان وجرب تاني.';
   if (d.error === 'too_many') {
     const sec = Number(d.retryAfterSec || d.retry_after || 60) || 60, min = Math.max(1, Math.ceil(sec / 60));
     return 'حاولت كتير. استنى ' + min + ' دقيقة وجرب تاني.';

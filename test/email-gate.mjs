@@ -197,5 +197,29 @@ ok(r.status === 200 && /bra/.test(String(r.data.email || '')), 'the account now 
 r = await call('GET', '/api/me');
 ok(r.data.user.emailLinked === true && r.data.user.verifyRequired === false, 'and the account is still verified');
 
+// عناوين مستحيل يوصل عليها بريد: بتترفض قبل أي إرسال (الباونس بتضر سمعة المرسل).
+{
+  const { spawn: spawn2 } = await import('node:child_process');
+  const dir2 = mkdtempSync(join(tmpdir(), 'wasla-dom-'));
+  const port2 = 48001;
+  const env2 = { ...env, PORT: String(port2), DATA_DIR: dir2, UPLOAD_DIR: join(dir2, 'uploads'), MAIL_VERIFY_DOMAIN: 'on' };
+  const srv2 = spawn2(process.execPath, [join(ROOT, 'server.js')], { env: env2, stdio: ['ignore', 'pipe', 'pipe'] });
+  await new Promise((res, rej) => { let b = ''; srv2.stdout.on('data', d => { b += d; if (b.includes('شغالة')) res(); }); setTimeout(() => rej(new Error('no start 2')), 12000); });
+  const post = async (path, body) => {
+    const r = await fetch('http://127.0.0.1:' + port2 + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    let d = null; try { d = await r.json(); } catch (e) {}
+    return { status: r.status, data: d };
+  };
+  let q = await post('/api/signup', { username: 'domlocal', name: 'Dom', password: 'pass12345', email: 'someone@test.local' });
+  ok(q.status === 400 && q.data.error === 'email_undeliverable', 'a .test address is refused before sending: ' + q.status + ' ' + JSON.stringify(q.data));
+  q = await post('/api/signup', { username: 'dominval', name: 'Dom', password: 'pass12345', email: 'someone@box.invalid' });
+  ok(q.status === 400 && q.data.error === 'email_undeliverable', 'a .invalid address is refused: ' + q.status);
+  q = await post('/api/signup', { username: 'domnone', name: 'Dom', password: 'pass12345', email: 'someone@no-such-domain-abc123xyz.com' });
+  ok(q.status === 400 && q.data.error === 'email_undeliverable', 'a domain with no MX and no record is refused: ' + q.status + ' ' + JSON.stringify(q.data));
+  q = await post('/api/signup', { username: 'domok', name: 'Dom', password: 'pass12345', email: 'someone@gmail.com' });
+  ok(q.status === 201, 'a real domain still goes through: ' + q.status + ' ' + JSON.stringify(q.data && q.data.error));
+  srv2.kill('SIGTERM');
+}
+
 srv.kill('SIGTERM');
 setTimeout(() => process.exit(failures ? 1 : 0), 500);
