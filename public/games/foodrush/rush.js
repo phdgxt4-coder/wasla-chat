@@ -240,7 +240,9 @@
         body: JSON.stringify({ roundId: S.roundId, score: S.score, done: S.done, wrong: S.wrong, ms: ROUND_MS - S.left }),
       });
       const j = await r.json();
-      if (reward && j && j.ok) reward.textContent = '+' + j.coins + ' ' + TXT.coins + ' · +' + j.xp + ' ' + TXT.xp + ' · ' + TXT.saved;
+      // بنعرض اللي الجولة كسبته فعلًا (فرق المحفظة)، مش الرصيد الكلي
+      const gain = j && j.reward ? j.reward : null;
+      if (reward && j && j.ok && gain) reward.textContent = '+' + gain.coins + ' ' + TXT.coins + ' · +' + gain.xp + ' ' + TXT.xp + ' · ' + TXT.saved;
       else if (reward) reward.textContent = TXT.offline;
     } catch (e) { if (reward) reward.textContent = TXT.offline; }
   }
