@@ -562,6 +562,9 @@ function openDatabase(file) {
   )`);
   db.exec('CREATE INDEX IF NOT EXISTS game_results_user ON game_results(user_id, game, created_at DESC)');
   require('./games/bustan/schema').install(db);
+  // المحفظة المشتركة: جداولها بتتعمل مرة، وأرصدة المزرعة القديمة بتتنقل لها مرة واحدة بس (idempotent)
+  require('./wallet').install(db);
+  try { require('./wallet').migrateFarm(db); } catch (e) { /* الترحيل مايوقفش البوت */ }
   return {
     engine,
     run: (sql, ...p) => stmt(sql).run(...p),
