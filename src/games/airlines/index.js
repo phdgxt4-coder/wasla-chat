@@ -1,0 +1,52 @@
+'use strict';
+// «طيران وصلة» — Crazy Airlines على السيرفر: بيتحقق من الرحلة ويدفع من المحفظة المشتركة.
+const wallet = require('../../wallet');
+const { safeName } = require('../foodrush');
+
+const GATES = 6;
+const MAX_SCORE = 800;        // ٦ بوابات + بونص هبوط
+const MIN_MS = 6000;          // أقصر رحلة معقولة
+
+function rewardFor(score, landed) {
+  const s = Math.max(0, Math.min(MAX_SCORE, Math.round(Number(score) || 0)));
+  const coins = Math.min(45, Math.round(s / 16) + (landed ? 5 : 0));
+  const xp = Math.min(30, Math.round(s / 25) + (landed ? 3 : 0));
+  return { coins, xp };
+}
+
+function mount(app, ctx) {
+  const { db, requireUser } = ctx;
+
+  app.post('/api/games/airlines/round', requireUser, (req, res) => {
+    const me = req.me;
+    const b = req.body || {};
+    const roundId = String(b.roundId || '').slice(0, 40);
+    if (!/^[a-z0-9]{6,40}$/i.test(roundId)) return res.status(400).json({ ok: false, error: 'bad_round' });
+    const score = Number(b.score), gates = Number(b.gates), ms = Number(b.ms);
+    if (!Number.isFinite(score) || !Number.isFinite(gates) || !Number.isFinite(ms)) return res.status(400).json({ ok: false, error: 'bad_numbers' });
+    if (score < 0 || score > MAX_SCORE) return res.status(400).json({ ok: false, error: 'score_out_of_range' });
+    if (!Number.isInteger(gates) || gates < 0 || gates > GATES) return res.status(400).json({ ok: false, error: 'bad_gates' });
+    if (ms < MIN_MS) return res.status(400).json({ ok: false, error: 'round_too_short' });
+    if (score > gates * 100 + 140) return res.status(400).json({ ok: false, error: 'score_over_gates' });
+    const landed = b.landed === true;
+    const r = rewardFor(score, landed);
+    const out = wallet.credit(db, me.id, { game: 'airlines', reason: 'round', opId: 'airlines:' + roundId, coins: r.coins, xp: r.xp });
+    return res.json({ ok: true, paid: !!(out && out.paid), coins: out ? out.coins : 0, xp: out ? out.xp : 0, level: out ? out.level : 1, reward: r });
+  });
+
+  app.get('/api/games/airlines/leaderboard', requireUser, (req, res) => {
+    const rows = db.all(
+      `SELECT u.username, u.name, w.xp, w.coins,
+              COALESCE((SELECT SUM(l.d_coins) FROM wallet_ledger l WHERE l.user_id = w.user_id AND l.game = 'airlines'), 0) AS gameCoins
+         FROM wallet w JOIN users u ON u.id = w.user_id
+        WHERE u.is_bot = 0
+        ORDER BY gameCoins DESC, w.xp DESC LIMIT 10`
+    );
+    const mine = db.get('SELECT u.username, w.xp, w.coins FROM wallet w JOIN users u ON u.id = w.user_id WHERE w.user_id = ?', req.me.id) || { username: '', xp: 0, coins: 0 };
+    res.json({ ok: true, game: 'airlines', top: rows.map((r, i) => ({ rank: i + 1, username: r.username, name: safeName(r.name, r.username), coins: r.coins, xp: r.xp, gameCoins: r.gameCoins })), me: { username: mine.username, coins: mine.coins, xp: mine.xp } });
+  });
+
+  return { mounted: true, rewardFor };
+}
+
+module.exports = { mount, rewardFor, MAX_SCORE, GATES };

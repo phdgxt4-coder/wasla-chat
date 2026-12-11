@@ -4427,6 +4427,13 @@ const GAMES = [
     open: () => loadGameScript('/games/foodrush/rush.js').then(() => { if (!window.WaslaFoodRush) throw new Error('foodrush missing'); window.WaslaFoodRush.open(); }),
   },
   {
+    id: 'airlines',
+    name: 'طيران وصلة',
+    desc: 'طيّارة ورق وبوابات — عدّي واهبط على المدرج',
+    icon: '<svg viewBox="0 0 24 24"><path d="M2 13l20-8-8 20-3-8z"/></svg>',
+    open: () => loadGameScript('/games/airlines/air.js').then(() => { if (!window.WaslaAirlines) throw new Error('airlines missing'); window.WaslaAirlines.open(); }),
+  },
+  {
     id: 'football',
     name: 'FC 1/2',
     desc: 'ماتش كورة ١١ ضد ١١ — ٢٢ لاعب على الملعب',

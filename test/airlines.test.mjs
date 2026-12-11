@@ -1,0 +1,43 @@
+// airlines: server validates the flight and pays once per round.
+import { spawn } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import Database from 'better-sqlite3';
+const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
+const DATA_DIR = mkdtempSync(join(tmpdir(), 'air-'));
+const PORT = 55500 + Math.floor(Math.random() * 120);
+const BASE = 'http://127.0.0.1:' + PORT;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0;
+const ok = (c, l) => { console.log((c ? 'PASS ' : 'FAIL ') + l); if (!c) fails++; };
+const server = spawn(process.execPath, [join(ROOT, 'server.js')], { cwd: ROOT, env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', DATA_DIR, UPLOAD_DIR: join(DATA_DIR, 'uploads'), BOT_ENABLED: '0', GMAIL_USER: '', GMAIL_APP_PASSWORD: '', BREVO_API_KEY: '', MAIL_FROM: '', SMTP_HOST: '', SMTP_USER: '', SMTP_PASS: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
+await new Promise((r) => { let o = ''; server.stdout.on('data', (d) => { o += d; if (o.includes('شغالة')) r(); }); setTimeout(r, 15000); });
+const r = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'air1', name: 'air1', password: 'test1234pass', email: 'air1@test.local' }) });
+const ck = (r.headers.get('set-cookie') || '').match(/wasla_sid=[^;]+/)[0];
+const db = new Database(join(DATA_DIR, 'wasla.db'));
+db.prepare('UPDATE users SET must_verify = 0, email_at = ?').run(Date.now());
+try { db.prepare('DELETE FROM greetings').run(); } catch (e) {}
+db.close();
+const H = { Cookie: ck, 'Content-Type': 'application/json' };
+const post = async (b) => { const x = await fetch(BASE + '/api/games/airlines/round', { method: 'POST', headers: H, body: JSON.stringify(b) }); return { status: x.status, body: await x.json().catch(() => ({})) }; };
+let x = await post({ roundId: 'a1aaaaaa', score: 640, gates: 6, landed: true, ms: 22000 });
+ok(x.status === 200 && x.body.paid === true && x.body.reward.coins > 0, 'full landed flight pays: ' + JSON.stringify(x.body));
+const first = x.body.reward.coins;
+x = await post({ roundId: 'a1aaaaaa', score: 640, gates: 6, landed: true, ms: 22000 });
+ok(x.status === 200 && x.body.paid === false && x.body.reward.coins === first, 'same round paid once: ' + JSON.stringify(x.body));
+x = await post({ roundId: 'a2aaaaaa', score: 700, gates: 1, landed: true, ms: 22000 });
+ok(x.status === 400 && x.body.error === 'score_over_gates', 'score above gates refused: ' + JSON.stringify(x.body));
+x = await post({ roundId: 'a3aaaaaa', score: 200, gates: 9, landed: false, ms: 22000 });
+ok(x.status === 400 && x.body.error === 'bad_gates', 'gates above 6 refused: ' + JSON.stringify(x.body));
+x = await post({ roundId: 'a4aaaaaa', score: 300, gates: 3, landed: false, ms: 1200 });
+ok(x.status === 400 && x.body.error === 'round_too_short', 'short flight refused: ' + JSON.stringify(x.body));
+x = await post({ roundId: 'a5aaaaaa', score: 99999, gates: 6, landed: true, ms: 22000 });
+ok(x.status === 400 && x.body.error === 'score_out_of_range', 'impossible score refused: ' + JSON.stringify(x.body));
+const lb = await fetch(BASE + '/api/games/airlines/leaderboard', { headers: { Cookie: ck } });
+const j = await lb.json();
+ok(lb.status === 200 && Array.isArray(j.top) && j.top.length >= 1 && j.top[0].username === 'air1', 'leaderboard returns the pilot: ' + JSON.stringify(j.top));
+ok(j.me && j.me.username === 'air1' && j.me.coins > 0, 'me row returns name and coins: ' + JSON.stringify(j.me));
+try { server.kill(); } catch (e) {}
+console.log(fails ? 'FAILURES: ' + fails : 'airlines.test: all passed');
+process.exit(fails ? 1 : 0);
