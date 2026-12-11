@@ -218,7 +218,8 @@ async function run() {
   const before = await c.evaluate("JSON.stringify(window.WaslaRace.state())");
   const b0 = JSON.parse(before);
   await c.evaluate("window.WaslaRace.drive({ gas: 1, brake: 0, steer: 0 })");
-  await c.sleep(2500);
+  // اللعبة بتقيس وقتها بساعة اللعب نفسها؛ على ريندرر سوفتوير السرعة الحقيقية أبطأ بكتير، فبنستنى الحالة مش الثواني
+  await waitFor(c, "window.WaslaRace.state().kmh > 40", 30000);
   const after = JSON.parse(await c.evaluate("JSON.stringify(window.WaslaRace.state())"));
   ok(after.kmh > 40, 'العربية بتجري بالبنزين: ' + after.kmh + ' كم/س');
   ok(after.prog > b0.prog + 5, 'العربية اتقدّمت على التراك: ' + Math.round(b0.prog) + ' → ' + Math.round(after.prog));
@@ -226,7 +227,7 @@ async function run() {
 
   // الدركسيون بيلف العربية
   await c.evaluate("window.WaslaRace.drive({ gas: 0.7, brake: 0, steer: 1 })");
-  await c.sleep(1200);
+  await waitFor(c, `Math.abs(window.WaslaRace.state().h - ${after.h}) > 0.15`, 15000);
   const turned = JSON.parse(await c.evaluate("JSON.stringify(window.WaslaRace.state())"));
   ok(Math.abs(turned.h - after.h) > 0.15, 'الدركسيون بيلف العربية: ' + after.h.toFixed(2) + ' → ' + turned.h.toFixed(2));
   await c.shot('rc12-02-driving');
@@ -238,9 +239,12 @@ async function run() {
     car.x = t.pts[i][0]; car.z = t.pts[i][1];
     car.h = Math.atan2(t.tan[i][0], t.tan[i][1]);
     car.v = 18; car.lap = 0; car.prevS = t.cum[i];
+    // وقت اللفة بيبدأ من لحظة ما العربية عدّت الخط، فبنحط بداية قديمة عشان اللفة يبقى لها وقت حقيقي
+    car.lapStart = (window.WaslaRace.state().time || 0) - 12;
   })()`);
   await c.evaluate("window.WaslaRace.drive({ gas: 1, brake: 0, steer: 0 })");
-  assert.ok(await waitFor(c, "window.WaslaRace.state().lap >= 1", 8000), 'اللفة اتقفلت عند خط البداية');
+  assert.ok(await waitFor(c, "window.WaslaRace.state().lap >= 1", 30000), 'اللفة اتقفلت عند خط البداية');
+  await waitFor(c, "window.WaslaRace.state().best > 0", 10000);
   const lapState = JSON.parse(await c.evaluate("JSON.stringify(window.WaslaRace.state())"));
   ok(lapState.best > 0, 'وقت اللفة اتسجّل: ' + lapState.best.toFixed(1) + ' ثانية');
 

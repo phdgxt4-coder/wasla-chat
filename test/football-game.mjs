@@ -238,7 +238,13 @@ async function run() {
     })()`);
     await c.sleep(200);
     await c.evaluate('(() => { const s = window.WaslaFootball.state(); s.charging = false; window.WaslaFootball.shoot(); })()');
-    await c.sleep(1200);
+    // الماتش بيعدّ بساعة اللعب؛ على ريندرر سوفتوير الثانية الحقيقية أبطأ بكتير، فبنستنى الجول نفسه
+    const goalBy = Date.now() + 30000;
+    while (Date.now() < goalBy) {
+      const sc = JSON.parse(await c.evaluate("JSON.stringify(window.WaslaFootball.state().score)"));
+      if (sc.you + sc.ai > 0) break;
+      await c.sleep(500);
+    }
     played = JSON.parse(await c.evaluate("JSON.stringify((() => { const s = window.WaslaFootball.state(); return { y: s.score.you, a: s.score.ai, t: Math.round(s.time) }; })())"));
   }
   assert.ok(played, 'the match keeps running');
