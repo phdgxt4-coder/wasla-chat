@@ -300,9 +300,13 @@ function advanceReadCursor(userId, peerId) {
 }
 function removeBlob(name) {
   if (!name || !VOICE_RE.test(name)) return;
+  const owner = db.get('SELECT user_id FROM blobs WHERE name = ?', name);
+  let bytes = 0;
+  try { bytes = fs.statSync(path.join(UPLOAD_ABS, name)).size; } catch (_) { /* already gone */ }
   db.run('DELETE FROM blobs WHERE name = ?', name);
   // Removed before the answer goes out, so a deleted file is gone from disk by the time the sender sees the reply.
   try { fs.rmSync(path.join(UPLOAD_ABS, name), { force: true }); } catch (_) { /* already gone or unreadable */ }
+  if (owner && bytes) storage.refund(owner.user_id, bytes);
 }
 // True while any chat or group message still points at this file (a file can be attached to more than one message).
 function fileInUse(name) {
@@ -318,7 +322,21 @@ function sweepExpired() {
   for (const r of rows) for (const u of [r.from_id, r.to_id]) { if (!byUser.has(u)) byUser.set(u, []); byUser.get(u).push(r.id); }
   for (const [u, ids] of byUser) sendTo(u, { type: 'gone', ids });
 }
-setInterval(sweepExpired, SWEEP_MS).unref();
+// الستوري اللي عدّى وقته بيتشال بالكامل: الصف، صورته ونسخها المصغّرة، صوته، ومشاهداته.
+// قبل كده كان بيتخفي من القراءة بس، فالملفات كانت تفضل على الفوليوم للأبد.
+function sweepStories() {
+  const rows = db.all('SELECT id, user_id, file, audio_file, music_track_id FROM stories WHERE expires_at IS NOT NULL AND expires_at <= ?', Date.now());
+  if (!rows.length) return;
+  db.tx(() => rows.forEach(r => {
+    db.run('DELETE FROM story_views WHERE story_id = ?', r.id);
+    db.run('DELETE FROM stories WHERE id = ?', r.id);
+  }));
+  for (const r of rows) {
+    const bytes = removeStoryFiles(r);
+    if (bytes) storage.refund(r.user_id, bytes);
+  }
+}
+setInterval(() => { sweepExpired(); sweepStories(); }, SWEEP_MS).unref();
 
 
 function storeMessage(fromId, toId, text, cid, kind, file, enc, extra = {}) {
@@ -1750,10 +1768,23 @@ function storyAudienceAllows(ownerId, viewerId, audience = 'all') {
   const owner = db.get('SELECT is_private FROM users WHERE id = ?', ownerId);
   return !!owner && !owner.is_private && audience !== 'followers' || !!owner && isFollowing(viewerId, ownerId);
 }
+// بيمسح صورة الستوري ونسخها المصغّرة وأي صوت ليها، وبيرجّع البايتات اللي اتشالت (عشان العدّاد).
 function removeStoryFiles(row) {
-  if (row && row.file) fs.rm(path.join(UPLOAD_ABS, row.file), { force: true }, () => {});
-  const audio = row && !row.music_track_id && storyAudioPath(row.audio_file);
-  if (audio) fs.rm(audio, { force: true }, () => {});
+  if (!row) return 0;
+  let bytes = 0;
+  // النسخ المصغّرة بتتشال من الديسك بس، ومابتتحسبش في العدّاد لأنها مااتحسبتش عليه وقت الرفع.
+  const drop = (p, count) => {
+    if (!p) return;
+    if (count) { try { bytes += fs.statSync(p).size; } catch (_) { /* مش موجود */ } }
+    try { fs.rmSync(p, { force: true }); } catch (_) { /* مش موجود */ }
+  };
+  if (row.file) {
+    drop(uploads.filePath(UPLOAD_ABS, row.file), true);
+    const base = String(row.file).replace(/\.[a-z0-9]+$/i, '');
+    if (/^[a-f0-9]{32}$/.test(base)) for (const w of imageVariants.WIDTHS) drop(imageVariants.variantPath(UPLOAD_ABS, row.file, w), false);
+  }
+  if (!row.music_track_id) drop(storyAudioPath(row.audio_file), true);
+  return bytes;
 }
 function storyView(row, viewerId) {
   const media = row.file ? photoUrl(row.file) : null;
@@ -1922,7 +1953,8 @@ app.delete('/api/stories/:id', requireUser, (req, res) => {
   const row = id ? db.get('SELECT file, audio_file, music_track_id FROM stories WHERE id = ? AND user_id = ?', id, req.me.id) : null;
   if (!row) return res.sendStatus(404);
   db.run('DELETE FROM stories WHERE id = ?', id);
-  removeStoryFiles(row);
+  const freed = removeStoryFiles(row);
+  if (freed) storage.refund(req.me.id, freed);
   res.sendStatus(204);
 });
 
@@ -3162,7 +3194,12 @@ app.delete('/api/posts/:id', requireUser, (req, res) => {
   if (p.user_id !== req.me.id) return res.status(403).json({ error: 'not_yours' });
   db.run('DELETE FROM posts WHERE id = ?', id); // cascades likes and comments
   const filePath = p.file ? uploads.filePath(UPLOAD_ABS, p.file) : null;
-  if (filePath) fs.rm(filePath, { force: true }, () => {});
+  if (filePath) {
+    let bytes = 0;
+    try { bytes = fs.statSync(filePath).size; } catch (_) { /* already gone */ }
+    fs.rm(filePath, { force: true }, () => {});
+    if (bytes) storage.refund(req.me.id, bytes);
+  }
   res.json({ ok: true });
 });
 

@@ -82,6 +82,15 @@ function create({ db, dir, log }) {
     return null;
   }
 
+  // لما ملف بيتشال (ستوري خلص وقته، بوست اتحذف، رسالة اتمسحت) البايتات بترجع لصاحبها،
+  // فالعدّاد مايفضلش يحسب عليه حاجة مش موجودة.
+  function refund(userId, bytes) {
+    const n = Math.max(0, Math.floor(Number(bytes) || 0));
+    if (!userId || !n) return;
+    db.run('UPDATE upload_bytes SET bytes = MAX(0, bytes - ?) WHERE user_id = ?', n, userId);
+    total = Math.max(0, total - n);
+  }
+
   // بعد أي كتابة ناجحة: البايتات بتتحسب على صاحبها وعلى السيرفر.
   function charge(userId, bytes) {
     const n = Math.max(0, Math.floor(Number(bytes) || 0));
@@ -117,7 +126,7 @@ function create({ db, dir, log }) {
     return { total, users: sums.size };
   }
 
-  return { check, charge, reconcile, userBytes: rowBytes, diskBytesOf, dirBytes: () => dirBytes(dir), limits: { USER_MAX, TOTAL_MAX, RESERVE } };
+  return { check, charge, refund, reconcile, userBytes: rowBytes, diskBytesOf, dirBytes: () => dirBytes(dir), limits: { USER_MAX, TOTAL_MAX, RESERVE } };
 }
 
 module.exports = { create, freeBytes, dirBytes, USER_MAX, TOTAL_MAX, RESERVE };
