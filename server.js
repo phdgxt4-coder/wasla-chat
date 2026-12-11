@@ -1467,6 +1467,38 @@ app.post('/api/account/email/confirm', requireUser, (req, res) => {
   res.json({ emailLinked: true, email: maskEmail(r.row.target), deadlineAt: null });
 });
 
+// تغيير الإيميل من جوه الحساب: الباسورد الأول، وبعده الإيميل الجديد، وبعده الكود اللي بيوصل عليه.
+// مفيش أي حاجة بتتغير غير لما الكود يتأكد: الإيميل القديم بيفضل مربوط لحد اللحظة دي.
+app.post('/api/account/email/change/start', requireUser, async (req, res) => {
+  const body = (req.body && typeof req.body === 'object') ? req.body : {};
+  const password = typeof body.password === 'string' ? body.password : '';
+  const email = cleanEmail(body.email) || '';
+  const key = 'chg:' + req.me.id;
+  if (linkByIp.blocked(clientIp(req)) || codeByUser.blocked(key)) {
+    const wait = Math.max(codeByUser.retryAfterSec(key), linkByIp.retryAfterSec(clientIp(req)), 60);
+    return res.status(429).json({ error: 'too_many', retryAfterSec: wait });
+  }
+  if (!password || password.length > 128) return res.status(403).json({ error: 'wrong_password' });
+  const u = db.get('SELECT email, pass_hash FROM users WHERE id = ?', req.me.id);
+  // الباسورد بيتأكد الأول، وبنحرق المحاولة قبل المقارنة عشان التخمين يبقى مكلف.
+  linkByIp.hit(clientIp(req));
+  if (!(await verifyPassword(password, (u && u.pass_hash) || ''))) return res.status(403).json({ error: 'wrong_password' });
+  if (!email) return res.status(400).json({ error: 'bad_email' });
+  if (!mailUsable()) return res.status(503).json({ error: 'mail_unavailable' });
+  if (emailInUse(email, req.me.id)) return res.status(409).json({ error: 'email_taken' });
+  codeByUser.hit(key);
+  const code = newCode();
+  const linkTok = newToken();
+  storeCode(req.me.id, 'link', code, email, tokenHash(linkTok));
+  try {
+    await mail.sendCode({ to: email, code, purpose: 'link', log, link: confirmLinkFor(req, linkTok) });
+  } catch (e) {
+    log('change mail failed', e.code || 'unknown');
+    return res.status(502).json({ error: 'mail_failed' });
+  }
+  res.json({ sent: true, to: maskEmail(email), current: maskEmail((u && u.email) || ''), expiresInSec: CODE_TTL_MS / 1000 });
+});
+
 // مفتاح استرجاع المحادثات بيتبعت على إيميل الحساب أول ما الحساب يتعمل، عشان ما يضيعش.
 // بيتبعت وخلاص: مفيش تخزين ومفيش لوج للمفتاح، والمفتاح نفسه بيفضل على جهاز صاحبه.
 const recoveryMailByUser = makeLimiter({ limit: 3, windowMs: 60 * 60 * 1000 });
@@ -4713,6 +4745,9 @@ if (require.main === module) {
 // الموعد النهائي حدده صاحب الموقع: أي حساب لسه من غير إيميل مربوط بعده بيتمسح هو وكل اللي وراه،
 // والمنشورات كمان. كل حساب بيتسجل في email_sweep_log (مين، وإيه اللي اتشال) عشان القايمة تفضل مقروءة بعد كده.
 const EMAIL_SWEEP_MS = Math.max(60000, Number(process.env.MAIL_SWEEP_MS) || 5 * 60 * 1000);
+// أقل عمر للحساب قبل ما يشمله المحو: حساب اتفتح في آخر نص ساعة بيتخطى في الدورة دي،
+// ولو لسه من غير إيميل بعد نص ساعة بيتمسح في الدورة اللي بعدها زي أي حساب تاني.
+const SWEEP_MIN_AGE_MS = Math.max(0, Number(process.env.MAIL_SWEEP_MIN_AGE_MINUTES || 30) * 60 * 1000);
 // المحو مش مسلّح غير لما MAIL_SWEEP=on. افتراضيًا مقفول، عشان ميتشالش حساب قبل ما
 // مسار الربط والتأكيد يتجرب على النسخة المنشورة بحساب قديم حقيقي.
 const EMAIL_SWEEP_ON = String(process.env.MAIL_SWEEP || '').trim().toLowerCase() === 'on';
@@ -4757,15 +4792,18 @@ function emailSweep(nowMs) {
   const report = { ran: true, deleted: 0, failed: 0 };
   try {
     // كل حساب لسه من غير إيميل مربوط. الحسابات اللي إيميلها متأكد مش بتلمس، والبوت والحساب البديل بيتنطوا.
-    const rows = db.all('SELECT id, username, pending_email FROM users WHERE email IS NULL AND is_bot = 0 ORDER BY id');
+    const rows = db.all('SELECT id, username, pending_email, created_at FROM users WHERE email IS NULL AND is_bot = 0 ORDER BY id');
     // مفيش نسخة أمان = مفيش حذف.
     if (rows.length && !makePreSweepBackup()) {
       log('email sweep aborted: no backup');
       emailSweepRunning = false;
       return { ran: false, deleted: 0, failed: 0, aborted: 'no_backup' };
     }
+    const sweepNow = Date.now();
     for (const r of rows) {
       if (SWEEP_SKIP.has(r.username)) { log('email sweep skipped ' + r.username); continue; }
+      // حساب لسه في نص التسجيل: أي حساب بدأ في آخر ٣٠ دقيقة بيتخطى، عشان محدش يتقطع وهو بيأكد كوده.
+      if (sweepNow - Number(r.created_at || 0) < SWEEP_MIN_AGE_MS) { report.young = (report.young || 0) + 1; log('email sweep skipped young ' + r.username); continue; }
       const counts = accountContentCounts(r.id);
       let files = 0, ok = 1, note = null;
       try { files = removeAccountData(r.id, { dropContent: true }); }

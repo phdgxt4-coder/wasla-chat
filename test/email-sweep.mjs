@@ -26,7 +26,8 @@ const now = Date.now();
 const addUser = (username, email, extra = {}) => Number(db.run(
   `INSERT INTO users (username, name, named, pass_hash, is_bot, created_at, email, email_at, must_verify, pending_email)
    VALUES (?, ?, 1, 'x', ?, ?, ?, ?, ?, ?)`,
-  username, username, extra.isBot ? 1 : 0, now, email || null, email ? now : null, extra.mustVerify ? 1 : 0, extra.pending || null
+  // الحسابات دي بدأت قبل الموعد بفترة، فمش بتقع تحت استثناء «آخر ٣٠ دقيقة».
+  username, username, extra.isBot ? 1 : 0, extra.createdAt || (now - 60 * 60 * 1000), email || null, email ? now : null, extra.mustVerify ? 1 : 0, extra.pending || null
 ).lastInsertRowid);
 
 const noMail = addUser('sweep_nomail', null);
@@ -34,6 +35,7 @@ const noMail2 = addUser('sweep_pending', null, { mustVerify: 1, pending: 'pendin
 const withMail = addUser('sweep_hasmail', 'has@test.local');
 const bot = addUser('sweep_bot', null, { isBot: true });
 const placeholder = addUser('deleted-account', null);
+const young = addUser('sweep_young', null, { createdAt: now - 2 * 60 * 1000 });
 
 db.run("INSERT INTO messages (cid, from_id, to_id, text, ts, enc) VALUES ('c1', ?, ?, 'hello', ?, 0)", noMail, withMail, now);
 db.run("INSERT INTO posts (user_id, kind, body, created_at) VALUES (?, 'text', 'منشور', ?)", noMail, now);
@@ -53,6 +55,8 @@ ok(!db.get('SELECT 1 AS x FROM users WHERE id = ?', noMail2), 'a signup that nev
 ok(!!db.get('SELECT 1 AS x FROM users WHERE id = ?', withMail), 'an account with a linked email is untouched');
 ok(!!db.get('SELECT 1 AS x FROM users WHERE id = ?', bot), 'the bot account is skipped');
 ok(!!db.get('SELECT 1 AS x FROM users WHERE id = ?', placeholder), 'the deleted-account placeholder is skipped');
+ok(!!db.get('SELECT 1 AS x FROM users WHERE id = ?', young), 'an account that started two minutes ago is skipped');
+ok(report.young === 1, 'and the report counts it as young: ' + report.young);
 ok(db.get('SELECT COUNT(*) AS n FROM messages WHERE from_id = ?', noMail).n === 0, 'its messages are gone with it');
 ok(db.get('SELECT COUNT(*) AS n FROM posts WHERE user_id = ?', noMail).n === 0, 'its posts are gone too (content goes with the account)');
 ok(db.get('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?', noMail).n === 0, 'its sessions are gone');
@@ -100,6 +104,34 @@ let res = null;
 const line = String(out.stdout).split('\n').find(l => l.startsWith('SWEEPOFF '));
   try { res = JSON.parse(line.slice(9)); } catch (e) { res = null; }
 ok(res && res.ran === false && res.off === true && res.still === true, 'with the switch off nothing is deleted: ' + JSON.stringify(res || out.stdout.slice(-120)));
+
+// حساب بدأ في آخر ٣٠ دقيقة بيتخطى، والقديم بيتمسح.
+const youngDir = mkdtempSync(join(tmpdir(), 'wasla-sweep-young-'));
+const probe2 = `
+  process.env.DATA_DIR = ${JSON.stringify(youngDir)};
+  process.env.UPLOAD_DIR = ${JSON.stringify(join(youngDir, 'uploads'))};
+  process.env.BOT_ENABLED = '0';
+  process.env.NODE_ENV = 'development';
+  process.env.MAIL_DEADLINE_AT = '2026-12-13T12:00:00Z';
+  process.env.MAIL_SWEEP = 'on';
+  const { createRequire } = require('node:module');
+  const req = createRequire(${JSON.stringify(join(ROOT, 'server.js'))});
+  const { db, emailSweep } = req(${JSON.stringify(join(ROOT, 'server.js'))});
+  const now = Date.now();
+  db.run("INSERT INTO users (username, name, named, pass_hash, is_bot, created_at) VALUES ('old_user', 'old', 1, 'x', 0, ?)", now - 3600000);
+  db.run("INSERT INTO users (username, name, named, pass_hash, is_bot, created_at) VALUES ('young_user', 'young', 1, 'x', 0, ?)", now - 120000);
+  const r = emailSweep(Date.parse('2026-12-13T12:00:01Z'));
+  const oldLeft = !!db.get('SELECT 1 AS x FROM users WHERE username = ?', 'old_user');
+  const youngLeft = !!db.get('SELECT 1 AS x FROM users WHERE username = ?', 'young_user');
+  console.log('SWEEPYOUNG ' + JSON.stringify({ deleted: r.deleted, young: r.young || 0, oldLeft, youngLeft }));
+  process.exit(0);
+`;
+const out2 = spawnSync(process.execPath, ['-e', probe2], { encoding: 'utf8', timeout: 30000 });
+let res2 = null;
+const line2 = String(out2.stdout).split('\n').find(l => l.startsWith('SWEEPYOUNG '));
+try { res2 = JSON.parse(line2.slice(11)); } catch (e) { res2 = null; }
+ok(res2 && res2.deleted === 1 && res2.oldLeft === false, 'an old unlinked account is deleted at the deadline: ' + JSON.stringify(res2 || out2.stdout.slice(-160)));
+ok(res2 && res2.youngLeft === true && res2.young === 1, 'an account that started two minutes ago is skipped: ' + JSON.stringify(res2 || ''));
 
 console.log(failures ? failures + ' checks failed' : 'all checks passed');
 process.exit(failures ? 1 : 0);

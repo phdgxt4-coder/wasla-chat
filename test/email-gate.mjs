@@ -167,5 +167,35 @@ ok(r.status === 200, 'an old account without an email still signs in: ' + r.stat
 r = await call('GET', '/api/contacts');
 ok(r.status === 200, 'and its APIs answer normally (no gate): ' + r.status + ' ' + JSON.stringify(r.data).slice(0, 80));
 
+// تغيير الإيميل من جوه الحساب: باسورد، وبعده عنوان جديد، وبعده كود. مفيش تغيير قبل الكود.
+{
+  const db = new Database(pjoin(DATA_DIR, 'wasla.db'), { timeout: 2000 });
+  db.prepare('UPDATE greetings SET played_at = ? WHERE played_at IS NULL').run(Date.now());
+  db.close();
+}
+cookie = '';
+r = await call('POST', '/api/login', { username: 'smoketypo', password: 'pass12345' });
+ok(r.status === 200, 'signed in on the linked account to change its email: ' + r.status);
+r = await call('POST', '/api/account/email/change/start', { password: 'wrong-pass-123', email: 'brandnew@example.com' });
+ok(r.status === 403 && r.data.error === 'wrong_password', 'a wrong password is refused: ' + r.status + ' ' + JSON.stringify(r.data));
+r = await call('POST', '/api/account/email/change/start', { password: 'pass12345', email: 'smoke2@example.com' });
+ok(r.status === 409 && r.data.error === 'email_taken', 'an address on another account is refused: ' + r.status + ' ' + JSON.stringify(r.data));
+r = await call('POST', '/api/account/email/change/start', { password: 'pass12345', email: 'brandnew@example.com' });
+ok(r.status === 200 && r.data.sent === true, 'the new address gets a code: ' + r.status + ' ' + JSON.stringify(r.data));
+ok(!!r.data.to && r.data.to !== 'brandnew@example.com' && /@/.test(r.data.to), 'the answer masks the new address: ' + r.data.to);
+ok(!!r.data.current && r.data.current !== 'typo@example.com', 'and masks the current one: ' + r.data.current);
+r = await call('GET', '/api/account');
+ok(r.status === 200 && r.data.emailLinked === true && /typ/.test(String(r.data.email || '')), 'nothing changed before the code: still the old email: ' + JSON.stringify(r.data.email));
+r = await call('POST', '/api/account/email/confirm', { code: '000000' });
+ok(r.status === 400, 'a wrong code changes nothing: ' + r.status + ' ' + JSON.stringify(r.data));
+const chgCode = lastCode('كود ربط الإيميل بحسابك');
+ok(!!chgCode, 'the change code is in the log: ' + chgCode);
+r = await call('POST', '/api/account/email/confirm', { code: chgCode });
+ok(r.status === 200 && r.data.emailLinked === true, 'the right code completes the change: ' + r.status + ' ' + JSON.stringify(r.data));
+r = await call('GET', '/api/account');
+ok(r.status === 200 && /bra/.test(String(r.data.email || '')), 'the account now carries the new email: ' + JSON.stringify(r.data.email));
+r = await call('GET', '/api/me');
+ok(r.data.user.emailLinked === true && r.data.user.verifyRequired === false, 'and the account is still verified');
+
 srv.kill('SIGTERM');
 setTimeout(() => process.exit(failures ? 1 : 0), 500);

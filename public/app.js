@@ -4286,6 +4286,11 @@ async function openSettings() {
       : 'تسجيل الخروج ينهي الجلسة فقط، والحساب وبياناته تفضل. من غير إيميل مربوط لازم تفتكر كلمة السر عشان ترجع.';
     $('#acctMail').textContent = a.emailLinked ? 'متربط بإيميل: ' + a.email : 'مش متربط بإيميل';
     $('#linkBox').classList.toggle('hidden', a.emailLinked);
+    // تغيير الإيميل بيبان بس لما يكون فيه إيميل مربوط فعلاً.
+    const chRow = $('#changeRow');
+    if (chRow) chRow.hidden = !a.emailLinked;
+    const chCur = $('#changeCurrent');
+    if (chCur) chCur.textContent = a.emailLinked ? (a.email || '') : '';
   } catch (e) { toast(errText(e)); }
 }
 async function linkStart() {
@@ -4300,6 +4305,40 @@ async function linkStart() {
     toast('الكود اتبعت على الإيميل');
   } catch (e) {
     const msg = mailErrText(e);
+    if (errEl) errEl.textContent = msg; else toast(msg);
+  }
+}
+// تغيير الإيميل: الباسورد، وبعده الإيميل الجديد، وبعده الكود. مفيش تغيير قبل تأكيد الكود.
+async function changeEmailStart() {
+  const errEl = $('#chgErr');
+  if (errEl) errEl.textContent = '';
+  const email = $('#chgMail').value.trim();
+  const password = $('#chgPass').value;
+  const fix = mailTypo(email);
+  if (fix && errEl) { errEl.textContent = 'الإيميل فيه غلطة؟ تقصد ' + fix + '؟'; return; }
+  if (!password) { if (errEl) errEl.textContent = 'اكتب باسورد الحساب الأول.'; return; }
+  try {
+    const r = await api('POST', '/api/account/email/change/start', { password, email });
+    $('#chgStep2').classList.remove('hidden');
+    toast('الكود اتبعت على ' + ((r && r.to) || 'الإيميل الجديد'));
+  } catch (e) {
+    const msg = (e && e.code === 'wrong_password') ? 'الباسورد مش صح.' : mailErrText(e);
+    if (errEl) errEl.textContent = msg; else toast(msg);
+  }
+}
+async function changeEmailConfirm() {
+  const errEl = $('#chgErr');
+  if (errEl) errEl.textContent = '';
+  try {
+    const r = await api('POST', '/api/account/email/confirm', { code: $('#chgCode').value.trim() });
+    S.meEmail = true;
+    toast('الإيميل اتغيّر. ده الإيميل الجديد لحسابك');
+    $('#chgCode').value = ''; $('#chgPass').value = ''; $('#chgMail').value = '';
+    $('#chgStep2').classList.add('hidden');
+    await openSettings();
+    return r;
+  } catch (e) {
+    const msg = errText(e);
     if (errEl) errEl.textContent = msg; else toast(msg);
   }
 }
@@ -4998,6 +5037,8 @@ function wire() {
   $('#warnYes').onclick = confirmDelete;
   $('#warnNo').onclick = () => { $('#warn').classList.add('hidden'); resetWarn(); };
   $('#linkGo1').onclick = linkStart;
+  const chg1 = $('#chgGo1'); if (chg1) chg1.onclick = changeEmailStart;
+  const chg2 = $('#chgGo2'); if (chg2) chg2.onclick = changeEmailConfirm;
   $('#mailGo').onclick = mailConfirm;
   $('#mailResend').onclick = mailResend;
   $('#mailBack').onclick = mailBack;
