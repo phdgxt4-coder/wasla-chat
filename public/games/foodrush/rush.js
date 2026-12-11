@@ -10,7 +10,7 @@
     score: 'النقط', time: 'الوقت', combo: 'متتالية', order: 'الطلب',
     send: 'قدّم', clear: 'امسح', wrong: 'الطلب غلط', right: 'تمام!', late: 'فات الوقت',
     over: 'خلص الوقت', coins: 'عملة', xp: 'نقطة', best: 'أحسن نتيجة', howto: 'دوس على المكوّنات اللي في الطلب، وبعدين «قدّم». اللي يخلص أسرع ويغلط أقل، ياخد أكتر.',
-    ok: 'فهمت', sound: 'الصوت', board: 'أحسن اللاعبين', you: 'رصيدك', loading: 'بجيب الترتيب…', noplayers: 'مفيش حد لعب لسه — كن الأول', saved: 'النتيجة اتحفظت', offline: 'مش قادر أحفظ النتيجة دلوقتي',
+    ok: 'فهمت', how: 'إزاي ألعب؟', tutTitle: 'خطوتين وتبقى شيف', step1: '١. الطلب بيظهر فوق — شوف مكوناته.', step2: '٢. دوس على المكوّنات اللي في الطلب.', step3: '٣. دوس «قدّم». صح = نقط وكومتالية، غلط = خصم.', sound: 'الصوت', board: 'أحسن اللاعبين', you: 'رصيدك', loading: 'بجيب الترتيب…', noplayers: 'مفيش حد لعب لسه — كن الأول', saved: 'النتيجة اتحفظت', offline: 'مش قادر أحفظ النتيجة دلوقتي',
   };
   const ING = [
     { id: 'bread', ar: 'عيش' }, { id: 'meat', ar: 'لحمة' },
@@ -156,9 +156,19 @@
         best ? h('p', { text: TXT.best + ': ' + best, style: 'margin:0;color:#ffe9a8;font-weight:800' }) : null,
       ]),
       h('button', { class: 'fr-btn', type: 'button', text: TXT.start, onclick: startRound }),
+      h('button', { class: 'fr-btn ghost', type: 'button', text: TXT.how, onclick: () => { S.tut = false; render(); } }),
       h('button', { class: 'fr-btn ghost', type: 'button', text: TXT.board, onclick: openBoard }),
       h('button', { class: 'fr-btn ghost', type: 'button', text: TXT.menu, onclick: close }),
     ]));
+    if (!S.tut) {
+      el.appendChild(h('div', { class: 'fr-tut' }, [h('div', { class: 'fr-card' }, [
+        h('h3', { text: TXT.tutTitle, style: 'margin:0;font-size:18px;color:#ffe9a8' }),
+        h('p', { text: TXT.step1, style: 'margin:0;opacity:.88;font-size:14px;line-height:1.9' }),
+        h('p', { text: TXT.step2, style: 'margin:0;opacity:.88;font-size:14px;line-height:1.9' }),
+        h('p', { text: TXT.step3, style: 'margin:0;opacity:.88;font-size:14px;line-height:1.9' }),
+        h('button', { class: 'fr-btn', type: 'button', text: TXT.ok, onclick: () => { S.tut = true; try { localStorage.setItem('wasla.rush.tut', '1'); } catch (err) {} render(); } }),
+      ])]));
+    }
   }
   function openBoard() {
     S.screen = 'board'; S.board = undefined; render();
