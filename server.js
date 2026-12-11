@@ -16,6 +16,7 @@ const { WebSocketServer, WebSocket } = require('ws');
 const fc12 = require('./src/fc12-rooms.js');
 const drawGuess = require('./src/games/draw-guess.js');
 const redLight = require('./public/games/rlg12/rooms.js');
+const bustan = require('./src/games/bustan');
 const { openDatabase } = require('./src/db');
 const { hashPassword, verifyPassword, newToken, tokenHash, makeLimiter } = require('./src/auth');
 const videoFormat = require('./src/video-format');
@@ -3269,6 +3270,9 @@ app.post('/api/admin/reports/:id/handle', requireUser, (req, res) => {
 
 require('./src/routes/notifications').mount(app, { db, requireUser, userBrief });
 
+// مزرعة «بستان»: المسارات محتاجة requireUser عشان بوابة الإيميل والتحية تشتغل عليها
+const bustanGame = bustan.mount(app, { db, requireUser, log });
+
 app.delete('/api/posts/:id', requireUser, (req, res) => {
   const id = validId(req.params.id);
   const p = id ? db.get('SELECT user_id, file FROM posts WHERE id = ?', id) : null;
@@ -4416,6 +4420,8 @@ wss.on('connection', (ws, req, me) => {
     const dgMsg = !!data && typeof data.type === 'string' && data.type.indexOf('dg:') === 0;
     // رسايل «الضوء الأحمر»: مدخلات ١٠ في الثانية + اتهامات، فليها ميزانيتها
     const rlgMsg = !!data && typeof data.type === 'string' && data.type.indexOf('rlg:') === 0;
+    // رسايل «بستان»: نبضة في الثانية + إجراء لكل دوسة، أقل من ميزانية الشات
+    const bustanMsg = !!data && typeof data.type === 'string' && data.type.indexOf('bustan:') === 0;
     // رسايل الفيديو (اتفاق الاتصال والتفاعل) ليها ميزانيتها برضه، منفصلة عن الشات
     const vcMsg = !!data && typeof data.type === 'string' && (data.type.indexOf('vc_') === 0 || data.type.indexOf('gcall_') === 0);
     ws.msgTimes = ws.msgTimes.filter(t => now - t < 10000);
@@ -4467,6 +4473,7 @@ wss.on('connection', (ws, req, me) => {
 
     if (dgMsg) { try { drawGuess.handle(ws, me, data); } catch (e) { /* الغرفة بتتنضف لوحدها */ } return; }
     if (rlgMsg) { try { redLight.handle(ws, me, data); } catch (e) { /* الغرفة بتتنضف لوحدها */ } return; }
+    if (bustanMsg) { try { bustanGame.challenge.handle(ws, me, data); } catch (e) { /* الغرفة بتتنظف لوحدها */ } return; }
     if (fc12Msg) { try { fc12Handle(ws, me, data); } catch (e) { /* الغرفة بتتنضف لوحدها */ } return; }
     if (raceMsg) { try { raceHandle(ws, me, data); } catch (e) { /* الغرفة بتتنضف لوحدها */ } return; }
     if (vcMsg && data.type.indexOf('gcall_') === 0) { try { gcalls.handle(ws, me, data); } catch (e) { /* المكالمة بتتقفل لوحدها */ } return; }
@@ -4591,6 +4598,7 @@ wss.on('connection', (ws, req, me) => {
     try { raceLeave(ws, 'closed'); } catch (e) { /* ignore */ }
     try { drawGuess.leaveRoom(ws, me.id, 'closed'); } catch (e) { /* ignore */ }
     try { redLight.leaveRoom(ws, me.id, 'closed'); } catch (e) { /* ignore */ }
+    try { bustanGame.challenge.leaveRoom(ws, me.id, 'closed'); } catch (e) { /* ignore */ }
     try { vcLeaveRoom(ws, 'closed'); vcUnqueue(ws); } catch (e) { /* ignore */ }
     try { gcalls.leave(ws, 'closed'); } catch (e) { /* ignore */ }
     try {

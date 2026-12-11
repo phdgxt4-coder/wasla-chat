@@ -4413,6 +4413,13 @@ const GAMES = [
       .then(() => { if (!window.WaslaRlg) throw new Error('rlg missing'); window.WaslaRlg.open(); }),
   },
   {
+    id: 'bustan',
+    name: 'بستان',
+    desc: 'مزرعتك: ازرع واسقي واحصد وبيع، وزور صاحبك، وتحدّاه في ٣ دقايق',
+    icon: '<svg viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M6 20V9l6-5 6 5v11"/><path d="M10 20v-5h4v5"/></svg>',
+    open: () => loadGameScript('/games/bustan/farm.js').then(() => { if (!window.WaslaBustan) throw new Error('bustan missing'); window.WaslaBustan.open(); }),
+  },
+  {
     id: 'football',
     name: 'FC 1/2',
     desc: 'ماتش كورة ١١ ضد ١١ — ٢٢ لاعب على الملعب',

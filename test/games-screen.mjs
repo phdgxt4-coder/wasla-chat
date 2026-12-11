@@ -34,6 +34,9 @@ ok(/id="gamesGrid"/.test(html), 'فيه مكان ثابت تتضاف فيه ال
 
 ok(/const GAMES = \[/.test(app), 'قايمة الألعاب موجودة في الكود');
 ok(/id: 'football'/.test(app) && /name: 'FC 1\/2'/.test(app), 'لعبة الكورة متسجّلة في القايمة باسم FC 1/2');
+ok(/id: 'bustan'/.test(app) && /name: 'بستان'/.test(app), 'لعبة المزرعة متسجّلة في القايمة باسم بستان');
+ok(existsSync(join(ROOT, 'public/games/bustan/farm.js')), 'كود مزرعة بستان موجود في مساره');
+ok(existsSync(join(ROOT, 'src/games/bustan/index.js')), 'سيرفر المزرعة موجود في مساره');
 ok(/function loadGameScript/.test(app) && /loadGameScript\('\/games\/fc12\/football\.js'\)/.test(app), 'كود اللعبة بيتحمّل أول ما تفتح بس، مش مع التطبيق');
 ok(!/cdn|unpkg|jsdelivr|three\.min|skypack/i.test(read('public/games/fc12/football.js')), 'اللعبة مش معتمدة على أي مكتبة أو CDN برّه');
 ok(/games\/fc12\/football\.js/.test(app), 'مسار اللعبة جوه السيرفر نفسه');

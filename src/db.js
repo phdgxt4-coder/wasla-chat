@@ -561,6 +561,7 @@ function openDatabase(file) {
     created_at INTEGER NOT NULL
   )`);
   db.exec('CREATE INDEX IF NOT EXISTS game_results_user ON game_results(user_id, game, created_at DESC)');
+  require('./games/bustan/schema').install(db);
   return {
     engine,
     run: (sql, ...p) => stmt(sql).run(...p),

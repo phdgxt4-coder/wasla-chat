@@ -1,0 +1,122 @@
+{
+  "note": "بستان: قيم الاستعادة المتوقعة. الاختبار بيبني نفس المزرعة بنفس الخطوات ويقارن كل رقم.",
+  "steps": [
+    "state",
+    "plant 0-3",
+    "water 0",
+    "harvest 0-3 keep",
+    "sell 9 wheat",
+    "buy 6 seeds",
+    "upgrade irrigation",
+    "plant 0-1",
+    "water 1",
+    "plant 2",
+    "harvest 0 keep"
+  ],
+  "atT": 1765400121000,
+  "tilesUnlocked": 9,
+  "coins": 35,
+  "xp": 15,
+  "level": 1,
+  "revision": 11,
+  "tutorialStep": 0,
+  "checksum": "f90ef8078608e966c411c5e265a07f0ae922ebec16a37d525e4bfce86e0a6160",
+  "createdAt": 1765400000000,
+  "tiles": [
+    {
+      "i": 0,
+      "c": null,
+      "p": null,
+      "w": null,
+      "ripeAtT": null,
+      "readyAt": null
+    },
+    {
+      "i": 1,
+      "c": "wheat",
+      "p": 1765400061000,
+      "w": 1765400061000,
+      "ripeAtT": true,
+      "readyAt": 1765400116200
+    },
+    {
+      "i": 2,
+      "c": "wheat",
+      "p": 1765400091000,
+      "w": null,
+      "ripeAtT": false,
+      "readyAt": 1765400146200
+    },
+    {
+      "i": 3,
+      "c": null,
+      "p": null,
+      "w": null,
+      "ripeAtT": null,
+      "readyAt": null
+    },
+    {
+      "i": 4,
+      "c": null,
+      "p": null,
+      "w": null,
+      "ripeAtT": null,
+      "readyAt": null
+    },
+    {
+      "i": 5,
+      "c": null,
+      "p": null,
+      "w": null,
+      "ripeAtT": null,
+      "readyAt": null
+    },
+    {
+      "i": 6,
+      "c": null,
+      "p": null,
+      "w": null,
+      "ripeAtT": null,
+      "readyAt": null
+    },
+    {
+      "i": 7,
+      "c": null,
+      "p": null,
+      "w": null,
+      "ripeAtT": null,
+      "readyAt": null
+    },
+    {
+      "i": 8,
+      "c": null,
+      "p": null,
+      "w": null,
+      "ripeAtT": null,
+      "readyAt": null
+    }
+  ],
+  "inventory": {
+    "seed_wheat": 3,
+    "seed_lettuce": 0,
+    "seed_tomato": 0,
+    "seed_onion": 0,
+    "seed_strawberry": 0,
+    "seed_cotton": 0,
+    "wheat": 2,
+    "lettuce": 0,
+    "tomato": 0,
+    "onion": 0,
+    "strawberry": 0,
+    "cotton": 0
+  },
+  "upgrades": {
+    "irrigation": 1,
+    "storage": 0
+  },
+  "ledger": {
+    "rows": 6,
+    "coinSum": 35,
+    "xpSum": 15
+  }
+}

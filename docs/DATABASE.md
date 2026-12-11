@@ -10,6 +10,14 @@
 
 ## الجداول (44)
 
+### جداول مزرعة «بستان» (٦)
+
+`farm_state`, `farm_ledger`, `farm_op`, `farm_visit`, `farm_match`, `farm_state_quarantine` — كلها `ON DELETE CASCADE` على `users(id)`.
+`farm_state` صف واحد لكل حساب فيه البلاطات والمخزن والعملات والمستوى والتطوير، و`farm_ledger` سجل كل حركة،
+و`farm_op` بيمنع تكرار نفس الإجراء لما الشبكة تعيد الإرسال، و`farm_visit` زيارات الأصحاب، و`farm_match` التحديات،
+و`farm_state_quarantine` صفوف اتشالت من اللعب لحد ما تتراجع.
+
+
 `users` `sessions` `email_codes` `blocks` `contacts` `follows` `follow_requests` `messages` `message_photos` `message_likes` `reactions` `hidden_messages` `chat_reads` `chat_pins` `chat_timers` `chat_groups` `group_members` `group_keys` `group_messages` `group_reactions` `group_reads` `secret_codes` `secret_blocks` `posts` `post_photos` `post_likes` `post_comments` `comment_likes` `post_saves` `post_tags` `stories` `story_views` `notifications` `push_subs` `device_tokens` `reports` `explore_prefs` `explore_signals` `explore_hidden` `search_history` `watched_videos` `music_tracks` `greetings` `greeting_sends` `app_settings` `blobs`
 
 - محتوى الرسايل الخاصة ورسايل الجروب بيتخزن مشفّر (نص مشفّر من الجهاز)؛ السيرفر مابيخزنش مفاتيح خاصة ولا نص صريح.
@@ -29,6 +37,7 @@
 - النسخة الخارجية: سحب على stream (`src/backup-pull.js`) لـGoogle Drive، وSupabase اختياري (`src/backup-offsite.js`). التفاصيل في `docs/BACKUP.md`.
 
 ## دورة حياة الحساب
+صفوف المزرعة والسجل والزيارات والماتشات بتفضل طول عمر الحساب: مفيش تجميع ومفيش مسح تلقائي، وأي قرار حذف لصاحب المشروع.
 
 - `src/accounts.js` فيه قاعدة الحسابات غير النشطة (17 يوم، وتحذير بالبريد قبلها بـ7 أيام للحسابات اللي ليها بريد).
 - في `server.js` الفحص ثابت على `ACCOUNT_SWEEP = 'dry'`: بيعد بس، مابيبعتش بريد ومابيمسحش. مفيش متغير بيئة يقدر يفعّله؛ لازم قرار من صاحب المشروع وتعديل في الكود وتحديث سياسة الخصوصية (اختبار `privacy-consistency` بيفشل لو اتفعّل من غير ما الصفحة تذكر المدة).
