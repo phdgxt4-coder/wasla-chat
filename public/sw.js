@@ -59,9 +59,27 @@ self.addEventListener('push', (e) => {
   const title = (d && d.title) || 'وصلة';
   const body = (d && d.body) || 'عندك رسالة جديدة';
   const isCall = !!(d && d.call);
-  e.waitUntil(self.registration.showNotification(title, {
+  const tag = (d && d.tag) || 'wasla';
+  e.waitUntil((async () => {
+    // المكالمة خلصت (قبول/رفض/إلغاء/مهلة): نقفل إشعار الرنين اللي على الشاشة
+    if (d && d.t === 'call_end') {
+      try {
+        const list = await self.registration.getNotifications();
+        for (const n of list) if (n.tag === tag) n.close();
+      } catch (_) { /* مفيش إشعارات */ }
+      return;
+    }
+    // مكالمة والتطبيق قدام المستخدم في تاب ظاهر: الشيت بيظهر جوه الصفحة، فمفيش إشعار زيادة.
+    // لو التاب في الخلفية أو الشاشة مقفولة، الإشعار هو اللي بيوصل للمستخدم.
+    if (isCall) {
+      try {
+        const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        if (list.some((c) => c.visibilityState === 'visible')) return;
+      } catch (_) { /* نكمل ونطلع الإشعار */ }
+    }
+    await self.registration.showNotification(title, {
     body: body,
-    tag: (d && d.tag) || 'wasla',
+    tag: tag,
     // مكالمة داخلة: الإشعار بيفضل ظاهر وبيهز لحد ما يتداس عليه أو يتبدل بـ«مكالمة فائتة».
     renotify: isCall,
     requireInteraction: isCall,
@@ -71,7 +89,8 @@ self.addEventListener('push', (e) => {
     icon: '/icons/icon-192.png',
     badge: '/icons/icon-192.png',
     data: { url: (d && d.url) || '/' },
-  }));
+    });
+  })());
 });
 
 // Tapping the notification focuses an open Wasla window and takes it to that conversation,

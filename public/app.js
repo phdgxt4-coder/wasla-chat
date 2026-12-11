@@ -1729,7 +1729,7 @@ function busyTone() {
 function ringStop() { clearInterval(ringTimer); ringTimer = null; try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {} }
 function showCallSheet(o) {
   const sh = $('#callSheet');
-  if (!sh) return;
+  if (!sh) return false;
   const card = sh.querySelector('.cs-card');
   $('#csName').textContent = atUser(o.peer);
   $('#csState').textContent = o.state || '';
@@ -1739,7 +1739,15 @@ function showCallSheet(o) {
   if (no) no.setAttribute('aria-label', o.incoming ? 'رفض المكالمة' : 'إلغاء المكالمة');
   callAvatar(o.peer);
   sh.classList.remove('hidden');
+  return true;
 }
+// مكالمة جاية والتاب في الخلفية: لما يرجع للتطبيق لازم يلاقي الشيت قدامه.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (!S.call || S.call.dir !== 'in' || !ringTimer) return;
+  const sh = $('#callSheet');
+  if (sh) sh.classList.remove('hidden');
+});
 function callHide() {
   ringStop();
   const sh = $('#callSheet');
@@ -1806,8 +1814,9 @@ function onCallEvent(d) {
       if (S.call && S.call.fromUrl && String(d.callId) === String(S.call.id)) { ringStop(); return true; }
       const k = d.kind === 'audio' ? 'audio' : 'video';
       S.call = { id: d.callId, peer: d.username, dir: 'in', kind: k };
-      showCallSheet({ peer: d.username, state: k === 'audio' ? 'مكالمة صوتية واردة' : 'مكالمة فيديو واردة', ring: true, incoming: true, kind: k });
-      ringStart('in');
+      // ممنوع نرن من غير واجهة: الرنة بتبدأ بس لو الشيت ظهر فعلاً
+      const shown = showCallSheet({ peer: d.username, state: k === 'audio' ? 'مكالمة صوتية واردة' : 'مكالمة فيديو واردة', ring: true, incoming: true, kind: k });
+      if (shown) ringStart('in');
       return true;
     }
     case 'call_active': {
