@@ -677,6 +677,14 @@ function procState() {
   const cpuSec = Math.round((cpu.user + cpu.system) / 1e6);
   return { rssMB: Math.round(m.rss / 1048576), heapMB: Math.round(m.heapUsed / 1048576), heapTotalMB: Math.round(m.heapTotal / 1048576), externalMB: Math.round(m.external / 1048576), peakRssMB: Math.round(peakRss / 1048576), uptimeSec: up, cpuSec, cpuPct: Math.round((cpuSec / up) * 1000) / 10 };
 }
+// ---------- مسارات تطبيق أندرويد ----------
+// النسخة الأصلية (public/download/android) هي اللي بتتقدّم لو موجودة: /app/wasla.apk كان بيرجّع
+// نسخة قديمة (1.7) بينما الموقع بيقول 1.9، فاللي بينزّل من الموقع كان بياخد القديمة.
+const NATIVE_APK_PATH = path.join(__dirname, 'public', 'download', 'android', 'wasla-native.apk');
+const NATIVE_META_PATH = path.join(__dirname, 'public', 'download', 'android', 'version.json');
+const APK_PATH = fs.existsSync(NATIVE_APK_PATH) ? NATIVE_APK_PATH : path.join(__dirname, 'apk', 'wasla.apk');
+const APK_META_PATH = fs.existsSync(NATIVE_META_PATH) ? NATIVE_META_PATH : path.join(__dirname, 'apk', 'version.json');
+
 // ---------- إعدادات التطبيق الموقّعة (remote config) ----------
 // التطبيق بيقرا عنوان السيرفر من ملف JSON موقّع، فلو الخدمة اتنقلت لعنوان تاني مش محتاجين APK جديد.
 // المفتاح الخاص بيفضل على الفوليوم، والمفتاح العام بس هو اللي بيتحط في الـAPK وقت البناء.
@@ -690,8 +698,8 @@ function configPayload() {
   const host = String(process.env.PUBLIC_HOST || process.env.RAILWAY_PUBLIC_DOMAIN || 'wasla-chat-production.up.railway.app').trim();
   const base = proto + '://' + host;
   let minVersionCode = null;
-  // رقم النسخة بيتقرا من apk/version.json (مكانه الحقيقي)، ومن public/app/version.json لو اتحط هناك.
-  for (const vf of [path.join(__dirname, 'apk', 'version.json'), path.join(PUBLIC_DIR, 'app', 'version.json')]) {
+  // رقم النسخة من مانيفست النسخة اللي الموقع بيقدّمها فعلاً: الأصلية الأول، وبعدها القديمة.
+  for (const vf of [NATIVE_META_PATH, path.join(__dirname, 'apk', 'version.json'), path.join(PUBLIC_DIR, 'app', 'version.json')]) {
     try { minVersionCode = Number(JSON.parse(fs.readFileSync(vf, 'utf8')).versionCode) || null; } catch (e) { minVersionCode = minVersionCode; }
     if (minVersionCode) break;
   }
@@ -3284,8 +3292,8 @@ app.post('/api/call/decline', requireUser, (req, res) => {
 });
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
-// تطبيق أندرويد (APK): تحميل مباشر من غير تسجيل دخول
-const APK_PATH = path.join(__dirname, 'apk', 'wasla.apk');
+// تطبيق أندرويد (APK): تحميل مباشر من غير تسجيل دخول.
+// APK_PATH / APK_META_PATH فوق، عند إعدادات التطبيق الموقّعة.
 app.get('/app/wasla.apk', (req, res) => {
   res.setHeader('Content-Type', 'application/vnd.android.package-archive');
   res.setHeader('Content-Disposition', 'attachment; filename="wasla.apk"');
@@ -3308,7 +3316,7 @@ app.get('/app/wasla-native-dev.apk', (req, res) => {
 
 // مانيفست التحديث: تطبيق الأندرويد بيقرأ منه آخر نسخة (رقم الكود والاسم ولينك التحميل).
 // ملف apk/version.json هو المصدر الوحيد، وبيتحدّث مع كل نسخة جديدة.
-const APK_META_PATH = path.join(__dirname, 'apk', 'version.json');
+// (APK_META_PATH معرّف فوق مع مسارات التطبيق)
 app.get('/app/version.json', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
