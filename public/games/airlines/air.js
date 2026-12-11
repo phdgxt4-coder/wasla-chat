@@ -169,6 +169,12 @@
     S.last = 0;
     S.raf = requestAnimationFrame(step);
   }
+  function raceLine() {
+    if (!S.room || !S.room.code) return S.raceText || '';
+    if (S.room.status !== 'done') return 'مستنيين صاحبك يخلص…';
+    if (!S.room.winner) return TXT.draw;
+    return TXT.winner + ': ' + S.room.winner;
+  }
   function renderOver() {
     el.appendChild(header(TXT.title));
     const acc = S.score;
@@ -177,7 +183,7 @@
         h('h3', { text: S.ended === 'landed' ? TXT.landed : TXT.over, style: 'margin:0;font-size:20px' }),
         h('p', { text: TXT.score + ': ' + acc + ' · ' + TXT.gates + ' ' + S.passed + '/' + GATES + (S.ended === 'landed' ? ' · ' + TXT.landed : ''), style: 'margin:0;opacity:.86' }),
         h('p', { id: 'arReward', text: S.rewardText || '', style: 'margin:0;color:#bfe0ff;font-weight:800' }),
-        h('p', { id: 'arRace', text: S.raceText || '', style: 'margin:0;color:#eef3ff;font-weight:800' }),
+        h('p', { id: 'arRace', text: raceLine(), style: 'margin:0;color:#eef3ff;font-weight:800' }),
       ]),
       h('button', { class: 'ar-btn', type: 'button', text: TXT.again, onclick: startFlight }),
       h('button', { class: 'ar-btn ghost', type: 'button', text: TXT.board, onclick: openBoard }),
