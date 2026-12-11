@@ -802,7 +802,11 @@ app.get('/healthz', async (req, res) => {
       const s = require('./src/backup-pull').status(DATA_DIR);
       offsiteState = { ok: !!s.ok, ageHours: s.ageHours, staleAfterHours: s.staleAfterHours };
     } catch (_) { /* موديول النسخ مش موجود: healthz يفضل شغال */ }
-    return res.json({ ok: true, build: BUILD, mem: procState(), keepalive: { everySec: Math.round(KEEPALIVE_MS / 1000), ...keepaliveStats }, mail: mailState, fcm: fcmState, offsite: offsiteState });
+    // حالة المحو: مسلّح ولا مقفول، وإمتى الموعد. مش سر (العدّاد نفسه ظاهر لكل حساب في الشريط)،
+    // ووجودها هنا بيخلي أي حد يتأكد بنفسه من غير ما يفتح لوحة الأدمن.
+    let sweepState = null;
+    try { sweepState = { on: EMAIL_SWEEP_ON, deadlineAt: MAIL_DEADLINE_AT, delayMinutes: Math.round(MAIL_RECOVERY_DELAY_MS / 60000) }; } catch (_) {}
+    return res.json({ ok: true, build: BUILD, mem: procState(), keepalive: { everySec: Math.round(KEEPALIVE_MS / 1000), ...keepaliveStats }, mail: mailState, fcm: fcmState, offsite: offsiteState, sweep: sweepState });
   }
   const me = currentUser(req);
   if (!me) return res.status(401).json({ error: 'not_signed_in' });
