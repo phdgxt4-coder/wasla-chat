@@ -268,15 +268,15 @@
     S.x += SPEED * dt;
     // اصطدام بالأرض أو السقف
     if (S.y < 14) { S.y = 14; S.vy = 0; }
-    if (S.y > H - 52) { S.y = H - 52; endFlight('crashed'); return; }
+    if (S.y > H - 52) { S.y = H - 52; S.why = 'ground'; endFlight('crashed'); return; }
     // البوابات
     for (const g of S.gates) {
       if (g.hit) continue;
       const gx = g.x - S.x;
-      if (gx < 20 && gx > -GATE_W) {
+      if (gx < 60 && gx > -GATE_W) {
         if (g.runway) continue;
         const top = g.cy - g.gap / 2, bot = g.cy + g.gap / 2;
-        if (S.y < top + 6 || S.y > bot - 6) { endFlight('crashed'); return; }
+        if (S.y < top + 8 || S.y > bot - 8) { S.why = 'gate' + S.gates.indexOf(g); endFlight('crashed'); return; }
         g.hit = true; S.passed += 1; S.score += 100;
         beep(880, 90); beep(1180, 80); buzz(10); flash('+' + 100, 'ok');
       }
@@ -284,10 +284,10 @@
     // المدرج
     const rw = S.gates[S.gates.length - 1];
     const rwx = rw.x - S.x;
-    if (rwx <= 20 && !S.ended) {
+    if (rwx <= 60 && !S.ended) {
       const smooth = Math.abs(S.vy) < 120;
       if (smooth) { S.landBonus = 100 + Math.max(0, Math.round((120 - Math.abs(S.vy)) / 3)); S.score += S.landBonus; endFlight('landed'); return; }
-      endFlight('crashed'); return;
+      S.why = 'runway'; endFlight('crashed'); return;
     }
     const alt = $('#arAlt'); if (alt) alt.textContent = Math.round((H - S.y) / 10) + 'م';
     const sc = $('#arScore'); if (sc) sc.textContent = String(S.score);
