@@ -15,9 +15,9 @@
   };
 
   const W = 390, H = 620;          // مساحة اللعب المنطقية (بتتمط على الشاشة)
-  const GATE_W = 46, GATE_GAP = 132, GATES = 6;
-  const SPEED = 118;               // بكسل/ثانية أفقي
-  const GRAV = 175, LIFT = 330, MAX_V = 175;
+  const GATE_W = 46, GATE_GAP = 176, GATES = 6;
+  const SPEED = 96;               // بكسل/ثانية أفقي
+  const GRAV = 150, LIFT = 300, MAX_V = 155;
   const RUNWAY_W = 190;
 
   const S = { screen: 'menu', t: 0, x: 0, y: 0, vy: 0, hold: false, gates: [], passed: 0, score: 0, ended: '', raf: 0, last: 0, roundId: '', sound: true, tut: false, board: undefined, landBonus: 0, best: 0 };
@@ -204,7 +204,7 @@
   function makeGates() {
     const out = []; let x = W * 0.72;
     for (let i = 0; i < GATES; i++) {
-      const gap = GATE_GAP - i * 6;
+      const gap = GATE_GAP - i * 8;
       const cy = 150 + Math.random() * (H - 300);
       out.push({ x, cy, gap, hit: false });
       x += W * 0.78;

@@ -5,7 +5,7 @@ const { safeName } = require('../foodrush');
 
 const GATES = 6;
 const MAX_SCORE = 800;        // ٦ بوابات + بونص هبوط
-const MIN_MS = 6000;          // أقصر رحلة معقولة
+const MIN_MS = 3000;          // أقصر رحلة معقولة
 
 function rewardFor(score, landed) {
   const s = Math.max(0, Math.min(MAX_SCORE, Math.round(Number(score) || 0)));
