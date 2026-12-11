@@ -258,6 +258,9 @@
         if (j && (j.ok || j.already)) { close(); return; }
         // لو الختم ماوصلش للسيرفر لأي سبب، بنختمه دلوقتي والسيرفر هيفتح البوابة بعد ما وقته يكمل.
         if (j && j.error === 'not_started') markStarted();
+        // الصوت خلص فعلًا والسيرفر لسه فاكره ناقص (ساعة كانت واقفة): نعيد تشغيل الساعة بدل
+        // ما نفضل نحاول للأبد على ساعة واقفة.
+        if (j && j.error === 'not_finished') markStarted();
         retry(1500);
       })
       .catch(function () { retry(1500); });
@@ -485,9 +488,13 @@
     });
     autoStart();
     window.addEventListener('pagehide', function () { if (started && !done) markPaused(); });
+    // ساعة السيرفر بتقف بس لما الصوت يقف فعلًا. كروم بيكمّل تشغيل الصوت في تاب مخفي، ولو
+    // وقّفنا الساعة وقتها الصوت بيخلص والسيرفر لسه فاكره ناقص، والبوابة بتقفل على صاحبها للأبد.
     document.addEventListener('visibilitychange', function () {
-      if (document.hidden) { if (started && !done) markPaused(); return; }
-      if (started && !done && a.paused && !a.ended) tryPlay();
+      if (document.hidden) { if (started && !done && a.paused && !a.ended) markPaused(); return; }
+      if (!started || done) return;
+      if (a.paused && !a.ended) tryPlay();
+      else if (!a.paused && !a.ended) markStarted();
     });
 
     sizeWave();
