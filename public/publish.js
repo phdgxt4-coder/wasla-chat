@@ -443,7 +443,7 @@
     } catch (e) {
       state.busy = false;
       if (e && e.aborted) { report('cancel', 0); status('الرفع اتلغى', 'bad'); btn.textContent = 'انشر'; btn.disabled = false; cancel.classList.add('hidden'); return; }
-      var CODES = { storage_full: 'مساحة التخزين خلصت، مش هنقدر نرفع دلوقتي', post_too_large: 'الصور أكبر من الحد المسموح للبوست (40 ميجا)', too_many_photos: 'أقصى عدد صور في البوست 150', no_batch: 'الرفع اتقطع، جرّب تاني', too_large: 'الصورة الواحدة أكبر من المسموح' };
+      var CODES = { storage_full: 'مساحة التخزين خلصت، مش هنقدر نرفع دلوقتي', storage_quota: 'مساحة الرفع بتاعت حسابك خلصت، امسح بوستات قديمة وجرب تاني', uploads_busy: 'فيه رفع كبير شغال دلوقتي، جرب بعد شوية', post_too_large: 'الصور أكبر من الحد المسموح للبوست (40 ميجا)', too_many_photos: 'أقصى عدد صور في البوست 150', no_batch: 'الرفع اتقطع، جرّب تاني', too_large: 'الصورة الواحدة أكبر من المسموح' };
       var m = e && e.message ? (CODES[e.message] || (e.message !== 'err' ? e.message : 'مش راضي ينشر دلوقتي، جرّب تاني')) : 'مش راضي ينشر دلوقتي، جرّب تاني';
       if (m === 'auth') return;
       report('error', 0, m);

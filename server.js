@@ -64,6 +64,13 @@ accounts.backfillActivity(db, Date.now());
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 const BOOT_AT = new Date().toISOString();
 
+// كل مسار بيرفع ملف على الديسك بيعدّي من storage: مساحة فاضية، وسقف لكل حساب، وسقف للسيرفر كله.
+// والرفع الكبير (فيديو/صوت) بيعدّي من uploadGate: عدد محدود في نفس اللحظة عشان الرام ما تتاكلش.
+// الاتنين بيتعملوا بدري قبل أي راوت، عشان أي راوت يقدر يستعملهم وقت التسجيل.
+const storage = require('./src/storage').create({ db, dir: path.resolve(UPLOAD_DIR), log });
+const uploadGate = require('./src/uploadGate').create();
+setImmediate(() => { try { storage.reconcile(); } catch (e) { log('storage reconcile failed:', (e && e.message) || e); } });
+
 // Expired sessions are dropped at boot.
 db.run('DELETE FROM sessions WHERE expires_at < ?', Date.now());
 
@@ -100,6 +107,8 @@ const reportByIp = makeLimiter({ limit: 25, windowMs: 60 * 60 * 1000 }); // repo
 const deleteByUser = makeLimiter({ limit: 5, windowMs: 15 * 60 * 1000 }); // account delete password tries
 const postByUser = makeLimiter({ limit: 20, windowMs: 10 * 60 * 1000 });
 const uploadByUser = makeLimiter({ limit: 30, windowMs: 60 * 60 * 1000 });
+// مساحة محجوزة على الفوليوم لقاعدة البيانات والنسخ: أي رفع بيقرّب المساحة الفاضية من الرقم ده بيترفض.
+const FREE_RESERVE_BYTES = Number(process.env.FREE_RESERVE_BYTES) || 40 * 1024 * 1024;
 // حساب الاستيراد بس هو اللي بياخد حدود أعلى، بمتغيرات بيئة، وبيرجع زي ما كان لما تتشال.
 const IMPORT_ACCOUNT = String(process.env.IMPORT_ACCOUNT || '').trim().toLowerCase();
 const importPostLimit = makeLimiter({ limit: Math.max(1, Number(process.env.IMPORT_POST_LIMIT || 20)), windowMs: 10 * 60 * 1000 });
@@ -486,7 +495,7 @@ app.options('/api/stats/blob', (req, res) => {
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.status(204).end();
 });
-app.post('/api/stats/blob', express.raw({ type: '*/*', limit: '80mb' }), (req, res) => {
+app.post('/api/stats/blob', uploadGate.gate, express.raw({ type: '*/*', limit: '80mb' }), (req, res) => {
   if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
   const buf = req.body;
   if (!Buffer.isBuffer(buf) || !buf.length) return res.status(400).json({ error: 'empty' });
@@ -1656,7 +1665,10 @@ app.post('/api/stories', requireUser, storyBody, (req, res) => {
   } else {
     const image = legacyImage ? { buf: req.body } : storyDataUrl(b.image, STORY_IMAGE_MAX, /^data:(image\/(?:jpeg|png|webp));base64,/i);
     if (!image) return res.status(400).json({ error: 'not_image' });
+    const deny = storage.check(req.me.id, image.buf.length);
+    if (deny) return res.status(deny.status).json({ error: deny.error });
     try { saved = uploads.saveImage(UPLOAD_ABS, image.buf); } catch (e) { return uploadError(res, e); }
+    storage.charge(req.me.id, image.buf.length);
     caption = String(b.caption || '').trim().slice(0, 200) || null;
   }
   if (b.audio) return res.status(400).json({ error: 'library_only' });
@@ -1919,7 +1931,6 @@ app.post('/api/uploads/:token/cancel', requireUser, (req, res) => {
 // ---------- ألبوم صور: رفع متسلسل بصورة واحدة في كل طلب، وسقف بايت للبوست كله ----------
 // السقف مقصود: الفوليوم 500 ميجا، فبوست واحد كبير ما ياكلش المساحة كلها.
 const POST_MAX_BYTES = Number(process.env.POST_MAX_BYTES) || 40 * 1024 * 1024;
-const FREE_RESERVE_BYTES = Number(process.env.FREE_RESERVE_BYTES) || 40 * 1024 * 1024;
 const PHOTOS_MAX = 150;
 function freeBytes(dir) { try { const st = fs.statfsSync(dir); return Number(st.bavail) * Number(st.bsize); } catch (e) { return null; } }
 const photoBatches = new Map(); // id -> { userId, bytes, files:[{file,w,h}], created }
@@ -1943,8 +1954,11 @@ app.post('/api/posts/photos/part', requireUser, express.raw({ type: () => true, 
   if (got.b.bytes + buf.length > POST_MAX_BYTES) return res.status(413).json({ error: 'post_too_large', cap: POST_MAX_BYTES });
   const free = freeBytes(DATA_DIR);
   if (free !== null && free - buf.length < FREE_RESERVE_BYTES) return res.status(507).json({ error: 'storage_full', free });
+  const deny = storage.check(req.me.id, buf.length);
+  if (deny) return res.status(deny.status).json({ error: deny.error });
   let saved;
   try { saved = uploads.saveImage(UPLOAD_ABS, buf); } catch (e) { return uploadError(res, e); }
+  storage.charge(req.me.id, buf.length);
   const dims = uploads.imageSize(buf, saved.ext) || { w: null, h: null };
   got.b.files.push({ file: saved.name, w: dims.w, h: dims.h });
   got.b.bytes += buf.length;
@@ -1974,8 +1988,11 @@ app.post('/api/posts/photo', requireUser, rawImage, (req, res) => {
   if (caption === null) return res.status(400).json({ error: 'bad_text' });
   const musicId = req.query.music_id ? postMusicId(req.query.music_id) : null;
   if (req.query.music_id && !musicId) return res.status(400).json({ error: 'music_not_found' });
+  const deny = storage.check(req.me.id, Buffer.isBuffer(req.body) ? req.body.length : 0);
+  if (deny) return res.status(deny.status).json({ error: deny.error });
   let saved;
   try { saved = uploads.saveImage(UPLOAD_ABS, req.body); } catch (e) { return uploadError(res, e); }
+  storage.charge(req.me.id, req.body.length);
   uploadByUser.hit(key);
   const clip = postClip(req.query.music_start, req.query.music_len);
   const pt = uploadToken(req);
@@ -2100,7 +2117,7 @@ function assembleChunks(id, res) {
 const rawVideo = express.raw({ type: ['video/mp4', 'video/webm', 'video/quicktime', 'application/octet-stream'], limit: '60mb' });
 // أي رد بخطأ بعد تجميع الأجزاء بيمسحها على طول بدل ما تستنى الـTTL.
 function dropChunksOnError(res, id) { res.on('finish', () => { if (res.statusCode >= 400) chunkDrop(id); }); }
-app.post('/api/posts/video', requireUser, rawVideo, async (req, res) => {
+app.post('/api/posts/video', requireUser, uploadGate.gate, rawVideo, async (req, res) => {
   const key = 'vid:' + req.me.id;
   if (postLimiterFor(req.me).blocked(key)) return res.status(429).json({ error: 'too_many' });
   // مسارين لنفس النشر: جسم واحد زي الأول، أو أجزاء اترفعت قبل كده (رفع قابل للاستكمال).
@@ -2193,7 +2210,7 @@ app.post('/api/posts/tiktok', requireUser, async (req, res) => {
 // ---------- منشور صوتي: تسجيل أو ملف صوتي بيظهر لكل الناس في الفيد والبروفايل ----------
 // نفس مستضيف الفيديو (Cloudinary) بيشيل الصوت، والحد 10 ميجا / 5 دقايق.
 const rawAudio = express.raw({ type: ['audio/mp4', 'audio/mpeg', 'audio/webm', 'audio/ogg', 'application/octet-stream'], limit: '12mb' });
-app.post('/api/posts/audio', requireUser, rawAudio, async (req, res) => {
+app.post('/api/posts/audio', requireUser, uploadGate.gate, rawAudio, async (req, res) => {
   const key = 'aud:' + req.me.id;
   if (postLimiterFor(req.me).blocked(key)) return res.status(429).json({ error: 'too_many' });
   const buf = req.body;
@@ -2251,7 +2268,7 @@ app.post('/api/import/photo', importAuth, rawImage, (req, res) => {
 
 // فيديو: بيرفع على مستضيف الفيديو وبيرجع لينك البوست (الريلز افتراضيًا).
 // إصلاح فيديو موجود: نفس التوكن، وبيغير لينك الفيديو بس. البوست ونمرته وتعليقاته ولايكاته مابتتلمسش.
-app.post('/api/import/video', importAuth, rawVideo, async (req, res) => {
+app.post('/api/import/video', importAuth, uploadGate.gate, rawVideo, async (req, res) => {
   const buf = req.body;
   const repairId = validId(req.query.post);
   let repair = null;
@@ -2489,9 +2506,12 @@ app.post('/api/voice', requireUser, rawVoice, (req, res) => {
   if (voiceByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
   const buf = req.body;
   if (!Buffer.isBuffer(buf) || buf.length < 16) return res.status(400).json({ error: 'empty_file' });
+  const deny = storage.check(req.me.id, buf.length);
+  if (deny) return res.status(deny.status).json({ error: deny.error });
   const name = crypto.randomBytes(16).toString('hex') + '.bin';
   fs.mkdirSync(UPLOAD_ABS, { recursive: true });
   fs.writeFileSync(path.join(UPLOAD_ABS, name), buf, { flag: 'wx', mode: 0o640 });
+  storage.charge(req.me.id, buf.length);
   voiceByUser.hit(key);
   db.run('INSERT INTO blobs (name, user_id, attached, created_at) VALUES (?, ?, 0, ?)', name, req.me.id, Date.now());
   res.status(201).json({ name });
@@ -2500,13 +2520,13 @@ app.post('/api/voice', requireUser, rawVoice, (req, res) => {
 const CHAT_VIDEO_MAX = Number(process.env.CHAT_VIDEO_MAX) || 30 * 1024 * 1024;
 const chatVideoByUser = makeLimiter({ limit: 20, windowMs: 60 * 60 * 1000 });
 const rawChatVideo = express.raw({ type: () => true, limit: CHAT_VIDEO_MAX });
-app.post('/api/chatvideo', requireUser, (req, res, next) => {
-  // قبل ما نستقبل البايتات: المساحة والحد.
+app.post('/api/chatvideo', requireUser, uploadGate.gate, (req, res, next) => {
+  // قبل ما نستقبل البايتات: المساحة والحد والسقف.
   const len = Number(req.headers['content-length']) || 0;
   if (len > CHAT_VIDEO_MAX) return res.status(413).json({ error: 'too_large' });
   if (chatVideoByUser.blocked('cv:' + req.me.id)) return res.status(429).json({ error: 'too_many' });
-  const free = freeBytes(DATA_DIR);
-  if (free !== null && free - len < FREE_RESERVE_BYTES) return res.status(507).json({ error: 'storage_full' });
+  const deny = storage.check(req.me.id, len);
+  if (deny) return res.status(deny.status).json({ error: deny.error });
   next();
 }, rawChatVideo, (req, res) => {
   const buf = req.body;
@@ -2514,6 +2534,7 @@ app.post('/api/chatvideo', requireUser, (req, res, next) => {
   const name = crypto.randomBytes(16).toString('hex') + '.bin';
   fs.mkdirSync(UPLOAD_ABS, { recursive: true });
   fs.writeFileSync(path.join(UPLOAD_ABS, name), buf, { flag: 'wx', mode: 0o640 });
+  storage.charge(req.me.id, buf.length);
   chatVideoByUser.hit('cv:' + req.me.id);
   db.run('INSERT INTO blobs (name, user_id, attached, created_at) VALUES (?, ?, 0, ?)', name, req.me.id, Date.now());
   res.status(201).json({ name });
@@ -2546,9 +2567,12 @@ app.post('/api/photo', requireUser, rawPhoto, (req, res) => {
   if (inAlbum && albumPhotosByUser.blocked('ap:' + req.me.id)) return res.status(429).json({ error: 'too_many' });
   const buf = req.body;
   if (!Buffer.isBuffer(buf) || buf.length < 16) return res.status(400).json({ error: 'empty_file' });
+  const deny = storage.check(req.me.id, buf.length);
+  if (deny) return res.status(deny.status).json({ error: deny.error });
   const name = crypto.randomBytes(16).toString('hex') + '.bin';
   fs.mkdirSync(UPLOAD_ABS, { recursive: true });
   fs.writeFileSync(path.join(UPLOAD_ABS, name), buf, { flag: 'wx', mode: 0o640 });
+  storage.charge(req.me.id, buf.length);
   if (inAlbum) { ticket.left -= 1; albumPhotosByUser.hit('ap:' + req.me.id); } else photoByUser.hit(key);
   db.run('INSERT INTO blobs (name, user_id, attached, created_at) VALUES (?, ?, 0, ?)', name, req.me.id, Date.now());
   res.status(201).json({ name });
