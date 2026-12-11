@@ -408,6 +408,8 @@
     + '.rc-speed span{font-size:11px;opacity:.7}'
     + '.rc-count{position:absolute;inset:0;z-index:3;display:grid;place-items:center;pointer-events:none;font-size:76px;font-weight:900;color:#ffe9a8;text-shadow:0 8px 30px rgba(0,0,0,.75)}'
     + '.rc-count.hidden{display:none}'
+    + '.rc-rot{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;pointer-events:none;background:rgba(5,9,14,.66);color:#f3e7c8;font-weight:800;font-size:19px;line-height:1.8;text-align:center;padding:28px}'
+    + '.rc-rot i{display:block;font-style:normal;font-size:34px;margin-bottom:6px;transform:rotate(90deg)}'
     + '.rc-turn{position:absolute;z-index:5;left:50%;top:calc(58px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(8,14,22,.9);border:1px solid rgba(231,199,102,.45);color:#f3e7c8;font-size:13px;font-weight:700;padding:8px 14px;border-radius:12px;white-space:nowrap}'
     + '.rc-turn.hidden{display:none}'
     + '.rc-foot{position:absolute;z-index:2;left:0;right:0;bottom:0;display:flex;align-items:flex-end;justify-content:space-between;padding:0 16px calc(16px + env(safe-area-inset-bottom));gap:12px;direction:ltr;pointer-events:none}'
@@ -479,7 +481,8 @@
       + '<div class="rc-over hidden" id="rcOver"><div class="rc-card"><h3 id="rcOverT">' + T.over + '</h3>'
       + '<p id="rcOverS"></p><button type="button" id="rcAgain">' + T.again + '</button>'
       + '<button type="button" class="ghost" id="rcToMenu">' + T.menu + '</button></div></div>'
-      + '</div>';
+      + '</div>'
+      + '<div class="rc-rot hidden" id="rcRot"><span>' + T.turn + '</span></div>';
     return d;
   }
 
@@ -613,7 +616,7 @@
       // كان الـ3.4 ثانية بياخدوا 14 ثانية. الفيزيا لسه بالخطوة المحدودة.
       st.count -= (realDt || dt);
       updateCam(dt);
-      if (st.count <= 0) { st.running = true; st.time = 0; st.you.lapStart = 0; }
+      if (st.count <= 0) { st.running = true; st.time = 0; st.you.lapStart = 0; layoutStage(); }
       return;
     }
     if (st.over) { updateCam(dt); return; }
@@ -788,6 +791,11 @@
   }
 
   // ---------- الفتح والقفل ----------
+  let touched = false;
+  function touchHintClear() {
+    if (!el) return;
+    el.addEventListener('pointerdown', () => { if (!touched) { touched = true; layoutStage(); } }, { once: true, passive: true });
+  }
   function layoutStage() {
     if (!el) return;
     const stage = el.querySelector('#rcStage');
@@ -800,8 +808,11 @@
     stage.style.height = h + 'px';
     stage.style.transform = 'translate(-50%,-50%)' + (portrait ? ' rotate(90deg)' : '');
     stage.classList.toggle('rc-stage-short', h < 470);
+    // التلميح بره المسرح الملفوف عشان يتقرأ، وبيفضل لحد ما السباق يبدأ
     const turn = el.querySelector('#rcTurn');
-    if (turn) turn.classList.toggle('hidden', !portrait);
+    if (turn) turn.classList.add('hidden');
+    const rot = el.querySelector('#rcRot');
+    if (rot) rot.classList.toggle('hidden', !portrait || touched || !!(st && st.running));
     const hint = el.querySelector('#rcHint');
     if (hint) hint.classList.toggle('hidden', portrait);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -856,6 +867,7 @@
     el = markup();
     document.body.appendChild(el);
     layoutStage();
+    touchHintClear();
     window.addEventListener('resize', layoutStage);
     window.addEventListener('orientationchange', layoutStage);
     try { initGL(el.querySelector('#rcCanvas')); }

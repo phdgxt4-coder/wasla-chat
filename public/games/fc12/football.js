@@ -719,6 +719,8 @@
     + '.fb-code{font:900 26px inherit;font-family:inherit;letter-spacing:6px;text-align:center;color:#f0d789}'
     + '.fb-hint{position:absolute;z-index:2;left:0;right:0;top:calc(58px + env(safe-area-inset-top));text-align:center;color:#9fb0c2;font-size:12px;pointer-events:none;padding:0 14px}'
     + '#fbStage{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);transform-origin:center center;overflow:hidden}'
+    + '.fb-rot{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;pointer-events:none;background:rgba(5,9,14,.66);color:#f3e7c8;font-weight:800;font-size:19px;line-height:1.8;text-align:center;padding:28px}'
+    + '.fb-rot i{display:block;font-style:normal;font-size:34px;margin-bottom:6px;transform:rotate(90deg)}'
     + '.fb-turn{position:absolute;z-index:5;left:50%;top:calc(56px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(8,14,22,.88);border:1px solid rgba(231,199,102,.45);color:#f3e7c8;font-size:13px;font-weight:700;padding:8px 14px;border-radius:12px;pointer-events:none;white-space:nowrap}'
     + '.fb-turn.hidden{display:none}'
     + '.fb-hint.hidden{display:none}'
@@ -768,7 +770,8 @@
       + '<button class="fb-btn fb-through" id="fbThrough" type="button">' + T.through + '</button>'
       + '<button class="fb-btn fb-pass" id="fbPass" type="button">' + T.pass + '</button>'
       + '<button class="fb-btn fb-shoot" id="fbShoot" type="button">' + T.shoot + '</button></div></div>'
-      + '<div class="fb-over hidden" id="fbOver"><div class="fb-card"><h3 id="fbOverT">' + T.over + '</h3><p id="fbOverS"></p><button type="button" id="fbAgain">' + T.again + '</button></div></div></div>';
+      + '<div class="fb-over hidden" id="fbOver"><div class="fb-card"><h3 id="fbOverT">' + T.over + '</h3><p id="fbOverS"></p><button type="button" id="fbAgain">' + T.again + '</button></div></div></div>'
+      + '<div class="fb-rot hidden" id="fbRot"><span>' + T.turn + '</span></div>';
     return d;
   }
 
@@ -1197,6 +1200,13 @@
 
   // ---------- فتح وقفل ----------
   // اللعبة بالعرض: بنلف المسرح لو التليفون واقف، وبنحاول نقفل الشاشة على العرض.
+  let started = false;
+  function startHintClear() {
+    const done = () => { if (started) return; started = true; layoutStage(); };
+    if (!el) return;
+    el.addEventListener('pointerdown', done, { once: true, passive: true });
+    el.addEventListener('keydown', done, { once: true });
+  }
   function layoutStage() {
     if (!el) return;
     const stage = el.querySelector('#fbStage');
@@ -1208,8 +1218,11 @@
     stage.style.height = h + 'px';
     stage.style.transform = 'translate(-50%,-50%)' + (portrait ? ' rotate(90deg)' : '');
     stage.classList.toggle('short', h < 470);
+    // تلميح اللف بيبقى بره المسرح الملفوف عشان يتقرأ، واللي جوّه بيتشال خلاص
     const turn = el.querySelector('#fbTurn');
-    if (turn) turn.classList.toggle('hidden', !portrait);
+    if (turn) turn.classList.add('hidden');
+    const rot = el.querySelector('#fbRot');
+    if (rot) rot.classList.toggle('hidden', !portrait || started);
     // وهو واقف بنقول له يقلّب بس، ومش بنكدّس سطرين فوق بعض
     const tip = el.querySelector('.fb-hint');
     if (tip) tip.classList.toggle('hidden', portrait);
@@ -1227,6 +1240,7 @@
     el = markup();
     document.body.appendChild(el);
     layoutStage();
+    startHintClear();
     window.addEventListener('resize', layoutStage);
     window.addEventListener('orientationchange', layoutStage);
     try { initGL(el.querySelector('#fbCanvas')); }
