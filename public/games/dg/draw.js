@@ -22,6 +22,7 @@
       waitingDrawer: 'مستنيين الراسم يختار', timeUp: 'خلص الوقت', allGuessed: 'الكل عرف الكلمة',
       results: 'النتيجة', again: 'لعبة تانية', menu: 'القائمة', won: 'كسبت', lost: 'خسرت', draw: 'تعادل',
       hint: 'تلميح', eraser: 'ممحاة', undo: 'تراجع', clear: 'مسح', color: 'لون', size: 'سُمك',
+      close: 'قربت!', closeHot: 'قربت خالص!', history: 'الجولات', drewIt: 'رسمها', knewIt: 'عرفها', nobody: 'محدش عرفها', tryAgain: 'جرّب تاني',
       fill: 'دهان', redo: 'إعادة', confirm: 'متأكد؟',
       chooseCat: 'الفئة', youDraw: 'دورك ترسم', guessNow: 'خمّن الرسمة', drawerLeft: 'الراسم خرج',
       scores: 'النقط', waitingStart: 'مستنيين صاحب الغرفة يبدأ', copied: 'الكود اتنسخ',
@@ -43,6 +44,7 @@
       waitingDrawer: 'Waiting for the drawer', timeUp: 'Time is up', allGuessed: 'Everyone guessed it',
       results: 'Results', again: 'Play again', menu: 'Menu', won: 'You win', lost: 'You lost', draw: 'Draw',
       hint: 'Hint', eraser: 'Eraser', undo: 'Undo', clear: 'Clear', color: 'Colour', size: 'Size',
+      close: 'Close!', closeHot: 'So close!', history: 'Rounds', drewIt: 'drew', knewIt: 'got it', nobody: 'nobody got it', tryAgain: 'try again',
       fill: 'Fill', redo: 'Redo', confirm: 'Sure?',
       chooseCat: 'Category', youDraw: 'Your turn to draw', guessNow: 'Guess the drawing', drawerLeft: 'The drawer left',
       scores: 'Scores', waitingStart: 'Waiting for the host to start', copied: 'Code copied',
@@ -89,6 +91,13 @@
     + '.dg-wordbar .dg-mask{font-size:19px;letter-spacing:.16em;direction:ltr;unicode-bidi:isolate;font-family:inherit}'
     + '.dg-wordbar .dg-cat{font-size:11px;font-weight:700;color:#7a6fa0;background:#f0ebff;border-radius:999px;padding:2px 9px}'
     + '.dg-wordbar .dg-who{font-size:11px;font-weight:700;color:#8a7fae}'
+    + '.dg-wordbar.hidden{opacity:0;pointer-events:none}'
+    + '.dg-line.near{color:#2f9e44;font-weight:900}'
+    + '.dg-hist{margin-top:10px;border-top:1px dashed rgba(255,255,255,.18);padding-top:8px;display:flex;flex-direction:column;gap:5px}'
+    + '.dg-hist h4{margin:0 0 2px;font-size:12px;color:#c9bfe6;font-weight:900}'
+    + '.dg-hist .dg-hrow{font-size:12px;color:#e9e3ff;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}'
+    + '.dg-hist .dg-hrow b{color:#ffe9a8}'
+    + '.dg-hist .dg-hrow i{font-style:normal;color:#a99fd0}'
     + '.dg-veil{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;'
     + 'background:rgba(255,253,247,.94);color:#241d3a;font-weight:800;font-size:15px;line-height:1.6;z-index:2}'
     + '.dg-veil.hidden{display:none}'
@@ -206,6 +215,7 @@
   let el = null, mounted = false;
   let cv = null, ctx = null, dpr = 1;
   let dirty = false, raf = 0;
+  let fullRedraws = 0, appends = 0;   // عدّادات للاختبار: إعادة رسم كاملة مقابل زيادة على الخط
   const S = {
     mode: 'solo', phase: 'menu', level: 'normal',
     round: 0, rounds: 4, drawer: '', word: '', mask: '', category: '',
@@ -253,6 +263,7 @@
   }
 
   // خط واحد على البافر. e=1 معناها ممحاة (بتشيل البكسل مش بترسم فوقه).
+  // الخط بيمشي بأنصاف النقط (منحنى تربيعي) بدل وصلات مستقيمة، فالحرف بيبان ناعم زي اليد.
   function opPath(g, op) {
     const S = LOG;
     g.globalCompositeOperation = op.e ? 'destination-out' : 'source-over';
@@ -269,8 +280,29 @@
     }
     g.beginPath();
     g.moveTo(pts[0][0] * S, pts[0][1] * S);
-    for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0] * S, pts[i][1] * S);
+    if (pts.length === 2) {
+      g.lineTo(pts[1][0] * S, pts[1][1] * S);
+      g.stroke();
+      return;
+    }
+    for (let i = 1; i < pts.length - 1; i++) {
+      const mx = ((pts[i][0] + pts[i + 1][0]) / 2) * S;
+      const my = ((pts[i][1] + pts[i + 1][1]) / 2) * S;
+      g.quadraticCurveTo(pts[i][0] * S, pts[i][1] * S, mx, my);
+    }
+    const last = pts[pts.length - 1];
+    g.lineTo(last[0] * S, last[1] * S);
     g.stroke();
+  }
+
+  // الزيادة بس: بنعيد رسم آخر كام نقطة من نفس الخط على البافر بدل ما نمسح الشاشة كلها.
+  function appendStroke(op, from) {
+    if (!op || !op.pts || !op.pts.length) return;
+    ensureBuf();
+    appends++;
+    const tail = op.pts.slice(Math.max(0, (from || 0) - 3));
+    opPath(bctx, { w: op.w, c: op.c, e: op.e, pts: tail });
+    dirty = true; kick();
   }
 
   // دهان: بيملا المنطقة المتصلة بلون. بيشتغل على بكسل البافر، فالنتيجة واحدة على كل جهاز.
@@ -301,6 +333,7 @@
   }
 
   function redrawBuf() {
+    fullRedraws++;
     ensureBuf();
     bctx.setTransform(1, 0, 0, 1, 0, 0);
     bctx.clearRect(0, 0, LOG, LOG);
@@ -444,6 +477,9 @@
 
   function veil(big, small) {
     if (!ui.veil) return;
+    // شريط الكلمة بيتشال وقت الرسالة (نهاية الجولة/الانتظار) عشان الكلمة ما تبانش مرتين على نفس الشاشة
+    const bar = ui.mask && ui.mask.parentElement;
+    if (bar) bar.classList.toggle('hidden', !!big);
     if (!big) { ui.veil.classList.add('hidden'); ui.veil.replaceChildren(); return; }
     ui.veil.replaceChildren(h('div', {}, [
       h('span', { class: 'dg-big', text: big }),
@@ -575,6 +611,7 @@
   let activePointer = null;
   let activeOp = null;
   let pendingPts = [];
+  let strokeTimer = 0;
   let clearArmAt = 0;
 
   function localPoint(ev) {
@@ -611,6 +648,8 @@
     opPath(bctx, op);
     dirty = true; kick();
     if (S.mode === 'online' && window.WaslaDgNet) window.WaslaDgNet.send({ type: 'dg:stroke', id: op.id, pts: [p], k: 'new', w: op.w, c: op.c, e: op.e });
+    if (strokeTimer) clearInterval(strokeTimer);
+    strokeTimer = setInterval(flushStroke, 45);   // دفعة كل ~٤٥ مللي: نفس إيقاع اليد
   }
 
   function moveStroke(ev) {
@@ -618,12 +657,12 @@
     ev.preventDefault();
     const p = localPoint(ev);
     const last = activeOp.pts[activeOp.pts.length - 1];
+    // النقط الأقرب من بكسل بتتلغي، فمفيش نقاط مكررة بتتبعت على الشبكة
     if (last && Math.abs(last[0] - p[0]) < 0.0012 && Math.abs(last[1] - p[1]) < 0.0012) return;
-    opPath(bctx, { w: activeOp.w, c: activeOp.c, e: activeOp.e, pts: [last || p, p] });
     activeOp.pts.push(p);
+    appendStroke(activeOp, activeOp.pts.length - 1);
     pendingPts.push(p);
-    dirty = true; kick();
-    if (pendingPts.length >= 4 || Date.now() - lastSend > 90) flushStroke();
+    if (pendingPts.length >= 24) flushStroke();
   }
 
   function endStroke(ev) {
@@ -631,6 +670,7 @@
     if (ev && ev.pointerId !== undefined && activePointer !== null && ev.pointerId !== activePointer) return;
     if (ev && ev.preventDefault) ev.preventDefault();
     flushStroke();
+    if (strokeTimer) { clearInterval(strokeTimer); strokeTimer = 0; }
     const id = activePointer;
     activeOp = null;
     activePointer = null;
@@ -699,6 +739,10 @@
     if (S.deadline && (S.phase === 'draw' || S.phase === 'choose' || S.phase === 'reveal')) {
       const left = S.deadline - Date.now();
       setTimer(left, true);
+      if (S.phase === 'draw' && left > 0 && left <= 5000 && Math.ceil(left / 1000) !== S.lastTickAt) {
+        S.lastTickAt = Math.ceil(left / 1000);
+        if (window.WaslaDgSound) window.WaslaDgSound.tick();
+      }
       if (left <= 0 && S.mode === 'solo' && window.WaslaDgSolo) window.WaslaDgSolo.expire();
     } else setTimer(0, false);
   }
@@ -872,7 +916,8 @@
     kick: () => { dirty = true; kick(); },
     strokes: () => strokes, setStrokes: v => { strokes = v; },
     redoOps: () => redoOps,
-    redrawBuf, doRedo, doFill, floodFill,
+    redrawBuf, doRedo, doFill, floodFill, appendStroke,
+    stats: () => ({ fullRedraws, appends, points: strokes.reduce((n, o) => n + (o.pts ? o.pts.length : 0), 0) }),
     // خطّافات للاختبار: لون بكسل على البافر (٠..١) وأدوات الرسم الحالية
     pixel: (nx, ny) => {
       ensureBuf();

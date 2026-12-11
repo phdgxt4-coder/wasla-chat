@@ -118,7 +118,7 @@ function beginDraw(room, word) {
   room.strokes = []; room.strokeSeq = 0; room.redo = [];
   room.deadline = Date.now() + DRAW_MS;
   room.phaseStart = Date.now();
-  room.hintAt = [0.55, 0.76, 0.9];
+  room.hintAt = [0.42, 0.62, 0.8, 0.92];
   room.hintsUsed = 0;
   const drawer = room.players[room.drawerSeat];
   broadcast(room, turnView(room));
@@ -136,6 +136,18 @@ function endRound(room, why) {
   if (drawer && gained) drawer.score += gained;
   room.phase = 'reveal';
   room.deadline = Date.now() + REVEAL_MS;
+  // تاريخ الجولات لشاشة النتيجة: مين رسم إيه ومين عرفها
+  room.history = room.history || [];
+  room.history.push({
+    round: room.round,
+    word: room.word || '',
+    drawer: drawer ? drawer.username : '',
+    drawerName: drawer ? drawer.name : '',
+    guessers: room.roundCorrect.map(id => {
+      const pl = room.players.find(x => x.userId === id);
+      return pl ? { username: pl.username, name: pl.name } : { username: String(id), name: String(id) };
+    }),
+  });
   const gains = room.gains.slice();
   if (drawer && gained) gains.push({ username: drawer.username, points: gained, drawer: true });
   room.gains = gains;
@@ -157,7 +169,7 @@ function finish(room) {
   room.word = null;
   room.deadline = 0;
   const table = scores(room).sort((a, b) => b.score - a.score);
-  broadcast(room, { type: 'dg:over', scores: table, rounds: room.rounds });
+  broadcast(room, { type: 'dg:over', scores: table, rounds: room.rounds, history: room.history || [] });
   sendRoom(room);
   try {
     hooks.saveResult(room.players.map(p => ({
@@ -280,6 +292,9 @@ function handle(ws, me, data) {
       if (room.roundCorrect.length >= guesserCount(room)) endRound(room, 'all');
       return;
     }
+    // «قربت»: إشارة للخمّان نفسه بس، من غير ما الباقي يعرف حاجة عن الكلمة
+    const near = engine.closeness(text, room.word);
+    if (near >= 2) say(p, { type: 'dg:close', level: near });
     broadcast(room, { type: 'dg:chat', username: p.username, text });
     return;
   }

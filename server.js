@@ -4101,7 +4101,9 @@ wss.on('connection', (ws, req, me) => {
     } else if (dgMsg) {
       ws.dgTimes = (ws.dgTimes || []).filter(t => now - t < 10000);
       ws.dgTimes.push(now);
-      if (ws.dgTimes.length > 240) return ws.send(JSON.stringify({ type: 'error', code: 'rate_limited' }));
+      // ٤٥٠ رسالة في ١٠ ثواني: القلم لوحده بيبعت ~٢٢ دفعة/ثانية، فالميزانية القديمة (٢٤٠) كانت
+      // بتقطّع دفعات الخط لما اللاعب يخمّن في نفس الوقت — وده اللي كان بيخلي الرسمة توصل نقط متفرقة.
+      if (ws.dgTimes.length > 450) return ws.send(JSON.stringify({ type: 'error', code: 'rate_limited' }));
     } else if (raceMsg) {
       ws.raceTimes = (ws.raceTimes || []).filter(t => now - t < 10000);
       ws.raceTimes.push(now);

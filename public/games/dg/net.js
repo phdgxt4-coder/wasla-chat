@@ -9,6 +9,7 @@
   const C = () => window.WaslaDrawCore;
   const NET = { ws: null, open: false, me: '', code: '', phase: 'lobby', host: '', retries: 0, closing: false, queue: [], timer: 0 };
 
+  function Snd() { return window.WaslaDgSound || { correct() {}, wrong() {}, close() {}, tick() {}, end() {} }; }
   function url() { return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'; }
   function T() { return C().T(); }
 
@@ -116,7 +117,7 @@
     if (ui.lobbyNote) ui.lobbyNote.textContent = isHost ? (S.players.length < 2 ? t.needPlayers : '') : t.waitingStart;
   }
 
-  function showResults(list, rounds) {
+  function showResults(list, rounds, history) {
     const C0 = C(), ui = C0.ui(), t = T(), S = C0.S;
     S.phase = 'over';
     C0.setPhase('over');
@@ -127,6 +128,19 @@
         C0.h('span', { text: (r.name || r.username) + (r.username === NET.me ? ' (' + t.you + ')' : '') }),
         C0.h('span', { class: 'dg-pts', text: String(r.score) }),
       ])));
+    }
+    // مين رسم إيه ومين عرفها، جولة جولة
+    if (ui.resRows && Array.isArray(history) && history.length) {
+      const box = C0.h('div', { class: 'dg-hist' }, [C0.h('h4', { text: t.history })]);
+      for (const h of history) {
+        box.appendChild(C0.h('div', { class: 'dg-hrow' }, [
+          C0.h('span', { text: String(h.round) }),
+          C0.h('b', { text: h.word || '' }),
+          C0.h('i', { text: t.drewIt + ': ' + (h.drawerName || h.drawer || '') }),
+          C0.h('i', { text: t.knewIt + ': ' + ((h.guessers || []).map(g => g.name || g.username).join('، ') || t.nobody) }),
+        ]));
+      }
+      ui.resRows.appendChild(box);
     }
     const first = (list || [])[0];
     if (ui.resTitle) ui.resTitle.textContent = first && first.username === NET.me ? t.won : t.results;
@@ -225,13 +239,20 @@
         C0.redraw();
         return;
       case 'dg:stroke': {
+        // الزيادة بترسم على البافر جزءها الجديد بس: مفيش مسح وإعادة رسم للشاشة كلها
         const list = C0.strokes();
-        if (m.k === 'new') list.push({ id: m.id, t: 's', w: m.w, c: m.c, e: m.e ? 1 : 0, pts: (m.pts || []).slice() });
-        else {
+        if (m.k === 'new') {
+          const op = { id: m.id, t: 's', w: m.w, c: m.c, e: m.e ? 1 : 0, pts: (m.pts || []).slice() };
+          list.push(op);
+          C0.appendStroke(op, 0);
+        } else {
           const s = list.find(x => x.id === m.id);
-          if (s && Array.isArray(m.pts)) for (const p of m.pts) s.pts.push(p);
+          if (s && Array.isArray(m.pts) && m.pts.length) {
+            const from = s.pts.length;
+            for (const p of m.pts) s.pts.push(p);
+            C0.appendStroke(s, from);
+          }
         }
-        C0.redraw();
         return;
       }
       case 'dg:fill': {
@@ -269,9 +290,15 @@
       case 'dg:correct':
         C0.chatSay(m.username, t.guessed + ' +' + m.points, 'ok');
         updateScores(m.scores);
+        if (m.username === NET.me) Snd().correct();
+        return;
+      case 'dg:close':
+        C0.chatLine((m.level >= 3 ? t.closeHot : t.close) + ' — ' + t.tryAgain, 'near');
+        Snd().close();
         return;
       case 'dg:chat':
         C0.chatSay(m.username, m.text);
+        if (m.username === NET.me) Snd().wrong();
         return;
       case 'dg:roundend': {
         S.phase = 'reveal';
@@ -285,7 +312,8 @@
         return;
       }
       case 'dg:over':
-        showResults(m.scores, m.rounds);
+        showResults(m.scores, m.rounds, m.history);
+        Snd().end();
         return;
       case 'dg:err': {
         const text = errText(m.code);

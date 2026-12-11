@@ -37,6 +37,7 @@
     C().renderPlayers(); C().renderRound();
   }
 
+  function Snd() { return window.WaslaDgSound || { correct() {}, wrong() {}, close() {}, tick() {}, end() {} }; }
   function setMask() {
     const S = C().S, ui = C().ui();
     S.mask = E().maskWord(SOLO.word, SOLO.revealed);
@@ -132,6 +133,7 @@
     const C0 = C(), S = C0.S, t = T();
     if (S.phase !== 'draw' || SOLO.drawer !== 'you') return;
     if (E().isCorrect(text, SOLO.word)) {
+      SOLO.gotIt = 'ai';
       const left = Math.max(0, S.deadline - Date.now());
       const pts = E().guesserPoints(left, SOLO.duration, 0);
       SOLO.score.ai += pts;
@@ -206,6 +208,8 @@
     const clean = String(text || '').slice(0, 48).trim();
     if (!clean) return;
     if (E().isCorrect(clean, SOLO.word)) {
+      Snd().correct();
+      SOLO.gotIt = 'you';
       const left = Math.max(0, S.deadline - Date.now());
       const pts = E().guesserPoints(left, SOLO.duration, 0);
       SOLO.score.you += pts;
@@ -215,6 +219,11 @@
       endRound('all');
       return;
     }
+    const near = E().closeness(clean, SOLO.word);
+    if (near >= 2) {
+      C0.chatLine((near >= 3 ? t.closeHot : t.close) + ' — ' + t.tryAgain, 'near');
+      Snd().close();
+    } else Snd().wrong();
     C0.chatSay(t.you, clean);
   }
 
@@ -227,6 +236,15 @@
     S.deadline = Date.now() + 5000;
     C0.setPhase('reveal');
     C0.setTimer(5000, true);
+    SOLO.history = SOLO.history || [];
+    SOLO.history.push({
+      round: SOLO.round,
+      word: SOLO.word || '',
+      drawer: SOLO.drawer === 'you' ? t.you : t.ai,
+      guessers: SOLO.gotIt ? [{ name: SOLO.gotIt === 'you' ? t.you : t.ai }] : [],
+    });
+    SOLO.gotIt = '';
+    S.lastTickAt = 0;
     const whyText = why === 'all' ? t.allGuessed : t.timeUp;
     C0.veil(t.wordWas + ': ' + SOLO.word, whyText);
     C0.chatLine(t.wordWas + ': ' + SOLO.word);
@@ -269,6 +287,18 @@
       const win = SOLO.score.you > SOLO.score.ai;
       const tie = SOLO.score.you === SOLO.score.ai;
       ui.resTitle.textContent = tie ? t.draw : win ? t.won : t.lost;
+    }
+    if (ui.resRows && SOLO.history && SOLO.history.length) {
+      const box = C0.h('div', { class: 'dg-hist' }, [C0.h('h4', { text: t.history })]);
+      for (const h of SOLO.history) {
+        box.appendChild(C0.h('div', { class: 'dg-hrow' }, [
+          C0.h('span', { text: String(h.round) }),
+          C0.h('b', { text: h.word }),
+          C0.h('i', { text: t.drewIt + ': ' + h.drawer }),
+          C0.h('i', { text: t.knewIt + ': ' + ((h.guessers || []).map(g => g.name).join('، ') || t.nobody) }),
+        ]));
+      }
+      ui.resRows.appendChild(box);
     }
     if (ui.resNote) ui.resNote.textContent = t.offlineSolo;
     C0.saveBest(SOLO.score.you);
