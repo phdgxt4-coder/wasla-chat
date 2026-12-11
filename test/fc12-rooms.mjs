@@ -100,8 +100,8 @@ ok(Array.isArray(roomF2.left) && roomF2.left.some(l => l.code === roomE2.room.co
 ok(roomE2.room.sides[1] === null, 'مكان الجايست القديم اتحرر');
 const roomG = rooms.create(G, 30005).room;
 const moved = rooms.join(roomG.code, F, 30006);
-ok(moved.side === 1 && Array.isArray(moved.left) && moved.left.some(l => l.code === roomF.code), 'اللي كان واقف في غرفة وسابها لما دخل غيرها');
-ok(roomF.sides[0] === null, 'الغرفة اللي سابها اتحررت');
+ok(moved.side === 1 && Array.isArray(moved.left) && moved.left.some(l => l.code === roomF2.room.code), 'اللي كان واقف في غرفة وسابها لما دخل غيرها');
+ok(roomF2.room.sides[0] === null, 'الغرفة اللي سابها اتحررت');
 const re = rooms.join(roomG.code, F, 30007);
 ok(re.side === 1, 'الرجوع لنفس الغرفة بيرجع لنفس المكان');
 
