@@ -144,13 +144,13 @@
     root = document.createElement('div'); root.className = 'ws-root';
     root.innerHTML =
       '<div class="ws-L" id="wsV"><div class="ws-stg" id="wsS"><div class="ws-img" id="wsI"></div><div class="ws-txt" id="wsX"></div><div class="ws-bars" id="wsB"></div>' +
-      '<div class="ws-vh"><div class="ws-av" id="wsA"></div><div><span id="wsN"></span><small id="wsM"></small></div><div class="ws-sp"><button id="wsMu">🔊</button><button id="wsMo">⋯</button><button id="wsCl">✕</button></div></div>' +
+      '<div class="ws-vh"><div class="ws-av" id="wsA"></div><div><span id="wsN"></span><small id="wsM"></small></div><div class="ws-sp"><button id="wsMu" aria-label="كتم الصوت">🔊</button><button id="wsMo" aria-label="خيارات أكتر">⋯</button><button id="wsCl" aria-label="قفل الستوري">✕</button></div></div>' +
       '<div class="ws-mus" id="wsMs" hidden><span id="wsMt"></span><input id="wsMP" type="range" min="0" max="30" step="0.1" value="0" aria-label="موضع مقطع الأغنية"><button type="button" id="wsMB" class="ws-ic" aria-label="رجوع ١٠ ثواني">-10</button><button type="button" id="wsMF10" class="ws-ic" aria-label="تقديم ١٠ ثواني">+10</button><output id="wsMO">0:00</output><button type="button" id="wsLyB" hidden class="ws-ic" aria-label="الكلمات">📝</button></div><div class="ws-ly" id="wsLy" hidden></div><div class="ws-cap" id="wsC"></div></div>' +
       '<div class="ws-bt" id="wsBt"><div class="ws-em" id="wsEm"></div><div class="ws-rr"><input class="ws-rep" id="wsR" autocomplete="off" enterkeyhint="send"><button class="ws-send" id="wsRS" type="button" aria-label="ابعت الرد">➤</button></div></div>' +
       '<div class="ws-bt ws-mine" id="wsMine"><button id="wsVw">👁 <span id="wsVc">0</span> مشاهدة</button><button id="wsDl">🗑 حذف</button></div></div>' +
-      '<div class="ws-L" id="wsE"><div class="ws-stg" id="wsES"><div class="ws-img" id="wsEI"></div><div class="ws-et"><button class="ws-ic" id="wsEX">✕</button><div class="ws-sp"><button class="ws-ic" id="wsEM">🎵</button></div></div>' +
+      '<div class="ws-L" id="wsE"><div class="ws-stg" id="wsES"><div class="ws-img" id="wsEI"></div><div class="ws-et"><button class="ws-ic" id="wsEX" aria-label="اقفل المحرر">✕</button><div class="ws-sp"><button class="ws-ic" id="wsEM" aria-label="اختار أغنية">🎵</button></div></div>' +
       '<div class="ws-mus" id="wsEMU" hidden><span id="wsEMT"></span></div><textarea class="ws-tx" id="wsTX" placeholder="اكتب حاجة..." maxlength="300"></textarea><div class="ws-sw" id="wsSW"></div></div>' +
-      '<div class="ws-fl" id="wsFL"></div><div class="ws-bb"><input class="ws-ec" id="wsEC" placeholder="أضف تعليق..." maxlength="200"><button class="ws-pv" id="wsPV"></button><button class="ws-send" id="wsSD">➤</button></div></div>' +
+      '<div class="ws-fl" id="wsFL"></div><div class="ws-bb"><input class="ws-ec" id="wsEC" placeholder="أضف تعليق..." maxlength="200"><button class="ws-pv" id="wsPV" aria-label="غيّر مين يشوف الستوري"></button><button class="ws-send" id="wsSD" aria-label="انشر الستوري">➤</button></div></div>' +
       '<div class="ws-shd" id="wsSHD"></div><div class="ws-sheet" id="wsSH"></div><div class="ws-toast" id="wsT"></div>' +
       '<input type="file" id="wsFG" accept="image/*" hidden><input type="file" id="wsFC" accept="image/*" capture="environment" hidden><input type="file" id="wsMF" accept="audio/*" hidden>';
     document.body.appendChild(root);
@@ -264,6 +264,7 @@
     // الكتم بغيّر الصوت بس: مفيش إعادة تحميل ولا رجوع لأول الأغنية.
     muted = !muted;
     $('wsMu').textContent = muted ? '🔇' : '🔊';
+    $('wsMu').setAttribute('aria-label', muted ? 'شغّل الصوت' : 'كتم الصوت');
     if (au) au.muted = muted;
     var s = U && U.stories ? U.stories[si] : null;
     if (!muted && s && s.music_url && (!au || !au.getAttribute('data-u'))) playM(s.music_url);

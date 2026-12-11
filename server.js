@@ -481,7 +481,6 @@ const blobTokOk = (req) => {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 };
 app.options('/api/stats/blob', (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Headers', 'x-blob-key, x-caption, x-src-handle, x-src-id, x-src-batch, content-type');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.status(204).end();
@@ -501,30 +500,30 @@ app.post('/api/stats/blob', express.raw({ type: '*/*', limit: '80mb' }), (req, r
       batch: String(req.get('x-src-batch') || '').slice(0, 40)
     }));
   } catch (_) {}
-  res.setHeader('Access-Control-Allow-Origin', '*');
   res.json({ ok: true, name, bytes: buf.length, sha256: crypto.createHash('sha256').update(buf).digest('hex') });
 });
 app.get('/api/stats/blob-page', (req, res, next) => {
   // أداة رفع قديمة. مقفولة افتراضياً؛ بتشتغل بس لو صاحب السيرفر فتحها بمتغير بيئة.
   if (process.env.BLOB_PAGE !== '1') return res.status(404).json({ error: 'not_found' });
   res.setHeader('content-type', 'text/html; charset=utf-8');
-  res.removeHeader('x-frame-options');
-  res.setHeader('content-security-policy', "default-src 'self'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors *");
+  // الصفحة دي بتتفتح جوه إطار من نفس الموقع بس: مابنفتحهاش لأي موقع تاني.
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('content-security-policy', "default-src 'self'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'self'");
   res.send('<!doctype html><meta charset="utf-8"><script>' +
-    "addEventListener('message', function(e){ var d=e.data; if(!d||!d.buf||!d.buf.byteLength) return;" +
+    "addEventListener('message', function(e){ if(e.origin!==location.origin) return; var d=e.data; if(!d||!d.buf||!d.buf.byteLength) return;" +
     " var x=new XMLHttpRequest(); x.open('POST','/api/stats/blob');" +
     " x.setRequestHeader('x-blob-key', d.key||''); x.setRequestHeader('x-caption', d.caption||''); x.setRequestHeader('x-src-handle', d.handle||''); x.setRequestHeader('x-src-id', d.videoId||''); x.setRequestHeader('x-src-batch', d.batch||''); x.setRequestHeader('content-type','application/octet-stream');" +
-    " x.onload=function(){ parent.postMessage({ok:true, body:String(x.responseText).slice(0,300)}, '*'); };" +
-    " x.onerror=function(){ parent.postMessage({ok:false, err:'xhr', status:x.status}, '*'); };" +
+    " x.onload=function(){ parent.postMessage({ok:true, body:String(x.responseText).slice(0,300)}, location.origin); };" +
+    " x.onerror=function(){ parent.postMessage({ok:false, err:'xhr', status:x.status}, location.origin); };" +
     " x.send(d.buf); });" +
     "var K=(location.hash||'').slice(1);" +
-    "addEventListener('message', function(e){ var d=e.data||{};" +
+    "addEventListener('message', function(e){ if(e.origin!==location.origin) return; var d=e.data||{};" +
     " if(d.getFresh){ var g2=new XMLHttpRequest(); g2.open('GET','/api/stats/fresh'); g2.setRequestHeader('x-blob-key',K);" +
-    "  g2.onload=function(){ var f={items:[]}; try{ f=JSON.parse(g2.responseText||'{}'); }catch(err){} parent.postMessage({fresh:f}, '*'); }; g2.send(); }" +
+    "  g2.onload=function(){ var f={items:[]}; try{ f=JSON.parse(g2.responseText||'{}'); }catch(err){} parent.postMessage({fresh:f}, location.origin); }; g2.send(); }" +
     " if(d.fresh){ var g3=new XMLHttpRequest(); g3.open('POST','/api/stats/fresh'); g3.setRequestHeader('x-blob-key',K);" +
-    "  g3.setRequestHeader('content-type','application/json'); g3.onload=function(){ parent.postMessage({freshSaved:true}, '*'); }; g3.send(JSON.stringify(d.fresh)); } });" +
+    "  g3.setRequestHeader('content-type','application/json'); g3.onload=function(){ parent.postMessage({freshSaved:true}, location.origin); }; g3.send(JSON.stringify(d.fresh)); } });" +
     "if(K){ var g=new XMLHttpRequest(); g.open('GET','/api/stats/queue'); g.setRequestHeader('x-blob-key',K);" +
-    " g.onload=function(){ var q={}; try{ q=JSON.parse(g.responseText||'{}'); }catch(e){} parent.postMessage({queue:q}, '*'); };" +
+    " g.onload=function(){ var q={}; try{ q=JSON.parse(g.responseText||'{}'); }catch(e){} parent.postMessage({queue:q}, location.origin); };" +
     " g.send(); }" +
   '</script>');
 });
@@ -537,7 +536,6 @@ app.post('/api/stats/queue', express.raw({ type: '*/*', limit: '5mb' }), (req, r
 });
 app.get('/api/stats/queue', (req, res) => {
   if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
-  res.setHeader('Access-Control-Allow-Origin', '*');
   try { res.type('application/json').send(fs.readFileSync(path.join(BLOB_DIR, 'queue.json'), 'utf8')); } catch (_) { res.json({ items: [] }); }
 });
 app.post('/api/stats/fresh', express.raw({ type: '*/*', limit: '5mb' }), (req, res) => {
@@ -545,25 +543,21 @@ app.post('/api/stats/fresh', express.raw({ type: '*/*', limit: '5mb' }), (req, r
   const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : JSON.stringify(req.body || {});
   try { fs.mkdirSync(BLOB_DIR, { recursive: true }); fs.writeFileSync(path.join(BLOB_DIR, 'fresh.json'), raw); } catch (e) { return res.status(500).json({ error: 'write_failed', detail: String(e.message).slice(0, 60) }); }
   let n = 0; try { n = (JSON.parse(raw).items || []).length; } catch (_) {}
-  res.setHeader('Access-Control-Allow-Origin', '*');
   res.json({ ok: true, items: n });
 });
 app.get('/api/stats/fresh', (req, res) => {
   if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
-  res.setHeader('Access-Control-Allow-Origin', '*');
   try { res.type('application/json').send(fs.readFileSync(path.join(BLOB_DIR, 'fresh.json'), 'utf8')); } catch (_) { res.json({ items: [] }); }
 });
 app.get('/api/stats/imported', (req, res) => {
   if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
   const rows = db.all("SELECT source_handle AS handle, source_video_id AS id, COUNT(*) AS n FROM posts WHERE source_video_id IS NOT NULL GROUP BY source_handle, source_video_id");
-  res.setHeader('Access-Control-Allow-Origin', '*');
   res.json({ imported: rows });
 });
 app.get('/api/stats/blobs', (req, res) => {
   if (!blobTokOk(req)) return res.status(404).json({ error: 'not_found' });
   let names = [];
   try { names = fs.readdirSync(BLOB_DIR).filter(n2 => n2.endsWith('.mp4')).map(n2 => { let meta = {}; try { meta = JSON.parse(fs.readFileSync(path.join(BLOB_DIR, n2 + '.txt'), 'utf8')); } catch (_) {} return { name: n2, bytes: fs.statSync(path.join(BLOB_DIR, n2)).size, caption: meta.caption || '', handle: meta.handle || '', videoId: meta.videoId || '', batch: meta.batch || '' }; }).sort((a, b) => a.name.localeCompare(b.name)); } catch (_) {}
-  res.setHeader('Access-Control-Allow-Origin', '*');
   res.json({ blobs: names });
 });
 app.delete('/api/stats/blob/:name', (req, res) => {
@@ -571,7 +565,6 @@ app.delete('/api/stats/blob/:name', (req, res) => {
   const name = String(req.params.name || '').replace(/[^a-z0-9.\-]/gi, '');
   try { fs.unlinkSync(path.join(BLOB_DIR, name)); } catch (_) {}
   try { fs.unlinkSync(path.join(BLOB_DIR, name + '.txt')); } catch (_) {}
-  res.setHeader('Access-Control-Allow-Origin', '*');
   res.json({ ok: true });
 });
 
@@ -1392,9 +1385,10 @@ app.get('/api/profile/:username', requireUser, (req, res) => {
   const requested = !isMe && !followed && !!db.get('SELECT 1 AS x FROM follow_requests WHERE requester_id = ? AND target_id = ?', req.me.id, u.id);
   const visibleItems = blockedByMe || blockedMe || locked ? [] : items;
   // A member who was blocked by the viewer sees only the name: no photos and no counts.
-  const hide = blockedMe;
+  // A private account the viewer does not follow (locked) is hidden the same way: only the name shows.
+  const hide = blockedMe || locked;
   res.json({ profile: { username: u.username, name: u.name, avatar: hide ? null : photoUrl(u.avatar), cover: hide ? null : photoUrl(u.cover),
-    name: u.name || u.username, bio: u.bio || '', title: hide ? null : TITLE_OF(u.title),
+    name: u.name || u.username, bio: hide ? '' : (u.bio || ''), title: hide ? null : TITLE_OF(u.title),
     posts: hide ? 0 : posts, isMe, joined: hide ? null : u.created_at,
     followers: hide ? 0 : followers, following: hide ? 0 : following, followed, blocked: blockedByMe, private: !!u.is_private, locked, requested }, items: visibleItems });
 });
@@ -1748,8 +1742,7 @@ const postExists = id => db.get('SELECT id FROM posts WHERE id = ?', id);
 function canViewPost(postId, viewerId) {
   const post = db.get('SELECT p.user_id, p.kind, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?', postId);
   if (!post || isBlockedEither(viewerId, post.user_id)) return false;
-  // الفيديوهات عامة للكل (لايك وكومنت وريبوست)، حتى لو صاحبها حسابه مقفول.
-  if (post.kind === 'video') return true;
+  // الحساب المقفول: منشوراته وفيديوهاته للمتابعين المعتمدين بس.
   return post.user_id === viewerId || !post.is_private || isFollowing(viewerId, post.user_id);
 }
 
@@ -1769,9 +1762,8 @@ app.get('/api/feed', requireUser, (req, res) => {
   res.json({ posts: rows.map(r => viewPost(r, req.me.id)), watched: watchedCount(req.me.id) });
 });
 
-// فيديوهات الفيد العامودي (ريلز): كل فيديو بيظهر لكل الناس، مش للمتابعين بس.
-// الاستثناء الوحيد هو الحظر المتبادل، وبرضه مش بنستبعد الحسابات المقفولة (is_private)
-// لأن صاحب الموقع طلب إن أي فيديو ينزل يبان للكل.
+// فيديوهات الفيد العامودي (ريلز): الحسابات العامة بتظهر للكل، والحسابات المقفولة (is_private)
+// بتظهر للمتابعين المعتمدين بس زي باقي المنشورات، والحظر المتبادل بيخفيها برضه.
 // ترتيب الريلز بيتلخبط لكل حساب: كل واحد بيشوف ترتيب مختلف، والترتيب بيثبت في نفس الجلسة
 // (مش بيتغير مع كل تحديث للصفحة) لأنه متبني على رقم الحساب + بصمة الجلسة.
 function reelsSeed(me) {
@@ -1797,9 +1789,10 @@ app.get('/api/videos', requireUser, (req, res) => {
   // تبويب "المتابَعون": فيديوهات الناس اللي بتتابعهم بس (وشغلي).
   const following = req.query.scope === 'following';
   const scopeSql = following ? ' AND (u.id = ? OR EXISTS (SELECT 1 FROM follows f2 WHERE f2.follower_id = ? AND f2.followee_id = u.id))' : '';
-  const poolArgs = [req.me.id, req.me.id, req.me.id];
+  // placeholders: feed row (1), blocks (2), private-account check (2), then the optional following scope (2).
+  const poolArgs = [req.me.id, req.me.id, req.me.id, req.me.id, req.me.id];
   if (following) poolArgs.push(req.me.id, req.me.id);
-  const pool = db.all(`${FEED_SQL} WHERE p.kind = 'video' AND ${PLAYABLE_VIDEO} AND COALESCE(p.surface, 'feed') = 'reels' AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))${scopeSql} ORDER BY p.id DESC LIMIT 400`, ...poolArgs);
+  const pool = db.all(`${FEED_SQL} WHERE p.kind = 'video' AND ${PLAYABLE_VIDEO} AND COALESCE(p.surface, 'feed') = 'reels' AND u.is_bot = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)) AND (u.is_private = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = u.id))${scopeSql} ORDER BY p.id DESC LIMIT 400`, ...poolArgs);
   // اللي اتشاف قبل كده بيروح ورا: الجديد الأول (ترتيب ثابت للجلسة)، وبعده المتشاف من الأقدم مشاهدة للأحدث.
   // لو كله اتشاف الفيد مابيفضلش فاضي، بيبدأ من أقدم واحد اتشاف.
   const seenAt = new Map(db.all('SELECT post_id, watched_at FROM watched_videos WHERE user_id = ?', req.me.id).map(r => [r.post_id, r.watched_at]));
