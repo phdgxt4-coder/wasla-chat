@@ -358,6 +358,20 @@ function openDatabase(file) {
     note TEXT
   )`);
   db.exec('CREATE INDEX IF NOT EXISTS email_sweep_log_ran ON email_sweep_log(ran_at)');
+  // طابور رسايل مؤجلة: مفتاح الاسترجاع بيتبعت بعد كود التأكيد بفترة، والطابور في القاعدة
+  // عشان ما يضيعش لو العملية اتقفلت واشتغلت تاني. الصف بيتمسح بعد الإرسال.
+  db.exec(`CREATE TABLE IF NOT EXISTS mail_queue (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    to_email TEXT NOT NULL,
+    payload TEXT,
+    due_at INTEGER NOT NULL,
+    sent_at INTEGER,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS mail_queue_due ON mail_queue(due_at)');
   const pvHave = new Set(all0(db, 'PRAGMA table_info(posts)').map(r => r.name));
   for (const [col, type] of Object.entries(POST_COLUMNS)) {
     if (!pvHave.has(col)) db.exec(`ALTER TABLE posts ADD COLUMN ${col} ${type}`);

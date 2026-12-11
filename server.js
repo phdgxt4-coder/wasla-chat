@@ -1461,13 +1461,11 @@ app.post('/api/account/recovery-email', requireUser, async (req, res) => {
   if (!to) return res.status(400).json({ error: 'no_email' });
   if (!mailUsable()) return res.status(503).json({ error: 'mail_unavailable' });
   recoveryMailByUser.hit(k);
-  try {
-    await mail.sendRecoveryKey({ to, key });
-  } catch (e) {
-    log('recovery mail failed', (e && e.code) || 'unknown');
-    return res.status(502).json({ error: 'mail_failed' });
-  }
-  res.json({ sent: true, to: maskEmail(to) });
+  // مش بيتبعت دلوقتي: بيتحجز في الطابور ويتبعت بعد كود التأكيد بفترة (١٣ دقيقة افتراضيًا).
+  const due = Date.now() + MAIL_RECOVERY_DELAY_MS;
+  db.run('INSERT INTO mail_queue (user_id, kind, to_email, payload, due_at, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    req.me.id, 'recovery_key', to, key, due, Date.now());
+  res.json({ queued: true, sendAt: due, to: maskEmail(to) });
 });
 
 app.post('/api/password/reset/start', async (req, res) => {
@@ -4635,6 +4633,44 @@ if (require.main === module) {
   setInterval(accountSweep, accounts.DAY_MS).unref();
 }
 
+// ---------- طابور الرسايل المؤجلة ----------
+// مفتاح الاسترجاع بيتبعت بعد كود التأكيد بفترة، والطابور في القاعدة عشان يفضل بعد إعادة التشغيل.
+// الفاصل بين كود التأكيد ومفتاح الاسترجاع: ١٣ دقيقة افتراضيًا (MAIL_RECOVERY_DELAY_MINUTES).
+const MAIL_RECOVERY_DELAY_MS = Math.max(60 * 1000, Number(process.env.MAIL_RECOVERY_DELAY_MINUTES || 13) * 60 * 1000);
+const MAIL_QUEUE_MS = Math.max(15 * 1000, Number(process.env.MAIL_QUEUE_MS) || 60 * 1000);
+let mailQueueRunning = false;
+async function mailQueueTick(nowMs) {
+  const at = nowMs === undefined ? Date.now() : nowMs;
+  if (mailQueueRunning) return { sent: 0, dropped: 0 };
+  mailQueueRunning = true;
+  const out = { sent: 0, dropped: 0 };
+  try {
+    const rows = db.all('SELECT id, user_id, kind, to_email, payload FROM mail_queue WHERE sent_at IS NULL AND due_at <= ? ORDER BY id LIMIT 50', at);
+    for (const r of rows) {
+      const u = db.get('SELECT id, email FROM users WHERE id = ?', r.user_id);
+      if (!u) { db.run('DELETE FROM mail_queue WHERE id = ?', r.id); out.dropped++; continue; }
+      try {
+        if (r.kind === 'recovery_key') await mail.sendRecoveryKey({ to: r.to_email, key: r.payload });
+        db.run('DELETE FROM mail_queue WHERE id = ?', r.id);
+        out.sent++;
+        log('mail queue sent ' + r.kind);
+      } catch (e) {
+        db.run('UPDATE mail_queue SET attempts = attempts + 1 WHERE id = ?', r.id);
+        log('mail queue failed ' + r.kind + ' ' + ((e && e.code) || 'unknown'));
+        const att = db.get('SELECT attempts FROM mail_queue WHERE id = ?', r.id) || {};
+        if ((att.attempts || 0) >= 5) { db.run('DELETE FROM mail_queue WHERE id = ?', r.id); out.dropped++; }
+      }
+    }
+  } catch (e) {
+    log('mail queue tick failed: ' + ((e && e.message) || 'unknown'));
+  } finally { mailQueueRunning = false; }
+  return out;
+}
+if (require.main === module) {
+  setTimeout(() => { mailQueueTick().catch(() => {}); }, 20 * 1000).unref();
+  setInterval(() => { mailQueueTick().catch(() => {}); }, MAIL_QUEUE_MS).unref();
+}
+
 // ---------- محو الحسابات اللي لسه من غير إيميل ----------
 // الموعد النهائي حدده صاحب الموقع: أي حساب لسه من غير إيميل مربوط بعده بيتمسح هو وكل اللي وراه،
 // والمنشورات كمان. كل حساب بيتسجل في email_sweep_log (مين، وإيه اللي اتشال) عشان القايمة تفضل مقروءة بعد كده.
@@ -4715,4 +4751,4 @@ if (require.main === module) {
 }
 
 if (require.main === module) ready.then(start);
-module.exports = { app, server, start, db, emailSweep };
+module.exports = { app, server, start, db, emailSweep, mailQueueTick };

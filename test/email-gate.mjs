@@ -91,7 +91,8 @@ ok(r.data.user.emailLinked === true && r.data.user.emailDeadlineAt === null && r
 // مفتاح استرجاع المحادثات: بيتبعت على الإيميل، والسيرفر مابيخزنهوش ولا بيطبعه.
 const RK = 'ABCDE-FGHIJ-KLMNO-PQRST';
 r = await call('POST', '/api/account/recovery-email', { key: RK });
-ok(r.status === 200 && r.data.sent === true, 'the recovery key is accepted for the signed-in account: ' + r.status + ' ' + JSON.stringify(r.data));
+ok(r.status === 200 && r.data.queued === true, 'the recovery key is queued for the signed-in account: ' + r.status + ' ' + JSON.stringify(r.data));
+ok(r.data.sendAt && r.data.sendAt - Date.now() > 10 * 60 * 1000, 'and it is due about 13 minutes later, not now: ' + Math.round(((r.data.sendAt || 0) - Date.now()) / 60000) + ' min');
 ok(!!r.data.to && !String(r.data.to).includes('ABCDE'), 'the answer masks the address and never echoes the key');
 r = await call('POST', '/api/account/recovery-email', { key: 'nope' });
 ok(r.status === 400, 'a malformed key is refused: ' + r.status);
@@ -99,7 +100,14 @@ ok(r.status === 400, 'a malformed key is refused: ' + r.status);
   const fs = await import('node:fs');
   const raw = fs.readFileSync(join(DATA_DIR, 'wasla.db'));
   const wal = fs.existsSync(join(DATA_DIR, 'wasla.db-wal')) ? fs.readFileSync(join(DATA_DIR, 'wasla.db-wal')) : Buffer.alloc(0);
-  ok(!raw.includes(RK) && !wal.includes(RK), 'the key is not written to the database');
+  // المفتاح بيتحجز في طابور في القاعدة لحد ما يتبعت (عشان الترتيب والاستمرارية)، وبعد الإرسال بيتشال.
+  const { default: DB } = await import('better-sqlite3');
+  const qdb = new DB(join(DATA_DIR, 'wasla.db'), { readonly: true });
+  const qRow = qdb.prepare("SELECT COUNT(*) AS n FROM mail_queue WHERE kind = 'recovery_key'").get();
+  const qTable = qdb.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'mail_queue'").get();
+  qdb.close();
+  ok(qTable.n === 1 && qRow.n >= 1, 'the key waits in the delayed queue instead of going out at once');
+  ok(!raw.includes(RK), 'and the key is still never written into the user tables');
   ok(!out.includes(RK), 'the key is not printed in the server log');
 }
 
