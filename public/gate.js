@@ -539,11 +539,31 @@
     box.textContent = msg;
   }
 
+  // الشل بيتبني بعد الأغنية. عشان الزائر ما يستناش التحميل فوق الـ٢١ ثانية، بنسخّن
+  // ملفات الشل في الكاش وهو بيسمع: أولوية منخفضة، من غير أي طلب API ولا أي تغيير في البوابة.
+  function warmShell() {
+    var urls = ['/', '/app.js', '/features.js', '/redesign.css', '/modern.css', '/chat.css', '/sections.css'];
+    for (var i = 0; i < urls.length; i++) {
+      try {
+        fetch(urls[i], { credentials: 'same-origin', priority: 'low' }).then(function (r) {
+          try { return r.arrayBuffer(); } catch (e) { /* مش مهم */ }
+        }).catch(function () { /* الشبكة بتقطع: البوابة مكمّلة عادي */ });
+      } catch (e) { /* متصفح قديم */ }
+    }
+  }
   window.WaslaGate = { show: show, prime: prime };
   // الصفحة المستقلة (تحديث الصفحة أو لينك مباشر) بتشغّل نفسها من هنا.
   standalone = !!document.documentElement.getAttribute('data-gate');
   if (standalone) {
     var boot = function () { show({}); };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+    // بعد ما الصوت يبدأ فعلاً (مش قبل كده، عشان ما نزاحمش تحميل الأغنية)
+    var warmed = false;
+    var warmWhenPlaying = setInterval(function () {
+      if (warmed) return;
+      var a = audio();
+      if (a && !a.paused && a.currentTime > 0.3) { warmed = true; clearInterval(warmWhenPlaying); setTimeout(warmShell, 1500); }
+    }, 500);
+    setTimeout(function () { if (!warmed) { warmed = true; clearInterval(warmWhenPlaying); warmShell(); } }, 6000);
   }
 })();
