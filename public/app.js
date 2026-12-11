@@ -4159,6 +4159,13 @@ function loadGameScript(src) {
 }
 const GAMES = [
   {
+    id: 'draw',
+    name: 'ارسم وخمّن',
+    desc: 'ارسم كلمة وخلي أصحابك يخمنوها — لوحدك أو أونلاين مع أصحابك',
+    icon: '<svg viewBox="0 0 24 24"><path d="M4 20l1-4.4 9.6-9.6 3.4 3.4L8.4 19 4 20z"/><path d="M13.6 7.1l3.4 3.4"/><path d="M15.9 4.8a1.9 1.9 0 0 1 2.7 0l.6.6a1.9 1.9 0 0 1 0 2.7l-1.1 1.1-3.4-3.4z"/></svg>',
+    open: () => loadGameScript('/games/dg/draw.js').then(() => { if (window.WaslaDraw) window.WaslaDraw.open(); }).catch(() => {}),
+  },
+  {
     id: 'football',
     name: 'FC 1/2',
     desc: 'ماتش كورة ١١ ضد ١١ — ٢٢ لاعب على الملعب',

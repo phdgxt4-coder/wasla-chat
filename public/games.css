@@ -29,6 +29,16 @@ html[data-theme] body #paneGames .game-card[data-game="football"]::before {
     repeating-linear-gradient(90deg, rgba(255,255,255,.06) 0 38px, transparent 38px 76px),
     linear-gradient(to top, rgba(0,0,0,.45), transparent 62%);
 }
+/* ارسم وخمّن: ورق مخطط بلون بنفسجي، زي صفحة كشكول */
+html[data-theme] body #paneGames .game-card[data-game="draw"] { grid-column: 1 / -1; min-block-size: 200px; --g1: #6b46d8; --g2: #2e2170; --g-pill: #ffe9a8; --g-pill-ink: #241d3a; }
+html[data-theme] body #paneGames .game-card[data-game="draw"]::before {
+  background:
+    radial-gradient(circle at 78% 34%, transparent 0 30px, rgba(255,255,255,.28) 30px 33px, transparent 33px),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.09) 0 1px, transparent 1px 26px),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.05) 0 1px, transparent 1px 26px),
+    linear-gradient(to top, rgba(0,0,0,.42), transparent 60%);
+}
+html[data-theme] body #paneGames .game-card[data-game="draw"] b { font-size: 27px !important; direction: rtl; }
 /* السباق: أسفلت وحافة حمرا وبيضا */
 html[data-theme] body #paneGames .game-card[data-game="racing"] { --g1: #2b2f36; --g2: #17191d; --g-pill: #ff5a36; --g-pill-ink: #fff; }
 html[data-theme] body #paneGames .game-card[data-game="racing"]::before {
@@ -79,4 +89,5 @@ html[data-theme] body #paneGames .game-card:focus-visible { outline: 3px solid v
   html[data-theme] body #paneGames .games-grid { grid-template-columns: 2fr 1fr 1fr !important; gap: 16px !important; }
   html[data-theme] body #paneGames .game-card { min-block-size: 280px; }
   html[data-theme] body #paneGames .game-card[data-game="football"] { grid-column: auto; min-block-size: 280px; }
+  html[data-theme] body #paneGames .game-card[data-game="draw"] { grid-column: auto; min-block-size: 280px; }
 }

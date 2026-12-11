@@ -13,6 +13,7 @@ const crypto = require('crypto');
 const express = require('express');
 const { WebSocketServer, WebSocket } = require('ws');
 const fc12 = require('./src/fc12-rooms.js');
+const drawGuess = require('./src/games/draw-guess.js');
 const { openDatabase } = require('./src/db');
 const { hashPassword, verifyPassword, newToken, tokenHash, makeLimiter } = require('./src/auth');
 const videoFormat = require('./src/video-format');
@@ -696,6 +697,13 @@ function configPayload() {
   }
   return { v: 1, apiBase: base, apkUrl: base + '/app/wasla.apk', minVersionCode, issuedAt: new Date().toISOString().slice(0, 10) };
 }
+// إحصائيات الألعاب: عدد الماتشات وأحسن نتيجة وعدد المراكز الأولى لكل لعبة،
+// من نتايج السيرفر نفسها (مش أرقام بتبعتها الشاشة).
+app.get('/api/games/stats', requireUser, (req, res) => {
+  const rows = db.all('SELECT game, COUNT(*) AS played, MAX(score) AS best, SUM(CASE WHEN place = 1 THEN 1 ELSE 0 END) AS wins FROM game_results WHERE user_id = ? GROUP BY game', req.me.id);
+  res.json({ games: rows.map(r => ({ game: r.game, played: r.played, best: r.best || 0, wins: r.wins || 0 })) });
+});
+
 app.get('/api/config', (req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=300');
   try {
@@ -3998,6 +4006,20 @@ const fc12Loop = setInterval(() => {
 }, 50);
 if (fc12Loop.unref) fc12Loop.unref();
 
+// ---------- ارسم وخمّن: الساعة والنقط على السيرفر ----------
+// كل دورة بتشوف الغرف: بتكشف تلميح، بتقفل جولة خلص وقتها، وبتنقل للدور اللي بعده.
+// نتايج الماتشات بتتسجل في قاعدة البيانات (نقط ومركز) عشان الإحصائيات تبقى حقيقية.
+drawGuess.configure({
+  saveResult: rows => {
+    const at = Date.now();
+    for (const r of rows) {
+      try { db.run('INSERT INTO game_results (game, user_id, mode, score, place, players, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', 'draw', r.userId, 'online', r.score, r.place, r.players, at); } catch (e) { /* الإحصائيات مش هتوقف الماتش */ }
+    }
+  },
+});
+const dgLoop = setInterval(() => { try { drawGuess.tick(); } catch (e) { /* غرفة بايظة متوقفش الباقي */ } }, 250);
+if (dgLoop.unref) dgLoop.unref();
+
 wss.on('connection', (ws, req, me) => {
   ws.userId = me.id; ws.username = me.username; ws.alive = true;
   ws.msgTimes = [];
@@ -4033,6 +4055,8 @@ wss.on('connection', (ws, req, me) => {
     const raceMsg = !!data && typeof data.type === 'string' && data.type.indexOf('race_') === 0;
     // مدخلات ماتش الكورة بتيجي ١٠–٢٠ مرة في الثانية، فليها ميزانية لوحدها بالثانية
     const fc12Msg = !!data && typeof data.type === 'string' && data.type.indexOf('fc12:') === 0;
+    // رسايل «ارسم وخمّن»: الخطوط بتيجي مجمّعة ~١٢ مرة في الثانية، فليها ميزانيتها
+    const dgMsg = !!data && typeof data.type === 'string' && data.type.indexOf('dg:') === 0;
     // رسايل الفيديو (اتفاق الاتصال والتفاعل) ليها ميزانيتها برضه، منفصلة عن الشات
     const vcMsg = !!data && typeof data.type === 'string' && (data.type.indexOf('vc_') === 0 || data.type.indexOf('gcall_') === 0);
     ws.msgTimes = ws.msgTimes.filter(t => now - t < 10000);
@@ -4044,6 +4068,10 @@ wss.on('connection', (ws, req, me) => {
       ws.fc12Times = (ws.fc12Times || []).filter(t => now - t < 1000);
       ws.fc12Times.push(now);
       if (ws.fc12Times.length > 40) return;
+    } else if (dgMsg) {
+      ws.dgTimes = (ws.dgTimes || []).filter(t => now - t < 10000);
+      ws.dgTimes.push(now);
+      if (ws.dgTimes.length > 240) return ws.send(JSON.stringify({ type: 'error', code: 'rate_limited' }));
     } else if (raceMsg) {
       ws.raceTimes = (ws.raceTimes || []).filter(t => now - t < 10000);
       ws.raceTimes.push(now);
@@ -4072,6 +4100,7 @@ wss.on('connection', (ws, req, me) => {
     if (!data) return ws.send(JSON.stringify({ type: 'error', code: 'bad_json' }));
     if (typeof data !== 'object') return;
 
+    if (dgMsg) { try { drawGuess.handle(ws, me, data); } catch (e) { /* الغرفة بتتنضف لوحدها */ } return; }
     if (fc12Msg) { try { fc12Handle(ws, me, data); } catch (e) { /* الغرفة بتتنضف لوحدها */ } return; }
     if (raceMsg) { try { raceHandle(ws, me, data); } catch (e) { /* الغرفة بتتنضف لوحدها */ } return; }
     if (vcMsg && data.type.indexOf('gcall_') === 0) { try { gcalls.handle(ws, me, data); } catch (e) { /* المكالمة بتتقفل لوحدها */ } return; }
@@ -4194,6 +4223,7 @@ wss.on('connection', (ws, req, me) => {
     if (ws.dmTimer) { clearTimeout(ws.dmTimer); ws.dmTimer = null; }
     ws.dmQueue = [];
     try { raceLeave(ws, 'closed'); } catch (e) { /* ignore */ }
+    try { drawGuess.leaveRoom(ws, me.id, 'closed'); } catch (e) { /* ignore */ }
     try { vcLeaveRoom(ws, 'closed'); vcUnqueue(ws); } catch (e) { /* ignore */ }
     try { gcalls.leave(ws, 'closed'); } catch (e) { /* ignore */ }
     try {

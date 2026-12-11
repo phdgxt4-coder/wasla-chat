@@ -509,6 +509,19 @@ function openDatabase(file) {
   )`);
   db.exec('CREATE INDEX IF NOT EXISTS trusted_devices_user ON trusted_devices(user_id)');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS chat_groups_username ON chat_groups(username COLLATE NOCASE) WHERE username IS NOT NULL'); // encrypted groups (tables are only added, never changed)
+  // نتايج الألعاب: صف واحد لكل لاعب في كل ماتش أونلاين. مفيش حالة وقت اللعب بتتخزن هنا،
+  // بس النتيجة النهائية اللي السيرفر حسبها. الجدول جديد وبيتضاف بس، ومحدش بيتعدل.
+  db.exec(`CREATE TABLE IF NOT EXISTS game_results (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    game TEXT NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    mode TEXT NOT NULL,
+    score INTEGER NOT NULL DEFAULT 0,
+    place INTEGER,
+    players INTEGER,
+    created_at INTEGER NOT NULL
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS game_results_user ON game_results(user_id, game, created_at DESC)');
   return {
     engine,
     run: (sql, ...p) => stmt(sql).run(...p),
