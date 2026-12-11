@@ -185,6 +185,7 @@
     ]));
     saveRound();
   }
+  function openOnline() { S.screen = 'online'; render(); if (S.room && S.room.code) startPoll(); }
   function stopPoll() { if (S.poll) { clearInterval(S.poll); S.poll = 0; } }
   function startPoll() {
     stopPoll();
