@@ -15,7 +15,7 @@ html[data-scheme="light"] .credit, html[data-scheme="light"][data-theme="emerald
 html[data-scheme="light"] .credit b, html[data-scheme="light"][data-theme="emerald"] .credit b, html[data-scheme="light"][data-theme="rose"] .credit b { color: #8A5A00; }
 html[data-scheme="light"] .card, html[data-scheme="light"][data-theme="emerald"] .card, html[data-scheme="light"][data-theme="rose"] .card,
 html[data-scheme="light"] details, html[data-scheme="light"][data-theme="emerald"] details, html[data-scheme="light"][data-theme="rose"] details { background: #FFFFFF; border-color: var(--t-field); }
-html[data-scheme="light"] summary, html[data-scheme="light"][data-theme="emerald"] summary, html[data-scheme="light"][data-theme="rose"] summary { color: var(--t-on-accent); }
+html[data-scheme="light"] summary, html[data-scheme="light"][data-theme="emerald"] summary, html[data-scheme="light"][data-theme="rose"] summary { color: var(--t-ink); }
 html[data-scheme="light"] .scope th, html[data-scheme="light"] .scope td,
 html[data-scheme="light"][data-theme="emerald"] .scope th, html[data-scheme="light"][data-theme="emerald"] .scope td,
 html[data-scheme="light"][data-theme="rose"] .scope th, html[data-scheme="light"][data-theme="rose"] .scope td { border-color: var(--t-line); }
@@ -27,4 +27,4 @@ main > p > a:only-child, main > a { display: inline-flex; align-items: center; m
 html[data-scheme="light"] .mark, html[data-scheme="light"][data-theme="emerald"] .mark, html[data-scheme="light"][data-theme="rose"] .mark { background: rgba(var(--t-accent-fill-rgb), 0.1); border-color: rgba(var(--t-accent-rgb), 0.3); }
 html[data-scheme="light"] .mark svg, html[data-scheme="light"][data-theme="emerald"] .mark svg, html[data-scheme="light"][data-theme="rose"] .mark svg { stroke: var(--t-accent-text); }
 html[data-scheme="light"] a.home, html[data-scheme="light"][data-theme="emerald"] a.home, html[data-scheme="light"][data-theme="rose"] a.home { background: var(--t-accent-fill); color: #FFFFFF; }
-html[data-scheme="light"] main > h1:not(.x), html[data-scheme="light"][data-theme="emerald"] main > h1:not(.x), html[data-scheme="light"][data-theme="rose"] main > h1:not(.x) { color: var(--t-on-accent); }
+html[data-scheme="light"] main > h1:not(.x), html[data-scheme="light"][data-theme="emerald"] main > h1:not(.x), html[data-scheme="light"][data-theme="rose"] main > h1:not(.x) { color: var(--t-ink); }

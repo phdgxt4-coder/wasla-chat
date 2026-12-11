@@ -84,13 +84,13 @@ html body #auth .rec-key { background: var(--w-field) !important; color: var(--w
   html body #auth .auth-main > * { max-width: 420px; width: 100%; margin-inline: auto; }
   html body #auth .auth-visual { display: block !important; flex: 1 1 auto; position: relative; margin: 16px; padding: 0 !important; border-radius: 28px; overflow: hidden; min-height: calc(100svh - 32px); width: auto !important; }
   #auth .auth-visual .auth-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; }
-  #auth .auth-visual-shade { position: absolute; inset: 0; z-index: 1 !important; background: linear-gradient(to top, rgba(var(--t-bg-rgb), 0.78), rgba(var(--t-bg-rgb), 0.05) 60%); }
+  #auth .auth-visual-shade { position: absolute; inset: 0; z-index: 1 !important; background: linear-gradient(to top, rgba(8,8,10,.78), rgba(8,8,10,.05) 60%); }
   #auth .auth-visual-brand { z-index: 2; position: absolute; top: 24px; inset-inline-start: 28px; display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 800; font-size: 20px; }
   #auth .auth-visual-brand svg { width: 46px; height: 30px; }
   #auth .auth-visual-copy { z-index: 2; max-width: 560px; position: absolute; inset-inline: 36px; bottom: 44px; color: #fff; }
   #auth .auth-visual-copy h2 { max-width: 16ch !important; font-size: clamp(30px, 3vw, 46px); line-height: 1.2; margin: 6px 0 10px; color: #fff; }
-  #auth .auth-visual-copy p { margin: 0; font-size: 17px; color: var(--t-ink); }
-  #auth .auth-eyebrow { font-size: 14px !important; color: var(--t-accent-text) !important; }
+  #auth .auth-visual-copy p { margin: 0; font-size: 17px; color: #f1ece4; /* مشهد ثابت غامق في كل الثيمات */ }
+  #auth .auth-eyebrow { font-size: 14px !important; color: color-mix(in srgb, var(--t-accent) 55%, #fff) !important; }
   #auth .auth-credit { z-index: 2; position: absolute; bottom: 12px; inset-inline-end: 16px; font-size: 11px; color: #ffffffb3; }
   #auth .auth-head, #auth .auth-hero-sub { display: none !important; }
   #auth .auth-stage { padding-bottom: 22px; }

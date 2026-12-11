@@ -183,6 +183,47 @@ const PROBE = `(() => {
     const fs = parseFloat(getComputedStyle(i).fontSize);
     if (fs < 16) out.tinyInput.push(desc(i) + ' ' + fs + 'px');
   }
+  // تباين: كل نص ظاهر لازم يتشاف على الخلفية اللي تحته فعلًا (أقل من 3:1 يعني تقريبًا مختفي).
+  // بنمشي لفوق لحد أول خلفية مليانة؛ لو قابلنا صورة/تدرج/فيديو بنسيب العنصر (مانقدرش نحسب).
+  out.contrast = [];
+  // أي صيغة لون (rgb/oklab/color-mix/color()) بتتحوّل لـ rgb عن طريق canvas، وبعدين الشفافية من القيمة نفسها
+  const cv = document.createElement('canvas'); cv.width = cv.height = 1; const cx = cv.getContext('2d', { willReadFrequently: true });
+  const alphaOf = (s) => { const m = s.match(/\\/\\s*([\\d.]+%?)\\s*\\)$/) || s.match(/^rgba\\([^,]+,[^,]+,[^,]+,\\s*([\\d.]+)\\)$/); if (!m) return s === 'transparent' ? 0 : 1; return m[1].endsWith('%') ? parseFloat(m[1]) / 100 : parseFloat(m[1]); };
+  const pc = (s) => { if (!s) return null; const a = alphaOf(s.trim()); if (a === 0) return { r: 0, g: 0, b: 0, a: 0 }; cx.clearRect(0, 0, 1, 1); cx.fillStyle = '#000'; cx.fillStyle = s; cx.fillRect(0, 0, 1, 1); const d = cx.getImageData(0, 0, 1, 1).data; return { r: d[0], g: d[1], b: d[2], a: Math.min(1, a) }; };
+  const lum = (c) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+  const over = (top, bot) => ({ r: top.r * top.a + bot.r * (1 - top.a), g: top.g * top.a + bot.g * (1 - top.a), b: top.b * top.a + bot.b * (1 - top.a), a: 1 });
+  const bgOf = (el) => {
+    const layers = [];
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (cs.backgroundImage && cs.backgroundImage !== 'none') return null;
+      if (/^(VIDEO|IMG|CANVAS|IFRAME)$/.test(n.tagName) || cs.backdropFilter && cs.backdropFilter !== 'none' && n !== el) return null;
+      if (Number(cs.opacity) < 1) return null;
+      const c = pc(cs.backgroundColor);
+      if (c && c.a > 0) { layers.push(c); if (c.a >= 0.999) break; }
+    }
+    let base = { r: 255, g: 255, b: 255, a: 1 };
+    const root = pc(getComputedStyle(document.documentElement).backgroundColor);
+    if (layers.length === 0 || layers[layers.length - 1].a < 0.999) { if (root && root.a > 0.99) base = root; else return null; }
+    for (let i = layers.length - 1; i >= 0; i--) base = over(layers[i], base);
+    return base;
+  };
+  const seenC = new Set();
+  const tw2 = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let t2;
+  while ((t2 = tw2.nextNode())) {
+    const s = t2.nodeValue.trim(); if (!s) continue;
+    const p = t2.parentElement; if (!p || seenC.has(p) || p.closest('script,style,noscript,svg,[aria-hidden="true"]')) continue;
+    seenC.add(p); if (!vis(p)) continue;
+    const cs = getComputedStyle(p);
+    if (cs.webkitBackgroundClip === 'text' || cs.backgroundClip === 'text' || (cs.webkitTextFillColor && cs.webkitTextFillColor !== cs.color)) continue;
+    let fg = pc(cs.color); if (!fg || fg.a < 0.05) continue;
+    const bg = bgOf(p); if (!bg) continue;
+    if (fg.a < 1) fg = over(fg, bg);
+    const L1 = lum(fg), L2 = lum(bg); const ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
+    if (ratio < 3) out.contrast.push(desc(p) + ' ' + ratio.toFixed(2) + ' «' + s.slice(0, 18) + '» ' + [fg, bg].map(c => 'rgb(' + [c.r, c.g, c.b].map(Math.round).join(',') + ')').join(' on '));
+  }
+  out.contrast = [...new Set(out.contrast)].slice(0, 12);
   out.english = [...new Set(out.english)].slice(0, 12);
   out.small = [...new Set(out.small)].slice(0, 20);
   return out;
@@ -196,6 +237,9 @@ async function main() {
   const SCREENS = [
     { name: 'auth', signedOut: true, path: '/' },
     { name: 'notfound', signedOut: true, path: '/no-such-page-here' },
+    { name: 'help', signedOut: true, names: true, path: '/help.html' },
+    { name: 'privacy', signedOut: true, names: true, path: '/privacy.html' },
+    { name: 'about', signedOut: true, names: true, path: '/about' },
     { name: 'chat', tab: 'chat', expect: "(() => { const b = document.querySelector('#chatStart'); if (!b) return false; const r = b.getBoundingClientRect(); return r.height >= 44 && getComputedStyle(b).display !== 'none'; })()" },
     { name: 'groups', tab: 'chat', js: "document.querySelector('[data-pane=\"groups\"], #segGroups, .seg button:nth-child(2)') && document.querySelector('[data-pane=\"groups\"], #segGroups, .seg button:nth-child(2)').click()" },
     { name: 'explore', tab: 'explore' },
@@ -250,12 +294,16 @@ async function main() {
     ok(g.clip === 'text', 'عنوان التحية كلام متلوّن في ثيم ' + th + ': ' + JSON.stringify(g));
     ok(g.bare === 'rgb(246, 249, 255)', 'عنوان التحية العادي فاتح على المشهد الغامق في ثيم ' + th + ': ' + g.bare);
   }
+  // صفحات الخصوصية والمساعدة وعن وصلة لازم تسمّي الخدمات الخارجية باسمها (Google, Firebase, Railway...)؛ دي أسماء مش واجهة
+  const NAMES = new Set(SCREENS.filter((x) => x.names).map((x) => x.name));
+  for (const r of report) if (NAMES.has(r.screen)) r.english = [];
   const bad = report.filter((r) => r.overflow || (r.english && r.english.length) || (r.tinyInput && r.tinyInput.length));
   for (const r of report) {
     const flags = [];
     if (r.overflow) flags.push('overflow+' + r.overflow);
     if (r.english && r.english.length) flags.push('EN ' + JSON.stringify(r.english));
     if (r.tinyInput && r.tinyInput.length) flags.push('input<16 ' + JSON.stringify(r.tinyInput));
+    if (r.contrast && r.contrast.length) flags.push('contrast ' + JSON.stringify(r.contrast));
     if (process.env.AUDIT_SMALL && r.small && r.small.length) flags.push('small ' + JSON.stringify(r.small));
     if (r.error) flags.push('ERR ' + r.error);
     console.log((flags.length ? 'FLAG ' : 'OK   ') + r.screen + ' ' + r.theme + ' ' + r.width + (flags.length ? ' ' + flags.join(' | ') : ''));
@@ -265,6 +313,7 @@ async function main() {
   ok(bad.every((r) => !r.overflow), 'مفيش سكرول بالعرض في أي شاشة');
   ok(bad.every((r) => !(r.tinyInput && r.tinyInput.length)), 'كل خانات الكتابة خطها 16 أو أكتر');
   ok(bad.every((r) => !(r.english && r.english.length)), 'مفيش كلام إنجليزي ظاهر');
+  ok(report.every((r) => !(r.contrast && r.contrast.length)), 'كل نص ظاهر واضح على خلفيته (تباين 3:1 على الأقل) في كل الثيمات');
   try { tab.close(); tab.browser.close(); } catch (e) { /* ignore */ }
   try { chrome.kill('SIGKILL'); } catch (e) { /* ignore */ }
   await stopServer();

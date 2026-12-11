@@ -344,12 +344,12 @@ body {
   isolation: isolate;
 }
 .auth-photo { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: center; }
-.auth-visual-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(var(--t-card-rgb), 0.17) 0%, rgba(var(--t-card-rgb), 0.06) 34%, rgba(var(--t-on-accent-rgb), 0.84) 100%); }
+.auth-visual-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(17,35,31,.17) 0%, rgba(17,35,31,.06) 34%, rgba(13,31,27,.84) 100%); }
 .auth-visual-brand { display: inline-flex; align-items: center; gap: 10px; align-self: flex-start; font-size: 1.3rem; font-weight: 800; letter-spacing: .02em; }
 .auth-visual-brand svg { width: 38px; height: 28px; color: #b9e3d8; }
 .auth-visual-copy { max-width: 560px; }
 .auth-visual-copy h2 { max-width: 12ch; margin: 8px 0 12px; font-size: clamp(2.3rem, 4.1vw, 4.1rem); line-height: 1.2; font-weight: 800; text-wrap: balance; }
-.auth-visual-copy p { max-width: 42ch; margin: 0; color: rgba(var(--t-on-accent-rgb), 0.86); font-size: 1.08rem; line-height: 1.9; }
+.auth-visual-copy p { max-width: 42ch; margin: 0; color: rgba(255,253,247,.86); font-size: 1.08rem; line-height: 1.9; }
 .auth-visual-copy .auth-eyebrow { color: #d5b98f; font-size: .88rem; font-weight: 700; letter-spacing: .06em; }
 .auth-credit { position: absolute; inset-inline-end: 20px; bottom: 14px; color: rgba(255,255,255,.66); font-size: .68rem; direction: ltr; }
 .auth-main { grid-column: 2; align-self: center; justify-self: center; z-index: 1; width: min(100%, 490px); max-width: 490px; margin: 0; }
