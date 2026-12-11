@@ -78,6 +78,20 @@ try {
   ok((await call(admin, 'POST', '/a/wrongtoken' + '/purge/preview', { usernames: ['qa_test_x'] })).status === 404, 'wrong token -> 404');
   ok((await call(victim, 'POST', P('/purge/preview'), { usernames: ['qa_test_x'] })).status === 404, 'signed in but not an admin -> 404');
 
+  // --- machine credential: works without a session, and only with the right value
+  const { createHmac } = await import('node:crypto');
+  const machine = createHmac('sha256', TOKEN).update('wasla-test-purge-v1').digest('hex');
+  const callHdr = async (hdr) => {
+    const r = await fetch(BASE + P('/purge/preview'), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Purge-Token': hdr }, body: JSON.stringify({ usernames: ['qa_test_x'] }) });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  };
+  let m = await callHdr(machine);
+  ok(m.status === 200 && m.body.ok === true, 'machine credential alone can preview');
+  m = await callHdr('0'.repeat(64));
+  ok(m.status === 404, 'a wrong machine credential gets the site 404');
+  m = await callHdr('');
+  ok(m.status === 404, 'an empty machine credential gets the site 404');
+
   // --- refusals
   let r = await call(admin, 'POST', P('/purge/preview'), { usernames: ['phdgxt4'] });
   ok(r.status === 400 && r.body.error === 'protected_account', 'refuses phdgxt4 even when passed');

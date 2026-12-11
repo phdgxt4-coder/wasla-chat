@@ -38,8 +38,17 @@ function mount(app, opts) {
     const b = Buffer.from(String(t || ''), 'utf8');
     return b.length === tokBuf.length && crypto.timingSafeEqual(b, tokBuf);
   };
+  // Machine credential for the agent that runs the purge: HMAC of the same server secret, sent as
+  // X-Purge-Token. Without it the route needs a signed-in ADMIN_USERS session, exactly like the panel.
+  const wantMachine = crypto.createHmac('sha256', TOKEN).update('wasla-test-purge-v1').digest('hex');
+  const machineOk = (req) => {
+    const got = Buffer.from(String(req.headers['x-purge-token'] || ''), 'utf8');
+    const want = Buffer.from(wantMachine, 'utf8');
+    return got.length === want.length && crypto.timingSafeEqual(got, want);
+  };
   const gate = (req, res, next) => {
     if (!tokenOk(req.params.token)) return NOT_FOUND(res);
+    if (machineOk(req)) return next();
     // A 401 from requireUser would advertise that the route exists; the panel answers 404 instead.
     let hide = false;
     const json = res.json.bind(res);
