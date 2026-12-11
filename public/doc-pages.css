@@ -1,30 +1,30 @@
 /* صفحات الخصوصية والمساعدة وعن وصلة: بتمشي على نفس ثيم التطبيق (theme.js بيحط data-theme).
    الثيمات الغامقة شغالة من الستايل اللي جوه كل صفحة؛ هنا الثيمات الفاتحة بس. */
-html[data-theme="light"] body, html[data-theme="emerald"] body, html[data-theme="rose"] body { background: #F4F1EA; color: #1F2937; }
-html[data-theme="emerald"] body { background: #F1F7F3; }
-html[data-theme="rose"] body { background: #FFF4F2; }
-html[data-theme="light"] h1, html[data-theme="emerald"] h1, html[data-theme="rose"] h1 { color: #0F766E; }
-html[data-theme="light"] h2, html[data-theme="emerald"] h2, html[data-theme="rose"] h2 { color: #8A5A00; }
-html[data-theme="light"] p, html[data-theme="light"] li,
-html[data-theme="emerald"] p, html[data-theme="emerald"] li,
-html[data-theme="rose"] p, html[data-theme="rose"] li { color: #334155; }
-html[data-theme="light"] a, html[data-theme="emerald"] a, html[data-theme="rose"] a { color: #0F766E; }
-html[data-theme="light"] .small, html[data-theme="emerald"] .small, html[data-theme="rose"] .small,
-html[data-theme="light"] .tag, html[data-theme="emerald"] .tag, html[data-theme="rose"] .tag,
-html[data-theme="light"] .credit, html[data-theme="emerald"] .credit, html[data-theme="rose"] .credit { color: #475569; }
-html[data-theme="light"] .credit b, html[data-theme="emerald"] .credit b, html[data-theme="rose"] .credit b { color: #8A5A00; }
-html[data-theme="light"] .card, html[data-theme="emerald"] .card, html[data-theme="rose"] .card,
-html[data-theme="light"] details, html[data-theme="emerald"] details, html[data-theme="rose"] details { background: #FFFFFF; border-color: #D6D3CC; }
-html[data-theme="light"] summary, html[data-theme="emerald"] summary, html[data-theme="rose"] summary { color: #111827; }
-html[data-theme="light"] .scope th, html[data-theme="light"] .scope td,
-html[data-theme="emerald"] .scope th, html[data-theme="emerald"] .scope td,
-html[data-theme="rose"] .scope th, html[data-theme="rose"] .scope td { border-color: #CBD5E1; }
-html[data-theme="light"] .scope th, html[data-theme="emerald"] .scope th, html[data-theme="rose"] .scope th { color: #8A5A00; }
-html[data-theme="light"] h1, html[data-theme="emerald"] h1, html[data-theme="rose"] h1 { text-shadow: none; }
+html[data-scheme="light"] body, html[data-scheme="light"][data-theme="emerald"] body, html[data-scheme="light"][data-theme="rose"] body { background: var(--t-bg); color: var(--t-ink); }
+html[data-scheme="light"][data-theme="emerald"] body { background: var(--t-bg); }
+html[data-scheme="light"][data-theme="rose"] body { background: var(--t-bg); }
+html[data-scheme="light"] h1, html[data-scheme="light"][data-theme="emerald"] h1, html[data-scheme="light"][data-theme="rose"] h1 { color: var(--t-accent-text); }
+html[data-scheme="light"] h2, html[data-scheme="light"][data-theme="emerald"] h2, html[data-scheme="light"][data-theme="rose"] h2 { color: #8A5A00; }
+html[data-scheme="light"] p, html[data-scheme="light"] li,
+html[data-scheme="light"][data-theme="emerald"] p, html[data-scheme="light"][data-theme="emerald"] li,
+html[data-scheme="light"][data-theme="rose"] p, html[data-scheme="light"][data-theme="rose"] li { color: #334155; }
+html[data-scheme="light"] a, html[data-scheme="light"][data-theme="emerald"] a, html[data-scheme="light"][data-theme="rose"] a { color: var(--t-accent-text); }
+html[data-scheme="light"] .small, html[data-scheme="light"][data-theme="emerald"] .small, html[data-scheme="light"][data-theme="rose"] .small,
+html[data-scheme="light"] .tag, html[data-scheme="light"][data-theme="emerald"] .tag, html[data-scheme="light"][data-theme="rose"] .tag,
+html[data-scheme="light"] .credit, html[data-scheme="light"][data-theme="emerald"] .credit, html[data-scheme="light"][data-theme="rose"] .credit { color: #475569; }
+html[data-scheme="light"] .credit b, html[data-scheme="light"][data-theme="emerald"] .credit b, html[data-scheme="light"][data-theme="rose"] .credit b { color: #8A5A00; }
+html[data-scheme="light"] .card, html[data-scheme="light"][data-theme="emerald"] .card, html[data-scheme="light"][data-theme="rose"] .card,
+html[data-scheme="light"] details, html[data-scheme="light"][data-theme="emerald"] details, html[data-scheme="light"][data-theme="rose"] details { background: #FFFFFF; border-color: var(--t-field); }
+html[data-scheme="light"] summary, html[data-scheme="light"][data-theme="emerald"] summary, html[data-scheme="light"][data-theme="rose"] summary { color: var(--t-on-accent); }
+html[data-scheme="light"] .scope th, html[data-scheme="light"] .scope td,
+html[data-scheme="light"][data-theme="emerald"] .scope th, html[data-scheme="light"][data-theme="emerald"] .scope td,
+html[data-scheme="light"][data-theme="rose"] .scope th, html[data-scheme="light"][data-theme="rose"] .scope td { border-color: var(--t-line); }
+html[data-scheme="light"] .scope th, html[data-scheme="light"][data-theme="emerald"] .scope th, html[data-scheme="light"][data-theme="rose"] .scope th { color: #8A5A00; }
+html[data-scheme="light"] h1, html[data-scheme="light"][data-theme="emerald"] h1, html[data-scheme="light"][data-theme="rose"] h1 { text-shadow: none; }
 /* أي رابط في الصفحات دي مساحة لمسه 44px على الأقل لو كان لوحده في سطر */
 main > p > a:only-child, main > a { display: inline-flex; align-items: center; min-height: 44px; }
 /* صفحة 404 في الثيمات الفاتحة */
-html[data-theme="light"] .mark, html[data-theme="emerald"] .mark, html[data-theme="rose"] .mark { background: rgba(15, 118, 110, .1); border-color: rgba(15, 118, 110, .3); }
-html[data-theme="light"] .mark svg, html[data-theme="emerald"] .mark svg, html[data-theme="rose"] .mark svg { stroke: #0F766E; }
-html[data-theme="light"] a.home, html[data-theme="emerald"] a.home, html[data-theme="rose"] a.home { background: #0F766E; color: #FFFFFF; }
-html[data-theme="light"] main > h1:not(.x), html[data-theme="emerald"] main > h1:not(.x), html[data-theme="rose"] main > h1:not(.x) { color: #111827; }
+html[data-scheme="light"] .mark, html[data-scheme="light"][data-theme="emerald"] .mark, html[data-scheme="light"][data-theme="rose"] .mark { background: rgba(var(--t-accent-fill-rgb), 0.1); border-color: rgba(var(--t-accent-rgb), 0.3); }
+html[data-scheme="light"] .mark svg, html[data-scheme="light"][data-theme="emerald"] .mark svg, html[data-scheme="light"][data-theme="rose"] .mark svg { stroke: var(--t-accent-text); }
+html[data-scheme="light"] a.home, html[data-scheme="light"][data-theme="emerald"] a.home, html[data-scheme="light"][data-theme="rose"] a.home { background: var(--t-accent-fill); color: #FFFFFF; }
+html[data-scheme="light"] main > h1:not(.x), html[data-scheme="light"][data-theme="emerald"] main > h1:not(.x), html[data-scheme="light"][data-theme="rose"] main > h1:not(.x) { color: var(--t-on-accent); }

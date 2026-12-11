@@ -6,8 +6,8 @@
    - المنشورات بالصور شبكة مربعات تلاتة في الصف. */
 
 :is(#paneMe, #profScreen) { --p-acc: var(--hue-me, var(--w-acc)); --p-acc-ink: #fff; }
-html:is([data-theme="dark"], [data-theme="ocean"], [data-theme="gold"]) :is(#paneMe, #profScreen) { --p-acc-ink: #1a0d05; }
-html[data-theme="gold"] :is(#paneMe, #profScreen) { --p-acc: #d6a842; }
+html[data-scheme="dark"] :is(#paneMe, #profScreen) { --p-acc-ink: var(--t-on-accent); }
+html[data-theme="gold"] :is(#paneMe, #profScreen) { --p-acc: var(--t-accent); }
 
 html[data-theme] body :is(#paneMe, #profHost) .prof { position: relative; padding-bottom: 24px; }
 html[data-theme] body #profScreen { background: var(--w-bg) !important; }

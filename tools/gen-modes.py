@@ -1,6 +1,6 @@
 import re, os, sys, colorsys
 
-SRC_DIR='/tmp/wasla-chat/public'
+SRC_DIR=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','public')
 FILES=['redesign.css','modern.css','chat-ui.css','gate.css','entry.css','publish.css','site-theme.css','intro.css','perf.css']
 
 LIGHT=dict(bg='#f4f1ea',bg2='#faf8f3',card='#fffdf9',line='#e5ded2',field='#d8d1c5',av='#eee9df',ink='#192826',muted='#697873',faint='#87948d',gold='#b77b45',accent='#176f63',accent2='#2b8b79',accent_ink='#fffdf9',danger='#b84b4b')
@@ -121,77 +121,47 @@ def scope_sel(sel,mode):
     return ','.join(out)
 
 def gen():
-    parts=['/* أوضاع ألوان إضافية: ذهبي، محيط، زمرد، ورد. ملف مولّد — مفيش تعديل يدوي. */\n']
-    for mode in ('gold','ocean','emerald','rose'):
-        M=MODES[mode]
-        toks=';'.join('--%s:%s'%(k.replace('_','-'),M[k]) for k in ('bg','bg2','card','line','field','av','ink','muted','faint','gold','accent','accent2','accent_ink','danger'))
-        parts.append('\nhtml[data-theme="%s"]{color-scheme:%s;%s}\n'%(mode,M['scheme'],toks))
-        # modern.css glass tokens follow the mode in every mode
-        soft = 'rgba(%d, %d, %d, .13)'%parse_hex(M['accent'])
-        line_a = 'rgba(%d, %d, %d, .34)'%parse_hex(M['accent'])
-        glass = 'rgba(%d, %d, %d, .82)'%parse_hex(M['bg']) if M['scheme']=='dark' else 'rgba(255, 255, 255, .86)'
-        parts.append('html[data-theme="%s"]{--m-line:%s;--m-glass:%s;--m-track:%s;--m-accent-soft:%s;--m-accent-line:%s;--m-surface:linear-gradient(180deg,%s,%s);--m-card:linear-gradient(180deg,%s,%s)}\n'%(
-            mode,M['line'],glass,M['av'],soft,line_a,M['card'],M['bg2'],M['card'],M['bg2']))
-        seen=set()
-        for f in FILES:
-            for sel,decls in rules_with_colors(os.path.join(SRC_DIR,f)):
-                # skip selectors already scoped to a theme we are not touching
-                new=[]
-                for prop,val in decls:
-                    nv=COLOR_RE.sub(lambda m: remap(m.group(0),prop,mode), val)
-                    if nv!=val: new.append((prop,nv))
-                if not new: continue
-                sel2=scope_sel(sel,mode)
-                if not sel2: continue
-                key=(sel2,tuple(sorted(new)))
-                if key in seen: continue
-                seen.add(key)
-                parts.append('%s{%s}\n'%(sel2,';'.join('%s:%s'%(p,v) for p,v in new)))
-    # ---- appendix: rules the automatic pass cannot get right on its own ----
-    for mode in ('gold','ocean','emerald','rose'):
-        M=MODES[mode]; ai=parse_hex(M['accent_ink'])
-        ai62='rgba(%d, %d, %d, .62)'%ai
-        ai50='rgba(%d, %d, %d, .5)'%ai
-        ai75='rgba(%d, %d, %d, .78)'%ai
-        P='html[data-theme="%s"] body '%mode
-        parts.append(
-          P+'.row.mine .bubble,'+P+'#chatCol .mine .bubble,'+P+'#grpMsgs .mine .bubble{background:%s!important;border:1px solid %s!important;color:%s!important}\n'
-          % (M['accent'],M['accent'],M['accent_ink'])
-          + P+'.row.mine .bubble .txt,'+P+'.row.mine .bubble .meta,'+P+'.row.mine .bubble .msg-acts{color:%s!important}\n'%M['accent_ink']
-          + P+'.row.mine .bubble .meta,'+P+'.row.mine .bubble .meta .time{color:%s!important}\n'%ai62
-          + P+'.row.mine .bubble .tick,'+P+'.row.mine .bubble .like,'+P+'.row.mine .bubble .like .n{color:%s!important}\n'%ai50
-          # علامات الرسالة على فقاعة «بتاعتي»: الفقاعة بلون الأكسنت نفسه، فأي لون أكسنت عليها بيختفي (الذهبي كان 1:1).
-          # المرسلة بلون الحبر بتركيز واضح، والمقروءة بلون الحبر كامل، والفاشلة بلون الخطر.
-          + P+'.row.mine .bubble .tick.sent,'+P+'.row.mine .bubble .tick.pending{color:%s!important}\n'%ai75
-          + P+'.row.mine .bubble .tick.read{color:%s!important}\n'%M['accent_ink']
-          + P+'.row.mine .bubble .tick.fail{color:%s!important}\n'%M['danger']
-          + P+'.row.theirs .bubble,'+P+'#chatCol .row.theirs .bubble,'+P+'#grpMsgs .row.theirs .bubble{background:%s!important;border:1px solid %s!important;color:%s!important}\n'
-          % (M['card'],M['line'],M['ink'])
-          + P+'.row.theirs .bubble .txt{color:%s!important}\n'%M['ink']
-          + P+'.row.theirs .bubble .meta{color:%s!important}\n'%M['muted']
-          # أزرار البروفايل: كانت بتاخد لون الأكسنت كنص على خلفية الصفحة (تباين 1.07 في الذهبي).
-          + P+'#paneMe .prof-actions .mini,'+P+'#profHost .prof-actions .mini{background:%s!important;color:%s!important;border:1px solid %s!important}\n'%(M['accent'],M['accent_ink'],M['accent'])
-          + P+'#paneMe .prof-actions .mini.ghost,'+P+'#profHost .prof-actions .mini.ghost{background:%s!important;color:%s!important;border:1px solid %s!important}\n'%(M['card'],M['ink'],M['line'])
-          + P+'#paneMe .prof-actions label,'+P+'#profHost .prof-actions label{background:%s!important;color:%s!important;border:1px solid %s!important}\n'%(M['card'],M['ink'],M['line'])
-          # زر «أضف قصة» كان نصه أبيض على خلفية بيضاء في الاستكشاف
-          + P+'#paneFeed .story.add b,'+P+'#paneFeed .story.add small,'+P+'#paneFeed .story b{color:%s!important}\n'%M['ink'])
-    # أسماء المرسلين في الجروبات: كانت لوحة ألوان ثابتة (بنفسجي/برتقالي) مش من عيلة الوضع.
-    # بنولّد 6 درجات من نفس درجة الأكسنت (تدوير hue بسيط) بنفس تشبّع/سطوع الأكسنت، فتبقى من عيلة الوضع ومقروءة.
+    """v2 (المرحلة A): الملفات الأساسية بقت بتستعمل متغيرات --t-* (tools/tokenize-css.py) وقيم الثيمات
+    في public/tokens.css (tools/theme-tokens.py)، فمفيش داعي ننسخ كل قاعدة لكل ثيم بألوان ثابتة.
+    الملف ده بقى فيه الملحق بس: قواعد التلوين اللي الأساس مايعرفهاش للثيمات الملونة."""
+    COLORED = ('gold','ocean','emerald','rose')
+    parts=['/* أوضاع الألوان: ملحق للثيمات الملونة. ملف مولّد من tools/gen-modes.py — مفيش تعديل يدوي. */\n']
+    # توكنز modern.css (الزجاج والخطوط) من قيم الثيم الحالي
+    parts.append('html[data-scheme="dark"]{--m-line:var(--t-line);--m-glass:rgba(var(--t-bg-rgb), .82);--m-track:var(--t-av);'
+                 '--m-accent-soft:rgba(var(--t-accent-rgb), .13);--m-accent-line:rgba(var(--t-accent-rgb), .34);'
+                 '--m-surface:linear-gradient(180deg,var(--t-card),var(--t-bg2));--m-card:linear-gradient(180deg,var(--t-card),var(--t-bg2))}\n')
+    P='html:is(%s) body ' % ','.join('[data-theme="%s"]'%m for m in COLORED)
+    ai='var(--t-on-accent)'; ai_rgb='var(--t-on-accent-rgb)'
+    parts.append(
+      P+'.row.mine .bubble,'+P+'#chatCol .mine .bubble,'+P+'#grpMsgs .mine .bubble{background:var(--t-accent)!important;border:1px solid var(--t-accent)!important;color:%s!important}\n'%ai
+      + P+'.row.mine .bubble .txt,'+P+'.row.mine .bubble .meta,'+P+'.row.mine .bubble .msg-acts{color:%s!important}\n'%ai
+      + P+'.row.mine .bubble .meta,'+P+'.row.mine .bubble .meta .time{color:rgba(%s, .86)!important}\n'%ai_rgb
+      + P+'.row.mine .bubble .tick,'+P+'.row.mine .bubble .like,'+P+'.row.mine .bubble .like .n{color:rgba(%s, .5)!important}\n'%ai_rgb
+      # علامات الرسالة على فقاعة «بتاعتي»: الفقاعة بلون الأكسنت، فأي علامة بلون الأكسنت عليها بتختفي.
+      + P+'.row.mine .bubble .tick.sent,'+P+'.row.mine .bubble .tick.pending{color:rgba(%s, .78)!important}\n'%ai_rgb
+      + P+'.row.mine .bubble .tick.fail{color:var(--t-danger)!important}\n'
+      + P+'.row.theirs .bubble,'+P+'#chatCol .row.theirs .bubble,'+P+'#grpMsgs .row.theirs .bubble{background:var(--t-card)!important;border:1px solid var(--t-line)!important;color:var(--t-ink)!important}\n'
+      + P+'.row.theirs .bubble .txt{color:var(--t-ink)!important}\n'
+      + P+'.row.theirs .bubble .meta{color:var(--t-muted)!important}\n'
+      # أزرار البروفايل: كانت بتاخد لون الأكسنت كنص على خلفية الصفحة (تباين 1.07 في الذهبي).
+      + P+'#paneMe .prof-actions .mini,'+P+'#profHost .prof-actions .mini{background:var(--t-accent)!important;color:%s!important;border:1px solid var(--t-accent)!important}\n'%ai
+      + P+'#paneMe .prof-actions .mini.ghost,'+P+'#profHost .prof-actions .mini.ghost{background:var(--t-card)!important;color:var(--t-ink)!important;border:1px solid var(--t-line)!important}\n'
+      + P+'#paneMe .prof-actions label,'+P+'#profHost .prof-actions label{background:var(--t-card)!important;color:var(--t-ink)!important;border:1px solid var(--t-line)!important}\n'
+      # زر «أضف قصة» كان نصه أبيض على خلفية بيضاء في الاستكشاف
+      + P+'#paneFeed .story.add b,'+P+'#paneFeed .story.add small,'+P+'#paneFeed .story b{color:var(--t-ink)!important}\n')
+    # أسماء المرسلين في الجروبات: 6 درجات من نفس هيو الأكسنت، مقروءة على الخلفية الداكنة.
     def name_ramp(hexv):
         h = hexv.lstrip('#')
         r,g,b = (int(h[i:i+2],16)/255 for i in (0,2,4))
         hh,ll,ss = colorsys.rgb_to_hls(r,g,b)
         out=[]
-        # دوران الهيو مقصوص على ±32 درجة عشان الأسماء تفضل من عيلة لون الوضع (مفيش أخضر/أحمر في الذهبي)،
-        # والسطوع مرفوع لحد أدنى عشان التباين على الخلفية الداكنة يعدّي 4.5.
         for off in (0, 16, -16, 32, -32, 8):
             nh=(hh + off/360.0) % 1.0
             rr,gg,bb = colorsys.hls_to_rgb(nh, max(ll, 0.66), ss * 0.92)
             out.append('#%02X%02X%02X' % (round(rr*255), round(gg*255), round(bb*255)))
         return out
-    for mode in ('gold','ocean','emerald','rose'):
-        M=MODES[mode]
-        ramp=name_ramp(M['accent'])
+    for mode in COLORED:
+        ramp=name_ramp({'gold':'#D4AF37','ocean':'#38BDF8','emerald':'#34D399','rose':'#F472B6'}[mode])  # أكسنت الجدول المعتمد
         parts.append('html[data-theme="%s"]{%s}\n' % (mode, ';'.join('--grp-name-%d:%s'%(i,c) for i,c in enumerate(ramp))))
     open(os.path.join(SRC_DIR,'modes.css'),'w',encoding='utf-8').write(''.join(parts))
     print('modes.css bytes', os.path.getsize(os.path.join(SRC_DIR,'modes.css')))

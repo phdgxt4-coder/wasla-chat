@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="ar" dir="rtl" data-theme="gold">
+<html lang="ar" dir="rtl" data-theme="dark" data-scheme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#0D0B07">
+<meta name="theme-color" content="#0A1112">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">
@@ -580,6 +580,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 <link rel="stylesheet" href="/profile.css">
 <link rel="stylesheet" href="/games.css">
 <link rel="stylesheet" href="/explore.css">
+<link rel="stylesheet" href="/ui.css">
 </head>
 <body>
 <div id="splash" aria-label="وصلة">
@@ -1018,17 +1019,17 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
           <summary class="set-sum">
             <span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l-1.42-1.42m11.3-11.3 1.42-1.42"/></svg></span>
             <span class="set-t" data-i18n="settings.appearance">المظهر</span>
-            <small id="themeCurrent" class="theme-current" aria-live="polite">فاتح</small>
+            <small id="themeCurrent" class="theme-current" aria-live="polite">داكن</small>
             <svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
           </summary>
           <div class="set-body">
             <p class="muted theme-note" data-i18n="settings.themeNote">اختار الألوان اللي تريح عينك. اختيارك بيتحفظ على الجهاز ده.</p>
             <div class="theme-choice" role="group" aria-label="اختيار مظهر وصلة">
-              <button id="themeLight" class="theme-mode" type="button" data-theme-choice="light" aria-pressed="true">
+              <button id="themeLight" class="theme-mode" type="button" data-theme-choice="light" aria-pressed="false">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l-1.42 1.42m11.3-11.3 1.42-1.42"/></svg>
                 <span>فاتح</span>
               </button>
-              <button id="themeDark" class="theme-mode" type="button" data-theme-choice="dark" aria-pressed="false">
+              <button id="themeDark" class="theme-mode" type="button" data-theme-choice="dark" aria-pressed="true">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.4 15.2A8.5 8.5 0 0 1 8.8 3.6 8.5 8.5 0 1 0 20.4 15.2Z"/></svg>
                 <span>داكن</span>
               </button>
@@ -1346,6 +1347,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 <script src="/chat-recovery.js" defer></script>
 <script src="/force-update.js?v=20261210c" defer></script>
 <script src="/app.js" defer></script>
+<script src="/ui.js" defer></script>
 <script src="/perf.js" defer></script>
 <section id="reels" class="reels hidden" role="dialog" aria-modal="true" aria-label="فيديوهات">
   <iframe id="reelsFrame" class="reels-frame" title="ريلز" src="about:blank" allow="autoplay; fullscreen; encrypted-media" referrerpolicy="same-origin"></iframe>

@@ -182,17 +182,18 @@ function setVh() {
 
 const THEME_STORAGE_KEY = 'wasla-theme';
 const THEMES = {
-  light: { label: 'فاتح', color: '#F4F1EA', scheme: 'light' },
-  dark: { label: 'داكن', color: '#09111E', scheme: 'dark' },
+  light: { label: 'فاتح', color: '#F2F7F6', scheme: 'light' },
+  dark: { label: 'داكن', color: '#0A1112', scheme: 'dark' },
   gold: { label: 'ذهبي', color: '#0D0B07', scheme: 'dark' },
-  ocean: { label: 'محيط', color: '#0A1A2F', scheme: 'dark' },
-  emerald: { label: 'زمرد', color: '#F1F7F3', scheme: 'light' },
-  rose: { label: 'ورد', color: '#FFF4F2', scheme: 'light' }
+  ocean: { label: 'محيط', color: '#08111F', scheme: 'dark' },
+  emerald: { label: 'زمرد', color: '#07120D', scheme: 'dark' },
+  rose: { label: 'ورد', color: '#140A10', scheme: 'dark' }
 };
 function applyTheme(theme, persist = true) {
-  const selected = THEMES[theme] ? theme : 'gold';
+  const selected = THEMES[theme] ? theme : 'dark';
   const spec = THEMES[selected];
   document.documentElement.dataset.theme = selected;
+  document.documentElement.dataset.scheme = spec.scheme;
   document.documentElement.style.colorScheme = spec.scheme;
   const themeMeta = $('meta[name="theme-color"]');
   const schemeMeta = $('meta[name="color-scheme"]');
@@ -4940,7 +4941,7 @@ async function restoreSession() {
 }
 async function boot() {
   setVh();
-  applyTheme(document.documentElement.dataset.theme || 'light', false);
+  applyTheme(document.documentElement.dataset.theme || 'dark', false);
   wire();
   setMode('login');
   $('#sessionRetry').addEventListener('click', restoreSession);

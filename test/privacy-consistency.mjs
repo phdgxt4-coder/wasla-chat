@@ -56,7 +56,11 @@ for (const p of ['privacy', 'help', 'about', '404']) {
   ok(/dir="rtl"/.test(h) && /lang="ar"/.test(h), `${p}.html عربي ومن اليمين`);
 }
 const css = read('public/doc-pages.css');
-for (const t of ['light', 'emerald', 'rose']) ok(css.includes(`data-theme="${t}"`), `doc-pages.css فيه الثيم الفاتح ${t}`);
+// المرحلة A: الثيم الفاتح بقى بيتعرّف بـ data-scheme="light"، وألوان الستة ثيمات من tokens.css.
+ok(css.includes('data-scheme="light"'), 'doc-pages.css فيه الثيم الفاتح');
+for (const p of ['privacy', 'help', 'about', '404']) ok(read(`public/${p}.html`).includes('href="/tokens.css"'), `${p}.html بيحمّل ألوان الثيمات`);
+const tok = read('public/tokens.css');
+for (const t of ['light', 'dark', 'gold', 'ocean', 'emerald', 'rose']) ok(tok.includes(`data-theme="${t}"`), `tokens.css فيه ثيم ${t}`);
 
 if (fails) { console.error(`privacy-consistency: ${fails} failed`); process.exit(1); }
 console.log('privacy-consistency: ok');

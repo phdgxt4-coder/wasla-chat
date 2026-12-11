@@ -10,7 +10,7 @@
 /* الشريط العلوي والتابات: زجاج بدل لون مسطّح */
 html body .topbar{background:var(--m-glass);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);border-bottom:1px solid var(--m-line)}
 html body .tabbar{background:var(--m-glass);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);border-top:1px solid var(--m-line)}
-html body .tabbar button.on{background:rgba(75,215,196,.13)}
+html body .tabbar button.on{background:rgba(var(--t-accent-fill-rgb), 0.13)}
 html body .topbar .icon-btn{border-radius:14px;background:rgba(255,255,255,.05);border:1px solid var(--m-line)}
 
 /* المنشورات وكروت الاستكشاف: طبقة واضحة وهوا أكتر */
@@ -18,7 +18,7 @@ html body .post,html body .ex-card{background:var(--m-surface);border:1px solid 
 html body .post-body{font-size:16px;line-height:1.9}
 html body .actions{gap:8px}
 html body .actions .act{border-radius:999px;min-height:40px;padding-inline:14px;background:rgba(255,255,255,.05);border:1px solid var(--m-line)}
-html body .actions .act.on,html body .actions .act.liked{color:var(--accent);background:rgba(75,215,196,.12);border-color:rgba(75,215,196,.32)}
+html body .actions .act.on,html body .actions .act.liked{color:var(--accent);background:rgba(var(--t-accent-fill-rgb), 0.12);border-color:rgba(var(--t-accent-rgb), 0.32)}
 
 /* المحادثات */
 html body .contact{border-radius:18px;padding-block:10px}
@@ -28,16 +28,16 @@ html body .actions .act,html body .tabbar button,html body .topbar .icon-btn,htm
 html body .actions .act:active,html body .tabbar button:active,html body .topbar .icon-btn:active,html body .contact:active{transform:scale(.97)}
 
 /* صفحة الريلز (جوه الفريم): لون التطبيق نفسه، خلفية بتدرّج بدل الأسود الصريح */
-.app{--acc:#4bd7c4;background:#05080e}
-.app>.feed .reel{background:radial-gradient(70% 45% at 50% 0%,rgba(75,215,196,.11),transparent 70%),linear-gradient(180deg,#0b1220,#05080e)}
+.app{--acc:var(--t-accent);background:var(--t-bg)}
+.app>.feed .reel{background:radial-gradient(70% 45% at 50% 0%,rgba(var(--t-accent-fill-rgb), 0.11),transparent 70%),linear-gradient(180deg,var(--t-bg),var(--t-bg))}
 .app>.feed .reel video{background:transparent}
-.app .shade{background:linear-gradient(to top,rgba(5,8,14,.92),rgba(5,8,14,0) 52%),linear-gradient(to bottom,rgba(5,8,14,.55),rgba(5,8,14,0) 20%)}
+.app .shade{background:linear-gradient(to top,rgba(var(--t-bg-rgb), 0.92),rgba(5,8,14,0) 52%),linear-gradient(to bottom,rgba(var(--t-bg-rgb), 0.55),rgba(5,8,14,0) 20%)}
 .app .rail{gap:14px}
 .app .rail .act{font-size:12px;font-weight:700}
 .app .rail .act .ic{width:46px;height:46px;background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.16)}
 .app .info .who{font-size:16px}
-.app .tab[aria-selected=true]{background:var(--acc);color:#06251f}
-.app .pill{background:rgba(11,18,32,.84);color:#f4f7fb;border:1px solid rgba(75,215,196,.5);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);font-weight:600}
+.app .tab[aria-selected=true]{background:var(--acc);color:var(--t-on-accent)}
+.app .pill{background:rgba(var(--t-bg-rgb), 0.84);color:var(--t-ink);border:1px solid rgba(var(--t-accent-rgb), 0.5);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);font-weight:600}
 html.embed .app .rail,html.embed .app .info{bottom:calc(env(safe-area-inset-bottom,0px) + 24px)}
 
 @media (prefers-reduced-motion:reduce){
@@ -57,15 +57,15 @@ html.embed .app .rail,html.embed .app .info{bottom:calc(env(safe-area-inset-bott
   --m-card:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.024));
 }
 /* مسطّح بدل ما يبقى كل حاجة على نفس السطح: خلفية التطبيق فيها لمعة خفيفة من فوق */
-html[data-theme] body #app{background:radial-gradient(120% 40% at 50% 0%,rgba(82,217,196,.07),transparent 70%),var(--bg)}
+html[data-theme] body #app{background:radial-gradient(120% 40% at 50% 0%,rgba(var(--t-accent-fill-rgb), 0.07),transparent 70%),var(--bg)}
 html[data-theme] body #app .pane{background:transparent}
 html[data-theme] body .topbar .brand{letter-spacing:.3px}
 
 /* ---------- التابات السفلية ---------- */
-html[data-theme] body #app > .tabbar{border-top:1px solid var(--m-line);background:rgba(10,18,32,.82);-webkit-backdrop-filter:blur(20px) saturate(1.4);backdrop-filter:blur(20px) saturate(1.4)}
+html[data-theme] body #app > .tabbar{border-top:1px solid var(--m-line);background:rgba(var(--t-bg-rgb), 0.82);-webkit-backdrop-filter:blur(20px) saturate(1.4);backdrop-filter:blur(20px) saturate(1.4)}
 html[data-theme] body #app .tabbar button{border-radius:16px;color:var(--faint);transition:transform .15s,background .18s,color .18s}
-html[data-theme] body #app .tabbar button.on{color:var(--accent);background:var(--m-accent-soft);box-shadow:inset 0 0 0 1px rgba(82,217,196,.16)}
-html[data-theme] body #app .tabbar .plus-btn svg{background:linear-gradient(135deg,#6ae6d2,#27bba9);box-shadow:0 6px 16px rgba(82,217,196,.32)}
+html[data-theme] body #app .tabbar button.on{color:var(--accent);background:var(--m-accent-soft);box-shadow:inset 0 0 0 1px rgba(var(--t-accent-rgb), 0.16)}
+html[data-theme] body #app .tabbar .plus-btn svg{background:linear-gradient(135deg,#6ae6d2,var(--t-accent2));box-shadow:0 6px 16px rgba(var(--t-accent-rgb), 0.32)}
 
 /* ---------- كبسولات التبديل (ليك / اللي بتتابعهم، المحادثات / الجروبات) ---------- */
 html[data-theme] body .feed-tabs,
@@ -91,12 +91,12 @@ html[data-theme] body .ex-filters button.on{border-color:var(--m-accent-line);ba
 /* ---------- الاستكشاف ---------- */
 html[data-theme] body .ex-title{font-size:1.65rem;font-weight:800;letter-spacing:.2px;margin:6px 6px 14px}
 html[data-theme] body .ex-search input{min-height:50px;padding-inline:18px;border-radius:999px;border:1px solid var(--m-line);background:var(--m-track);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
-html[data-theme] body .ex-search input:focus{border-color:var(--m-accent-line);box-shadow:0 0 0 4px rgba(82,217,196,.1)}
+html[data-theme] body .ex-search input:focus{border-color:var(--m-accent-line);box-shadow:0 0 0 4px rgba(var(--t-accent-rgb), 0.1)}
 html[data-theme] body .ex-sec-head{margin:20px 4px 10px}
 html[data-theme] body .ex-sec-head b{font-size:1rem}
 html[data-theme] body .ex-sec-head .mini{min-height:34px;padding-inline:14px;border-radius:999px;font-size:.8rem}
 html[data-theme] body .ex-card{background:var(--m-card);border:1px solid var(--m-line);border-radius:20px;padding:12px 14px;box-shadow:none}
-html[data-theme] body .ex-gicon{border-radius:14px;background:linear-gradient(135deg,rgba(82,217,196,.22),rgba(82,217,196,.06));color:var(--accent)}
+html[data-theme] body .ex-gicon{border-radius:14px;background:linear-gradient(135deg,rgba(var(--t-accent-fill-rgb), 0.22),rgba(var(--t-accent-fill-rgb), 0.06));color:var(--accent)}
 html[data-theme] body .ex-chip{background:var(--m-track);border-color:var(--m-line)}
 html[data-theme] body .post-wrap{gap:14px}
 
@@ -107,13 +107,13 @@ html[data-theme] body .mini{border-radius:999px;font-weight:700}
 html[data-theme] body #paneSettings .mini,
 html[data-theme] body #paneMe .prof-actions .mini,
 html[data-theme] body #profHost .prof-actions .mini{display:inline-flex;align-items:center;justify-content:center;line-height:1.2;padding-top:4px}
-html[data-theme] body .mini:not(.ghost){background:linear-gradient(135deg,#63e3cf,#2cc0ad);color:var(--accent-ink);border:0;box-shadow:0 6px 16px rgba(82,217,196,.18)}
+html[data-theme] body .mini:not(.ghost){background:linear-gradient(135deg,#63e3cf,var(--t-accent2));color:var(--accent-ink);border:0;box-shadow:0 6px 16px rgba(var(--t-accent-rgb), 0.18)}
 html[data-theme] body .mini.ghost{background:var(--m-track);border:1px solid var(--m-line);color:var(--ink);box-shadow:none}
 
 /* المنشور: رأس أوضح وصورة بزوايا متناسقة */
 html[data-theme] body .post{padding:16px 16px 14px}
 html[data-theme] body .post-head{gap:12px}
-html[data-theme] body .post .avatar{box-shadow:0 0 0 2px rgba(82,217,196,.4)}
+html[data-theme] body .post .avatar{box-shadow:0 0 0 2px rgba(var(--t-accent-rgb), 0.4)}
 html[data-theme] body .post .handle{color:var(--accent);font-weight:800}
 html[data-theme] body .post .who small{color:var(--faint)}
 html[data-theme] body .post-img,html[data-theme] body .post-video{border-radius:16px;border:1px solid var(--m-line)}
@@ -123,18 +123,18 @@ html[data-theme] body #paneChat .contact{min-height:74px;margin:2px 10px;padding
 html[data-theme] body #paneChat .contact:hover{background:var(--m-track)}
 html[data-theme] body #paneChat .contact.on{border-color:var(--m-accent-line);background:var(--m-accent-soft)}
 html[data-theme] body #paneChat .contact .avatar{box-shadow:0 0 0 2px rgba(255,255,255,.06)}
-html[data-theme] body #paneChat .contact .badge{background:linear-gradient(135deg,#f0cb72,#d9a944);color:#2a1f08;box-shadow:0 4px 10px rgba(226,189,117,.25)}
+html[data-theme] body #paneChat .contact .badge{background:linear-gradient(135deg,var(--t-accent-fill),var(--t-accent-fill));color:var(--t-ink);box-shadow:0 4px 10px rgba(var(--t-accent-rgb), 0.25)}
 
 /* ---------- البروفايل ---------- */
 html[data-theme] body #paneMe .prof,
 html[data-theme] body #profHost .prof{background:transparent}
-html[data-theme] body #profCover.cover{position:relative;height:clamp(150px,40vw,250px);background-color:#142a3d;background-size:cover}
-html[data-theme] body #profCover.cover:not([style*="url"]){background-image:radial-gradient(70% 90% at 80% 10%,rgba(82,217,196,.35),transparent 70%),radial-gradient(60% 80% at 10% 90%,rgba(226,189,117,.22),transparent 70%),linear-gradient(135deg,#10233a,#0b1524)}
-html[data-theme] body #profCover.cover::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,rgba(9,17,30,.28),rgba(9,17,30,0) 38%,rgba(9,17,30,.55) 78%,var(--bg))}
+html[data-theme] body #profCover.cover{position:relative;height:clamp(150px,40vw,250px);background-color:var(--t-av);background-size:cover}
+html[data-theme] body #profCover.cover:not([style*="url"]){background-image:radial-gradient(70% 90% at 80% 10%,rgba(var(--t-accent-fill-rgb), 0.35),transparent 70%),radial-gradient(60% 80% at 10% 90%,rgba(var(--t-accent-fill-rgb), 0.22),transparent 70%),linear-gradient(135deg,var(--t-bg2),var(--t-field))}
+html[data-theme] body #profCover.cover::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,rgba(var(--t-bg-rgb), 0.28),rgba(9,17,30,0) 38%,rgba(var(--t-bg-rgb), 0.55) 78%,var(--bg))}
 html[data-theme] body #paneMe .prof-head,
 html[data-theme] body #profHost .prof-head{position:relative;margin-top:-54px;gap:14px;padding-inline:18px;align-items:flex-end}
 html[data-theme] body #paneMe .prof-av,
-html[data-theme] body #profHost .prof-av{width:108px;height:108px;flex:none;border:4px solid var(--bg);box-shadow:0 0 0 2px rgba(82,217,196,.6),0 14px 34px rgba(0,0,0,.45)}
+html[data-theme] body #profHost .prof-av{width:108px;height:108px;flex:none;border:4px solid var(--bg);box-shadow:0 0 0 2px rgba(var(--t-accent-rgb), 0.6),0 14px 34px rgba(0,0,0,.45)}
 html[data-theme] body #paneMe .prof-txt,
 html[data-theme] body #profHost .prof-txt{padding-bottom:6px;min-width:0}
 html[data-theme] body #paneMe .prof-txt b,
@@ -181,23 +181,23 @@ html[data-theme] body .mini:active,html[data-theme] body .feed-tabs button:activ
    ====================================================================== */
 
 /* ---------- شاشة الدخول: نفس لون التطبيق (كان فيها أزرق مختلف) ---------- */
-html[data-theme] body .auth-card{border:1px solid var(--m-line);border-radius:28px;background:rgba(14,23,38,.72);-webkit-backdrop-filter:blur(22px) saturate(1.3);backdrop-filter:blur(22px) saturate(1.3);box-shadow:0 24px 60px rgba(0,0,0,.4)}
+html[data-theme] body .auth-card{border:1px solid var(--m-line);border-radius:28px;background:rgba(var(--t-bg2-rgb), 0.72);-webkit-backdrop-filter:blur(22px) saturate(1.3);backdrop-filter:blur(22px) saturate(1.3);box-shadow:0 24px 60px rgba(0,0,0,.4)}
 html[data-theme] body .auth-card .input{min-height:50px;border:1px solid var(--m-line);border-radius:16px;background:var(--m-track)}
-html[data-theme] body .auth-card .input:focus-within{border-color:var(--m-accent-line);background:rgba(82,217,196,.06);box-shadow:0 0 0 4px rgba(82,217,196,.1)}
-html[data-theme] body .auth-card .btn{border-radius:999px;background:linear-gradient(135deg,#63e3cf,#2cc0ad);color:var(--accent-ink);font-weight:800;box-shadow:0 10px 26px rgba(82,217,196,.25)}
-html[data-theme] body .auth-card .btn:hover{box-shadow:0 12px 30px rgba(82,217,196,.34)}
+html[data-theme] body .auth-card .input:focus-within{border-color:var(--m-accent-line);background:rgba(var(--t-accent-fill-rgb), 0.06);box-shadow:0 0 0 4px rgba(var(--t-accent-rgb), 0.1)}
+html[data-theme] body .auth-card .btn{border-radius:999px;background:linear-gradient(135deg,#63e3cf,var(--t-accent2));color:var(--accent-ink);font-weight:800;box-shadow:0 10px 26px rgba(var(--t-accent-rgb), 0.25)}
+html[data-theme] body .auth-card .btn:hover{box-shadow:0 12px 30px rgba(var(--t-accent-rgb), 0.34)}
 
 /* ---------- المحادثة الداخلية ---------- */
-html[data-theme] body .chat-head{background:rgba(10,18,32,.82);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);border-bottom:1px solid var(--m-line)}
-html[data-theme] body .chat-head .avatar{box-shadow:0 0 0 2px rgba(82,217,196,.35)}
-html[data-theme] body .msgs{background:radial-gradient(90% 40% at 50% 0%,rgba(82,217,196,.05),transparent 70%)}
+html[data-theme] body .chat-head{background:rgba(var(--t-bg-rgb), 0.82);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);border-bottom:1px solid var(--m-line)}
+html[data-theme] body .chat-head .avatar{box-shadow:0 0 0 2px rgba(var(--t-accent-rgb), 0.35)}
+html[data-theme] body .msgs{background:radial-gradient(90% 40% at 50% 0%,rgba(var(--t-accent-fill-rgb), 0.05),transparent 70%)}
 html[data-theme] body .bubble{box-shadow:0 4px 14px rgba(0,0,0,.16)}
-html[data-theme] body .theirs .bubble{border:1px solid var(--m-line);background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.02)),#15233a}
-html[data-theme] body .mine .bubble{background:linear-gradient(135deg,#63e3cf,#38c7b3);color:var(--accent-ink);box-shadow:0 6px 16px rgba(82,217,196,.18)}
-html[data-theme] body .composer{background:rgba(10,18,32,.86);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-top:1px solid var(--m-line)}
+html[data-theme] body .theirs .bubble{border:1px solid var(--m-line);background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.02)),var(--t-av)}
+html[data-theme] body .mine .bubble{background:linear-gradient(135deg,#63e3cf,var(--t-accent-fill));color:var(--accent-ink);box-shadow:0 6px 16px rgba(var(--t-accent-rgb), 0.18)}
+html[data-theme] body .composer{background:rgba(var(--t-bg-rgb), 0.86);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-top:1px solid var(--m-line)}
 html[data-theme] body .composer .input{border:1px solid var(--m-line);background:var(--m-track)}
-html[data-theme] body .composer .input:focus-within{border-color:var(--m-accent-line);box-shadow:0 0 0 4px rgba(82,217,196,.08)}
-html[data-theme] body .composer #sendBtn.ready,html[data-theme] body .composer .mic:not(.rec){background:linear-gradient(135deg,#63e3cf,#2cc0ad)!important;color:var(--accent-ink)!important;box-shadow:0 6px 16px rgba(82,217,196,.25)}
+html[data-theme] body .composer .input:focus-within{border-color:var(--m-accent-line);box-shadow:0 0 0 4px rgba(var(--t-accent-rgb), 0.08)}
+html[data-theme] body .composer #sendBtn.ready,html[data-theme] body .composer .mic:not(.rec){background:linear-gradient(135deg,#63e3cf,var(--t-accent2))!important;color:var(--accent-ink)!important;box-shadow:0 6px 16px rgba(var(--t-accent-rgb), 0.25)}
 
 /* ---------- الإعدادات ---------- */
 html[data-theme] body #paneSettings{background:transparent}
@@ -206,9 +206,9 @@ html[data-theme] body #paneSettings .set-back{border:1px solid var(--m-line);bor
 html[data-theme] body #paneSettings .set-user,
 html[data-theme] body #paneSettings .set-list{border:1px solid var(--m-line);border-radius:24px;background:var(--m-card);box-shadow:var(--m-shadow)}
 html[data-theme] body #paneSettings .set-user{min-height:92px;padding-inline:16px}
-html[data-theme] body #paneSettings .set-av{box-shadow:0 0 0 2px rgba(82,217,196,.5)}
+html[data-theme] body #paneSettings .set-av{box-shadow:0 0 0 2px rgba(var(--t-accent-rgb), 0.5)}
 html[data-theme] body #paneSettings .set-sum{min-height:62px;transition:background .18s}
-html[data-theme] body #paneSettings .set-ico{border:1px solid var(--m-line);border-radius:14px;background:linear-gradient(135deg,rgba(82,217,196,.18),rgba(82,217,196,.04));color:var(--accent)}
+html[data-theme] body #paneSettings .set-ico{border:1px solid var(--m-line);border-radius:14px;background:linear-gradient(135deg,rgba(var(--t-accent-fill-rgb), 0.18),rgba(var(--t-accent-fill-rgb), 0.04));color:var(--accent)}
 html[data-theme] body #paneSettings .set-row{border-color:var(--m-line)}
 html[data-theme] body #paneSettings .set-chev{opacity:.6}
 html[data-theme] body #paneSettings .linkbox,
@@ -216,21 +216,21 @@ html[data-theme] body #paneSettings .priv-box,
 html[data-theme] body #paneSettings .pw-box{border:1px solid var(--m-line);border-radius:18px;background:var(--m-track)}
 
 /* ---------- صفحة النشر ---------- */
-html[data-theme] body .cpage{background:radial-gradient(100% 35% at 50% 0%,rgba(82,217,196,.08),transparent 70%),var(--bg)}
-html[data-theme] body .cp-top{border-bottom:1px solid var(--m-line);background:rgba(10,18,32,.8);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+html[data-theme] body .cpage{background:radial-gradient(100% 35% at 50% 0%,rgba(var(--t-accent-fill-rgb), 0.08),transparent 70%),var(--bg)}
+html[data-theme] body .cp-top{border-bottom:1px solid var(--m-line);background:rgba(var(--t-bg-rgb), 0.8);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
 html[data-theme] body .cp-types{display:flex;gap:4px;padding:4px;border:1px solid var(--m-line);border-radius:999px;background:var(--m-track)}
 html[data-theme] body .cp-type{flex:1;min-height:40px;border:0;border-radius:999px;background:transparent;color:var(--muted);font-weight:700;box-shadow:none}
 html[data-theme] body .cp-type.on{background:var(--m-accent-soft);color:var(--accent);box-shadow:inset 0 0 0 1px var(--m-accent-line)}
 html[data-theme] body .cp-body textarea{border:1px solid var(--m-line);border-radius:20px;background:var(--m-track);line-height:1.8}
-html[data-theme] body #postGo{border-radius:999px;background:linear-gradient(135deg,#63e3cf,#2cc0ad);color:var(--accent-ink);font-weight:800;box-shadow:0 6px 16px rgba(82,217,196,.25)}
+html[data-theme] body #postGo{border-radius:999px;background:linear-gradient(135deg,#63e3cf,var(--t-accent2));color:var(--accent-ink);font-weight:800;box-shadow:0 6px 16px rgba(var(--t-accent-rgb), 0.25)}
 
 /* ---------- البوتوم شيت والإشعارات والتنبيهات ---------- */
-html[data-theme] body .sheet-card{border:1px solid var(--m-line);border-bottom:0;border-radius:28px 28px 0 0;background:rgba(14,23,38,.92);-webkit-backdrop-filter:blur(24px) saturate(1.3);backdrop-filter:blur(24px) saturate(1.3);box-shadow:0 -20px 50px rgba(0,0,0,.4)}
-html[data-theme] body .toast{border:1px solid var(--m-line);border-radius:999px;background:rgba(14,23,38,.9);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:var(--m-shadow)}
+html[data-theme] body .sheet-card{border:1px solid var(--m-line);border-bottom:0;border-radius:28px 28px 0 0;background:rgba(var(--t-bg2-rgb), 0.92);-webkit-backdrop-filter:blur(24px) saturate(1.3);backdrop-filter:blur(24px) saturate(1.3);box-shadow:0 -20px 50px rgba(0,0,0,.4)}
+html[data-theme] body .toast{border:1px solid var(--m-line);border-radius:999px;background:rgba(var(--t-bg2-rgb), 0.9);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:var(--m-shadow)}
 html[data-theme] body .icon-btn .badge{box-shadow:0 0 0 2px var(--bg)}
 
 /* ---------- القصص ---------- */
-html[data-theme] body .story .ring{background:conic-gradient(from 220deg,#52d9c4,#e2bd75,#52d9c4);box-shadow:0 6px 18px rgba(82,217,196,.18)}
+html[data-theme] body .story .ring{background:conic-gradient(from 220deg,var(--t-accent-fill),var(--t-accent-fill),var(--t-accent-fill));box-shadow:0 6px 18px rgba(var(--t-accent-rgb), 0.18)}
 html[data-theme] body .story.seen .ring{background:rgba(255,255,255,.16);box-shadow:none}
 html[data-theme] body .story.add .ring{background:var(--m-track);border:1px dashed var(--m-accent-line);box-shadow:none}
 
@@ -305,7 +305,7 @@ html[data-theme] body #app .tabbar .plus-btn:active svg{transform:scale(.9)}
 
 /* ---------- تابلت وشاشات أكبر (شريط جانبي) ---------- */
 @media (min-width:761px){
-  html[data-theme] body #app > .tabbar{border-top:0;border-inline-start:1px solid var(--m-line);background:rgba(10,18,32,.7);gap:6px;padding-top:16px}
+  html[data-theme] body #app > .tabbar{border-top:0;border-inline-start:1px solid var(--m-line);background:rgba(var(--t-bg-rgb), 0.7);gap:6px;padding-top:16px}
   html[data-theme] body #app .tabbar button{min-height:68px;border-radius:18px}
   html[data-theme] body #app .tabbar button:hover{background:var(--m-track);color:var(--ink)}
   html[data-theme] body #app .tabbar button.on{background:var(--m-accent-soft)}
@@ -323,8 +323,8 @@ html[data-theme] body #app .tabbar .plus-btn:active svg{transform:scale(.9)}
   /* الشات: قايمة ثابتة العرض + حالة فاضية أحلى */
   html[data-theme] body #paneChat .side{width:clamp(300px,36%,400px);flex:none;border-inline-end:1px solid var(--m-line);background:rgba(255,255,255,.015)}
   html[data-theme] body #chatEmpty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
-  html[data-theme] body #chatEmpty .ce-badge{content:"";width:84px;height:84px;margin-bottom:14px;border-radius:28px;border:1px solid var(--m-accent-line);background:radial-gradient(circle at 30% 25%,rgba(82,217,196,.35),rgba(82,217,196,.06)),var(--m-track);box-shadow:0 14px 40px rgba(82,217,196,.12)}
-  html[data-theme] body #chatEmpty .ce-badge{display:grid;place-items:center;color:var(--m-accent-line,#D4AF37)}
+  html[data-theme] body #chatEmpty .ce-badge{content:"";width:84px;height:84px;margin-bottom:14px;border-radius:28px;border:1px solid var(--m-accent-line);background:radial-gradient(circle at 30% 25%,rgba(var(--t-accent-fill-rgb), 0.35),rgba(var(--t-accent-fill-rgb), 0.06)),var(--m-track);box-shadow:0 14px 40px rgba(var(--t-accent-rgb), 0.12)}
+  html[data-theme] body #chatEmpty .ce-badge{display:grid;place-items:center;color:var(--m-accent-line,var(--t-accent-text))}
   html[data-theme] body #chatEmpty .ce-badge svg{display:block}
   html[data-theme] body #chatEmpty h2{font-size:1.3rem}
 
@@ -362,7 +362,7 @@ html[data-theme] body #listSheet{align-items:center}
 
 /* شاشات واسعة: خلفية جانبية هادية بدل الفراغ الفاضي */
 @media (min-width:1281px){
-  html[data-theme] body{background:radial-gradient(60% 50% at 50% 0%,rgba(82,217,196,.07),transparent 70%),linear-gradient(180deg,#0d1625,var(--bg))}
+  html[data-theme] body{background:radial-gradient(60% 50% at 50% 0%,rgba(var(--t-accent-fill-rgb), 0.07),transparent 70%),linear-gradient(180deg,var(--t-bg2),var(--bg))}
   html[data-theme] body #app{border-inline:1px solid var(--m-line);box-shadow:0 0 80px rgba(0,0,0,.35)}
 }
 

@@ -7,12 +7,12 @@
 
 #paneChat { --c-acc: var(--hue-chat, var(--w-acc)); --c-acc-ink: #fff; }
 #grpView { --c-acc: var(--hue-groups, var(--w-acc)); --c-acc-ink: #fff; }
-html:is([data-theme="dark"], [data-theme="ocean"], [data-theme="gold"]) #grpView { --c-acc-ink: #04170c; }
-html:is([data-theme="dark"], [data-theme="ocean"]) #paneChat { --c-acc-ink: #04201c; }
-html[data-theme="gold"] #paneChat { --c-acc: #d6a842; --c-acc-ink: #1a1204; }
-html[data-theme="ocean"] #paneChat { --c-acc: #3fb6e8; --c-acc-ink: #03192a; }
-html[data-theme="rose"] #paneChat { --c-acc: #9d3a52; }
-html[data-theme="emerald"] #paneChat { --c-acc: #1d6b47; }
+html[data-scheme="dark"] #grpView { --c-acc-ink: var(--t-on-accent); }
+html[data-scheme="dark"] #paneChat { --c-acc-ink: var(--t-on-accent); }
+html[data-theme="gold"] #paneChat { --c-acc: var(--t-accent); --c-acc-ink: var(--t-on-accent); }
+html[data-theme="ocean"] #paneChat { --c-acc: var(--t-accent); --c-acc-ink: var(--t-on-accent); }
+html[data-scheme="light"][data-theme="rose"] #paneChat { --c-acc: var(--t-accent); }
+html[data-scheme="light"][data-theme="emerald"] #paneChat { --c-acc: var(--t-accent); }
 
 /* ---------- المحادثة ---------- */
 html[data-theme] body :is(#chatCol, #grpView) { background: var(--w-bg) !important; color: var(--w-ink); }
@@ -52,7 +52,7 @@ html[data-theme] body :is(#chatCol, #grpView) .row.mine:not(:has(+ .row.mine)) .
 html[data-theme] body :is(#chatCol, #grpView) .row.theirs:not(:has(+ .row.theirs)) .bubble { border-end-start-radius: 6px !important; }
 html[data-theme] body :is(#chatCol, #grpView) .bubble .txt { font-size: 16px; line-height: 1.6 !important; margin: 0; color: inherit !important; }
 html[data-theme] body :is(#chatCol, #grpView) .bubble .meta { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 2px; font-size: 11.5px; color: var(--w-muted) !important; }
-html[data-theme] body :is(#chatCol, #grpView) .mine .bubble .meta { color: color-mix(in srgb, var(--c-acc-ink) 72%, transparent) !important; }
+html[data-theme] body :is(#chatCol, #grpView) .mine .bubble .meta { color: var(--c-acc-ink) !important; }
 html[data-theme] body :is(#chatCol, #grpView) .bubble .like { background: transparent !important; border: 0 !important; padding: 0 2px; min-height: 0; color: inherit !important; font-size: 11.5px; }
 html[data-theme] body :is(#chatCol, #grpView) .bubble .like.zero { display: none !important; }
 html[data-theme] body :is(#chatCol, #grpView) .row.show-acts .bubble .like.zero { display: inline-flex !important; }
@@ -166,14 +166,14 @@ html[data-theme] body #grpView .gi-start :is(small, p, span) { color: var(--w-mu
 html[data-theme] body #grpView .gi-start .gi-link { color: var(--c-acc) !important; }
 html[data-theme] body #grpView .gi-start .gi-pill { background: transparent !important; color: var(--w-ink) !important; border: 1px solid var(--w-line) !important; min-height: 44px; }
 /* أسماء الأعضاء على الثيمات الفاتحة: درجات غامقة كفاية للقراية */
-html:is([data-theme="light"], [data-theme="emerald"], [data-theme="rose"]) body #grpView {
+html[data-scheme="light"] body #grpView {
   --grp-name-0: #0b6b60; --grp-name-1: #8a3d12; --grp-name-2: #4637b3; --grp-name-3: #8c1d4a; --grp-name-4: #1f6a2b; --grp-name-5: #6d4c00;
 }
 html[data-theme] body #grpView #grpMsgs .msg-av, html[data-theme] body #grpView #grpMsgs .gi-start .avatar { background: color-mix(in srgb, var(--c-acc) 16%, var(--w-card)) !important; color: var(--c-acc) !important; box-shadow: none !important; }
 html[data-theme] body #grpView #grpMsgs .msg-av i { display: none !important; }
 
 /* ===== نوافذ التأكيد والتحويل: لوح من تحت على الموبايل، كارت في النص على الكمبيوتر ===== */
-html[data-theme] body .fwd-dlg { background: rgba(4, 8, 14, .5) !important; backdrop-filter: blur(3px); align-items: flex-end !important; padding: 0 !important; }
+html[data-theme] body .fwd-dlg { background: rgba(var(--t-bg-rgb), 0.5) !important; backdrop-filter: blur(3px); align-items: flex-end !important; padding: 0 !important; }
 html[data-theme] body .fwd-dlg .fwd-card {
   width: 100% !important; max-width: 520px; max-height: 78vh; margin: 0 auto; border-radius: 26px 26px 0 0 !important;
   background: var(--w-card) !important; color: var(--w-ink) !important; border: 1px solid var(--w-line) !important; border-bottom: 0 !important;
@@ -191,7 +191,7 @@ html[data-theme] body .fwd-dlg .link-row .link, html[data-theme] body #confNo {
 html[data-theme] body #confDlg .conf-text { font-size: 17px !important; line-height: 1.7 !important; font-weight: 700; text-align: center; margin: 4px 0 20px !important; color: var(--w-ink) !important; }
 html[data-theme] body #confDlg .conf-row { display: grid !important; grid-template-columns: 1fr 1fr; gap: 10px !important; }
 html[data-theme] body #confYes { min-height: 48px; border-radius: 999px !important; background: var(--w-err) !important; color: #fff !important; font-weight: 800; font-size: 15.5px; padding: 0 16px !important; }
-html[data-theme="dark"] body #confYes, html[data-theme="ocean"] body #confYes, html[data-theme="gold"] body #confYes { color: #2a0703 !important; }
+html[data-scheme="dark"] body #confYes, html[data-theme="ocean"] body #confYes, html[data-theme="gold"] body #confYes { color: var(--t-on-accent) !important; }
 @media (min-width: 700px) {
   html[data-theme] body .fwd-dlg { align-items: center !important; padding: 16px !important; }
   html[data-theme] body .fwd-dlg .fwd-card { max-width: 420px; border-radius: 24px !important; border-bottom: 1px solid var(--w-line) !important; padding: 24px !important; box-shadow: 0 24px 60px rgba(0, 0, 0, .28) !important; }

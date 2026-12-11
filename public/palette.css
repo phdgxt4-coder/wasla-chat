@@ -1,14 +1,14 @@
 /* palette.css — ألوان الأسطح المشتركة لكل ثيم (أرضية، حبر، كارت، خط، حقل، لون أساسي).
    الأقسام (الدخول، الشات، ...) بتاخد منها وكل قسم بيضيف لونه الخاص فوقها. */
 
-html { --w-bg:#f3efe6; --w-ink:#1b1a17; --w-muted:#5f5a50; --w-card:#fffdf8; --w-line:#e2dccf; --w-field:#f8f5ee;
-  --w-acc:#0f6f66; --w-acc-ink:#ffffff; --w-r1:#0f6f66; --w-r2:#c08440; --w-err:#b3261e; --w-seg:#ebe5d8; }
-html[data-theme="emerald"] { --w-bg:#eef3ee; --w-card:#fbfdfb; --w-line:#d6e2d8; --w-field:#f3f8f4; --w-acc:#1d6b47; --w-r1:#1d6b47; --w-seg:#e1ebe3; }
-html[data-theme="rose"] { --w-bg:#f8eef0; --w-card:#fffbfc; --w-line:#ecd8dc; --w-field:#fbf3f5; --w-acc:#9d3a52; --w-r1:#9d3a52; --w-r2:#c08440; --w-seg:#f1e0e4; }
-html[data-theme="dark"] { --w-bg:#0b111b; --w-ink:#eef2f8; --w-muted:#9aa6b8; --w-card:#121a27; --w-line:#253044; --w-field:#0e1521;
-  --w-acc:#2fc6b3; --w-acc-ink:#04201c; --w-r1:#2fc6b3; --w-r2:#e2bd83; --w-err:#ff9a92; --w-seg:#1a2333; }
-html[data-theme="ocean"] { --w-bg:#071420; --w-ink:#eaf4fb; --w-muted:#93aabd; --w-card:#0d1e2e; --w-line:#1f3a52; --w-field:#0a1826;
-  --w-acc:#4cb8f0; --w-acc-ink:#03192a; --w-r1:#4cb8f0; --w-r2:#e2bd83; --w-err:#ff9a92; --w-seg:#13293d; }
-html[data-theme="gold"] { --w-bg:#0c0a07; --w-ink:#f5ecda; --w-muted:#b3a588; --w-card:#16120c; --w-line:#3a3020; --w-field:#100d08;
-  --w-acc:#d6a842; --w-acc-ink:#1a1204; --w-r1:#d6a842; --w-r2:#f1dfb5; --w-err:#ff9a92; --w-seg:#221b10; }
+html { --w-bg:var(--t-bg); --w-ink:var(--t-ink); --w-muted:var(--t-muted); --w-card:var(--t-card); --w-line:var(--t-line); --w-field:var(--t-field);
+  --w-acc:var(--t-accent); --w-acc-ink:#ffffff; --w-r1:var(--t-accent); --w-r2:#c08440; --w-err:var(--t-danger); --w-seg:var(--t-av); }
+html[data-scheme="light"][data-theme="emerald"] { --w-bg:var(--t-bg); --w-card:var(--t-card); --w-line:var(--t-line); --w-field:var(--t-field); --w-acc:var(--t-accent); --w-r1:var(--t-accent); --w-seg:var(--t-av); }
+html[data-scheme="light"][data-theme="rose"] { --w-bg:var(--t-bg); --w-card:var(--t-card); --w-line:var(--t-line); --w-field:var(--t-field); --w-acc:var(--t-accent); --w-r1:var(--t-accent); --w-r2:#c08440; --w-seg:var(--t-av); }
+html[data-scheme="dark"] { --w-bg:var(--t-bg); --w-ink:var(--t-ink); --w-muted:var(--t-muted); --w-card:var(--t-card); --w-line:var(--t-line); --w-field:var(--t-field);
+  --w-acc:var(--t-accent); --w-acc-ink:var(--t-on-accent); --w-r1:var(--t-accent); --w-r2:#e2bd83; --w-err:var(--t-danger); --w-seg:var(--t-av); }
+html[data-theme="ocean"] { --w-bg:var(--t-bg); --w-ink:var(--t-ink); --w-muted:var(--t-muted); --w-card:var(--t-card); --w-line:var(--t-line); --w-field:var(--t-field);
+  --w-acc:var(--t-accent); --w-acc-ink:var(--t-on-accent); --w-r1:var(--t-accent); --w-r2:#e2bd83; --w-err:var(--t-danger); --w-seg:var(--t-av); }
+html[data-theme="gold"] { --w-bg:var(--t-bg); --w-ink:var(--t-ink); --w-muted:var(--t-muted); --w-card:var(--t-card); --w-line:var(--t-line); --w-field:var(--t-field);
+  --w-acc:var(--t-accent); --w-acc-ink:var(--t-on-accent); --w-r1:var(--t-accent); --w-r2:#f1dfb5; --w-err:var(--t-danger); --w-seg:var(--t-av); }
 

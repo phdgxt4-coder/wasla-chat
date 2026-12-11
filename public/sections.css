@@ -20,7 +20,7 @@
   --hue-publish: #e07bd6;
 }
 /* في الثيمات الفاتحة الألوان أغمق عشان التباين على الخلفية الفاتحة */
-html:is([data-theme="light"], [data-theme="emerald"], [data-theme="rose"]) {
+html[data-scheme="light"] {
   --hue-chat: #0c7a6e;
   --hue-explore: #5a49d1;
   --hue-reels: #c81d45;
@@ -108,7 +108,7 @@ html[data-theme] body #paneChat .empty-list:not(.hidden)::before {
   min-block-size: 44px; padding: 0 18px; border-radius: var(--r-pill, 999px); border: 0;
   background: var(--sec); color: #fff; font: inherit; font-weight: 700; cursor: pointer;
 }
-html:is([data-theme="dark"], [data-theme="gold"], [data-theme="ocean"]) #paneChat .empty-cta { color: #06110f; }
+html[data-scheme="dark"] #paneChat .empty-cta { color: var(--t-on-accent); }
 #paneChat .empty-cta:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 /* ===================== الاستكشاف: اكتشاف ===================== */
@@ -179,8 +179,8 @@ html[data-theme] body :is(#paneMe, #profHost) .prof #openSettings,
 html[data-theme] body :is(#paneMe, #profHost) .prof #profFollow {
   background: var(--sec); border-color: transparent; color: #fff;
 }
-html:is([data-theme="dark"], [data-theme="gold"], [data-theme="ocean"]) body :is(#paneMe, #profHost) .prof #openSettings,
-html:is([data-theme="dark"], [data-theme="gold"], [data-theme="ocean"]) body :is(#paneMe, #profHost) .prof #profFollow { color: #1a0d05; }
+html[data-scheme="dark"] body :is(#paneMe, #profHost) .prof #openSettings,
+html[data-scheme="dark"] body :is(#paneMe, #profHost) .prof #profFollow { color: var(--t-on-accent); }
 /* بروفايل حد تاني: تابع + رسالة فوق، والباقي (ضيفه، احظره، بلّغ) صف أصغر تحت */
 html[data-theme] body :is(#paneMe, #profHost) .prof #profOther:not(.hidden) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 html[data-theme] body :is(#paneMe, #profHost) .prof #profOther > #profFollow,
@@ -222,9 +222,9 @@ html[data-theme] body #paneGames .game-card b { font-size: 18px; font-weight: 80
 html[data-theme] body #paneGames .game-card .game-desc { color: var(--muted); font-size: 13.5px; line-height: 1.6; }
 html[data-theme] body #paneGames .game-card .game-play {
   justify-self: start; margin-top: 4px; padding: 4px 14px; border-radius: var(--r-pill, 999px);
-  background: var(--sec); color: #1a1100; font-size: 13px; font-weight: 800;
+  background: var(--sec); color: var(--t-on-accent); font-size: 13px; font-weight: 800;
 }
-html:is([data-theme="light"], [data-theme="emerald"], [data-theme="rose"]) body #paneGames .game-card .game-play { color: #fff; }
+html[data-scheme="light"] body #paneGames .game-card .game-play { color: #fff; }
 html[data-theme] body #paneGames .game-card:focus-visible { outline: 2px solid var(--sec); outline-offset: 3px; }
 @media (prefers-reduced-motion: no-preference) {
   html[data-theme] body #paneGames .game-card { transition: transform .18s ease, box-shadow .18s ease; }
@@ -243,7 +243,7 @@ html[data-theme] body .side[data-view="groups"] .grp-head b::before {
   content: ""; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--sec);
 }
 html[data-theme] body .side[data-view="groups"] #newGroupBtn { background: var(--sec); color: #fff; border-color: transparent; }
-html:is([data-theme="dark"], [data-theme="gold"], [data-theme="ocean"]) body .side[data-view="groups"] #newGroupBtn { color: #04140b; }
+html[data-scheme="dark"] body .side[data-view="groups"] #newGroupBtn { color: #04140b; }
 
 /* الحركة: كل الانتقالات أقصر من ربع ثانية، وبتتشال مع تقليل الحركة */
 @media (prefers-reduced-motion: reduce) {
@@ -268,12 +268,12 @@ html[data-theme] body #paneSettings .set-list > .set-row:not(:has(~ .set-row:not
 }
 
 /* كارت «أضف لحظة» في الثيمات الفاتحة: فاتح بلون القسم بدل الكارت الغامق */
-html:is([data-theme="light"], [data-theme="emerald"], [data-theme="rose"]) body .stories-shell .ws-add {
+html[data-scheme="light"] body .stories-shell .ws-add {
   background: linear-gradient(160deg, color-mix(in oklab, var(--hue-explore, var(--sec)) 18%, #ffffff), color-mix(in oklab, var(--hue-explore, var(--sec)) 6%, #ffffff));
   border-color: color-mix(in oklab, var(--hue-explore, var(--sec)) 30%, transparent);
-  box-shadow: 0 10px 24px rgba(40, 40, 60, .08);
+  box-shadow: 0 10px 24px rgba(var(--t-line-rgb), 0.08);
 }
-html:is([data-theme="light"], [data-theme="emerald"], [data-theme="rose"]) body .stories-shell .ws-add i { color: color-mix(in oklab, var(--hue-explore, var(--sec)) 85%, #000); }
-html:is([data-theme="light"], [data-theme="emerald"], [data-theme="rose"]) body .stories-shell .ws-add b {
+html[data-scheme="light"] body .stories-shell .ws-add i { color: color-mix(in oklab, var(--hue-explore, var(--sec)) 85%, #000); }
+html[data-scheme="light"] body .stories-shell .ws-add b {
   background: rgba(255, 255, 255, .82); color: var(--ink); border-color: color-mix(in oklab, var(--hue-explore, var(--sec)) 22%, transparent); box-shadow: none;
 }
