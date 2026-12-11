@@ -10,13 +10,13 @@
     score: 'النقط', time: 'الوقت', combo: 'متتالية', order: 'الطلب',
     send: 'قدّم', clear: 'امسح', wrong: 'الطلب غلط', right: 'تمام!', late: 'فات الوقت',
     over: 'خلص الوقت', coins: 'عملة', xp: 'نقطة', best: 'أحسن نتيجة', howto: 'دوس على المكوّنات اللي في الطلب، وبعدين «قدّم». اللي يخلص أسرع ويغلط أقل، ياخد أكتر.',
-    ok: 'فهمت', sound: 'الصوت', saved: 'النتيجة اتحفظت', offline: 'مش قادر أحفظ النتيجة دلوقتي',
+    ok: 'فهمت', sound: 'الصوت', board: 'أحسن اللاعبين', you: 'رصيدك', loading: 'بجيب الترتيب…', noplayers: 'مفيش حد لعب لسه — كن الأول', saved: 'النتيجة اتحفظت', offline: 'مش قادر أحفظ النتيجة دلوقتي',
   };
   const ING = [
-    { id: 'bread', ar: 'عيش', e: '🍞' }, { id: 'meat', ar: 'لحمة', e: '🥩' },
-    { id: 'cheese', ar: 'جبنة', e: '🧀' }, { id: 'tomato', ar: 'طماطم', e: '🍅' },
-    { id: 'salad', ar: 'خس', e: '🥬' }, { id: 'onion', ar: 'بصل', e: '🧅' },
-    { id: 'sauce', ar: 'صوص', e: '🥫' }, { id: 'fries', ar: 'بطاطس', e: '🍟' },
+    { id: 'bread', ar: 'عيش' }, { id: 'meat', ar: 'لحمة' },
+    { id: 'cheese', ar: 'جبنة' }, { id: 'tomato', ar: 'طماطم' },
+    { id: 'salad', ar: 'خس' }, { id: 'onion', ar: 'بصل' },
+    { id: 'sauce', ar: 'صوص' }, { id: 'fries', ar: 'بطاطس' },
   ];
   const RECIPES = [
     { ar: 'ساندوتش لحمة', need: ['bread', 'meat', 'tomato'] },
@@ -26,6 +26,21 @@
     { ar: 'سلطة', need: ['salad', 'tomato', 'onion'] },
     { ar: 'ساندوتش دبل', need: ['bread', 'meat', 'cheese', 'sauce'] },
   ];
+
+  // أيقونات مرسومة (SVG) بدل الإيموجي: مبتعتمدش على خط إيموجي في الموبايل
+  const ICON = {
+    bread: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13c0-4 4-7 9-7s9 3 9 7v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="#e8b06a"/><path d="M7 9.5l2 2M11 8l2 2M15 9l2 2" stroke="#a4692c" stroke-width="1.6" stroke-linecap="round"/></svg>',
+    meat: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8c2-3 6-4 9-3s6 4 5 8-4 6-8 6-7-2-7-5 0-4 1-6z" fill="#c4553f"/><circle cx="10" cy="11" r="2" fill="#f0d8c8"/><path d="M15 14c1 1 2 1 3 0" stroke="#8e3324" stroke-width="1.6" stroke-linecap="round"/></svg>',
+    cheese: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l9-11 9 5v6z" fill="#f5cf5a"/><circle cx="9" cy="14" r="1.4" fill="#d9a92a"/><circle cx="14" cy="12" r="1.2" fill="#d9a92a"/><circle cx="12" cy="16" r="1" fill="#d9a92a"/></svg>',
+    tomato: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7" fill="#e0442f"/><path d="M12 6c1-2 3-2 4-1M12 6c-1-2-3-2-4-1" stroke="#3f9a4a" stroke-width="1.8" stroke-linecap="round"/><path d="M12 5v2" stroke="#3f9a4a" stroke-width="1.8"/></svg>',
+    salad: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20c-5 0-8-3-8-6 3-1 5 0 6 2 0-3 2-6 5-7 2 3 2 6 0 8 2-1 4-1 5 0-1 2-4 3-8 3z" fill="#57b85f"/><path d="M12 20c0-4 1-7 3-9" stroke="#2f7a37" stroke-width="1.4"/></svg>',
+    onion: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20c-4 0-7-3-7-6s3-6 7-6 7 3 7 6-3 6-7 6z" fill="#d9a3d4"/><path d="M12 8c0-2 1-3 2-4M12 8c0-2-1-3-2-4" stroke="#7d4a78" stroke-width="1.4" stroke-linecap="round"/><path d="M9 11c-1 2-1 4 0 6M15 11c1 2 1 4 0 6" stroke="#b57aae" stroke-width="1.3"/></svg>',
+    sauce: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4v3h-4z" fill="#b23a2c"/><path d="M8 6h8l1 4v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9z" fill="#e0442f"/><rect x="9" y="12" width="6" height="4" rx="1" fill="#ffe9a8"/></svg>',
+    fries: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10l2-6 2 1-1 5M11 9l1-6 2 1-1 5M15 10l2-5 2 1-2 5" stroke="#f0b93a" stroke-width="2" stroke-linecap="round"/><path d="M5 10h14l-1 9a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z" fill="#e0442f"/></svg>',
+  };
+  const SPK = (on) => on
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;display:block"><path d="M4 9h3l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9c1 1 1 5 0 6M18.5 6.5c2.5 2.5 2.5 8.5 0 11" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;display:block"><path d="M4 9h3l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>';
   const ROUND_MS = 60000;
   const S = { screen: 'menu', order: null, picked: [], score: 0, combo: 0, bestCombo: 0, done: 0, wrong: 0, left: ROUND_MS, raf: 0, last: 0, started: 0, roundId: '', tut: false, sound: true };
 
@@ -75,7 +90,17 @@
     '.fr-need span{background:rgba(0,0,0,.28);border-radius:999px;padding:5px 10px}',
     '.fr-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}',
     '.fr-ing{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:16px;padding:10px 4px;color:#f6f1e7;font-weight:800;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:4px;min-height:74px;justify-content:center}',
-    '.fr-ing span:first-child{font-size:22px}',
+    '.fr-ico{display:inline-flex;align-items:center;justify-content:center}',
+    '.fr-ico svg{width:26px;height:26px;display:block}',
+    '.fr-need .fr-ico svg{width:18px;height:18px;vertical-align:-4px}',
+    '.fr-need .fr-ico{margin-inline-end:4px}',
+    '.fr-body>.fr-btn,.fr-body>.fr-card,.fr-body>.fr-order,.fr-body>.fr-grid,.fr-body>.fr-row,.fr-body>.fr-bar{flex:0 0 auto}',
+    '.fr-body>.fr-btn{min-block-size:52px}',
+    '.fr-lb{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:12px;background:rgba(255,255,255,.05)}',
+    '.fr-lb.me{background:rgba(255,233,168,.18);border:1px solid rgba(255,233,168,.5)}',
+    '.fr-lb b{width:26px;text-align:center;color:#ffe9a8}',
+    '.fr-lbn{flex:1;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.fr-lbc{font-size:13px;opacity:.85}',
     '.fr-ing.on{background:rgba(255,233,168,.22);border-color:#ffe9a8}',
     '.fr-ing:active{transform:scale(.96)}',
     '.fr-row{display:flex;gap:8px}',
@@ -102,7 +127,7 @@
     return h('div', { class: 'fr-top' }, [
       h('button', { class: 'fr-x', type: 'button', 'aria-label': TXT.back, text: '‹', onclick: onBack || close }),
       h('div', { class: 'fr-title', text: title }),
-      h('button', { class: 'fr-x', type: 'button', 'aria-label': TXT.sound, text: S.sound ? '🔈' : '🔇', onclick: (e) => { S.sound = !S.sound; try { localStorage.setItem('wasla.rush.sound', S.sound ? 'on' : 'off'); } catch (err) {} e.currentTarget.textContent = S.sound ? '🔈' : '🔇'; if (S.sound) beep(660, 90); } }),
+      h('button', { class: 'fr-x', type: 'button', 'aria-label': TXT.sound, html: SPK(S.sound), onclick: (e) => { S.sound = !S.sound; try { localStorage.setItem('wasla.rush.sound', S.sound ? 'on' : 'off'); } catch (err) {} e.currentTarget.innerHTML = SPK(S.sound); if (S.sound) beep(660, 90); } }),
     ]);
   }
   function hud() {
@@ -118,6 +143,7 @@
     if (S.screen === 'menu') return renderMenu();
     if (S.screen === 'play') return renderPlay();
     if (S.screen === 'over') return renderOver();
+    if (S.screen === 'board') return renderBoard();
   }
   function renderMenu() {
     el.appendChild(header(TXT.title));
@@ -130,8 +156,32 @@
         best ? h('p', { text: TXT.best + ': ' + best, style: 'margin:0;color:#ffe9a8;font-weight:800' }) : null,
       ]),
       h('button', { class: 'fr-btn', type: 'button', text: TXT.start, onclick: startRound }),
+      h('button', { class: 'fr-btn ghost', type: 'button', text: TXT.board, onclick: openBoard }),
       h('button', { class: 'fr-btn ghost', type: 'button', text: TXT.menu, onclick: close }),
     ]));
+  }
+  function openBoard() {
+    S.screen = 'board'; S.board = undefined; render();
+    fetch('/api/games/foodrush/leaderboard', { headers: { 'Accept': 'application/json' } })
+      .then((r) => r.json())
+      .then((j) => { S.board = j && j.ok ? j : { top: [], me: null }; if (S.screen === 'board') render(); })
+      .catch(() => { S.board = { top: [], me: null }; if (S.screen === 'board') render(); });
+  }
+  function renderBoard() {
+    el.appendChild(header(TXT.board, () => { S.screen = 'menu'; render(); }));
+    const body = h('div', { class: 'fr-body' });
+    const b = S.board;
+    if (b === undefined) body.appendChild(h('div', { class: 'fr-card' }, [h('p', { text: TXT.loading, style: 'margin:0;opacity:.8' })]));
+    else if (!b.top.length) body.appendChild(h('div', { class: 'fr-card' }, [h('p', { text: TXT.noplayers, style: 'margin:0;opacity:.8' })]));
+    else body.appendChild(h('div', { class: 'fr-card' }, b.top.map((r) => h('div', { class: 'fr-lb' + (b.me && r.username && b.me.username === r.username ? ' me' : '') }, [
+      h('b', { text: String(r.rank) }),
+      h('span', { class: 'fr-lbn', text: r.name || r.username }),
+      h('span', { class: 'fr-lbc', text: r.gameCoins + ' ' + TXT.coins }),
+    ]))));
+    if (b && b.me) body.appendChild(h('div', { class: 'fr-card' }, [h('p', { text: TXT.you + ': ' + b.me.coins + ' ' + TXT.coins + ' · ' + b.me.xp + ' ' + TXT.xp, style: 'margin:0;font-weight:800;color:#ffe9a8' })]));
+    body.appendChild(h('button', { class: 'fr-btn', type: 'button', text: TXT.start, onclick: startRound }));
+    body.appendChild(h('button', { class: 'fr-btn ghost', type: 'button', text: TXT.menu, onclick: () => { S.screen = 'menu'; render(); } }));
+    el.appendChild(body);
   }
   function renderPlay() {
     el.appendChild(header(TXT.title));
@@ -139,7 +189,7 @@
     const body = h('div', { class: 'fr-body' });
     const ord = h('div', { class: 'fr-order' }, [
       h('h3', { text: S.order.ar }),
-      h('div', { class: 'fr-need' }, S.order.need.map((id) => h('span', { text: ING.find((i) => i.id === id).e + ' ' + ING.find((i) => i.id === id).ar }))),
+      h('div', { class: 'fr-need' }, S.order.need.map((id) => h('span', { html: '<i class="fr-ico">' + ICON[id] + '</i>' + ING.find((i) => i.id === id).ar }))),
     ]);
     body.appendChild(ord);
     body.appendChild(h('div', { class: 'fr-grid' }, ING.map((i) => h('button', {
@@ -164,6 +214,7 @@
         h('p', { id: 'frReward', text: '', style: 'margin:0;color:#ffe9a8;font-weight:800' }),
       ]),
       h('button', { class: 'fr-btn', type: 'button', text: TXT.again, onclick: startRound }),
+      h('button', { class: 'fr-btn ghost', type: 'button', text: TXT.board, onclick: openBoard }),
       h('button', { class: 'fr-btn ghost', type: 'button', text: TXT.menu, onclick: () => { S.screen = 'menu'; render(); } }),
     ]));
     saveRound();

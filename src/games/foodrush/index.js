@@ -38,8 +38,8 @@ function mount(app, ctx) {
         WHERE u.is_bot = 0
         ORDER BY gameCoins DESC, w.xp DESC LIMIT 10`
     );
-    const mine = db.get('SELECT xp, coins FROM wallet WHERE user_id = ?', me(req)) || { xp: 0, coins: 0 };
-    res.json({ ok: true, game: 'foodrush', top: rows.map((r, i) => ({ rank: i + 1, username: r.username, name: r.name || r.username, coins: r.coins, xp: r.xp, gameCoins: r.gameCoins })), me: { coins: mine.coins, xp: mine.xp } });
+    const mine = db.get('SELECT u.username, w.xp, w.coins FROM wallet w JOIN users u ON u.id = w.user_id WHERE w.user_id = ?', me(req)) || { username: '', xp: 0, coins: 0 };
+    res.json({ ok: true, game: 'foodrush', top: rows.map((r, i) => ({ rank: i + 1, username: r.username, name: r.name || r.username, coins: r.coins, xp: r.xp, gameCoins: r.gameCoins })), me: { username: mine.username, coins: mine.coins, xp: mine.xp } });
   });
 
   function me(req) { return req.me.id; }
