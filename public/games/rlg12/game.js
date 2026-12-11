@@ -295,7 +295,7 @@
       h('div', { class: 'rlg-hud' }, [
         h('div', { class: 'rlg-top' }, [
           h('div', { class: 'rlg-badge', id: 'rlgBadge' }, [h('span', { class: 'rlg-dot' }), h('span', { id: 'rlgBadgeTxt', text: TXT.green })]),
-          h('button', { class: 'rlg-snd', id: 'rlgSnd', type: 'button', 'aria-label': 'الصوت', text: '🔈', onclick: toggleSound }),
+          h('button', { class: 'rlg-snd', id: 'rlgSnd', type: 'button', 'aria-label': 'الصوت', html: '<svg viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;display:block"><path d="M4 9h3l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9c1 1 1 5 0 6M18.5 6.5c2.5 2.5 2.5 8.5 0 11" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>', onclick: toggleSound }),
           h('div', { class: 'rlg-alive' }, [h('span', { text: TXT.alive + ' ' }), ltr('0')]),
         ]),
         h('div', { class: 'rlg-mid' }, [
