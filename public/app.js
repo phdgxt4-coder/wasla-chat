@@ -440,7 +440,6 @@ function setMode(mode) {
   $('#aNameField').classList.toggle('hidden', mode !== 'signup');
   $('#aEmailField').classList.toggle('hidden', mode !== 'signup');
   $('#aPhoneField').classList.toggle('hidden', mode !== 'signup');
-  $('#aExplain').classList.toggle('hidden', mode !== 'signup');
   $('#aEmail').value = mode === 'signup' ? $('#aEmail').value : '';
   if (mode !== 'signup') $('#aPhone').value = '';
   $('#forgotBtn').classList.toggle('hidden', mode !== 'login');
