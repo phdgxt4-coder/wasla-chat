@@ -4945,12 +4945,27 @@ async function restoreSession() {
   retry.classList.add('hidden');
   text.textContent = 'بنتأكد من جلسة دخولك…';
   showOnly('sessionWait');
+  // كل نشر بيبدّل الكونتينر: الطلب اللي بيقع في النافذة دي بيرجع 502 أو بيعلّق لحد المهلة.
+  // الزائر الجديد كان بيقف على شاشة التحميل لحد ما يعمل ريفريش بإيده، فبنعيد المحاولة تلقائيًا.
+  const retryable = (e) => !e.status || e.status >= 500 || e.network || e.timeout;
+  let r = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try { r = await api('GET', '/api/me'); if (attempt > 0) text.textContent = 'بنتأكد من جلسة دخولك…'; break; } catch (e) {
+      if (e.status === 401) return showAuth();
+      if (attempt < 2 && retryable(e)) {
+        text.textContent = 'بنجهز حسابك… بنحاول تاني';
+        await new Promise((res) => setTimeout(res, 1200 * (attempt + 1)));
+        continue;
+      }
+      text.textContent = 'تعذر الاتصال بالخادم. لم نسجّل خروجك ولم نحذف أي بيانات.';
+      retry.classList.remove('hidden');
+      return;
+    }
+  }
   try {
-    const r = await api('GET', '/api/me');
     S.meEmail = r.user.emailLinked;
     await afterSignIn(r.user, null);
   } catch (e) {
-    if (e.status === 401) return showAuth();
     text.textContent = 'تعذر الاتصال بالخادم. لم نسجّل خروجك ولم نحذف أي بيانات.';
     retry.classList.remove('hidden');
   }
