@@ -737,9 +737,14 @@ app.get('/healthz', async (req, res) => {
       const f = push.lastFcm ? push.lastFcm() : null;
       fcmState = { on: !!push.fcmOn, source: push.fcmSource || null, last: f ? { at: f.at, ok: f.ok, status: f.status, code: f.code } : null };
     } catch (_) {}
-    // النسخ الاحتياطي وحالته الخارجية مش على الرد العام: أسماء الملفات والبصمات واسم مجلد
-    // Drive خريطة جاهزة لأي حد بيفكر يهاجم. مكانهم /healthz?diag=1 بصاحب اللوحة.
-    return res.json({ ok: true, build: BUILD, mem: procState(), keepalive: { everySec: Math.round(KEEPALIVE_MS / 1000), ...keepaliveStats }, mail: mailState, fcm: fcmState });
+    // النسخة الخارجية: نور صغير بس (وصلت ولا لأ، وعمرها بالساعات). أسماء الملفات والبصمات
+    // واسم مجلد Drive خريطة جاهزة لأي حد بيفكر يهاجم، فمكانهم /healthz?diag=1 بصاحب اللوحة.
+    let offsiteState = null;
+    try {
+      const s = require('./src/backup-pull').status(DATA_DIR);
+      offsiteState = { ok: !!s.ok, ageHours: s.ageHours, staleAfterHours: s.staleAfterHours };
+    } catch (_) { /* موديول النسخ مش موجود: healthz يفضل شغال */ }
+    return res.json({ ok: true, build: BUILD, mem: procState(), keepalive: { everySec: Math.round(KEEPALIVE_MS / 1000), ...keepaliveStats }, mail: mailState, fcm: fcmState, offsite: offsiteState });
   }
   const me = currentUser(req);
   if (!me) return res.status(401).json({ error: 'not_signed_in' });
@@ -757,6 +762,8 @@ app.get('/healthz', async (req, res) => {
         groups: db.get('SELECT COUNT(*) AS n FROM chat_groups').n,
         groupsEmpty: db.get('SELECT COUNT(*) AS n FROM chat_groups g WHERE NOT EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.pending = 0)').n };
       try { out.mail = { mode: mail.mode(), last: mail.lastError() }; } catch (_) {}
+      // الحالة الكاملة للنسخة الخارجية (المجلد والبصمات) للمالك بس، جوه diag.
+      try { out.offsite = require('./src/backup-pull').status(DATA_DIR); } catch (_) {}
       // حصة الفيديو: للمالك بس جوه diag، مش على الرد العام.
       try { out.video = videoHosts.usage(); } catch (_) {}
       // Upload volume totals by extension: counts and bytes only, no file names.
