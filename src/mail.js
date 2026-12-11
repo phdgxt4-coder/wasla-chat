@@ -3,8 +3,10 @@
 //   1. HTTPS APIs (work on hosts that block SMTP such as Railway), first configured wins:
 //      Brevo: BREVO_API_KEY + MAIL_FROM | SendGrid: SENDGRID_API_KEY + MAIL_FROM
 //      SMTP2GO: SMTP2GO_API_KEY + MAIL_FROM | Mailjet: MAILJET_CREDENTIALS (API_KEY:SECRET_KEY) أو MAILJET_API_KEY + MAILJET_SECRET_KEY، مع MAIL_FROM
-//   2. Any SMTP server: SMTP_HOST + SMTP_USER + SMTP_PASS (SMTP_PORT default 587, MAIL_FROM optional)
-//   3. Gmail SMTP with an app password: GMAIL_USER + GMAIL_APP_PASSWORD (older setting, kept working)
+//   2. Gmail API over HTTPS with OAuth: GMAIL_API_CLIENT_ID + GMAIL_API_CLIENT_SECRET + GMAIL_API_REFRESH_TOKEN
+//      (GMAIL_API_FROM optional، الافتراضي MAIL_FROM). بيشتغل على استضافة بتقفل SMTP زي Railway.
+//   3. Any SMTP server: SMTP_HOST + SMTP_USER + SMTP_PASS (SMTP_PORT default 587, MAIL_FROM optional)
+//   4. Gmail SMTP with an app password: GMAIL_USER + GMAIL_APP_PASSWORD (older setting, kept working)
 //   4. Console: the code is written to the server log (local testing only)
 // In production with none of these set, sending is refused (see README).
 const nodemailer = require('nodemailer');
@@ -16,6 +18,8 @@ const BREVO_TIMEOUT_MS = 12000;
 const SENDGRID_URL = 'https://api.sendgrid.com/v3/mail/send';
 const SMTP2GO_URL = 'https://api.smtp2go.com/v3/email/send';
 const MAILJET_URL = 'https://api.mailjet.com/v3.1/send';
+const GMAIL_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const GMAIL_SEND_URL = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
 const API_TIMEOUT_MS = 12000;
 
 const transports = {};
@@ -45,6 +49,11 @@ function mailjetConfigured() {
   const c = mjCreds();
   return !!(c.key && c.secret && process.env.MAIL_FROM);
 }
+// Gmail API بالـOAuth على HTTPS: المسار الوحيد اللي بيشتغل على استضافة بتقفل منافذ SMTP (زي Railway)،
+// وبيرسل من حساب جيميل صاحبه نفسه، فالميل بيعدّي SPF/DKIM بتوع جوجل بدل ما يتبعت باسم نطاق مش ملكه.
+function gmailApiConfigured() {
+  return !!(process.env.GMAIL_API_CLIENT_ID && process.env.GMAIL_API_CLIENT_SECRET && process.env.GMAIL_API_REFRESH_TOKEN);
+}
 function smtpConfigured() {
   return !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
 }
@@ -52,13 +61,17 @@ function gmailConfigured() {
   return !!(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD);
 }
 function configured() {
-  return brevoConfigured() || sendgridConfigured() || smtp2goConfigured() || mailjetConfigured() || smtpConfigured() || gmailConfigured();
+  return brevoConfigured() || sendgridConfigured() || smtp2goConfigured() || mailjetConfigured() || gmailApiConfigured() || smtpConfigured() || gmailConfigured();
 }
 // Which sender a code would use right now: 'brevo', 'smtp', 'gmail' or 'console'.
 function mode() {
   // MAIL_PROVIDER=brevo|smtp|gmail forces one when more than one is set up, so switching providers
   // never needs deleting the old keys (Brevo stays configured but unused).
   const forced = String(process.env.MAIL_PROVIDER || '').trim().toLowerCase();
+  // Gmail API (OAuth على HTTPS) بيكسب على كل مسارات SMTP والمسارات القديمة: هو الوحيد اللي بيشتغل
+  // على استضافة بتقفل SMTP، وبيتبعت من حساب جيميل صاحبه. بيتفعّل بس لما التلات متغيرات بتوعه موجودين،
+  // فمسارات الإرسال القديمة بتفضل شغالة زي ما هي لو اتشالت أو فشلت.
+  if (gmailApiConfigured()) return 'gmail_api';
   // Mailjet هو المزوّد الحالي: بيكسب على مسارات brevo/gmail القديمة حتى لو MAIL_PROVIDER لسه مكتوب عليها،
   // عشان تبديل المزوّد يتم بمفتاح واحد من غير ما نلمس متغيرات تانية.
   if (mailjetConfigured()) return 'mailjet';
@@ -169,6 +182,105 @@ async function sendSendgrid({ to, subject, text, html }) {
     content: [{ type: 'text/plain', value: text }].concat(html ? [{ type: 'text/html', value: html }] : []),
   }, 'sendgrid');
 }
+// ترميز الهيدرز: الموضوع عربي، فلازم encoded-word عشان السيرفرات ما ترفضهوش.
+function encodeHeader(value) {
+  const s = String(value == null ? '' : value);
+  return /^[\x20-\x7E]*$/.test(s) ? s : '=?UTF-8?B?' + Buffer.from(s, 'utf8').toString('base64') + '?=';
+}
+function base64Lines(buf) {
+  return Buffer.from(buf).toString('base64').replace(/(.{76})/g, '$1\r\n');
+}
+// رسالة MIME كاملة (نص + HTML) بترميز base64، جاهزة لـ raw في Gmail API.
+function buildGmailRaw({ from, to, subject, text, html }) {
+  const boundary = 'wasla-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  const head = [
+    'From: ' + encodeHeader('وصلة') + ' <' + from + '>',
+    'To: ' + to,
+    'Subject: ' + encodeHeader(subject),
+    'Date: ' + new Date().toUTCString(),
+    'MIME-Version: 1.0',
+    'Content-Type: multipart/alternative; boundary="' + boundary + '"',
+  ];
+  const parts = [
+    '--' + boundary,
+    'Content-Type: text/plain; charset="UTF-8"',
+    'Content-Transfer-Encoding: base64',
+    '',
+    base64Lines(Buffer.from(String(text || ''), 'utf8')),
+  ];
+  if (html) {
+    parts.push(
+      '--' + boundary,
+      'Content-Type: text/html; charset="UTF-8"',
+      'Content-Transfer-Encoding: base64',
+      '',
+      base64Lines(Buffer.from(String(html), 'utf8'))
+    );
+  }
+  parts.push('--' + boundary + '--', '');
+  const raw = head.concat([''], parts).join('\r\n');
+  return Buffer.from(raw, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+// الريفريش توكن بيتبدل بـaccess token كل مرة؛ جوجل بتقصّ الريفريش توكن بعد 7 أيام لو التطبيق لسه في وضع Testing،
+// ووقتها الرد بيبقى invalid_grant وبنطلّع كود واضح عشان التشخيص يقول السبب بدل "فشل غير معروف".
+async function gmailAccessToken() {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), API_TIMEOUT_MS);
+  let res;
+  try {
+    res = await fetch(GMAIL_TOKEN_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        client_id: process.env.GMAIL_API_CLIENT_ID,
+        client_secret: process.env.GMAIL_API_CLIENT_SECRET,
+        refresh_token: process.env.GMAIL_API_REFRESH_TOKEN,
+      }).toString(),
+      signal: ctrl.signal,
+    });
+  } catch (e) {
+    throw mailError(e && e.name === 'AbortError' ? 'gmail_api_token_timeout' : 'gmail_api_token_network');
+  } finally { clearTimeout(timer); }
+  let body = null;
+  try { body = await res.json(); } catch (_) {}
+  if (!res.ok || !body || !body.access_token) {
+    const reason = body && body.error ? String(body.error) : '';
+    if (reason === 'invalid_grant') throw mailError('gmail_api_token_invalid');
+    last.detail = scrub(reason || 'token_http_' + res.status).slice(0, 240);
+    throw mailError('gmail_api_token_http_' + res.status);
+  }
+  return body.access_token;
+}
+async function sendGmailApi({ to, subject, text, html }) {
+  const token = await gmailAccessToken();
+  const from = process.env.GMAIL_API_FROM || process.env.MAIL_FROM || process.env.GMAIL_USER;
+  const raw = buildGmailRaw({ from, to, subject, text, html });
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), API_TIMEOUT_MS);
+  let res;
+  try {
+    res = await fetch(GMAIL_SEND_URL, {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: JSON.stringify({ raw }),
+      signal: ctrl.signal,
+    });
+  } catch (e) {
+    throw mailError(e && e.name === 'AbortError' ? 'gmail_api_timeout' : 'gmail_api_network');
+  } finally { clearTimeout(timer); }
+  if (!res.ok) {
+    let detail = '';
+    try { detail = scrub(String(await res.text())).slice(0, 240); } catch (_) {}
+    last.detail = detail;
+    throw mailError('gmail_api_http_' + res.status);
+  }
+  let reply = null;
+  try { reply = await res.json(); } catch (_) {}
+  // الهوية اللي جوجل رجّعتها بتحفظ في التشخيص إن الرسالة اتقبلت فعلًا، مش إن الطلب عدّى بس.
+  lastAccepted = 'gmail_api id=' + ((reply && reply.id) || 'accepted');
+  return reply || true;
+}
 async function sendMailjet({ to, subject, text, html }) {
   const mjc = mjCreds();
   const auth = Buffer.from(mjc.key + ':' + mjc.secret).toString('base64');
@@ -257,6 +369,10 @@ async function deliverInner({ to, subject, text, html, onConsole }) {
   if (m === 'mailjet') {
     await sendMailjet({ to, subject, text, html });
     return 'mailjet';
+  }
+  if (m === 'gmail_api') {
+    await sendGmailApi({ to, subject, text, html });
+    return 'gmail_api';
   }
   if (m === 'smtp' || m === 'gmail') {
     const from = m === 'smtp'

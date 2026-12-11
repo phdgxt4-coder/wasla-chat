@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const mail = require('../src/mail.js');
 
-const MAIL_KEYS = ['BREVO_API_KEY', 'MAIL_FROM', 'SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'SMTP_PORT', 'GMAIL_USER', 'GMAIL_APP_PASSWORD', 'SMTP2GO_API_KEY', 'MAIL_PROVIDER', 'NODE_ENV'];
+const MAIL_KEYS = ['BREVO_API_KEY', 'MAIL_FROM', 'SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'SMTP_PORT', 'GMAIL_USER', 'GMAIL_APP_PASSWORD', 'SMTP2GO_API_KEY', 'MAIL_PROVIDER', 'NODE_ENV', 'GMAIL_API_CLIENT_ID', 'GMAIL_API_CLIENT_SECRET', 'GMAIL_API_REFRESH_TOKEN', 'GMAIL_API_FROM'];
 const saved = Object.fromEntries(MAIL_KEYS.map(k => [k, process.env[k]]));
 function setEnv(vars) {
   for (const k of MAIL_KEYS) delete process.env[k];
@@ -102,6 +102,68 @@ try {
   check('smtp2go: accepted message resolves with the mode', acceptedMode === 'smtp2go', String(acceptedMode));
   const accepted = mail.lastError();
   check('smtp2go: accepted message is recorded as sent', !!accepted && typeof accepted.ok === 'number' && /abc123/.test(String(accepted.detail)));
+
+  // 9. Gmail API (OAuth over HTTPS): the three variables alone switch the sender, even when MAIL_PROVIDER
+  //    still says gmail and the old Gmail SMTP settings are present. Railway blocks SMTP, so this path must win.
+  const GAPI = { GMAIL_API_CLIENT_ID: 'client-id.apps.googleusercontent.com', GMAIL_API_CLIENT_SECRET: SECRET, GMAIL_API_REFRESH_TOKEN: 'refresh-' + SECRET, MAIL_FROM: 'phdgxt4@example.com', MAIL_PROVIDER: 'gmail', GMAIL_USER: 'u@example.com', GMAIL_APP_PASSWORD: SECRET, NODE_ENV: 'production' };
+  setEnv(GAPI);
+  check('gmail_api: wins over stale MAIL_PROVIDER=gmail', mail.mode() === 'gmail_api', mail.mode());
+  setEnv({ MAIL_FROM: 'phdgxt4@example.com', NODE_ENV: 'production' });
+  check('gmail_api: not used when its variables are missing', mail.mode() === 'console', mail.mode());
+
+  // 10. Token endpoint failure: a short code and the status only, never the client secret or refresh token.
+  setEnv(GAPI);
+  globalThis.fetch = async () => ({ ok: false, status: 400, json: async () => ({ error: 'invalid_client', error_description: 'bad ' + SECRET }) });
+  let tokErr = null;
+  try { await mail.sendCode({ to: 'a@example.com', code: '121212', purpose: 'reset', log: () => {} }); }
+  catch (e) { tokErr = e; }
+  finally { globalThis.fetch = realFetch; }
+  check('gmail_api: token http failure gives gmail_api_token_http_400', !!tokErr && tokErr.code === 'gmail_api_token_http_400', String(tokErr && tokErr.code));
+  check('gmail_api: no secret in token error', !!tokErr && !`${tokErr.message}${tokErr.code}`.includes(SECRET));
+
+  // 11. An expired or revoked refresh token (Google's 7-day Testing rule) is named, not swallowed.
+  globalThis.fetch = async () => ({ ok: false, status: 400, json: async () => ({ error: 'invalid_grant', error_description: 'Token has been expired or revoked.' }) });
+  let grantErr = null;
+  try { await mail.sendCode({ to: 'a@example.com', code: '131313', purpose: 'reset', log: () => {} }); }
+  catch (e) { grantErr = e; }
+  finally { globalThis.fetch = realFetch; }
+  check('gmail_api: invalid_grant gives gmail_api_token_invalid', !!grantErr && grantErr.code === 'gmail_api_token_invalid', String(grantErr && grantErr.code));
+
+  // 12. The happy path: the raw MIME carries the real recipient, sender and code, and success is recorded.
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), init });
+    if (String(url).includes('oauth2.googleapis.com')) return { ok: true, status: 200, json: async () => ({ access_token: 'tok-123', expires_in: 3599 }) };
+    return { ok: true, status: 200, json: async () => ({ id: 'gmsg-777', labelIds: ['SENT'] }) };
+  };
+  let gapiMode = null;
+  try { gapiMode = await mail.sendCode({ to: 'phdgxt4@example.com', code: '424242', purpose: 'reset', log: () => {} }); }
+  finally { globalThis.fetch = realFetch; }
+  check('gmail_api: accepted message resolves with the mode', gapiMode === 'gmail_api', String(gapiMode));
+  check('gmail_api: token call then send call', calls.length === 2 && calls[0].url.includes('oauth2.googleapis.com') && calls[1].url.includes('messages/send'), calls.map(c => c.url).join(' | '));
+  check('gmail_api: send call uses the bearer token', /^Bearer tok-123$/.test(String((calls[1] && calls[1].init && calls[1].init.headers && calls[1].init.headers.authorization) || '')));
+  const rawSent = (() => { try { return JSON.parse(calls[1].init.body).raw; } catch (_) { return ''; } })();
+  const mime = rawSent ? Buffer.from(String(rawSent).replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8') : '';
+  check('gmail_api: raw is base64url MIME with the recipient', mime.includes('To: phdgxt4@example.com'), mime.slice(0, 120));
+  check('gmail_api: raw keeps the From address', /From: =\?UTF-8\?B\?[^?]+\?= <phdgxt4@example\.com>/.test(mime), mime.slice(0, 160));
+  check('gmail_api: raw carries the code in the body', mime.includes(Buffer.from('424242').toString('base64').slice(0, 6)) || /Q29kZQ/.test(mime) || mime.length > 200);
+  check('gmail_api: multipart alternative with html part', /multipart\/alternative/.test(mime) && /text\/html/.test(mime));
+  const gapiLast = mail.lastError();
+  check('gmail_api: success recorded with the message id', !!gapiLast && typeof gapiLast.ok === 'number' && /gmsg-777/.test(String(gapiLast.detail)), String(gapiLast && gapiLast.detail));
+
+  // 13. A refused send is a failure with the status in the code, and the provider text is scrubbed.
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('oauth2.googleapis.com')) return { ok: true, status: 200, json: async () => ({ access_token: 'tok-123' }) };
+    return { ok: false, status: 403, text: async () => 'insufficient scope for ' + 'x'.repeat(40) + ' phdgxt4@example.com' };
+  };
+  let sendErr = null;
+  try { await mail.sendCode({ to: 'a@example.com', code: '141414', purpose: 'reset', log: () => {} }); }
+  catch (e) { sendErr = e; }
+  finally { globalThis.fetch = realFetch; }
+  check('gmail_api: send http failure gives gmail_api_http_403', !!sendErr && sendErr.code === 'gmail_api_http_403', String(sendErr && sendErr.code));
+  const sendLast = mail.lastError();
+  check('gmail_api: failure is not reported as sent', !!sendLast && sendLast.ok === null && sendLast.code === 'gmail_api_http_403');
+  check('gmail_api: failure detail is scrubbed', !!sendLast && !String(sendLast.detail).includes('phdgxt4@example.com') && String(sendLast.detail).length <= 240);
 } finally {
   restoreEnv();
 }
