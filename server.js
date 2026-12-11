@@ -224,7 +224,10 @@ function requireUser(req, res, next) {
   if (!me) return res.status(401).json({ error: 'not_signed_in' });
   accounts.touchActivity(db, me.id);
   req.me = me;
-  if (/^\/api\//.test(req.path) && !GATE_FREE.some((re) => re.test(req.path))) {
+  // حساب لسه ما أكدش إيميله لازم يقدر يمسح نفسه بنفس الباسورد زي أي حساب تاني.
+  // من غير كده التسجيل المهجور بيفضل مقفول للأبد: البوابة بتمنعه من التطبيق ومن الحذف.
+  const selfDelete = req.method === 'DELETE' && /^\/api\/account\/?$/.test(req.path);
+  if (!selfDelete && /^\/api\//.test(req.path) && !GATE_FREE.some((re) => re.test(req.path))) {
     // بوابة الإيميل الأول: الحساب اللي اتولد بالتسجيل الجديد مش بيتستخدم قبل ما يأكد إيميله.
     if (me.mustVerify && !me.emailAt) return res.status(403).json({ error: 'email_unverified' });
     // بوابة التحية: الحساب مش بيتستخدم قبل ما يسمع التحية. السيرفر هو اللي بيقرر، مش المتصفح.

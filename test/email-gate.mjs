@@ -88,6 +88,16 @@ ok(r.status === 200, 'the newest code works');
 r = await call('GET', '/api/me');
 ok(r.data.user.emailLinked === true && r.data.user.emailDeadlineAt === null && r.data.user.verifyRequired === false, 'the account view after linking has no deadline left: ' + JSON.stringify(r.data.user));
 
+// حساب لسه ما أكدش إيميله لازم يقدر يمسح نفسه (تسجيل مهجور مايفضلش مقفول للأبد).
+cookie = '';
+r = await call('POST', '/api/signup', { username: 'smokethree', name: 'Smoke Three', password: 'pass12345', email: 'smoke3@example.com' });
+ok(r.status === 201, 'third signup ok (unconfirmed)');
+r = await call('DELETE', '/api/account', { password: 'pass12345' });
+ok(r.status === 200, 'an unverified account can delete itself with its password: ' + r.status + ' ' + JSON.stringify(r.data));
+cookie = '';
+r = await call('POST', '/api/signup', { username: 'smokethree', name: 'Smoke Three', password: 'pass12345', email: 'smoke3@example.com' });
+ok(r.status === 201, 'and its name and email are free again after the delete: ' + r.status);
+
 // حساب قديم من غير إيميل (اتولد قبل ما الإيميل يبقى مطلوب) بيفضل شغال زي ما هو.
 import Database from 'better-sqlite3';
 {
