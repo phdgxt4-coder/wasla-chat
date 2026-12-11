@@ -3985,8 +3985,8 @@ function fc12Handle(ws, me, data) {
   if (type === 'fc12:create') {
     const r = fc12.create(who);
     if (r.error) return ws.send(JSON.stringify({ type: 'fc12:error', code: r.error }));
-    // لو كان اللاعب واقف في غرفة قديمة، اللي جوه الغرفة دي بيتعارف إنه سابها
-    if (r.left && r.left.code) fc12Send(r.left.code, { type: 'fc12:left', code: r.left.code, who: me.username });
+    // لو كان اللاعب واقف في غرف قديمة، اللي جوه الغرف دي بيتعارف إنه سابها
+    if (Array.isArray(r.left)) for (const lr of r.left) if (lr && lr.code) fc12Send(lr.code, { type: 'fc12:left', code: lr.code, who: me.username });
     ws.fc12 = r.room.code;
     return ws.send(JSON.stringify({ type: 'fc12:room', code: r.room.code, side: 0, you: me.username }));
   }
