@@ -10,7 +10,7 @@
     score: 'النقط', time: 'الوقت', combo: 'متتالية', order: 'الطلب',
     send: 'قدّم', clear: 'امسح', wrong: 'الطلب غلط', right: 'تمام!', late: 'فات الوقت',
     over: 'خلص الوقت', coins: 'عملة', xp: 'نقطة', best: 'أحسن نتيجة', howto: 'دوس على المكوّنات اللي في الطلب، وبعدين «قدّم». اللي يخلص أسرع ويغلط أقل، ياخد أكتر.',
-    ok: 'فهمت', how: 'إزاي ألعب؟', tutTitle: 'خطوتين وتبقى شيف', step1: '١. الطلب بيظهر فوق — شوف مكوناته.', step2: '٢. دوس على المكوّنات اللي في الطلب.', step3: '٣. دوس «قدّم». صح = نقط وكومتالية، غلط = خصم.', sound: 'الصوت', board: 'أحسن اللاعبين', you: 'رصيدك', loading: 'بجيب الترتيب…', noplayers: 'مفيش حد لعب لسه — كن الأول', saved: 'النتيجة اتحفظت', offline: 'مش قادر أحفظ النتيجة دلوقتي',
+    ok: 'فهمت', how: 'إزاي ألعب؟', tutTitle: 'خطوتين وتبقى شيف', step1: '١. الطلب بيظهر فوق — شوف مكوناته', step2: '٢. دوس على المكوّنات اللي في الطلب', step3: '٣. دوس «قدّم» — صح = نقط وكومتالية، غلط = خصم', sound: 'الصوت', board: 'أحسن اللاعبين', you: 'رصيدك', loading: 'بجيب الترتيب…', noplayers: 'مفيش حد لعب لسه — كن الأول', saved: 'النتيجة اتحفظت', offline: 'مش قادر أحفظ النتيجة دلوقتي',
   };
   const ING = [
     { id: 'bread', ar: 'عيش' }, { id: 'meat', ar: 'لحمة' },
@@ -161,11 +161,11 @@
       h('button', { class: 'fr-btn ghost', type: 'button', text: TXT.menu, onclick: close }),
     ]));
     if (!S.tut) {
-      el.appendChild(h('div', { class: 'fr-tut' }, [h('div', { class: 'fr-card' }, [
+      el.appendChild(h('div', { class: 'fr-tut', dir: 'rtl' }, [h('div', { class: 'fr-card' }, [
         h('h3', { text: TXT.tutTitle, style: 'margin:0;font-size:18px;color:#ffe9a8' }),
-        h('p', { text: TXT.step1, style: 'margin:0;opacity:.88;font-size:14px;line-height:1.9' }),
-        h('p', { text: TXT.step2, style: 'margin:0;opacity:.88;font-size:14px;line-height:1.9' }),
-        h('p', { text: TXT.step3, style: 'margin:0;opacity:.88;font-size:14px;line-height:1.9' }),
+        h('p', { dir: 'rtl', text: '\u200f' + TXT.step1 + '\u200f', style: 'margin:0;opacity:.88;font-size:14px;line-height:1.9;unicode-bidi:plaintext;text-align:start' }),
+        h('p', { dir: 'rtl', text: '\u200f' + TXT.step2 + '\u200f', style: 'margin:0;opacity:.88;font-size:14px;line-height:1.9;unicode-bidi:plaintext;text-align:start' }),
+        h('p', { dir: 'rtl', text: '\u200f' + TXT.step3 + '\u200f', style: 'margin:0;opacity:.88;font-size:14px;line-height:1.9;unicode-bidi:plaintext;text-align:start' }),
         h('button', { class: 'fr-btn', type: 'button', text: TXT.ok, onclick: () => { S.tut = true; try { localStorage.setItem('wasla.rush.tut', '1'); } catch (err) {} render(); } }),
       ])]));
     }
