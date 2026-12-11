@@ -280,7 +280,7 @@
       if (gx < 60 && gx > -GATE_W) {
         if (g.runway) continue;
         const top = g.cy - g.gap / 2, bot = g.cy + g.gap / 2;
-        if (S.y < top + 8 || S.y > bot - 8) { S.why = 'gate' + S.gates.indexOf(g); endFlight('crashed'); return; }
+        if (S.y < top + 18 || S.y > bot - 18) { S.why = 'gate' + S.gates.indexOf(g); endFlight('crashed'); return; }
         g.hit = true; S.passed += 1; S.score += 100;
         beep(880, 90); beep(1180, 80); buzz(10); flash('+' + 100, 'ok');
       }
