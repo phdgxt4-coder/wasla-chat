@@ -17,6 +17,7 @@ const fc12 = require('./src/fc12-rooms.js');
 const drawGuess = require('./src/games/draw-guess.js');
 const redLight = require('./public/games/rlg12/rooms.js');
 const bustan = require('./src/games/bustan');
+const foodRush = require('./src/games/foodrush');
 const { openDatabase } = require('./src/db');
 const { hashPassword, verifyPassword, newToken, tokenHash, makeLimiter } = require('./src/auth');
 const videoFormat = require('./src/video-format');
@@ -3272,6 +3273,7 @@ require('./src/routes/notifications').mount(app, { db, requireUser, userBrief })
 
 // مزرعة «بستان»: المسارات محتاجة requireUser عشان بوابة الإيميل والتحية تشتغل عليها
 const bustanGame = bustan.mount(app, { db, requireUser, log });
+const foodRushGame = foodRush.mount(app, { db, requireUser, log });
 
 app.delete('/api/posts/:id', requireUser, (req, res) => {
   const id = validId(req.params.id);

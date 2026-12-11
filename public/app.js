@@ -4420,6 +4420,13 @@ const GAMES = [
     open: () => loadGameScript('/games/bustan/farm.js').then(() => { if (!window.WaslaBustan) throw new Error('bustan missing'); window.WaslaBustan.open(); }),
   },
   {
+    id: 'foodrush',
+    name: 'مطبخ وصلة',
+    desc: 'طلبات بتوصل — جهّزها بسرعة قبل الوقت ما يخلص',
+    icon: '<svg viewBox="0 0 24 24"><path d="M4 12h16"/><path d="M6 12a6 6 0 0 1 12 0"/><path d="M12 3v2"/><path d="M5 16h14"/><path d="M7 20h10"/></svg>',
+    open: () => loadGameScript('/games/foodrush/rush.js').then(() => { if (!window.WaslaFoodRush) throw new Error('foodrush missing'); window.WaslaFoodRush.open(); }),
+  },
+  {
     id: 'football',
     name: 'FC 1/2',
     desc: 'ماتش كورة ١١ ضد ١١ — ٢٢ لاعب على الملعب',

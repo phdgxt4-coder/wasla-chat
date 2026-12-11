@@ -1,0 +1,41 @@
+// «مطبخ وصلة»: السيرفر هو اللي بيدفع، والجولة بتتدفع مرة واحدة، والسقوف بتمنع النقط المستحيلة.
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import Database from 'better-sqlite3';
+const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
+const DATA_DIR = mkdtempSync(join(tmpdir(), 'fr-'));
+const PORT = 55300 + Math.floor(Math.random() * 120);
+const BASE = 'http://127.0.0.1:' + PORT;
+const PASS = 'test1234pass';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0;
+const ok = (c, l) => { console.log((c ? 'PASS ' : 'FAIL ') + l); if (!c) fails++; };
+const server = spawn(process.execPath, [join(ROOT, 'server.js')], { cwd: ROOT, env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', DATA_DIR, UPLOAD_DIR: join(DATA_DIR, 'uploads'), BOT_ENABLED: '0', GMAIL_USER: '', GMAIL_APP_PASSWORD: '', BREVO_API_KEY: '', MAIL_FROM: '', SMTP_HOST: '', SMTP_USER: '', SMTP_PASS: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
+await new Promise((r) => { let o = ''; server.stdout.on('data', (d) => { o += d; if (o.includes('شغالة')) r(); }); setTimeout(r, 15000); });
+const r = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'fr1', name: 'fr1', password: PASS, email: 'fr1@test.local' }) });
+const ck = (r.headers.get('set-cookie') || '').match(/wasla_sid=[^;]+/)[0];
+const db = new Database(join(DATA_DIR, 'wasla.db'));
+db.prepare('UPDATE users SET must_verify = 0, email_at = ?').run(Date.now());
+try { db.prepare('DELETE FROM greetings').run(); } catch (e) {}
+db.close();
+const H = { Cookie: ck, 'Content-Type': 'application/json' };
+const post = async (b) => { const x = await fetch(BASE + '/api/games/foodrush/round', { method: 'POST', headers: H, body: JSON.stringify(b) }); return { status: x.status, body: await x.json().catch(() => ({})) }; };
+let x = await post({ roundId: 'r1aaaaaa', score: 300, done: 20, wrong: 2, ms: 60000 });
+ok(x.status === 200 && x.body.paid === true && x.body.coins > 0, 'جولة صح بتتدفع: ' + JSON.stringify(x.body));
+const first = x.body.coins;
+x = await post({ roundId: 'r1aaaaaa', score: 300, done: 20, wrong: 2, ms: 60000 });
+ok(x.status === 200 && x.body.paid === false && x.body.coins === first, 'نفس الجولة مرتين مابتتدفعش تاني: ' + JSON.stringify(x.body));
+x = await post({ roundId: 'r2aaaaaa', score: 99999, done: 20, wrong: 2, ms: 60000 });
+ok(x.status === 400 && x.body.error === 'score_out_of_range', 'نقط مستحيلة بترجع رفض: ' + JSON.stringify(x.body));
+x = await post({ roundId: 'r3aaaaaa', score: 100, done: 1, wrong: 0, ms: 5000 });
+ok(x.status === 400 && x.body.error === 'round_too_short', 'جولة قصيرة أوي بترجع رفض: ' + JSON.stringify(x.body));
+x = await post({ roundId: '', score: 100, done: 1, wrong: 0, ms: 60000 });
+ok(x.status === 400 && x.body.error === 'bad_round', 'جولة من غير معرّف بترجع رفض: ' + JSON.stringify(x.body));
+const lb = await fetch(BASE + '/api/games/foodrush/leaderboard', { headers: { Cookie: ck } });
+const j = await lb.json();
+ok(lb.status === 200 && Array.isArray(j.top) && j.top.length >= 1 && j.top[0].username === 'fr1', 'لوحة الصدارة بترجع اللاعب: ' + JSON.stringify(j.top));
+try { server.kill(); } catch (e) {}
+console.log(fails ? 'FAILURES: ' + fails : 'foodrush.test: all passed');
+process.exit(fails ? 1 : 0);

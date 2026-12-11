@@ -43,6 +43,8 @@ html[data-theme] body #paneGames .game-card[data-game="draw"] b { font-size: 27p
 html[data-theme] body #paneGames .game-card[data-game="rlg"] { grid-column: 1 / -1; min-block-size: 196px; --g1: #b3231f; --g2: #2a0b10; --g-pill: #ffe9a8; --g-pill-ink: #2a1113; }
 html[data-theme] body #paneGames .game-card[data-game="bustan"] { grid-column: 1 / -1; min-block-size: 196px; --g1: #2f7a3f; --g2: #0e2415; --g-pill: #ffe9a8; --g-pill-ink: #16281d; }
 html[data-theme] body #paneGames .game-card[data-game="bustan"] b { direction: rtl; }
+html[data-theme] body #paneGames .game-card[data-game="foodrush"] { grid-column: 1 / -1; min-block-size: 196px; --g1: #b3541e; --g2: #2a1408; --g-pill: #ffe9a8; --g-pill-ink: #2a1708; }
+html[data-theme] body #paneGames .game-card[data-game="foodrush"] b { direction: rtl; }
 html[data-theme] body #paneGames .game-card[data-game="rlg"]::before {
   background:
     radial-gradient(circle at 76% 42%, rgba(255,70,70,.5) 0 24px, transparent 25px),
