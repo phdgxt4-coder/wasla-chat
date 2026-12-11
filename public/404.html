@@ -8,16 +8,16 @@
 <title>الصفحة مش موجودة - وصلة</title>
 <style>
   html, body { height: 100%; }
-  body { margin: 0; display: grid; place-items: center; padding: 24px max(20px, env(safe-area-inset-right, 0px)) max(24px, env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px)); box-sizing: border-box; background: #0B1220; color: #F1F5F9; font-family: system-ui, Tahoma, sans-serif; line-height: 1.8; text-align: center; }
+  body { margin: 0; display: grid; place-items: center; padding: 24px max(20px, env(safe-area-inset-right, 0px)) max(24px, env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px)); box-sizing: border-box; background: var(--t-bg, #0B1220); color: var(--t-ink, #F1F5F9); font-family: system-ui, Tahoma, sans-serif; line-height: 1.8; text-align: center; }
   main { max-width: 420px; width: 100%; }
   .mark { width: 72px; height: 72px; margin: 0 auto 18px; border-radius: 22px; display: grid; place-items: center; background: rgba(45, 212, 191, .12); border: 1px solid rgba(45, 212, 191, .35); }
-  .mark svg { width: 34px; height: 34px; fill: none; stroke: #2DD4BF; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  h1 { color: #F1F5F9; font-size: 24px; margin: 0 0 6px; }
-  p { color: #CBD5E1; font-size: 16px; margin: 0 0 22px; }
-  a.home { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 26px; border-radius: 999px; background: #2DD4BF; color: #04241F; font-weight: 800; font-size: 16px; text-decoration: none; transition: transform .18s ease; }
+  .mark svg { width: 34px; height: 34px; fill: none; stroke: var(--t-accent-text, #2DD4BF); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  h1 { color: var(--t-ink, #F1F5F9); font-size: 24px; margin: 0 0 6px; }
+  p { color: var(--t-ink, #CBD5E1); font-size: 16px; margin: 0 0 22px; }
+  a.home { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 26px; border-radius: 999px; background: var(--t-accent-text, #2DD4BF); color: var(--t-on-accent, #04241F); font-weight: 800; font-size: 16px; text-decoration: none; transition: transform .18s ease; }
   a.home:active { transform: scale(.97); }
-  a.home:focus-visible { outline: 3px solid #E9C46A; outline-offset: 3px; }
-  .small { color: #94A3B8; font-size: 13px; margin-top: 18px; }
+  a.home:focus-visible { outline: 3px solid var(--t-gold, #E9C46A); outline-offset: 3px; }
+  .small { color: var(--t-muted, #94A3B8); font-size: 13px; margin-top: 18px; }
   @media (prefers-reduced-motion: reduce) { a.home { transition: none; } }
 </style>
 <script src="/theme.js"></script>
