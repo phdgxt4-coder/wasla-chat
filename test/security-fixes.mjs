@@ -70,7 +70,8 @@ async function main() {
     const mailKeys = Object.keys(anon.data && anon.data.mail || {}).sort().join(',');
     const fcmKeys = Object.keys(anon.data && anon.data.fcm || {}).sort().join(',');
     const fcmLastKeys = Object.keys(anon.data && anon.data.fcm && anon.data.fcm.last || {}).sort().join(',');
-    ok(publicKeys === 'build,fcm,keepalive,mail,mem,offsite,ok' && (anon.data.build === null || (typeof anon.data.build === 'string' && anon.data.build.length <= 12)) && mailKeys === 'lastAt,lastCode,lastOk,mode' && !anon.text.includes(DATA_DIR), 'healthz exposes only the build id, the memory and keepalive counters, the sanitized mail status and the call-push state publicly: ' + publicKeys + ' / mail: ' + mailKeys);
+    ok(publicKeys === 'build,fcm,keepalive,mail,mem,offsite,ok,sweep' && (anon.data.build === null || (typeof anon.data.build === 'string' && anon.data.build.length <= 12)) && mailKeys === 'lastOk,mode' && !anon.text.includes(DATA_DIR), 'healthz exposes only the build id, the memory and keepalive counters, the minimal mail status and the call-push state publicly: ' + publicKeys + ' / mail: ' + mailKeys);
+    ok(!('lastAt' in (anon.data.mail || {})) && !('lastCode' in (anon.data.mail || {})), 'public healthz does not expose mail provider timing or response codes');
     // حالة إشعارات المكالمات: مفاتيحها بس، مفيش توكن ولا مفتاح خدمة ولا نص رسالة
     ok(fcmKeys === 'last,on,source' && (anon.data.fcm.last === null || fcmLastKeys === 'at,code,ok,status'), 'the public call-push state carries only its own fields: ' + fcmKeys);
     ok(!/private_key|service_account|client_email|bearer|AIza|BEGIN PRIVATE/i.test(anon.text), 'the public healthz leaks no push credentials');

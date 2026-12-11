@@ -779,15 +779,12 @@ app.get('/healthz', async (req, res) => {
   // commit is actually serving. Railway sets RAILWAY_GIT_COMMIT_SHA on every deploy.
   const BUILD = String(process.env.RAILWAY_GIT_COMMIT_SHA || '').slice(0, 12) || null;
   if (req.query.diag !== '1') {
-    // حالة البريد العامة: اسم المزوّد وكود آخر خطأ ووقته — من غير أي مفتاح ولا نص الرسالة ولا عنوان.
-    // محتاجة تبان من غير تسجيل دخول أدمن عشان أي حد يقدر يقول ليه الكود مش بيوصل.
+    // حالة البريد العامة: وضع التشغيل ونجاح آخر محاولة فقط.
+    // أكواد المزوّد والتوقيتات قد تكشف تفاصيل تشغيلية ولا يحتاجها الزائر؛ تبقى في التشخيص المقيّد.
     let mailState = null;
     try {
       const e = mail.lastError() || {};
-      // lastDetail = كلام المزوّد نفسه بعد التنقية (من غير عنوان ولا مفتاح)، مقطوع عند 160 حرف.
-      // بيفرق بين «الحساب مش مفعّل» و«المرسل مش متوثّق» و«المفتاح غلط» من غير ما حد يفتح لوحة الأدمن.
-      // الكود والوقت بس: كلام المزوّد نفسه ممكن يشيل عنوان أو تفاصيل داخلية، فمكانه لوحة الأدمن.
-      mailState = { mode: mail.mode(), lastOk: e.ok ? 1 : 0, lastCode: e.code || null, lastAt: e.at || null };
+      mailState = { mode: mail.mode(), lastOk: e.ok ? 1 : 0 };
     } catch (_) {}
     // حالة إشعارات المكالمات: شغالة ولا لأ، وآخر رد من FCM (كود HTTP بس، مفيش توكن ولا سر).
     let fcmState = null;
