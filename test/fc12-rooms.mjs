@@ -21,7 +21,7 @@ ok(!!made.room, 'الغرفة بتتعمل');
 const code = made.room.code;
 ok(typeof code === 'string' && code.length === rooms.CODE_LEN, 'الكود قصير: ' + code);
 ok(/^[2-9A-HJ-NP-Z]+$/.test(code), 'الكود من غير حروف بتتلخبط (0/O/1/I)');
-ok(rooms.create(A, 1001).room.code !== code, 'كل غرفة ليها كود مختلف');
+ok(rooms.create(C, 1001).room.code !== code, 'كل غرفة ليها كود مختلف');
 
 // 2) الانضمام
 ok(rooms.join('ZZZZ', B, 1002).error === 'no_room', 'كود غلط بيترفض');
@@ -83,6 +83,27 @@ ok(rooms.sideOf(left, B.userId) === -1, 'اللاعب اللي خرج مش في 
 rooms.leave(code, A.userId);
 rooms.tick(Date.now() + 60000);
 ok(!rooms._rooms.has(code), 'الغرفة الفاضية بتتشال');
+
+// ٩) مفيش مقاعد يتيمة: نفس اللاعب مبيحجزش أكتر من مكان (إنشاء أو دخول بيسيب الغرف القديمة)
+const E = { userId: 55, username: 'eman' };
+const F = { userId: 66, username: 'farida' };
+const G = { userId: 77, username: 'gamal' };
+const roomE1 = rooms.create(E, 30000).room;
+const roomE2 = rooms.create(E, 30001);
+ok(Array.isArray(roomE2.left) && roomE2.left.some(l => l.code === roomE1.code), 'فتح غرفة جديدة بيسيب الغرفة القديمة لنفس اللاعب');
+ok(roomE1.sides[0] === null, 'المكان القديم اتحرر');
+const roomF = rooms.create(F, 30002).room;
+rooms.join(roomE2.room.code, F, 30003);
+ok(rooms.sideOf(roomE2.room, F.userId) === 1, 'الجايست دخل غرفة صاحب الغرفة');
+const roomF2 = rooms.create(F, 30004);
+ok(Array.isArray(roomF2.left) && roomF2.left.some(l => l.code === roomE2.room.code), 'الجايست اللي فتح غرفة ساب الغرفة اللي كان فيها');
+ok(roomE2.room.sides[1] === null, 'مكان الجايست القديم اتحرر');
+const roomG = rooms.create(G, 30005).room;
+const moved = rooms.join(roomG.code, F, 30006);
+ok(moved.side === 1 && Array.isArray(moved.left) && moved.left.some(l => l.code === roomF.code), 'اللي كان واقف في غرفة وسابها لما دخل غيرها');
+ok(roomF.sides[0] === null, 'الغرفة اللي سابها اتحررت');
+const re = rooms.join(roomG.code, F, 30007);
+ok(re.side === 1, 'الرجوع لنفس الغرفة بيرجع لنفس المكان');
 
 console.log(failures ? `FAILURES: ${failures}` : 'fc12-rooms: ok');
 process.exit(failures ? 1 : 0);
