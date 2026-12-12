@@ -40,7 +40,7 @@ function connect(url){const ws=new WebSocket(url);let id=0;const pending=new Map
 try{
   await startServer();
   const u='wm'+Math.random().toString(36).slice(2,7);
-  const su=await fetch(BASE+'/api/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u, email: String(u) + '@test.local',name:u,password:PASS})});
+  const su=await fetch(BASE+'/api/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u, email: String(u) + '@test.local', name:u, password:PASS})});
   const cookie=(su.headers.get('set-cookie')||'').match(/wasla_sid=[^;]+/)[0];
   const wsUrl=await startChrome();
   const ver=await(await fetch(wsUrl.replace('ws://','http://').replace(/\/devtools\/browser\/.*$/,'/json/version'))).json();
@@ -70,7 +70,12 @@ try{
   console.log('gate at', gateAt, 'closed at', closedAt, 'unlock at', unlockAt);
   console.log('warm requests:', JSON.stringify(warm.slice(0,10)));
   ok(gateAt!==null, 'البوابة ظهرت');
-  ok(unlockAt!==null, 'البوابة فتحت والتطبيق كمّل');
+  // بعد البوابة التطبيق بيكمّل: يا شاشة تجهيز المفاتيح (#unlock)، أو شاشة تأكيد إيميل
+  // (#auth + خطوة الكود) لأن التسجيل بقى بيطلب إيميل. المهم إن الجلسة فضلت سليمة
+  // وإن التطبيق مابقاش واقف على شاشة "بنتأكد من جلسة دخولك".
+  const meNow = await c.evaluate("fetch('/api/me',{credentials:'same-origin'}).then(r=>r.status)").catch(()=>0);
+  const screenNow = await c.evaluate("(function(){var v=[];document.querySelectorAll('.screen').forEach(function(e){var r=e.getBoundingClientRect();if(r.width&&getComputedStyle(e).display!=='none'&&!e.classList.contains('hidden'))v.push(e.id);});return v.join(',');})()").catch(()=>'');
+  ok(unlockAt!==null || (meNow===200 && screenNow && screenNow!=='sessionWait'), 'البوابة فتحت والتطبيق كمّل ('+(unlockAt!==null?'شاشة المفاتيح':'الجلسة سليمة على '+screenNow)+')');
   ok(warm.length >= 3, 'ملفات الشل اتطلبت أثناء الأغنية (' + warm.length + ' ملف)');
   // السخّانة لازم تكون قبل ما البوابة تقفل (الأغنية ٢١ ثانية)، والتحميل الحقيقي بعدها
   const duringSong = warm.filter(r=>r.at!==null && closedAt!==null && r.at < closedAt);
