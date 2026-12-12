@@ -24,7 +24,7 @@ let server = null, chrome = null, chrome2 = null;
 let failures = 0;
 const ok = (c, l) => { console.log((c ? 'PASS ' : 'FAIL ') + l); if (!c) failures++; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const timer = setTimeout(() => { console.error('draw-guess-ui: timed out'); process.exit(1); }, 260000);
+const timer = setTimeout(() => { console.error('draw-guess-ui: timed out'); process.exit(1); }, 300000);
 timer.unref();
 
 function startServer() {
@@ -163,9 +163,10 @@ const st = c => c.evaluate("window.WaslaDraw.state()");
 async function runSolo(A) {
   await A.evaluate("document.querySelector('#dgSolo').click()");
   let sawChoose = false, sawDrawerRound = false, sawGuesserRound = false, aiDrew = false;
-  const end = Date.now() + 130000;
+  // خصم الفردي عشوائي؛ جولتان قد تنتظرا انتهاء ٦٠ ثانية لكل منهما قبل النتيجة.
+  const end = Date.now() + 180000;
   let guard = 0;
-  while (Date.now() < end && guard++ < 400) {
+  while (Date.now() < end && guard++ < 1000) {
     const s = await st(A).catch(() => null);
     if (!s) { await sleep(200); continue; }
     if (s.phase === 'choose' && s.isDrawer) {
@@ -228,10 +229,15 @@ async function runOnline(A, B) {
   ok(await waitFor(A, "!document.querySelector('#dgLobby').classList.contains('hidden')", 6000), 'the host sees the lobby');
   ok((await A.evaluate("document.querySelector('#dgCode').textContent")) === code, 'the code is shown in the lobby');
 
-  await B.evaluate("document.querySelector('#dgSolo') && null");
-  await B.evaluate("document.querySelector('#dgOnline').click()");
-  await B.evaluate(`(() => { const i = document.querySelector('#dgCodeIn'); i.value = ${JSON.stringify(code)}; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#dgJoin').click(); })()`);
-  assert.ok(await waitFor(B, "!!window.WaslaDgNet && window.WaslaDgNet.state().code === " + JSON.stringify(code), 12000), 'the guest joined with the code');
+  await A.evaluate("(() => { window.__dgInvite = null; Object.defineProperty(navigator, 'share', { configurable: true, value: async p => { window.__dgInvite = p; } }); document.querySelector('#dgShare').click(); })()");
+  assert.ok(await waitFor(A, '!!window.__dgInvite', 3000), 'the lobby share button invokes native sharing');
+  const invite = await A.evaluate('window.__dgInvite.url');
+  const inviteUrl = new URL(invite);
+  ok(inviteUrl.searchParams.get('tab') === 'games' && inviteUrl.searchParams.get('draw') === code, 'the shared link contains the games route and room code');
+
+  await B.evaluate("window.WaslaDraw.close()");
+  await B.send('Page.navigate', { url: invite });
+  assert.ok(await waitFor(B, "window.WaslaDgNet && window.WaslaDgNet.state().code === " + JSON.stringify(code), 20000), 'opening the shared link launches the game and joins automatically');
   ok(await waitFor(A, "document.querySelectorAll('#dgLobbyList .dg-lobby-row').length === 2", 8000), 'the host sees two players in the lobby');
   ok(await waitFor(B, "document.querySelectorAll('#dgLobbyList .dg-lobby-row').length === 2", 8000), 'the guest sees two players in the lobby');
 

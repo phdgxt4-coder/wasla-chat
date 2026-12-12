@@ -30,6 +30,7 @@
       fill: 'دهان', redo: 'إعادة', confirm: 'متأكد؟',
       chooseCat: 'الفئة', youDraw: 'دورك ترسم', guessNow: 'خمّن الرسمة', drawerLeft: 'الراسم خرج',
       scores: 'النقط', waitingStart: 'مستنيين صاحب الغرفة يبدأ', copied: 'الكود اتنسخ',
+      shareInvite: 'شارك لينك الدعوة', inviteText: 'يلا نلعب ارسم وخمّن! كود الغرفة:', inviteDone: 'لينك الدعوة اتبعت أو اتنسخ', inviteFail: 'مش قادر أشارك اللينك من هنا',
       offlineSolo: 'الخصم بيرسم وبيخمّن لوحده، ومش بيشوف الكلمة',
     },
     en: {
@@ -56,6 +57,7 @@
       fill: 'Fill', redo: 'Redo', confirm: 'Sure?',
       chooseCat: 'Category', youDraw: 'Your turn to draw', guessNow: 'Guess the drawing', drawerLeft: 'The drawer left',
       scores: 'Scores', waitingStart: 'Waiting for the host to start', copied: 'Code copied',
+      shareInvite: 'Share invite link', inviteText: "Let's play Draw & Guess! Room code:", inviteDone: 'Invite link shared or copied', inviteFail: 'Could not share the invite link here',
       offlineSolo: 'The opponent draws and guesses on its own, and never sees the word',
     },
   };
@@ -447,6 +449,7 @@
         h('h3', { text: T.lobby }),
         h('p', { text: T.waiting }),
         h('div', { class: 'dg-code', id: 'dgCode', text: '' }),
+        h('button', { class: 'dg-big-btn ghost', id: 'dgShare', type: 'button', text: T.shareInvite }),
         h('div', { class: 'dg-lobby-list', id: 'dgLobbyList' }),
         h('button', { class: 'dg-big-btn', id: 'dgReady', type: 'button', text: T.ready }),
         h('button', { class: 'dg-big-btn', id: 'dgStart', type: 'button', text: T.start }),
@@ -512,7 +515,7 @@
       players: $('dgPlayers'), wrap: $('dgWrap'), veil: $('dgVeil'), mask: $('dgMask'), cat: $('dgCat'),
       tools: $('dgTools'), chat: $('dgChat'), guess: $('dgGuess'), guessForm: $('dgGuessForm'),
       menu: $('dgMenu'), lobby: $('dgLobby'), choose: $('dgChoose'), result: $('dgResult'), board: $('dgBoard'),
-      lobbyList: $('dgLobbyList'), code: $('dgCode'), ready: $('dgReady'), start: $('dgStart'), leave: $('dgLeave'),
+      lobbyList: $('dgLobbyList'), code: $('dgCode'), share: $('dgShare'), ready: $('dgReady'), start: $('dgStart'), leave: $('dgLeave'),
       words: $('dgWords'), resRows: $('dgResRows'), resTitle: $('dgResTitle'), again: $('dgAgain'),
       level: $('dgLevel'), best: $('dgBest'), netBox: $('dgNetBox'), netNote: $('dgNetNote'),
       lobbyNote: $('dgLobbyNote'), resNote: $('dgResNote'), toMenu: $('dgToMenu'), create: $('dgCreate'),
@@ -847,6 +850,58 @@
     } catch (e) { /* التخزين مقفول */ }
   }
 
+  function roomInviteUrl(code) {
+    const url = new URL('/', location.origin);
+    url.searchParams.set('tab', 'games');
+    url.searchParams.set('draw', code);
+    return url.href;
+  }
+
+  async function copyRoomInvite(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* جرّب النسخ التقليدي */ }
+    }
+    const box = document.createElement('textarea');
+    box.value = text; box.setAttribute('readonly', '');
+    box.style.position = 'fixed'; box.style.opacity = '0';
+    document.body.appendChild(box); box.select();
+    let copied = false;
+    try { copied = document.execCommand('copy'); } catch (e) { /* النسخ غير مدعوم */ }
+    box.remove();
+    return copied;
+  }
+
+  async function shareRoomInvite() {
+    const code = String(S.code || (window.WaslaDgNet && window.WaslaDgNet.state().code) || '').trim().toUpperCase();
+    if (!/^[A-Z0-9]{4}$/.test(code)) return;
+    const url = roomInviteUrl(code), t = T;
+    const payload = { title: t.title, text: t.inviteText + ' ' + code, url };
+    try {
+      if (navigator.share) await navigator.share(payload);
+      else if (!(await copyRoomInvite(url))) throw new Error('copy_failed');
+      if (ui.lobbyNote) ui.lobbyNote.textContent = t.inviteDone;
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+      const copied = await copyRoomInvite(url).catch(() => false);
+      if (ui.lobbyNote) ui.lobbyNote.textContent = copied ? t.inviteDone : t.inviteFail;
+    }
+  }
+
+  function joinRoomWithCode(value) {
+    const code = String(value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+    if (!/^[A-Z0-9]{4}$/.test(code)) {
+      if (ui.netNote) ui.netNote.textContent = T.noRoom;
+      return Promise.resolve(false);
+    }
+    if (!window.WaslaDgNet) return Promise.resolve(false);
+    if (ui.netBox) ui.netBox.classList.remove('hidden');
+    if (ui.codeIn) ui.codeIn.value = code;
+    if (ui.netNote) ui.netNote.textContent = T.joining;
+    return window.WaslaDgNet.open()
+      .then(() => window.WaslaDgNet.send({ type: 'dg:join', code }))
+      .catch(() => { if (ui.netNote) ui.netNote.textContent = T.netErr; return false; });
+  }
+
   function submitGuess() {
     if (!ui.guess) return;
     const text = String(ui.guess.value || '').trim();
@@ -880,14 +935,8 @@
       window.WaslaDgNet.open().then(() => window.WaslaDgNet.send({ type: 'dg:create' }))
         .catch(() => { if (ui.netNote) ui.netNote.textContent = T.netErr; });
     };
-    if (ui.join) ui.join.onclick = () => {
-      const code = String((ui.codeIn && ui.codeIn.value) || '').trim().toUpperCase();
-      if (code.length !== 4) { if (ui.netNote) ui.netNote.textContent = T.noRoom; return; }
-      if (!window.WaslaDgNet) return;
-      if (ui.netNote) ui.netNote.textContent = T.joining;
-      window.WaslaDgNet.open().then(() => window.WaslaDgNet.send({ type: 'dg:join', code }))
-        .catch(() => { if (ui.netNote) ui.netNote.textContent = T.netErr; });
-    };
+    if (ui.join) ui.join.onclick = () => joinRoomWithCode(ui.codeIn && ui.codeIn.value);
+    if (ui.share) ui.share.onclick = () => shareRoomInvite();
     if (ui.ready) ui.ready.onclick = () => { if (window.WaslaDgNet) window.WaslaDgNet.send({ type: 'dg:ready' }); };
     if (ui.start) ui.start.onclick = () => { if (window.WaslaDgNet) window.WaslaDgNet.send({ type: 'dg:start' }); };
     if (ui.leave) ui.leave.onclick = () => {
@@ -928,11 +977,11 @@
   }
 
   // ---------- الفتح والقفل ----------
-  function open() {
-    if (mounted) return;
+  function open(inviteCode) {
+    if (mounted) return inviteCode ? joinRoomWithCode(inviteCode) : Promise.resolve(true);
     mounted = true;
     syncLang(); inject();
-    loadAll().then(() => {
+    return loadAll().then(() => {
       if (!mounted) return;
       el = markup();
       document.body.appendChild(el);
@@ -945,6 +994,8 @@
       resize();
       loop();
       tickTimer = setInterval(onTick, 200);
+      if (inviteCode) joinRoomWithCode(inviteCode);
+      return true;
     }).catch(() => {
       mounted = false;
       try { alert(T.netErr); } catch (e) { /* ignore */ }

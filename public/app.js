@@ -805,6 +805,18 @@ function enterApp() {
   }
   // لينك /publish الدايركت بقى يوصّل هنا (?publish=1) ويفتح أوفرلاي النشر جوه الشل.
   const q = new URLSearchParams(location.search);
+  // رابط الدعوة يفتح لعبة الرسم وينضم للغرفة مباشرة، ثم ينظف الكود من شريط العنوان.
+  const drawInvite = String(q.get('draw') || '').trim().toUpperCase();
+  if (/^[A-Z0-9]{4}$/.test(drawInvite)) {
+    try {
+      if (wantTab !== 'games') showTab('games');
+      const clean = new URL(location.href);
+      clean.searchParams.delete('draw');
+      history.replaceState(null, '', clean.pathname + clean.search + clean.hash);
+      const drawGame = GAMES.find(g => g.id === 'draw');
+      if (drawGame) drawGame.open(drawInvite).catch(() => toast('اللعبة مش راضية تفتح، جرّب تاني'));
+    } catch (e) { /* يفضل المستخدم على مركز الألعاب لو الرابط غير قابل للفتح */ }
+  }
   // لينك إشعار (?tab=chat&u=username) بيفتح المحادثة نفسها مش القايمة بس.
   const wantPeer = new URLSearchParams(location.search).get('u');
   if (wantPeer) {
@@ -4400,7 +4412,7 @@ const GAMES = [
     name: 'ارسم وخمّن',
     desc: 'ارسم كلمة وخلي أصحابك يخمنوها — لوحدك أو أونلاين مع أصحابك',
     icon: '<svg viewBox="0 0 24 24"><path d="M4 20l1-4.4 9.6-9.6 3.4 3.4L8.4 19 4 20z"/><path d="M13.6 7.1l3.4 3.4"/><path d="M15.9 4.8a1.9 1.9 0 0 1 2.7 0l.6.6a1.9 1.9 0 0 1 0 2.7l-1.1 1.1-3.4-3.4z"/></svg>',
-    open: () => loadGameScript('/games/dg/sound.js').then(() => loadGameScript('/games/dg/draw.js')).then(() => { if (!window.WaslaDraw) throw new Error('draw missing'); window.WaslaDraw.open(); }),
+    open: (inviteCode) => loadGameScript('/games/dg/sound.js').then(() => loadGameScript('/games/dg/draw.js')).then(() => { if (!window.WaslaDraw) throw new Error('draw missing'); return window.WaslaDraw.open(inviteCode); }),
   },
   {
     id: 'rlg',

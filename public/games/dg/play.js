@@ -318,6 +318,7 @@
   async function paySolo() {
     if (!SOLO.roundId) return;
     const note = C().ui().resNote;
+    const t = T();
     try {
       const r = await fetch('/api/games/draw/round', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
