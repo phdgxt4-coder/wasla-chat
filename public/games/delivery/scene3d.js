@@ -196,7 +196,7 @@ export function createStreet(container, world, opts) {
       new THREE.PlaneGeometry(220 + Math.random() * 160, 90 + Math.random() * 50),
       new THREE.MeshBasicMaterial({ map: cloudTex, transparent: true, opacity: 0.55 + Math.random() * 0.25, depthWrite: false })
     );
-    cl.position.set(-360 + Math.random() * 720, 210 + Math.random() * 90, -360 + Math.random() * 720);
+    cl.position.set(-360 + Math.random() * 720, 120 + Math.random() * 70, -360 + Math.random() * 720);
     cl.rotation.x = -Math.PI / 2.1;
     scene.add(cl);
   }
@@ -374,7 +374,9 @@ export function createStreet(container, world, opts) {
           for (let t = 30; t < SPAN - 30; t += 95) {
             const src = trees[n % trees.length];
             const m = src.m.clone(true);
-            const k = 30 / Math.max(0.05, src.sz.y);
+            // سقف للمقياس: موديل شجرته صغيرة كان بيتضخّم لعملاق أبيض في المشهد
+            const k = Math.min(3.5, 30 / Math.max(2, src.sz.y || 0));
+            if (!isFinite(k) || k <= 0) return;
             m.scale.setScalar(k);
             m.position.set(t, 0, ry + roadW / 2 + 11);
             cityGroup.add(m);
