@@ -131,7 +131,11 @@ const code = x.body.code;
 ok(x.body.me && x.body.me.role === 'captain', 'the host gets the captain seat');
 
 x = await post('/api/games/crew/room/join', { code }, H2);
-ok(x.status === 200 && x.body.crew.length === 2 && x.body.crew[1].role === 'engineer', 'a second player joins with the next free role');
+const me2 = x.body && x.body.me;
+ok(x.status === 200 && x.body.crew.filter((c) => !c.bot).length === 2 && me2 && me2.role === 'engineer',
+  'a second player joins and takes a seat from a bot');
+ok(x.body.crew.filter((c) => c.bot).length === 2 && x.body.crew.every((c) => c.bot ? !!c.name : true),
+  'the empty seats stay filled by named bots');
 
 x = await post('/api/games/crew/room/join', { code: 'ZZZZ' }, H2);
 ok(x.status === 404, 'a wrong code is refused');

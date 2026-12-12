@@ -2,19 +2,121 @@
 // طبقة عرض بس: بتاخد عربية اللاعب والهدف من منطق اللعبة وترسمهم، ومش بتحسب فيزياء ولا نتيجة.
 import * as THREE from '/vendor/three.module.js';
 
-const C = {
-  asphalt: 0x2b3440, asphaltLine: 0xd8c98a, sidewalk: 0x8d97a4, kerb: 0xb9c2cc,
-  grass: 0x2f5b3d, wall: 0x2b3b52, wall2: 0x3a4a63, wall3: 0x4a3b52,
-  roof: 0x1d2733, van: 0xf0f3f7, vanBox: 0x43d17c, glass: 0x9fd8ff,
-  wheel: 0x141a22, lamp: 0xfff2b0, pickup: 0xffc857, drop: 0x43d17c,
+const COL = {
+  asphalt: 0x333c49, line: 0xe8d99a, kerb: 0xa9b3bf, walk: 0x8c97a4, grass: 0x35604a,
+  van: 0xf2f5f8, vanBox: 0x2fbf6b, glass: 0x1d2b3a, wheel: 0x161c24, hub: 0xb9c3cd,
+  lamp: 0xfff6c2, tail: 0xff5a4a, pickup: 0xffc857, drop: 0x43d17c,
 };
 
 const lam = (c, o) => new THREE.MeshLambertMaterial(Object.assign({ color: c }, o || {}));
-const basic = (c, o) => new THREE.MeshBasicMaterial(Object.assign({ color: c }, o || {}));
+const pho = (c, o) => new THREE.MeshPhongMaterial(Object.assign({ color: c, shininess: 40, specular: 0x334455 }, o || {}));
+const bas = (c, o) => new THREE.MeshBasicMaterial(Object.assign({ color: c }, o || {}));
+
+function windowTexture(repeatX, repeatY, base) {
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = base; g.fillRect(0, 0, 64, 128);
+  for (let y = 8; y < 124; y += 18) {
+    for (let x = 6; x < 62; x += 16) {
+      g.fillStyle = Math.random() < 0.32 ? '#ffe6a0' : '#7fa4c0';
+      g.fillRect(x, y, 9, 11);
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repeatX, repeatY);
+  return t;
+}
+
+function blobShadow(size, alpha) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+  grd.addColorStop(0, 'rgba(0,0,0,' + alpha + ')');
+  grd.addColorStop(0.55, 'rgba(0,0,0,' + alpha * 0.45 + ')');
+  grd.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2;
+  return m;
+}
+
+function buildVan() {
+  const van = new THREE.Group();
+  const body = pho(COL.van);
+  const boxMat = pho(COL.vanBox, { shininess: 55 });
+  const dark = pho(0x2b333d);
+
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(36, 8, 20), dark);
+  chassis.position.y = 8;
+  van.add(chassis);
+
+  const cargo = new THREE.Mesh(new THREE.BoxGeometry(20, 18, 21), boxMat);
+  cargo.position.set(-8, 21, 0);
+  van.add(cargo);
+
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(21, 2, 22), body);
+  roof.position.set(-8, 30.5, 0);
+  van.add(roof);
+
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(14, 13, 20), body);
+  cab.position.set(11, 18.5, 0);
+  van.add(cab);
+
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(6, 6, 19), body);
+  hood.position.set(19, 13, 0);
+  van.add(hood);
+
+  // زجاج أمامي مائل + شبابيك جانبية
+  const wind = new THREE.Mesh(new THREE.BoxGeometry(1.6, 8, 16), pho(COL.glass, { shininess: 90, specular: 0x88bbdd }));
+  wind.position.set(17.4, 21.5, 0);
+  wind.rotation.z = 0.22;
+  van.add(wind);
+  [-1, 1].forEach((s) => {
+    const sw = new THREE.Mesh(new THREE.BoxGeometry(10, 5, 0.8), pho(COL.glass, { shininess: 90 }));
+    sw.position.set(9, 20, s * 10.2);
+    van.add(sw);
+    const bw = new THREE.Mesh(new THREE.BoxGeometry(2, 6, 0.8), pho(COL.glass, { shininess: 90 }));
+    bw.position.set(-14, 22, s * 10.2);
+    van.add(bw);
+  });
+
+  // صدامات ولمبات
+  const bumper = new THREE.Mesh(new THREE.BoxGeometry(3, 4, 20), pho(0x3b444f));
+  bumper.position.set(22, 8, 0); van.add(bumper);
+  const bumper2 = bumper.clone(); bumper2.position.x = -19; van.add(bumper2);
+  [[1, 7], [1, -7]].forEach(([, z]) => {
+    const h = new THREE.Mesh(new THREE.BoxGeometry(1.4, 3, 4), bas(COL.lamp));
+    h.position.set(22.2, 12, z); van.add(h);
+  });
+  [[1, 7], [1, -7]].forEach(([, z]) => {
+    const t = new THREE.Mesh(new THREE.BoxGeometry(1.2, 3, 4), bas(COL.tail));
+    t.position.set(-19.2, 12, z); van.add(t);
+  });
+
+  // عجلات + طاسات
+  const tyre = new THREE.CylinderGeometry(7.2, 7.2, 5.2, 12);
+  const hubGeo = new THREE.CylinderGeometry(3.2, 3.2, 5.6, 8);
+  [[-11, 11], [13, 11], [-11, -11], [13, -11]].forEach(([wx, wz]) => {
+    const w = new THREE.Mesh(tyre, pho(COL.wheel, { shininess: 12 }));
+    w.rotation.x = Math.PI / 2;
+    w.position.set(wx, 7.2, wz);
+    van.add(w);
+    const hub = new THREE.Mesh(hubGeo, pho(COL.hub, { shininess: 80 }));
+    hub.rotation.x = Math.PI / 2;
+    hub.position.set(wx, 7.2, wz);
+    van.add(hub);
+  });
+  return van;
+}
 
 export function createStreet(container, world, opts) {
-  const onFps = (opts && opts.onFps) || function () {};
-  const reduce = !!(opts && opts.reduce);
+  opts = opts || {};
+  const onFps = opts.onFps || function () {};
+  const reduce = !!opts.reduce;
   const size = () => ({
     w: Math.max(120, container.clientWidth || 320),
     h: Math.max(120, container.clientHeight || 400),
@@ -28,112 +130,133 @@ export function createStreet(container, world, opts) {
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x9fd0f0);
-  scene.fog = new THREE.Fog(0x9fd0f0, 320, 620);
+  scene.fog = new THREE.Fog(0xbcd9ee, 260, 620);
 
-  const camera = new THREE.PerspectiveCamera(62, W / H, 0.5, 900);
+  const camera = new THREE.PerspectiveCamera(52, W / H, 0.5, 900);
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x51606e, 1.1));
-  const sun = new THREE.DirectionalLight(0xffffff, 0.75);
-  sun.position.set(120, 220, 90);
+  // سماء متدرجة
+  const sky = new THREE.Mesh(
+    new THREE.SphereGeometry(760, 18, 12),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        top: { value: new THREE.Color(0x2f74c0) },
+        mid: { value: new THREE.Color(0x8ec4ea) },
+        bot: { value: new THREE.Color(0xdcecf6) },
+      },
+      vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: 'uniform vec3 top; uniform vec3 mid; uniform vec3 bot; varying vec3 vP;' +
+        'void main(){ float y = clamp(vP.y/760.0*1.6+0.35,0.0,1.0);' +
+        'vec3 c = mix(bot, mid, smoothstep(0.0,0.45,y)); c = mix(c, top, smoothstep(0.4,1.0,y));' +
+        'gl_FragColor = vec4(c,1.0); }',
+    })
+  );
+  scene.add(sky);
+
+  scene.add(new THREE.HemisphereLight(0xdfefff, 0x4a5a52, 0.95));
+  const sun = new THREE.DirectionalLight(0xfff2d8, 1.05);
+  sun.position.set(-140, 210, 120);
   scene.add(sun);
+  const fill = new THREE.DirectionalLight(0x9fc3e8, 0.35);
+  fill.position.set(160, 90, -140);
+  scene.add(fill);
 
   const SPAN = world.roads.length ? world.roads[world.roads.length - 1] : 1500;
-  const MAP = SPAN + 250;
+  const MAP = SPAN + 260;
+  const roadW = opts.road || Math.max(40, (world.roads[1] - world.roads[0]) * 0.25);
 
-  // الأرض
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(MAP, MAP), lam(C.grass));
+  // أرضية + رصيف
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(MAP, MAP), lam(COL.grass));
   ground.rotation.x = -Math.PI / 2;
-  ground.position.set(SPAN / 2, -0.05, SPAN / 2);
+  ground.position.set(SPAN / 2, -0.06, SPAN / 2);
   scene.add(ground);
 
-  // الأسفلت + الخطوط
-  const roadMat = lam(C.asphalt);
-  const lineMat = basic(C.asphaltLine);
-  const roadW = (opts && opts.road) || Math.max(40, (world.roads[1] - world.roads[0]) * 0.25);
+  const roadMat = lam(COL.asphalt);
+  const lineMat = bas(COL.line);
+  const walkMat = lam(COL.walk);
+  const kerbMat = lam(COL.kerb);
   for (const r of world.roads) {
     const hRoad = new THREE.Mesh(new THREE.PlaneGeometry(MAP, roadW), roadMat);
-    hRoad.rotation.x = -Math.PI / 2;
-    hRoad.position.set(SPAN / 2, 0, r);
-    scene.add(hRoad);
+    hRoad.rotation.x = -Math.PI / 2; hRoad.position.set(SPAN / 2, 0, r); scene.add(hRoad);
     const vRoad = new THREE.Mesh(new THREE.PlaneGeometry(roadW, MAP), roadMat);
-    vRoad.rotation.x = -Math.PI / 2;
-    vRoad.position.set(r, 0.005, SPAN / 2);
-    scene.add(vRoad);
-    // خطوط متقطعة
-    for (let t = 40; t < SPAN; t += 90) {
-      const hl = new THREE.Mesh(new THREE.PlaneGeometry(34, 3), lineMat);
-      hl.rotation.x = -Math.PI / 2;
-      hl.position.set(t, 0.02, r);
-      scene.add(hl);
-      const vl = new THREE.Mesh(new THREE.PlaneGeometry(3, 34), lineMat);
-      vl.rotation.x = -Math.PI / 2;
-      vl.position.set(r, 0.02, t);
-      scene.add(vl);
+    vRoad.rotation.x = -Math.PI / 2; vRoad.position.set(r, 0.004, SPAN / 2); scene.add(vRoad);
+    for (const s of [-1, 1]) {
+      const walk = new THREE.Mesh(new THREE.PlaneGeometry(MAP, 12), walkMat);
+      walk.rotation.x = -Math.PI / 2;
+      walk.position.set(SPAN / 2, 0.012, r + s * (roadW / 2 + 6));
+      scene.add(walk);
+      const kerb = new THREE.Mesh(new THREE.BoxGeometry(MAP, 2.2, 2), kerbMat);
+      kerb.position.set(SPAN / 2, 1.1, r + s * (roadW / 2 + 0.4));
+      scene.add(kerb);
+    }
+    for (let t = 40; t < SPAN; t += 96) {
+      const hl = new THREE.Mesh(new THREE.PlaneGeometry(38, 3.2), lineMat);
+      hl.rotation.x = -Math.PI / 2; hl.position.set(t, 0.02, r); scene.add(hl);
+      const vl = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 38), lineMat);
+      vl.rotation.x = -Math.PI / 2; vl.position.set(r, 0.02, t); scene.add(vl);
     }
   }
 
-  // الأرصفة والعمارات
-  const wallMats = [lam(C.wall), lam(C.wall2), lam(C.wall3)];
+  // عمارات بخامات نوافذ
+  const texA = windowTexture(2, 4, '#3a4a60');
+  const texB = windowTexture(3, 6, '#46506b');
+  const texC = windowTexture(2, 5, '#4d4258');
+  const mats = [
+    new THREE.MeshLambertMaterial({ map: texA }),
+    new THREE.MeshLambertMaterial({ map: texB }),
+    new THREE.MeshLambertMaterial({ map: texC }),
+  ];
+  const roofMat = lam(0x28323e);
   for (const b of world.buildings) {
-    const hgt = 34 + Math.round(b.tone * 90);
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, hgt, b.h), wallMats[Math.floor(b.tone * 3) % 3]);
+    const hgt = 30 + Math.round(b.tone * 105);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, hgt, b.h), mats[Math.floor(b.tone * 3) % 3]);
     mesh.position.set(b.x + b.w / 2, hgt / 2, b.y + b.h / 2);
     scene.add(mesh);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(b.w + 3, 3, b.h + 3), lam(C.roof));
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(b.w + 3, 3, b.h + 3), roofMat);
     roof.position.set(b.x + b.w / 2, hgt + 1.5, b.y + b.h / 2);
     scene.add(roof);
-    // نوافذ مضيئة على وش واحد (اقتصاد في الأجسام)
-    const win = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(6, b.w - 12), Math.max(6, hgt - 20)), basic(0x8fd6ff, { transparent: true, opacity: 0.18 }));
-    win.position.set(b.x + b.w / 2, hgt / 2, b.y - 0.6);
-    win.rotation.y = Math.PI;
-    scene.add(win);
   }
 
-  // عربية التوصيل
-  const van = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(34, 16, 22), lam(C.van)); body.position.y = 12; van.add(body);
-  const cargo = new THREE.Mesh(new THREE.BoxGeometry(20, 18, 22), lam(C.vanBox)); cargo.position.set(-8, 20, 0); van.add(cargo);
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(12, 12, 20), lam(C.van)); cabin.position.set(12, 18, 0); van.add(cabin);
-  const wind = new THREE.Mesh(new THREE.BoxGeometry(2, 8, 16), basic(C.glass)); wind.position.set(18.2, 20, 0); van.add(wind);
-  const wheelGeo = new THREE.CylinderGeometry(7, 7, 5, 10);
-  [[-10, 12], [12, 12], [-10, -12], [12, -12]].forEach(([wx, wz]) => {
-    const w = new THREE.Mesh(wheelGeo, lam(C.wheel));
-    w.rotation.x = Math.PI / 2;
-    w.position.set(wx, 7, wz);
-    van.add(w);
-  });
-  const head = new THREE.Mesh(new THREE.BoxGeometry(2, 4, 4), basic(C.lamp)); head.position.set(19, 12, 6); van.add(head);
-  const head2 = head.clone(); head2.position.z = -6; van.add(head2);
-  van.scale.setScalar(0.5);
+  // العربية
+  const van = buildVan();
+  van.scale.setScalar(0.62);
   scene.add(van);
+  const shadow = blobShadow(64, 0.42);
+  scene.add(shadow);
 
-  // علامة الهدف: شعاع + حلقة
+  // علامة الهدف
   const marker = new THREE.Group();
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(14, 20, 90, 12, 1, true), basic(C.pickup, { transparent: true, opacity: 0.22, side: THREE.DoubleSide }));
-  beam.position.y = 45;
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(13, 21, 110, 14, 1, true),
+    bas(COL.pickup, { transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false })
+  );
+  beam.position.y = 55;
   marker.add(beam);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(20, 2.6, 6, 20), basic(C.pickup));
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(19, 2.4, 8, 22), bas(COL.pickup));
   ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 1.5;
+  ring.position.y = 1.6;
   marker.add(ring);
+  const disc = blobShadow(56, 0.3);
+  disc.position.y = 0.6;
+  marker.add(disc);
   scene.add(marker);
 
-  let raf = 0, disposed = false, frames = 0, fpsAt = performance.now(), last = performance.now(), fps = 0;
-  let camPos = new THREE.Vector3(0, 60, 0);
-  let shake = 0, targetKind = 'pickup', camReady = false, dbgTick = 0;
+  let raf = 0, disposed = false, frames = 0, fpsAt = performance.now(), fps = 0, dbgTick = 0;
+  const camPos = new THREE.Vector3(0, 60, 0);
+  let shake = 0, camReady = false, targetKind = 'pickup';
 
   function update(car, target, info) {
     if (!car) return;
-    const a = car.a || 0;
     van.position.set(car.x, 0, car.y);
-    van.rotation.y = -a;
+    van.rotation.y = -car.a;
+    shadow.position.set(car.x, 0.05, car.y);
     if (target) {
-      marker.position.set(target.x, 0, target.y);
       marker.visible = true;
+      marker.position.set(target.x, 0, target.y);
       if (target.kind !== targetKind) {
         targetKind = target.kind;
-        const col = target.kind === 'pickup' ? C.pickup : C.drop;
+        const col = target.kind === 'pickup' ? COL.pickup : COL.drop;
         beam.material.color.setHex(col);
         ring.material.color.setHex(col);
       }
@@ -141,37 +264,39 @@ export function createStreet(container, world, opts) {
     if (info && info.crash) shake = 1;
   }
 
+  const BACK = 88, UP = 40, AHEAD = 130, LOOK_Y = 10;
+
   function frame(now) {
     if (disposed) return;
-    const car = van.position;
     const a = van.rotation.y;
-    const back = 80, up = 38;
-    const fx = Math.cos(a), fz = Math.sin(a);
-    const desired = new THREE.Vector3(car.x - fx * back, up, car.z - fz * back);
+    const fx = Math.cos(a), fz = -Math.sin(a); // اتجاه أنف العربية في العالم
+    const car = van.position;
+    const desired = new THREE.Vector3(car.x - fx * BACK, UP, car.z - fz * BACK);
     if (!camReady) { camPos.copy(desired); camReady = true; }
-    const k = reduce ? 1 : 0.18;
-    camPos.lerp(desired, k);
+    camPos.lerp(desired, reduce ? 1 : 0.16);
     if (!reduce && shake > 0.01) {
-      camPos.x += (Math.random() - 0.5) * 6 * shake;
-      camPos.z += (Math.random() - 0.5) * 6 * shake;
+      camPos.x += (Math.random() - 0.5) * 7 * shake;
+      camPos.z += (Math.random() - 0.5) * 7 * shake;
       shake *= 0.9;
     }
     camera.position.copy(camPos);
-    camera.lookAt(car.x + fx * 115, 9, car.z + fz * 115);
+    camera.lookAt(car.x + fx * AHEAD, LOOK_Y, car.z + fz * AHEAD);
+    sky.position.copy(camPos);
 
     if (!reduce && marker.visible) {
-      ring.rotation.z = now / 600;
-      const s = 1 + Math.sin(now / 380) * 0.06;
+      ring.rotation.z = now / 700;
+      const s = 1 + Math.sin(now / 400) * 0.07;
       ring.scale.set(s, s, s);
     }
     renderer.render(scene, camera);
-    if (!dbgTick || now - dbgTick > 400) {
+
+    if (now - dbgTick > 400) {
       dbgTick = now;
       try {
         container.dataset.dbg = 'cam=' + camPos.toArray().map(Math.round).join(',') +
-          ' van=' + van.position.toArray().map(Math.round).join(',') +
-          ' sc=' + van.scale.x + ' back=' + back + ' up=' + up + ' asp=' + camera.aspect.toFixed(2) +
-          ' fov=' + camera.fov + ' n=' + scene.children.length;
+          ' van=' + car.toArray().map(Math.round).join(',') +
+          ' rotY=' + a.toFixed(2) + ' d=' + Math.round(camPos.distanceTo(car)) +
+          ' asp=' + camera.aspect.toFixed(2) + ' kids=' + scene.children.length;
       } catch (e) {}
     }
 
@@ -184,8 +309,6 @@ export function createStreet(container, world, opts) {
     raf = requestAnimationFrame(frame);
   }
 
-  // أول لقطة كاميرا جوه العربية
-  camPos.set(0, 52, 78);
   if (reduce) { renderer.render(scene, camera); onFps(0); }
   else raf = requestAnimationFrame(frame);
 
@@ -209,7 +332,10 @@ export function createStreet(container, world, opts) {
       if (ro) ro.disconnect();
       scene.traverse((o) => {
         if (o.geometry) o.geometry.dispose();
-        if (o.material) o.material.dispose();
+        if (o.material) {
+          if (o.material.map) o.material.map.dispose();
+          o.material.dispose();
+        }
       });
       renderer.dispose();
       if (renderer.domElement.parentNode) renderer.domElement.parentNode.removeChild(renderer.domElement);

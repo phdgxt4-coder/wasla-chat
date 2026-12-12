@@ -52,6 +52,7 @@ function mount(app, ctx) {
     const seed = Math.floor(Math.random() * 0xFFFFFFFF) >>> 0;
     const room = sim.newRoom(code, seed, now);
     sim.addPlayer(room, { id: req.me.id, username: req.me.username, name: req.me.name }, String((req.body && req.body.role) || ''), now);
+    sim.fillBots(room, now);                   // الطاقم مكتمل من أول ثانية — البوتات بتفسح للاعب الحقيقي
     rooms.set(code, room);
     res.json({ ...sim.view(room, req.me.id, now), host: req.me.username });
   });
@@ -64,7 +65,7 @@ function mount(app, ctx) {
     const mine = room.crew.find((c) => c.id === req.me.id);
     if (mine) { sim.markSeen(room, req.me.id, now); return res.json(sim.view(room, req.me.id, now)); }
     if (room.phase !== 'lobby') return res.status(409).json({ ok: false, error: 'already_started' });
-    if (room.crew.length >= sim.MAX_CREW) return res.status(409).json({ ok: false, error: 'full' });
+    if (room.crew.filter((c) => !c.bot).length >= sim.MAX_CREW) return res.status(409).json({ ok: false, error: 'full' });
     sim.addPlayer(room, { id: req.me.id, username: req.me.username, name: req.me.name }, String((req.body && req.body.role) || ''), now);
     room.updatedAt = now;
     res.json(sim.view(room, req.me.id, now));
@@ -113,7 +114,9 @@ function mount(app, ctx) {
     if (!seat) return res.status(403).json({ ok: false, error: 'not_in_room' });
     const want = String((req.body && req.body.role) || '');
     if (!sim.ROLES.includes(want)) return res.status(400).json({ ok: false, error: 'bad_role' });
-    if (room.crew.some((c) => c.role === want && c.id !== seat.id)) return res.status(409).json({ ok: false, error: 'role_taken' });
+    const holder = room.crew.find((c) => c.role === want && c.id !== seat.id);
+    if (holder && !holder.bot) return res.status(409).json({ ok: false, error: 'role_taken' });
+    if (holder && holder.bot) room.crew = room.crew.filter((c) => c !== holder);
     seat.role = want;
     room.updatedAt = now;
     res.json(sim.view(room, req.me.id, now));
@@ -124,7 +127,7 @@ function mount(app, ctx) {
     if (!room) return res.status(404).json({ ok: false, error: 'not_found' });
     const before = room.crew.length;
     room.crew = room.crew.filter((c) => c.id !== req.me.id);
-    if (!room.crew.length) rooms.delete(room.code);
+    if (!room.crew.some((c) => !c.bot)) rooms.delete(room.code);
     res.json({ ok: true, left: before !== room.crew.length });
   });
 

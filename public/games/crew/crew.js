@@ -5,7 +5,7 @@
   if (window.WaslaCrew) return;
 
   const TXT = {
-    title: 'رحلة وصلة',
+    title: 'محاكي الطيران',
     sub: 'طاقم واحد يطير طيارة واحدة ويوصلها سالمة',
     create: 'افتح غرفة',
     joinGo: 'دخول',
@@ -216,6 +216,8 @@
   .cr-task .u{position:absolute;top:3px;left:5px;font-size:9px;color:#9fb0c4}
   .cr-task:disabled{opacity:.45}
   .cr-crew{display:flex;gap:6px;flex-wrap:wrap}
+  .cr-chip.bot{background:rgba(120,170,255,.16);border:1px solid rgba(120,170,255,.35);color:#9dc4ff;font-size:10.5px;padding:1px 6px}
+  .cr-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#6b7c93;margin-inline-end:6px;vertical-align:middle}
   .cr-member{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.05);border-radius:12px;padding:6px 9px;font-size:12px;font-weight:800}
   .cr-member .dot{width:9px;height:9px;border-radius:99px;background:#4ee087;box-shadow:0 0 8px rgba(78,224,135,.8)}
   .cr-member.away .dot{background:#ff6b6b;box-shadow:0 0 8px rgba(255,80,80,.8)}
@@ -416,7 +418,12 @@
     const crew = h('div', { class: 'cr-card' }, [h('h3', { class: 'cr-h', text: TXT.crew })]);
     (v.crew || []).forEach((c, i) => {
       crew.appendChild(h('div', { class: 'cr-row' }, [
-        h('span', {}, [h('b', { text: c.name || c.username }), ' ', h('span', { class: 'cr-chip' + (S.me && c.role === S.me.role ? ' me' : ''), text: c.roleLabel })]),
+        h('span', {}, [
+          c.bot ? h('span', { class: 'cr-dot', style: c.avatar ? 'background:' + c.avatar : '' }) : null,
+          h('b', { text: c.name || c.username }), ' ',
+          h('span', { class: 'cr-chip' + (S.me && c.role === S.me.role ? ' me' : ''), text: c.roleLabel }),
+          c.bot ? h('span', { class: 'cr-chip bot', text: 'بوت' }) : null,
+        ]),
         i === 0 ? h('span', { class: 'cr-chip', text: TXT.host }) : null,
       ]));
     });
@@ -424,7 +431,7 @@
     const roles = h('div', { class: 'cr-card' }, [h('h3', { class: 'cr-h', text: TXT.yourRole })]);
     const grid = h('div', { class: 'cr-tasks' });
     ['captain', 'engineer', 'attendant'].forEach((r) => {
-      const taken = (v.crew || []).some((c) => c.role === r && !(S.me && c.role === S.me.role));
+      const taken = (v.crew || []).some((c) => !c.bot && c.role === r && !(S.me && c.role === S.me.role));
       grid.appendChild(h('button', {
         class: 'cr-task' + (S.me && S.me.role === r ? ' mine' : ''), type: 'button',
         disabled: taken ? '1' : null, onclick: () => pickRole(r),
@@ -432,10 +439,10 @@
     });
     roles.appendChild(grid);
     body.appendChild(roles);
-    const canStart = isHost && (v.crew || []).length >= 2;
+    const canStart = isHost;
     body.appendChild(h('div', { class: 'cr-card' }, [
       h('button', { class: 'cr-big', type: 'button', text: TXT.start, disabled: canStart ? null : '1', onclick: startFlight }),
-      h('p', { class: 'cr-note', text: (v.crew || []).length >= 2 ? (isHost ? '' : TXT.waitHost) : TXT.need2 }),
+      h('p', { class: 'cr-note', text: isHost ? 'الطاقم مكتمل — أي مقعد فاضي بياخده بوت، وتقدر تجرب لوحدك' : TXT.waitHost }),
       S.err ? h('div', { class: 'cr-bad', text: S.err }) : null,
     ]));
   }
@@ -572,7 +579,7 @@
     if (crewEl) {
       crewEl.replaceChildren(...(v.crew || []).map((c) => h('div', { class: 'cr-member' + (c.away ? ' away' : '') }, [
         h('span', { class: 'dot' }),
-        h('span', { text: c.name || c.username }),
+        h('span', { text: (c.name || c.username) + (c.bot ? ' · بوت' : '') }),
         h('span', { class: 'r', text: c.roleLabel + ' · ' + c.resolved }),
       ])));
     }
