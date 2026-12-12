@@ -404,6 +404,28 @@ export function createIso(container, opts) {
   const tipSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: ICONS.help, transparent: true, depthTest: false }));
   tipSprite.scale.setScalar(0.38); tipSprite.visible = false; world.add(tipSprite);
 
+  // أماكن الأخذ: حلقة بيضا مضيئة حوالين كل عنصر قابل للأخذ
+  const TAKE = [
+    { id: 'ext', x: CABINET.x + 0.5, z: CABINET.z },
+    { id: 'wrench', x: -0.75, z: -3.0 },
+    { id: 'food', x: 0.75, z: -3.6 },
+  ];
+  const takeRings = [];
+  TAKE.forEach((t) => {
+    const r = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.31, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, side: THREE.DoubleSide }));
+    r.rotation.x = -Math.PI / 2; r.position.set(t.x, 0.02, t.z); world.add(r); takeRings.push(r);
+  });
+  // طفاية في إيد اللاعب لما ياخدها
+  let extMesh = null;
+  function buildExt() {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.3, 10), new THREE.MeshLambertMaterial({ color: 0xc62828 }));
+    body.position.y = 0.15; g.add(body);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.07, 8), new THREE.MeshLambertMaterial({ color: 0x2b2b2b }));
+    neck.position.y = 0.33; g.add(neck);
+    return g;
+  }
+
   // ---- الحالة ----
   let view = {}, targets = [], evSeat = {}, crewList = [];
   let px = 0, pz = 1.35, face = Math.PI, moving = 0;
@@ -629,6 +651,18 @@ export function createIso(container, opts) {
       fireLight.intensity = 5 + Math.sin(now / 90) * 2.5;
     } else fireLight.intensity = 0;
 
+    // طفاية في الإيد
+    if (player) {
+      if (!extMesh) { extMesh = buildExt(); player.add(extMesh); extMesh.position.set(0.26, 0.55, 0.08); }
+      extMesh.visible = hasExt;
+    }
+    // حلقات الأخذ: تختفي لما العنصر يتاخد
+    takeRings.forEach((r, i) => {
+      const t = TAKE[i];
+      const taken = (t.id === 'ext' && hasExt);
+      r.visible = !taken;
+      r.material.opacity = 0.45 + Math.sin(now / 380 + i) * 0.25;
+    });
     // نبض العلامات
     const pulse = 0.75 + Math.sin(now / 260) * 0.25;
     markers.forEach((m) => { if (m.visible) { m.material.opacity = pulse; m.scale.setScalar(0.9 + pulse * 0.2); } });
