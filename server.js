@@ -156,8 +156,8 @@ const MAIL_DEADLINE_AT = (() => {
   const t = Date.parse(String(process.env.MAIL_DEADLINE_AT || '').trim());
   return Number.isFinite(t) ? t : fallback;
 })();
-// الحسابات اللي بتتنط في المحو: البوت والحساب البديل للمحذوفين. دول بنية تحتية مش أشخاص.
-const SWEEP_SKIP = new Set(['deleted-account']);
+// الحسابات اللي بتتنط في المحو: البوت والحساب البديل للمحذوفين (بنية تحتية مش أشخاص)، ومعاهم mora موقوف مؤقتًا لحد ما صاحب الموقع يرد — مش إعفاء دائم.
+const SWEEP_SKIP = new Set(['deleted-account', 'mora']);
 const STORY_TTL_MS = 24 * 60 * 60 * 1000;
 const STORY_MAX_ACTIVE = 30;
 const STORY_IMAGE_MAX = 3 * 1024 * 1024;
