@@ -8,6 +8,7 @@
   const TXT = {
     title: 'بستان', sub: 'مزرعتك بتكبر كل يوم — ازرع، اسقي، احصد، وبيع',
     farm: 'مزرعتي', shop: 'الدكان', market: 'السوق', visit: 'زيارة صاحبك', challenge: 'التحدي',
+    board: 'أحسن اللاعبين', boardMe: 'رصيدك', boardEmpty: 'مفيش حد لعب لسه — كن الأول',
     coins: 'عملة', level: 'المستوى', xp: 'نقطة', storage: 'المخزن',
     plant: 'ازرع', water: 'اسقي', harvest: 'احصد', sell: 'بيع', buy: 'اشتري',
     empty: 'فاضية', growing: 'بتنمو', ripe: 'ناضجة', watered: 'مسقية',
