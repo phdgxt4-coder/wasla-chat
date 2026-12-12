@@ -185,19 +185,20 @@ export function createStreet(container, world, opts) {
       vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: 'uniform vec3 top; uniform vec3 mid; uniform vec3 bot; varying vec3 vP;' +
         'void main(){ float y = clamp(vP.y/760.0*1.6+0.35,0.0,1.0);' +
-        'vec3 c = mix(bot, mid, smoothstep(0.0,0.45,y)); c = mix(c, top, smoothstep(0.4,1.0,y));' +
+        // التدرّج بيتحسب في الشريحة اللي الكاميرا شايفاها فعلًا (فوق الأفق على طول)
+        'vec3 c = mix(bot, mid, smoothstep(0.02,0.22,y)); c = mix(c, top, smoothstep(0.18,0.75,y));' +
         'gl_FragColor = vec4(c,1.0); }',
     })
   );
   scene.add(sky);
   // سحاب مسطح فوق المدينة
   const cloudTex = cloudTexture();
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 12; i++) {
     const cl = new THREE.Mesh(
-      new THREE.PlaneGeometry(220 + Math.random() * 160, 90 + Math.random() * 50),
+      new THREE.PlaneGeometry(160 + Math.random() * 140, 60 + Math.random() * 40),
       new THREE.MeshBasicMaterial({ map: cloudTex, transparent: true, opacity: 0.55 + Math.random() * 0.25, depthWrite: false })
     );
-    cl.position.set(-360 + Math.random() * 720, 70 + Math.random() * 55, -360 + Math.random() * 720);
+    cl.position.set(-420 + Math.random() * 840, 45 + Math.random() * 45, -420 + Math.random() * 840);
     cl.rotation.x = -Math.PI / 2.1;
     scene.add(cl);
   }
