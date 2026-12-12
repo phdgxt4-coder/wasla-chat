@@ -10,6 +10,9 @@ assert.match(srv, /rssMB: Math\.round\(m\.rss \/ 1048576\)/, 'RSS is reported in
 assert.match(srv, /peakRssMB/, 'the peak RSS since boot is kept');
 assert.match(srv, /cpuPct:/, 'average CPU since boot is reported');
 assert.match(srv, /ok: true, build: BUILD, mem: procState\(\)/, '/healthz returns it');
+// حالة الإيميل لازم تبان من برّه: mode + usable + آخر محاولة، عشان المراقبة تعرف إن التسجيل هيقع قبل ما يقع.
+assert.match(srv, /mailState = \{ mode: mail\.mode\(\), usable: mailUsable\(\), lastOk:/, '/healthz reports whether mail is usable');
+assert.match(srv, /تحذير: إرسال الإيميل مش مضبوط/, 'the server warns at startup when mail is not usable');
 console.log('PASS healthz memory checks');
 // الإبقاء صاحي: طلب خارجي صغير كل ٣ دقايق، ومستحيل يوقف العملية.
 assert.match(srv, /const KEEPALIVE_MS = Math\.max\(60000, Number\(process\.env\.KEEPALIVE_SECONDS \|\| 180\) \* 1000\)/, 'the keepalive runs every 3 minutes by default');

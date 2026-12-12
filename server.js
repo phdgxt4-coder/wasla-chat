@@ -826,7 +826,9 @@ app.get('/healthz', async (req, res) => {
     let mailState = null;
     try {
       const e = mail.lastError() || {};
-      mailState = { mode: mail.mode(), lastOk: e.ok ? 1 : 0 };
+      // usable: هل الإرسال مضبوط دلوقتي؟ لو false فالتسجيل واسترجاع الباسورد بيرجعوا 503،
+      // والمراقبة لازم تشوفها من برّه قبل ما مستخدم جديد يحاول ويعمل حساب.
+      mailState = { mode: mail.mode(), usable: mailUsable(), lastOk: e.ok ? 1 : 0 };
     } catch (_) {}
     // حالة إشعارات المكالمات: شغالة ولا لأ، وآخر رد من FCM (كود HTTP بس، مفيش توكن ولا سر).
     let fcmState = null;
@@ -4788,6 +4790,9 @@ function start() {
     } catch (e) { log('db file stat failed:', e.message); }
     try { log(`data on disk: users=${db.get('SELECT COUNT(*) AS n FROM users').n} stories=${db.get('SELECT COUNT(*) AS n FROM stories').n} posts=${db.get('SELECT COUNT(*) AS n FROM posts').n} dir=${DATA_DIR}`); } catch (_) {}
     log(`وصلة شغالة على http://${shownHost}:${PORT} (db: ${db.engine}, bot: ${BOT_ENABLED ? 'on' : 'off'})`);
+    // لو إرسال الإيميل مش مضبوط، التسجيل واسترجاع الباسورد بيرجعوا 503 لكل الناس الجداد.
+    // بنكتبها في اللوج أول ما السيرفر يقوم، مش لما أول واحد يحاول يعمل حساب.
+    if (!mailUsable()) log('تحذير: إرسال الإيميل مش مضبوط — التسجيل واسترجاع الباسورد هيترفضوا (503 mail_unavailable)');
     try { const k = getConfigKeys(); log(`config signing key: keyId=${k.keyId} publicKey=${k.publicKey}`); }
     catch (e) { log('config signing key failed: ' + (e && e.message)); }
     // نسخ الصور المصغّرة للصور القديمة: في الخلفية بعد ما السيرفر يفتح، ومابتوقفش الإقلاع.
