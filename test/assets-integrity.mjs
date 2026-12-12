@@ -90,7 +90,9 @@ for (const j of ['public/tiktok-reels.json', 'public/wasla-config.json', 'music/
   const list = Array.isArray(tj) ? tj : (tj.tracks || []);
   for (const t of list) ok(existsSync(join(ROOT, 'music', String(t.file || ''))), 'ملف الأغنية في tracks.json موجود: ' + t.file);
   const audio = readdirSync(join(ROOT, 'music')).filter(f => /\.(mp3|m4a|ogg|wav|aac|flac|opus|webm)$/i.test(f));
-  ok(audio.length > 0, 'مجلد الأغاني فيه ملفات صوت (' + audio.length + ')');
+  // مكتبة وصلة بقت في قاعدة البيانات (رفع من شاشة الأغاني)، ففولدر music/ ممكن يبقى فاضي.
+  // اللي بيتحقق هنا: أي ملف صوت موجود في الريبو لازم يكون ملف حقيقي مش مؤشر Git LFS،
+  // لأن الـ deploy مش بيسحب كائنات LFS والموقع بيقدّم مؤشر 132 بايت مكان الأغنية.
   for (const a of audio) ok(statSync(join(ROOT, 'music', a)).size > 1024, 'ملف الأغنية مش فاضي ولا مؤشر LFS: ' + a);
 }
 

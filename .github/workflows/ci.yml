@@ -1,13 +1,15 @@
 name: CI
 
-# Push and pull-request runs are paused (Dec 12 2026): the suite cannot pass in a
-# fresh checkout. The 40 files in music/ are Git LFS pointers and GitHub's LFS
-# store does not hold their objects (they return 404), so
-# test/assets-integrity.mjs fails on every run. Restore that media (or stop
-# tracking music/ with LFS), then put these triggers back:
-#   push: { branches: [main] }
-#   pull_request: { branches: [main] }
+# Runs on every push to main and every pull request (restored Dec 12 2026).
+# It had been paused because the 40 files in music/ were Git LFS pointers whose
+# objects returned 404, so test/assets-integrity.mjs failed in a fresh checkout.
+# The dead pointers are gone, music/ is no longer tracked with LFS, and the audio
+# library lives in the database, so a clean checkout passes again.
 on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
