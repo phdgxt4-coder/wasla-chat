@@ -1,0 +1,657 @@
+// «رحلة وصلة» — الوضع التعاوني: طاقم واحد يطير طيارة واحدة. السيرفر هو اللي بيطير وبيحكم،
+// والعميل بيرسم الحالة بس. كل الرسومات أصلية بالكود (SVG + Canvas) ومفيش أي أصول من بره.
+(function () {
+  'use strict';
+  if (window.WaslaCrew) return;
+
+  const TXT = {
+    title: 'رحلة وصلة',
+    sub: 'طاقم واحد يطير طيارة واحدة ويوصلها سالمة',
+    create: 'افتح غرفة',
+    joinGo: 'دخول',
+    room: 'غرفة الطاقم',
+    start: 'اقلع بالطيارة',
+    waitHost: 'مستنيين الغالي يقلّع',
+    need2: 'محتاجين لاعب تاني على الأقل',
+    copy: 'انسخ الكود',
+    copied: 'اتنسخ',
+    crew: 'الطاقم',
+    away: 'غايب',
+    fuel: 'وقود',
+    hull: 'هيكل',
+    cabin: 'كابينة',
+    time: 'الوقت',
+    passengers: 'راكب',
+    events: 'إنذارات شغالة',
+    noEvents: 'كله تمام — مفيش إنذارات',
+    solve: 'حل',
+    cover: 'غطّي زميلك',
+    tasks: 'مهامك',
+    board: 'أحسن الطيارين',
+    again: 'رحلة تانية',
+    menu: 'القائمة',
+    back: 'رجوع',
+    win: 'هبوط آمن',
+    lose: 'الرحلة فشلت',
+    score: 'نقط الفريق',
+    handled: 'أحداث اتحلّت',
+    failed: 'أحداث فاتت',
+    saved: 'النتيجة اتحفظت',
+    rules: 'قواعد الرحلة',
+    r1: 'الطيارة ماشية لوحدها ٥ دقايق — إنت والطاقم بتحلّوا الإنذارات قبل ما وقتها يخلص',
+    r2: 'كل إنذار له مسؤول: قائد للطقس والمطبّات، فني للأعطال والوقود، مضيف للركاب',
+    r3: 'أي حد يقدر يغطي زميله، بس الطيارة بتاخد ضرر — الأفضل كل واحد في شغله',
+    howTitle: 'إزاي نطير؟',
+    how1: '١. افتح غرفة وابعت الكود لصحابك (٢–٤ لاعبين)',
+    how2: '٢. كل واحد ياخد دوره: قائد، فني، مضيف',
+    how3: '٣. أول ما تقلعوا، اضغط «حل» على الإنذار اللي من دورك قبل العداد ما يخلص',
+    ok: 'فهمت',
+    sound: 'الصوت',
+    sec: 'ث',
+    lobbyHint: 'الغرفة بتتقفل أول ما تقلعوا',
+    yourRole: 'دورك',
+    host: 'الغالي',
+    cd: 'استنى',
+    done: 'خلصت',
+    noPlayers: 'مفيش حد طار لسه — كن الأول',
+    lampEngine: 'محرك',
+    lampFuel: 'وقود',
+    lampCabin: 'ركاب',
+    lampWeather: 'طقس',
+    speed: 'سرعة',
+    alt: 'ارتفاع',
+    route: 'مسار الرحلة',
+    now: 'دلوقتي',
+    arrival: 'الوصول',
+  };
+
+  const ROLE_LABEL = { captain: 'قائد', engineer: 'فني', attendant: 'مضيف', copilot: 'مساعد' };
+  const TASKS = {
+    repair: { label: 'إصلاح', role: 'engineer', icon: 'wrench' },
+    refuel: { label: 'وقود', role: 'engineer', icon: 'can' },
+    snack: { label: 'خدمة', role: 'attendant', icon: 'tray' },
+    trim: { label: 'توفير', role: 'captain', icon: 'wing' },
+  };
+  const EVENT_ICON = {
+    fuel_leak: 'can', engine_fire: 'fire', weather: 'cloud', turbulence: 'wave',
+    hungry: 'tray', unruly: 'person', bird: 'bird',
+  };
+  const EVENT_LAMP = {
+    fuel_leak: 'lampFuel', engine_fire: 'lampEngine', weather: 'lampWeather',
+    turbulence: 'lampWeather', hungry: 'lampCabin', unruly: 'lampCabin', bird: 'lampEngine',
+  };
+
+  const ICON = {
+    can: '<path d="M6 8h9v11H6z" fill="currentColor" opacity=".9"/><path d="M8 8V5h5v3" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M17 10h2v6h-2" stroke="currentColor" stroke-width="1.6" fill="none"/>',
+    fire: '<path d="M12 3c4 4 6 6 6 9a6 6 0 1 1-12 0c0-2 1-3 3-5 0 2 1 3 2 3 0-3 0-5 1-7z" fill="currentColor"/>',
+    cloud: '<path d="M7 17h9a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.6-1.4A3.4 3.4 0 0 0 7 17z" fill="currentColor"/><path d="M12 13l-2 4h3l-1 3" stroke="#0b1017" stroke-width="1.6" fill="none"/>',
+    wave: '<path d="M3 10c2-3 4-3 6 0s4 3 6 0 4-3 6 0M3 16c2-3 4-3 6 0s4 3 6 0 4-3 6 0" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>',
+    tray: '<path d="M4 14h16v3H4z" fill="currentColor"/><circle cx="12" cy="8" r="3" fill="currentColor" opacity=".8"/>',
+    person: '<circle cx="12" cy="8" r="3.4" fill="currentColor"/><path d="M5 20c0-4 3.2-6.4 7-6.4S19 16 19 20z" fill="currentColor"/>',
+    bird: '<path d="M3 12c4-4 6 0 9 0s5-4 9 0c-3 3-5 2-9 2s-6 1-9-2z" fill="currentColor"/>',
+    wrench: '<path d="M15 4a4.5 4.5 0 0 0-4.2 6.1L4 17l3 3 6.9-6.8A4.5 4.5 0 1 0 15 4z" fill="currentColor"/>',
+    wing: '<path d="M3 15l18-6-6 12-3-5-9-1z" fill="currentColor"/>',
+    plane: '<path d="M2 13l20-7-7 20-3-8-10-5z" fill="currentColor"/>',
+    back: '&#8592;',
+  };
+
+  const S = {
+    screen: 'menu', sound: true, tut: false, code: '', view: null, me: null,
+    poll: 0, busy: false, err: '', copied: false, best: 0,
+    evSeen: {}, scene: null, sceneHost: null, sceneLoading: false,
+  };
+  try { S.sound = localStorage.getItem('wasla.crew.sound') !== 'off'; } catch (e) { S.sound = true; }
+  try { S.tut = localStorage.getItem('wasla.crew.tut') === '1'; } catch (e) { S.tut = false; }
+  try { S.best = Number(localStorage.getItem('wasla.crew.best') || 0) || 0; } catch (e) { S.best = 0; }
+
+  let root = null, ac = null, boardEl = null;
+  const $ = (s) => (root ? root.querySelector(s) : null);
+  const reduce = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  function num(v) { const s = document.createElement('span'); s.dir = 'ltr'; s.style.unicodeBidi = 'isolate'; s.textContent = String(v); return s; }
+  function h(tag, props, kids) {
+    const n = document.createElement(tag);
+    if (props) for (const k of Object.keys(props)) {
+      if (k === 'class') n.className = props[k];
+      else if (k === 'text') n.textContent = props[k];
+      else if (k === 'html') n.innerHTML = props[k];
+      else if (k === 'style') n.setAttribute('style', props[k]);
+      else if (k.slice(0, 2) === 'on') n.addEventListener(k.slice(2), props[k]);
+      else if (props[k] !== null && props[k] !== undefined) n.setAttribute(k, props[k]);
+    }
+    for (const c of (kids || [])) if (c) n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+    return n;
+  }
+  const svg = (name, size, color) => '<svg viewBox="0 0 24 24" aria-hidden="true" style="width:' + (size || 18) + 'px;height:' + (size || 18) + 'px;display:block;color:' + (color || 'currentColor') + '">' + (ICON[name] || '') + '</svg>';
+  const SPK = (on) => on
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;display:block"><path d="M4 9h3l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9c1 1 1 5 0 6M18.5 6.5c2.5 2.5 2.5 8.5 0 11" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;display:block"><path d="M4 9h3l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>';
+
+  function beep(freq, ms, type) {
+    if (!S.sound) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = type || 'sine'; o.frequency.value = freq;
+      g.gain.value = 0.05; o.connect(g); g.connect(ac.destination);
+      o.start(); g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + ms / 1000);
+      o.stop(ac.currentTime + ms / 1000);
+    } catch (e) { /* الصوت مش أساسي */ }
+  }
+
+  const CSS = `
+  #crRoot{position:fixed;inset:0;z-index:9998;background:radial-gradient(120% 80% at 50% 0%,#132033 0%,#0a0f16 60%,#070b11 100%);color:#e9eef5;display:flex;flex-direction:column;font-family:inherit;overflow:hidden}
+  #crRoot *{box-sizing:border-box}
+  .cr-top{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;gap:8px}
+  .cr-title{font-size:17px;font-weight:900;letter-spacing:.2px;display:flex;align-items:center;gap:7px}
+  .cr-ico{width:38px;height:38px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.04));color:#e9eef5;display:grid;place-items:center;font-size:18px}
+  .cr-body{flex:1;overflow-y:auto;padding:0 10px 16px;display:flex;flex-direction:column;gap:9px}
+  .cr-card{background:linear-gradient(180deg,#16202d,#111a24);border:1px solid rgba(255,255,255,.09);border-radius:16px;padding:11px;display:flex;flex-direction:column;gap:9px;box-shadow:0 8px 20px rgba(0,0,0,.28)}
+  .cr-h{font-size:14.5px;font-weight:900;margin:0;display:flex;align-items:center;gap:6px}
+  .cr-sub{font-size:12.5px;color:#9fb0c4;margin:0;line-height:1.65}
+  .cr-big{width:100%;border:0;border-radius:14px;padding:14px;font-size:16px;font-weight:900;background:linear-gradient(180deg,#4ee087,#2fbf6b);color:#06170d;font-family:inherit;box-shadow:0 6px 16px rgba(60,200,120,.28)}
+  .cr-big.ghost{background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.04));color:#e9eef5;border:1px solid rgba(255,255,255,.14);box-shadow:none}
+  .cr-big:disabled{opacity:.45;box-shadow:none}
+  .cr-row{display:flex;align-items:center;justify-content:space-between;gap:8px;background:rgba(255,255,255,.045);border-radius:12px;padding:9px 11px;font-size:13.5px}
+  .cr-row b{font-weight:900}
+  .cr-code{font-size:30px;font-weight:900;letter-spacing:8px;color:#4ee087;text-align:center;direction:ltr;text-shadow:0 0 22px rgba(78,224,135,.35)}
+  .cr-in{flex:1;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);border-radius:12px;color:#e9eef5;padding:12px;font-size:17px;font-family:inherit;text-align:center;letter-spacing:5px;text-transform:uppercase}
+  .cr-chip{display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.09);font-weight:800}
+  .cr-chip.away{background:rgba(255,110,110,.2);color:#ffb3b3}
+  .cr-chip.me{background:rgba(78,224,135,.2);color:#9df3bd}
+  .cr-strip{display:flex;gap:6px;align-items:center}
+  .cr-pill{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:6px 4px}
+  .cr-pill .k{font-size:10.5px;color:#9fb0c4}
+  .cr-pill .v{font-size:15px;font-weight:900}
+  .cr-stage{position:relative;border-radius:18px;background:#0b1220;border:1px solid rgba(255,255,255,.1);overflow:hidden;box-shadow:inset 0 0 40px rgba(0,0,0,.55)}
+  .cr-stage canvas{display:block;width:100%;height:198px}
+  .cr3d{width:100%;height:198px;background:#0b1220}
+  .cr-fps{position:absolute;bottom:6px;left:8px;font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:999px;background:rgba(8,14,22,.72);border:1px solid rgba(255,255,255,.16);color:#9df3bd;direction:ltr}
+  @media (max-width:340px){.cr3d{height:168px}}
+  .cr-stage .cr-badge{position:absolute;top:7px;right:9px;font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;background:rgba(8,14,22,.72);border:1px solid rgba(255,255,255,.16)}
+  .cr-gauges{display:flex;gap:7px;justify-content:space-between}
+  .cr-g{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:6px 2px}
+  .cr-g .lb{font-size:10.5px;color:#9fb0c4;font-weight:800}
+  .cr-g .vv{font-size:11.5px;font-weight:900;margin-top:-2px}
+  .cr-lamps{display:flex;gap:6px;justify-content:space-between}
+  .cr-lamp{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;color:#7f8fa3;font-weight:800}
+  .cr-lamp i{width:100%;height:9px;border-radius:99px;background:rgba(255,255,255,.1);box-shadow:inset 0 0 6px rgba(0,0,0,.5)}
+  .cr-lamp.on{color:#ffd9d9}
+  .cr-lamp.on i{background:linear-gradient(180deg,#ff6b6b,#d92b2b);box-shadow:0 0 12px rgba(255,80,80,.75)}
+  .cr-ev{display:flex;align-items:center;gap:9px;background:linear-gradient(180deg,rgba(255,96,72,.18),rgba(255,96,72,.08));border:1px solid rgba(255,120,90,.45);border-radius:14px;padding:8px 9px}
+  .cr-ev .ic{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:rgba(255,110,80,.22);color:#ffb59f;flex:none}
+  .cr-ev .mid{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+  .cr-ev .t{font-size:13.5px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cr-ev .m{font-size:11px;color:#f0c8bd;display:flex;gap:7px;align-items:center}
+  .cr-ev .ring{width:34px;height:34px;flex:none;position:relative;display:grid;place-items:center;font-size:11px;font-weight:900}
+  .cr-ev .ring svg{position:absolute;inset:0;transform:rotate(-90deg)}
+  .cr-btn{border:0;border-radius:12px;padding:9px 12px;font-size:13px;font-weight:900;background:linear-gradient(180deg,#4ee087,#2fbf6b);color:#06170d;font-family:inherit;flex:none}
+  .cr-btn.ghost{background:rgba(255,255,255,.1);color:#e9eef5}
+  .cr-btn:disabled{opacity:.45}
+  .cr-tasks{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .cr-task{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;padding:9px 2px;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.03));color:#e9eef5;font-family:inherit;font-size:11px;font-weight:800}
+  .cr-task.mine{border-color:rgba(78,224,135,.5);background:linear-gradient(180deg,rgba(78,224,135,.2),rgba(78,224,135,.06));color:#c8ffe0}
+  .cr-task .u{position:absolute;top:3px;left:5px;font-size:9px;color:#9fb0c4}
+  .cr-task:disabled{opacity:.45}
+  .cr-crew{display:flex;gap:6px;flex-wrap:wrap}
+  .cr-member{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.05);border-radius:12px;padding:6px 9px;font-size:12px;font-weight:800}
+  .cr-member .dot{width:9px;height:9px;border-radius:99px;background:#4ee087;box-shadow:0 0 8px rgba(78,224,135,.8)}
+  .cr-member.away .dot{background:#ff6b6b;box-shadow:0 0 8px rgba(255,80,80,.8)}
+  .cr-member .r{font-size:10px;color:#9fb0c4;font-weight:800}
+  .cr-note{font-size:12px;color:#9fb0c4;text-align:center;margin:0}
+  .cr-stars{font-size:24px;letter-spacing:4px;color:#ffc857;text-align:center;text-shadow:0 0 16px rgba(255,200,87,.4)}
+  .cr-lb{display:flex;justify-content:space-between;gap:8px;font-size:13px;background:rgba(255,255,255,.045);border-radius:11px;padding:8px 10px}
+  .cr-lb.me{background:rgba(78,224,135,.14);border:1px solid rgba(78,224,135,.35)}
+  .cr-tut{position:absolute;inset:0;background:rgba(6,10,15,.95);display:flex;flex-direction:column;gap:10px;padding:16px;justify-content:center;z-index:5}
+  .cr-bad{background:rgba(255,90,90,.16);border:1px solid rgba(255,90,90,.42);color:#ffc9c9;border-radius:12px;padding:8px 10px;font-size:12px}
+  .cr-route{position:relative;height:44px;border-radius:12px;background:rgba(255,255,255,.04);overflow:hidden}
+  .cr-route canvas{display:block;width:100%;height:44px}
+  @media (max-width:340px){.cr-title{font-size:15px}.cr-big{font-size:15px;padding:12px}.cr-code{font-size:24px;letter-spacing:5px}.cr-stage canvas{height:168px}.cr-g .vv{font-size:10.5px}}
+  `;
+
+  function mount() {
+    if (root) return root;
+    root = document.createElement('div');
+    root.id = 'crRoot'; root.dir = 'rtl';
+    root.innerHTML = '<style>' + CSS + '</style>';
+    document.body.appendChild(root);
+    return root;
+  }
+
+  async function api(path, body) {
+    const opt = body === undefined
+      ? { headers: { Accept: 'application/json' }, credentials: 'same-origin' }
+      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(body) };
+    const r = await fetch(path, opt);
+    let j = {};
+    try { j = await r.json(); } catch (e) { j = {}; }
+    return { status: r.status, body: j };
+  }
+
+  function top(title, onBack) {
+    return h('div', { class: 'cr-top' }, [
+      h('button', { class: 'cr-ico', type: 'button', 'aria-label': TXT.back, html: ICON.back, onclick: onBack }),
+      h('div', { class: 'cr-title' }, [h('span', { html: svg('plane', 18, '#4ee087') }), h('span', { text: title })]),
+      h('button', { class: 'cr-ico', type: 'button', 'aria-label': TXT.sound, html: SPK(S.sound), onclick: () => { S.sound = !S.sound; try { localStorage.setItem('wasla.crew.sound', S.sound ? 'on' : 'off'); } catch (e) {} beep(660, 80); render(); } }),
+    ]);
+  }
+
+  function render() {
+    if (!root) return;
+    if (S.screen === 'flight' && document.getElementById('cr3d')) { updateFlight(S.view || {}); return; }
+    const scroll = S.screen === 'flight' ? (($('.cr-body') || {}).scrollTop || 0) : 0;
+    root.querySelectorAll('.cr-top, .cr-body').forEach((n) => n.remove());
+    root.appendChild(top(TXT.title, () => {
+      if (S.screen === 'menu') return leave();
+      stopPoll(); drop3d(); S.screen = 'menu'; S.code = ''; S.view = null; render();
+    }));
+    const body = h('div', { class: 'cr-body' });
+    if (S.screen === 'menu') menuScreen(body);
+    else if (S.screen === 'lobby') lobbyScreen(body);
+    else if (S.screen === 'flight') flightScreen(body);
+    else if (S.screen === 'result') resultScreen(body);
+    root.appendChild(body);
+    if (S.screen === 'flight') ensure3d();
+    else drop3d();
+    if (scroll) body.scrollTop = scroll;
+    if (!S.tut) tutOverlay();
+  }
+
+  function tutOverlay() {
+    root.appendChild(h('div', { class: 'cr-tut' }, [
+      h('h3', { class: 'cr-h', text: TXT.howTitle }),
+      h('p', { class: 'cr-sub', text: TXT.how1 }),
+      h('p', { class: 'cr-sub', text: TXT.how2 }),
+      h('p', { class: 'cr-sub', text: TXT.how3 }),
+      h('button', { class: 'cr-big', type: 'button', text: TXT.ok, onclick: () => { S.tut = true; try { localStorage.setItem('wasla.crew.tut', '1'); } catch (e) {} const t = $('.cr-tut'); if (t) t.remove(); } }),
+    ]));
+  }
+
+  function leave() { stopPoll(); drop3d(); if (root) root.remove(); root = null; }
+
+  // ---- القائمة ----
+  function menuScreen(body) {
+    const hero = h('div', { class: 'cr-stage' }, [h('canvas', { width: '720', height: '396' })]);
+    body.appendChild(hero);
+    body.appendChild(h('div', { class: 'cr-card' }, [
+      h('p', { class: 'cr-sub', text: TXT.sub }),
+      h('button', { class: 'cr-big', type: 'button', text: TXT.create, onclick: createRoom }),
+      h('div', { class: 'cr-row' }, [
+        h('input', { class: 'cr-in', id: 'crJoin', maxlength: '4', placeholder: 'ABCD', inputmode: 'text' }),
+        h('button', { class: 'cr-btn', type: 'button', text: TXT.joinGo, onclick: joinRoom }),
+      ]),
+      S.err ? h('div', { class: 'cr-bad', text: S.err }) : null,
+    ]));
+    body.appendChild(h('div', { class: 'cr-card' }, [
+      h('h3', { class: 'cr-h', text: TXT.rules }),
+      h('p', { class: 'cr-sub', text: TXT.r1 }),
+      h('p', { class: 'cr-sub', text: TXT.r2 }),
+      h('p', { class: 'cr-sub', text: TXT.r3 }),
+    ]));
+    const card = h('div', { class: 'cr-card', id: 'crBoard' }, [h('p', { class: 'cr-sub', text: '…' })]);
+    body.appendChild(card);
+    boardEl = card;
+    loadBoard();
+    // مشهد القائمة: طيارة مرسومة في السما
+    const c = hero.querySelector('canvas');
+    if (c) drawMenuScene(c);
+  }
+
+  function drawMenuScene(c) {
+    const g = c.getContext('2d');
+    const W = c.width, H = c.height;
+    const sky = g.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#16263c'); sky.addColorStop(.55, '#1d3550'); sky.addColorStop(1, '#0f1b2a');
+    g.fillStyle = sky; g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 26; i++) {
+      const x = (i * 97) % W, y = (i * 53) % (H * 0.6);
+      g.fillStyle = 'rgba(255,255,255,' + (0.08 + (i % 5) * 0.05) + ')';
+      g.beginPath(); g.arc(x, y, 1.6 + (i % 3), 0, Math.PI * 2); g.fill();
+    }
+    g.fillStyle = 'rgba(255,255,255,.07)';
+    g.beginPath(); g.arc(W * 0.82, H * 0.24, 46, 0, Math.PI * 2); g.fill();
+    // غيوم
+    g.fillStyle = 'rgba(255,255,255,.1)';
+    [[W * .2, H * .42, 70], [W * .62, H * .3, 52]].forEach(([x, y, r]) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.arc(x + r * .8, y + 8, r * .7, 0, Math.PI * 2); g.fill(); });
+    // طيارة
+    const px = W * 0.5, py = H * 0.55;
+    g.save(); g.translate(px, py);
+    g.fillStyle = '#e9eef5';
+    g.beginPath(); g.moveTo(96, 0); g.bezierCurveTo(60, -16, -20, -18, -74, -8); g.lineTo(-84, 0); g.lineTo(-74, 8); g.bezierCurveTo(-20, 18, 60, 16, 96, 0); g.closePath(); g.fill();
+    g.fillStyle = '#4ee087';
+    g.beginPath(); g.moveTo(10, -4); g.lineTo(-40, -34); g.lineTo(-26, -3); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(10, 4); g.lineTo(-40, 34); g.lineTo(-26, 3); g.closePath(); g.fill();
+    g.fillStyle = '#2b3d55';
+    for (let i = 0; i < 5; i++) { g.beginPath(); g.arc(30 - i * 18, -2, 3.2, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = '#ffc857'; g.beginPath(); g.arc(-78, 0, 4, 0, Math.PI * 2); g.fill();
+    g.restore();
+    // خط أرضي
+    g.fillStyle = 'rgba(78,224,135,.18)'; g.fillRect(0, H - 26, W, 26);
+  }
+
+  async function loadBoard() {
+    if (!boardEl) return;
+    const r = await api('/api/games/crew/leaderboard');
+    if (!boardEl) return;
+    const j = r.body || {};
+    const kids = [h('h3', { class: 'cr-h', text: TXT.board })];
+    if (!(j.top || []).length) kids.push(h('p', { class: 'cr-sub', text: TXT.noPlayers }));
+    for (const row of (j.top || [])) {
+      kids.push(h('div', { class: 'cr-lb' + (j.me && row.username === j.me.username ? ' me' : '') }, [
+        h('span', { text: row.name || row.username }),
+        h('span', {}, [num(row.gameCoins + ' عملة')]),
+      ]));
+    }
+    if (j.me) kids.push(h('p', { class: 'cr-note', text: 'رصيدك: ' + j.me.coins + ' عملة · ' + j.me.xp + ' نقطة' }));
+    boardEl.replaceChildren(...kids);
+  }
+
+  async function createRoom() {
+    S.err = ''; S.busy = true;
+    const r = await api('/api/games/crew/room', {});
+    S.busy = false;
+    if (r.status !== 200) { S.err = 'مش قادر أفتح غرفة دلوقتي'; render(); return; }
+    S.code = r.body.code; S.view = r.body; S.me = r.body.me; S.screen = 'lobby';
+    beep(520, 90); render(); startPoll();
+  }
+
+  async function joinRoom() {
+    const el = $('#crJoin');
+    const code = ((el && el.value) || '').trim().toUpperCase();
+    if (code.length < 4) { S.err = 'اكتب كود الغرفة (٤ حروف)'; render(); return; }
+    S.err = ''; S.busy = true;
+    const r = await api('/api/games/crew/room/join', { code });
+    S.busy = false;
+    if (r.status !== 200) {
+      S.err = r.body && r.body.error === 'already_started' ? 'الرحلة قلعت خلاص' : r.body && r.body.error === 'full' ? 'الغرفة كاملة' : 'الكود غلط';
+      render(); return;
+    }
+    S.code = r.body.code; S.view = r.body; S.me = r.body.me;
+    S.screen = r.body.phase === 'flying' ? 'flight' : r.body.phase === 'done' ? 'result' : 'lobby';
+    beep(520, 90); render(); startPoll();
+  }
+
+  // ---- الغرفة ----
+  function lobbyScreen(body) {
+    const v = S.view || {};
+    const isHost = !!(v.host && S.me && v.host === S.me.username);
+    body.appendChild(h('div', { class: 'cr-card' }, [
+      h('h3', { class: 'cr-h', text: TXT.room }),
+      h('div', { class: 'cr-code', text: v.code || S.code }),
+      h('button', { class: 'cr-btn ghost', type: 'button', text: S.copied ? TXT.copied : TXT.copy, onclick: () => { try { navigator.clipboard.writeText(S.code); } catch (e) {} S.copied = true; render(); } }),
+      h('p', { class: 'cr-note', text: TXT.lobbyHint }),
+    ]));
+    const crew = h('div', { class: 'cr-card' }, [h('h3', { class: 'cr-h', text: TXT.crew })]);
+    (v.crew || []).forEach((c, i) => {
+      crew.appendChild(h('div', { class: 'cr-row' }, [
+        h('span', {}, [h('b', { text: c.name || c.username }), ' ', h('span', { class: 'cr-chip' + (S.me && c.role === S.me.role ? ' me' : ''), text: c.roleLabel })]),
+        i === 0 ? h('span', { class: 'cr-chip', text: TXT.host }) : null,
+      ]));
+    });
+    body.appendChild(crew);
+    const roles = h('div', { class: 'cr-card' }, [h('h3', { class: 'cr-h', text: TXT.yourRole })]);
+    const grid = h('div', { class: 'cr-tasks' });
+    ['captain', 'engineer', 'attendant'].forEach((r) => {
+      const taken = (v.crew || []).some((c) => c.role === r && !(S.me && c.role === S.me.role));
+      grid.appendChild(h('button', {
+        class: 'cr-task' + (S.me && S.me.role === r ? ' mine' : ''), type: 'button',
+        disabled: taken ? '1' : null, onclick: () => pickRole(r),
+      }, [h('span', { html: svg(r === 'captain' ? 'wing' : r === 'engineer' ? 'wrench' : 'tray', 20) }), h('span', { text: ROLE_LABEL[r] })]));
+    });
+    roles.appendChild(grid);
+    body.appendChild(roles);
+    const canStart = isHost && (v.crew || []).length >= 2;
+    body.appendChild(h('div', { class: 'cr-card' }, [
+      h('button', { class: 'cr-big', type: 'button', text: TXT.start, disabled: canStart ? null : '1', onclick: startFlight }),
+      h('p', { class: 'cr-note', text: (v.crew || []).length >= 2 ? (isHost ? '' : TXT.waitHost) : TXT.need2 }),
+      S.err ? h('div', { class: 'cr-bad', text: S.err }) : null,
+    ]));
+  }
+
+  async function pickRole(role) {
+    const r = await api('/api/games/crew/room/' + S.code + '/role', { role });
+    if (r.status === 200) { S.view = r.body; S.me = r.body.me; beep(600, 70); render(); }
+  }
+
+  async function startFlight() {
+    const r = await api('/api/games/crew/room/' + S.code + '/start', {});
+    if (r.status === 200) { S.view = r.body; S.screen = 'flight'; beep(700, 140); render(); }
+    else { S.err = r.body && r.body.error === 'need_crew' ? TXT.need2 : 'مش قادر أبدأ'; render(); }
+  }
+
+  // ---- الطيران ----
+  function gauge(label, value, color, key) {
+    const pct = Math.max(0, Math.min(100, value || 0));
+    const r = 22, C = 2 * Math.PI * r, dash = C * 0.75;
+    const svgHtml = '<svg viewBox="0 0 56 56" style="width:56px;height:56px;display:block;transform:rotate(135deg)">'
+      + '<circle cx="28" cy="28" r="' + r + '" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="6" stroke-dasharray="' + dash + ' ' + C + '" stroke-linecap="round"/>'
+      + '<circle cx="28" cy="28" r="' + r + '" fill="none" stroke="' + color + '" stroke-width="6" stroke-dasharray="' + (dash * pct / 100) + ' ' + C + '" stroke-linecap="round"/></svg>';
+    return h('div', { class: 'cr-g', id: 'crg-' + key }, [
+      h('div', { html: svgHtml, style: 'position:relative' }),
+      h('span', { class: 'lb', text: label }),
+      h('span', { class: 'vv' }, [num(Math.round(pct) + '%')]),
+    ]);
+  }
+
+  function flightScreen(body) {
+    const v = S.view || {};
+    body.appendChild(h('div', { class: 'cr-strip', id: 'crStrip' }));
+    body.appendChild(h('div', { class: 'cr-stage' }, [
+      h('div', { class: 'cr3d', id: 'cr3d' }),
+      h('div', { class: 'cr-badge', text: (S.me && S.me.roleLabel) ? TXT.yourRole + ': ' + S.me.roleLabel : '' }),
+      h('div', { class: 'cr-fps', id: 'crFps', text: '— fps' }),
+    ]));
+    body.appendChild(h('div', { class: 'cr-gauges', id: 'crGauges' }));
+    body.appendChild(h('div', { class: 'cr-lamps', id: 'crLamps' }));
+    body.appendChild(h('div', { class: 'cr-card' }, [h('h3', { class: 'cr-h', text: TXT.events }), h('div', { id: 'crEvents' })]));
+    body.appendChild(h('div', { class: 'cr-card' }, [h('h3', { class: 'cr-h', text: TXT.tasks }), h('div', { class: 'cr-tasks', id: 'crTasks' })]));
+    body.appendChild(h('div', { class: 'cr-card' }, [h('h3', { class: 'cr-h', text: TXT.crew }), h('div', { class: 'cr-crew', id: 'crCrew' })]));
+    body.appendChild(h('div', { id: 'crErr' }));
+    updateFlight(v);
+  }
+
+  function ringHtml(pct, color) {
+    const r = 22, C = 2 * Math.PI * r, dash = C * 0.75;
+    return '<svg viewBox="0 0 56 56" style="width:56px;height:56px;display:block;transform:rotate(135deg)">'
+      + '<circle cx="28" cy="28" r="' + r + '" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="6" stroke-dasharray="' + dash + ' ' + C + '" stroke-linecap="round"/>'
+      + '<circle cx="28" cy="28" r="' + r + '" fill="none" stroke="' + color + '" stroke-width="6" stroke-dasharray="' + (dash * Math.max(0, Math.min(100, pct)) / 100) + ' ' + C + '" stroke-linecap="round"/></svg>';
+  }
+
+  function updateFlight(v) {
+    if (!root) return;
+    v = v || {};
+    const left = Math.max(0, Math.round(((v.durationMs || 0) - (v.t || 0)) / 1000));
+    const strip = document.getElementById('crStrip');
+    if (strip) {
+      strip.replaceChildren(
+        h('div', { class: 'cr-pill' }, [h('span', { class: 'k', text: TXT.time }), h('span', { class: 'v' }, [num(left), ' ', h('span', { class: 'k', text: TXT.sec })])]),
+        h('div', { class: 'cr-pill' }, [h('span', { class: 'k', text: TXT.passengers }), h('span', { class: 'v' }, [num(v.passengers || 0)])]),
+        h('div', { class: 'cr-pill' }, [h('span', { class: 'k', text: TXT.handled }), h('span', { class: 'v' }, [num(v.resolved || 0)])]),
+        h('div', { class: 'cr-pill' }, [h('span', { class: 'k', text: TXT.route }), h('span', { class: 'v' }, [num(Math.round((v.progress || 0) * 100) + '%')])])
+      );
+    }
+    const g = document.getElementById('crGauges');
+    if (g) {
+      g.replaceChildren(
+        gauge(TXT.fuel, v.fuel, '#4ee087', 'fuel'),
+        gauge(TXT.hull, v.integrity, '#5aa9ff', 'hull'),
+        gauge(TXT.cabin, v.cabin, '#ffc857', 'cabin')
+      );
+    }
+    const lampsEl = document.getElementById('crLamps');
+    const evs = v.events || [];
+    const has = (k) => evs.some((e) => e.kind === k);
+    if (lampsEl) {
+      const on = { lampEngine: has('engine_fire') || has('bird'), lampFuel: has('fuel_leak'), lampCabin: has('hungry') || has('unruly'), lampWeather: has('weather') || has('turbulence') };
+      lampsEl.replaceChildren(...[['lampEngine', TXT.lampEngine], ['lampFuel', TXT.lampFuel], ['lampCabin', TXT.lampCabin], ['lampWeather', TXT.lampWeather]].map(([k, label]) =>
+        h('div', { class: 'cr-lamp' + (on[k] ? ' on' : '') }, [h('i'), h('span', { text: label })])));
+    }
+    const evBox = document.getElementById('crEvents');
+    if (evBox) {
+      if (!evs.length) evBox.replaceChildren(h('p', { class: 'cr-sub', text: TXT.noEvents }));
+      else {
+        evBox.replaceChildren(...evs.map((e) => {
+          const mine = S.me && e.need === S.me.role;
+          const seen = S.evSeen[e.id] || (S.evSeen[e.id] = { deadline: Date.now() + e.leftMs, total: Math.max(1, e.deadline - e.createdAt) });
+          const frac = Math.max(0, Math.min(1, (seen.deadline - Date.now()) / seen.total));
+          const C = 2 * Math.PI * 14;
+          return h('div', { class: 'cr-ev' }, [
+            h('div', { class: 'ic', html: svg(EVENT_ICON[e.kind] || 'person', 20) }),
+            h('div', { class: 'mid' }, [
+              h('div', { class: 't', text: e.label }),
+              h('div', { class: 'm' }, [h('span', { class: 'cr-chip', text: e.needLabel }), mine ? h('span', { text: '— دورك' }) : null]),
+            ]),
+            h('div', { class: 'ring' }, [
+              h('div', { html: '<svg viewBox="0 0 34 34"><circle cx="17" cy="17" r="14" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="4"/><circle cx="17" cy="17" r="14" fill="none" stroke="#ff8a6b" stroke-width="4" stroke-dasharray="' + (C * frac) + ' ' + C + '" stroke-linecap="round"/></svg>' }),
+              h('span', { id: 'crt-' + e.id, text: String(Math.ceil(Math.max(0, seen.deadline - Date.now()) / 1000)) }),
+            ]),
+            h('button', { class: 'cr-btn' + (mine ? '' : ' ghost'), type: 'button', text: mine ? TXT.solve : TXT.cover, onclick: () => solveEvent(e.id) }),
+          ]);
+        }));
+      }
+    }
+    const tasksEl = document.getElementById('crTasks');
+    if (tasksEl) {
+      tasksEl.replaceChildren(...Object.keys(TASKS).map((k) => {
+        const t = TASKS[k];
+        const mine = S.me && t.role === S.me.role;
+        const used = S.me && S.me.tasks && S.me.tasks[k] ? S.me.tasks[k].n : 0;
+        return h('button', { class: 'cr-task' + (mine ? ' mine' : ''), type: 'button', onclick: () => doTask(k) }, [
+          h('span', { html: svg(t.icon, 20) }),
+          h('span', { text: t.label }),
+          h('span', { class: 'u', text: String(used) }),
+        ]);
+      }));
+    }
+    const crewEl = document.getElementById('crCrew');
+    if (crewEl) {
+      crewEl.replaceChildren(...(v.crew || []).map((c) => h('div', { class: 'cr-member' + (c.away ? ' away' : '') }, [
+        h('span', { class: 'dot' }),
+        h('span', { text: c.name || c.username }),
+        h('span', { class: 'r', text: c.roleLabel + ' · ' + c.resolved }),
+      ])));
+    }
+    const errEl = document.getElementById('crErr');
+    if (errEl) errEl.replaceChildren(S.err ? h('div', { class: 'cr-bad', text: S.err }) : h('span'));
+  }
+
+  async function solveEvent(id) {
+    if (S.busy) return;
+    S.busy = true;
+    const r = await api('/api/games/crew/room/' + S.code + '/act', { type: 'resolve', eventId: id });
+    S.busy = false;
+    if (r.status === 200) { S.view = r.body.view; beep(r.body.onRole ? 880 : 480, 90); afterView(); }
+    else if (r.body && r.body.view) { S.view = r.body.view; afterView(); }
+  }
+
+  async function doTask(k) {
+    if (S.busy) return;
+    S.busy = true;
+    const r = await api('/api/games/crew/room/' + S.code + '/act', { type: k });
+    S.busy = false;
+    if (r.status === 200) { S.view = r.body.view; beep(620, 80); afterView(); }
+    else {
+      S.err = r.body && r.body.error === 'cooldown' ? TXT.cd : r.body && r.body.error === 'no_uses' ? TXT.done : '';
+      if (r.body && r.body.view) S.view = r.body.view;
+      afterView();
+    }
+  }
+
+  function afterView() {
+    if (!S.view) return;
+    if (S.scene) S.scene.update(S.view);
+    if (S.view.phase === 'done') { S.screen = 'result'; stopPoll(); drop3d(); finishUp(); return; }
+    render();
+  }
+
+  async function finishUp() {
+    const r = await api('/api/games/crew/room/' + S.code + '/finish', {});
+    if (r.status === 200) {
+      S.view = r.body;
+      const o = r.body.outcome || {};
+      if ((o.score || 0) > S.best) { S.best = o.score; try { localStorage.setItem('wasla.crew.best', String(S.best)); } catch (e) {} }
+      beep(o.win ? 880 : 300, 200);
+    }
+    render();
+  }
+
+  // ---- النتيجة ----
+  function resultScreen(body) {
+    const v = S.view || {};
+    const o = v.outcome || {};
+    body.appendChild(h('div', { class: 'cr-card' }, [
+      h('h3', { class: 'cr-h', text: o.win ? TXT.win : TXT.lose }),
+      h('p', { class: 'cr-sub', text: o.reason || '' }),
+      h('div', { class: 'cr-stars', text: '★'.repeat(o.stars || 0) + '☆'.repeat(3 - (o.stars || 0)) }),
+      h('div', { class: 'cr-row' }, [h('span', { text: TXT.score }), h('b', {}, [num(o.score || 0)])]),
+      h('div', { class: 'cr-row' }, [h('span', { text: TXT.handled }), h('b', {}, [num(o.handled || 0)])]),
+      h('div', { class: 'cr-row' }, [h('span', { text: TXT.failed }), h('b', {}, [num(o.failed || 0)])]),
+      v.reward ? h('p', { class: 'cr-note', text: '+' + v.reward.coins + ' عملة · +' + v.reward.xp + ' نقطة · ' + TXT.saved }) : null,
+      h('button', { class: 'cr-big', type: 'button', text: TXT.again, onclick: () => { S.screen = 'menu'; S.code = ''; S.view = null; render(); } }),
+    ]));
+    const card = h('div', { class: 'cr-card', id: 'crBoard' }, []);
+    body.appendChild(card);
+    boardEl = card;
+    loadBoard();
+  }
+
+  // ---- كابينة ٣D (Three.js محلي في الريبو) ----
+  function ensure3d() {
+    const host = document.getElementById('cr3d');
+    if (!host) return;
+    if (S.scene && S.sceneHost === host) { S.scene.update(S.view); return; }
+    if (S.scene && S.sceneHost !== host) drop3d();
+    if (S.sceneLoading) return;
+    S.sceneLoading = true;
+    import('/games/crew/scene3d.js').then((m) => {
+      S.sceneLoading = false;
+      const el = document.getElementById('cr3d');
+      if (!el) return;
+      S.scene = m.createCabin(el, {
+        reduce: reduce(),
+        onFps: (fps) => { const b = document.getElementById('crFps'); if (b) b.textContent = (fps || '—') + ' fps'; },
+      });
+      S.sceneHost = el;
+      S.scene.update(S.view);
+    }).catch(() => {
+      S.sceneLoading = false;
+      const el = document.getElementById('cr3d');
+      if (el) el.innerHTML = '<div class="cr-bad" style="margin:8px">الشاشة ٣D مش قادرة تفتح على الجهاز ده</div>';
+    });
+  }
+
+  function drop3d() {
+    if (S.scene) { try { S.scene.dispose(); } catch (e) {} S.scene = null; S.sceneHost = null; }
+  }
+
+  // ---- الپولنج ----
+  function startPoll() { stopPoll(); S.poll = setInterval(poll, 900); poll(); }
+  function stopPoll() { if (S.poll) { clearInterval(S.poll); S.poll = 0; } }
+
+  async function poll() {
+    if (!S.code || S.screen === 'menu') return;
+    const r = await api('/api/games/crew/room/' + S.code);
+    if (r.status !== 200) {
+      if (r.status === 403 || r.status === 404) { stopPoll(); drop3d(); S.screen = 'menu'; S.code = ''; S.view = null; S.err = 'الغرفة اتقفلت'; render(); }
+      return;
+    }
+    S.view = r.body; S.me = r.body.me || S.me; S.err = '';
+    // عدّادات الإنذارات: نحسب الموعد المحلي من وقت السيرفر
+    const fresh = {};
+    (r.body.events || []).forEach((e) => {
+      const prev = S.evSeen[e.id];
+      fresh[e.id] = prev || { deadline: Date.now() + e.leftMs, total: Math.max(1, e.deadline - e.createdAt) };
+    });
+    S.evSeen = fresh;
+    if (S.scene) S.scene.update(S.view);
+    if (r.body.phase === 'flying' && S.screen === 'lobby') { S.screen = 'flight'; render(); return; }
+    if (r.body.phase === 'done' && S.screen !== 'result') { S.screen = 'result'; stopPoll(); drop3d(); finishUp(); return; }
+    render();
+  }
+
+  window.WaslaCrew = {
+    open() { mount(); S.screen = 'menu'; S.code = ''; S.view = null; S.err = ''; S.evSeen = {}; render(); },
+    close: leave,
+    state: () => ({ screen: S.screen, code: S.code, view: S.view, me: S.me }),
+  };
+})();

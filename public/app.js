@@ -4468,6 +4468,13 @@ const GAMES = [
     open: () => loadGameScript('/games/delivery/drive.js').then(() => { if (!window.WaslaDelivery) throw new Error('delivery missing'); window.WaslaDelivery.open(); }),
   },
   {
+    id: 'crew',
+    name: 'رحلة وصلة — طاقم',
+    desc: 'من ٢ لـ٤ أصدقاء يطيروا طيارة واحدة: وقود وأعطال وركاب وطقس',
+    icon: '<svg viewBox="0 0 24 24"><path d="M2 13l20-7-7 20-3-8-10-5z"/><path d="M12 18l-3-8"/></svg>',
+    open: () => loadGameScript('/games/crew/crew.js').then(() => { if (!window.WaslaCrew) throw new Error('crew missing'); window.WaslaCrew.open(); }),
+  },
+  {
     id: 'omtv',
     name: 'omtv',
     desc: 'كاميرا وميك — اتكلم مع شخص جديد عشوائي',
