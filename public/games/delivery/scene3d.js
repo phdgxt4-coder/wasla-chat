@@ -246,7 +246,9 @@ export function createStreet(container, world, opts) {
     ['/games/delivery/models/city/Building Red Corner.glb', 'bld'],
     ['/games/delivery/models/city/Building Green.glb', 'bld'],
     ['/games/delivery/models/city/Tree.glb', 'tree'],
-    ['/games/delivery/models/city/light-square.glb', 'light'],
+    ['/games/delivery/models/city/light-square.glb', 'lamp'],
+    ['/games/delivery/models/city/traffic-light-object-horizontal.glb', 'signal'],
+    ['/games/delivery/models/city/road-sign-stop.glb', 'sign'],
     ['/games/delivery/models/city/Pizza Corner.glb', 'bld'],
     ['/games/delivery/models/city/Building Red.glb', 'bld'],
     ['/games/delivery/models/city/Bus Stop.glb', 'prop'],
@@ -270,11 +272,14 @@ export function createStreet(container, world, opts) {
       if (!models.length) return;
       const blds = models.filter((x) => x.kind === 'bld');
       const trees = models.filter((x) => x.kind === 'tree');
-      const lights = models.filter((x) => x.kind === 'light');
+      const lamps = models.filter((x) => x.kind === 'lamp');
+      const signals = models.filter((x) => x.kind === 'signal');
+      const signs = models.filter((x) => x.kind === 'sign');
       const props = models.filter((x) => x.kind === 'prop');
       const cars = models.filter((x) => x.kind === 'car');
       if (blds.length) {
         world.buildings.forEach((b, i) => {
+          if (i % 11 === 7) return;                       // بلوك فاضي (ساحة/جراج)
           const src = blds[i % blds.length];
           const m = src.m.clone(true);
           const k = Math.min((b.w * 0.74) / src.sz.x, (b.h * 0.74) / src.sz.z) * (0.85 + ((i * 7) % 5) * 0.09);
@@ -286,16 +291,36 @@ export function createStreet(container, world, opts) {
         });
         procBldGroup.visible = false;
       }
-      // إشارات مرور على التقاطعات
-      if (lights.length) {
+      // إشارات مرور على التقاطعات + لمبات شارع + لافتات
+      if (signals.length || lamps.length || signs.length) {
+        let k = 0;
         world.roads.forEach((rx) => {
           world.roads.forEach((ry) => {
-            const src = lights[(rx + ry) % lights.length];
-            const m = src.m.clone(true);
-            const k = roadW * 0.32 / Math.max(src.sz.x, src.sz.z);
-            m.scale.setScalar(k);
-            m.position.set(rx + roadW * 0.42, 0, ry + roadW * 0.42);
-            cityGroup.add(m);
+            const src = signals.length ? signals[k % signals.length] : null;
+            if (src) {
+              const m = src.m.clone(true);
+              const sc = roadW * 0.5 / Math.max(src.sz.x, src.sz.z);
+              m.scale.setScalar(sc);
+              m.position.set(rx + roadW * 0.55, 0, ry + roadW * 0.55);
+              m.rotation.y = k % 2 ? Math.PI / 2 : 0;
+              cityGroup.add(m);
+            }
+            if (lamps.length && k % 2 === 0) {
+              const lp = lamps[k % lamps.length];
+              const m2 = lp.m.clone(true);
+              const sc2 = 46 / Math.max(lp.sz.x, lp.sz.z);
+              m2.scale.setScalar(sc2);
+              m2.position.set(rx - roadW * 0.6, 0, ry + roadW * 0.6);
+              cityGroup.add(m2);
+            }
+            if (signs.length && k % 3 === 0) {
+              const sg = signs[k % signs.length];
+              const m3 = sg.m.clone(true);
+              m3.scale.setScalar(18 / Math.max(sg.sz.x, sg.sz.z));
+              m3.position.set(rx + roadW * 0.5, 0, ry - roadW * 0.6);
+              cityGroup.add(m3);
+            }
+            k++;
           });
         });
       }
@@ -303,12 +328,12 @@ export function createStreet(container, world, opts) {
       if (trees.length) {
         let n = 0;
         world.roads.forEach((ry) => {
-          for (let t = 30; t < SPAN - 30; t += 150) {
+          for (let t = 30; t < SPAN - 30; t += 95) {
             const src = trees[n % trees.length];
             const m = src.m.clone(true);
             const k = 26 / Math.max(src.sz.x, src.sz.z);
             m.scale.setScalar(k);
-            m.position.set(t, 0, ry + roadW / 2 + 9);
+            m.position.set(t, 0, ry + roadW / 2 + 11);
             cityGroup.add(m);
             n++;
           }
@@ -376,7 +401,7 @@ export function createStreet(container, world, opts) {
     );
   }).catch(() => {});
 
-  const shadow = blobShadow(58, 0.62);
+  const shadow = blobShadow(52, 0.8);
   scene.add(shadow);
 
   // علامة الهدف
