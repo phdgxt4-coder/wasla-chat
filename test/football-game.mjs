@@ -178,7 +178,10 @@ async function run() {
   })()`);
   assert.ok(card, 'the games screen shows a game card');
   assert.equal(card.name, 'FC 1/2', 'the card is FC 1/2, written with the slash');
-  assert.equal(card.aria, 'FC 1/2', 'the card is named for screen readers');
+  // الكارت بقى بيوصف اللعبة لقارئ الشاشة (aria-label + title): الاسم في الأول، والوصف بعده.
+  // الفحص بيحرس الشكلين مع بعض، فلو حد شال الوصف أو غيّر الاسم بيتكشف.
+  assert.ok(String(card.aria || '').startsWith('FC 1/2'), 'the card is named for screen readers: ' + card.aria);
+  assert.ok(/ماتش كورة|٢٢ لاعب/.test(String(card.aria || '')), 'the card still carries the spoken description: ' + card.aria);
   assert.equal(await c.evaluate('typeof window.WaslaFootball'), 'undefined', 'the game code is not loaded before anyone opens it');
   assert.equal(await c.evaluate("!!document.querySelector('script[src=\"/games/fc12/football.js\"]')"), false, 'no game script tag in the page before opening');
 
