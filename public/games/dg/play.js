@@ -310,7 +310,7 @@
   // الجولة الفردية بتتدفع من المحفظة المشتركة على السيرفر، مرة واحدة لكل جولة
   async function paySolo() {
     if (!SOLO.roundId) return;
-    const note = ui.resNote;
+    const note = C().ui().resNote;
     try {
       const r = await fetch('/api/games/draw/round', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
