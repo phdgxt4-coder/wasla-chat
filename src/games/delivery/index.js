@@ -8,6 +8,10 @@ const RULES = {
   minMs: 30000,          // الجولة لازم تكون قعدت وقتها تقريبًا
   maxMs: 15 * 60 * 1000,
   maxCrashes: 40,
+  maxViolations: 40,     // مخالفات مرور (إشارة حمراء أو زيادة سرعة)
+  violationPenalty: 5,   // كل مخالفة بتنقص ٥ نقط
+  maxRevives: 3,         // أقصى إحياء في الشيفت
+  reviveCost: 50,        // الإحياء بيتخصم من عملات الجولة، مش بيتدفع فلوس
   dailyPaid: 12,         // أقصى جولات مدفوعة في اليوم
   maxScore: 1000,
 };
@@ -21,13 +25,25 @@ function safeName(name, username) {
 }
 
 // النقط بتتحسب على السيرفر من وقائع الجولة، مش من رقم بيجي من العميل
-function scoreFor(orders, safety, crashes) {
+function scoreFor(orders, safety, crashes, violations) {
   const o = Math.max(0, Math.min(RULES.maxOrders, Math.round(Number(orders) || 0)));
   const s = Math.max(0, Math.min(100, Math.round(Number(safety) || 0)));
   const c = Math.max(0, Math.min(RULES.maxCrashes, Math.round(Number(crashes) || 0)));
+  const v = Math.max(0, Math.min(RULES.maxViolations, Math.round(Number(violations) || 0)));
   const clean = Math.max(0, 100 - c * 3);        // السلامة الحقيقية = اللي حصل فعلاً مش اللي العميل قاله
   const safe = Math.min(s, clean);
-  return Math.max(0, Math.min(RULES.maxScore, o * 100 + safe * 2));
+  return Math.max(0, Math.min(RULES.maxScore, o * 100 + safe * 2 - v * RULES.violationPenalty));
+}
+
+// الإحياء بيتخصم من عملات الجولة نفسها: مفيش فلوس حقيقية ولا شراء
+function rewardAfterRevives(reward, revives) {
+  const n = Math.max(0, Math.min(RULES.maxRevives, Math.round(Number(revives) || 0)));
+  const cost = n * RULES.reviveCost;
+  return {
+    coins: Math.max(0, reward.coins - cost),
+    xp: Math.max(1, reward.xp - n * 5),
+    reviveCost: cost,
+  };
 }
 
 function rewardFor(score) {
@@ -59,12 +75,15 @@ function mount(app, ctx) {
     if (orders < 0 || orders > RULES.maxOrders) return res.status(400).json({ ok: false, error: 'orders_out_of_range' });
     if (safety < 0 || safety > 100) return res.status(400).json({ ok: false, error: 'safety_out_of_range' });
     if (crashes < 0 || crashes > RULES.maxCrashes) return res.status(400).json({ ok: false, error: 'crashes_out_of_range' });
+    const violations = Number(b.violations || 0), revives = Number(b.revives || 0);
+    if (!Number.isFinite(violations) || violations < 0 || violations > RULES.maxViolations) return res.status(400).json({ ok: false, error: 'violations_out_of_range' });
+    if (!Number.isFinite(revives) || revives < 0 || revives > RULES.maxRevives) return res.status(400).json({ ok: false, error: 'revives_out_of_range' });
     if (ms < RULES.minMs || ms > RULES.maxMs) return res.status(400).json({ ok: false, error: 'bad_duration' });
     if (b.finished === false) return res.status(400).json({ ok: false, error: 'round_unfinished' });
     if (paidToday(req.me.id) >= RULES.dailyPaid) return res.status(429).json({ ok: false, error: 'daily_cap' });
 
-    const score = scoreFor(orders, safety, crashes);
-    const r = rewardFor(score);
+    const score = scoreFor(orders, safety, crashes, violations);
+    const r = rewardAfterRevives(rewardFor(score), revives);
     const out = wallet.credit(db, req.me.id, { game: 'delivery', reason: 'round', opId: 'delivery:' + roundId, coins: r.coins, xp: r.xp });
     return res.json({
       ok: true,
@@ -73,7 +92,8 @@ function mount(app, ctx) {
       coins: out ? out.coins : 0,
       xp: out ? out.xp : 0,
       level: out ? out.level : 1,
-      reward: r,
+      reward: { coins: r.coins, xp: r.xp },
+      reviveCost: r.reviveCost,
       leftToday: Math.max(0, RULES.dailyPaid - paidToday(req.me.id)),
     });
   });
@@ -94,7 +114,7 @@ function mount(app, ctx) {
     });
   });
 
-  return { mounted: true, RULES, scoreFor, rewardFor, safeName };
+  return { mounted: true, RULES, scoreFor, rewardFor, rewardAfterRevives, safeName };
 }
 
-module.exports = { mount, RULES, scoreFor, rewardFor, safeName };
+module.exports = { mount, RULES, scoreFor, rewardFor, rewardAfterRevives, safeName };

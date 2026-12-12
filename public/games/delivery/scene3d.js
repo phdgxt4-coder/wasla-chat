@@ -423,6 +423,7 @@ export function createStreet(container, world, opts) {
   scene.add(marker);
 
   let disposed = false, glbLoaded = false, frames = 0, fpsAt = performance.now(), fps = 0, dbgTick = 0;
+  let lowStreak = 0, qualityStep = 0;
   const camPos = new THREE.Vector3(0, 60, 0);
   let shake = 0, camReady = false, targetKind = 'pickup';
 
@@ -490,6 +491,17 @@ export function createStreet(container, world, opts) {
       fps = Math.round((frames * 1000) / (now - fpsAt));
       frames = 0; fpsAt = now;
       onFps(fps);
+      // جودة تلقائية: لو الإطارات واطية نشيل الظلال الأول وبعدها نقلل الدقة
+      if (fps > 0 && fps < 40) lowStreak++; else lowStreak = 0;
+      if (lowStreak >= 3 && qualityStep === 0) {
+        qualityStep = 1;
+        renderer.shadowMap.enabled = false;
+        scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => { m.needsUpdate = true; }); } });
+      } else if (lowStreak >= 6 && qualityStep === 1) {
+        qualityStep = 2;
+        renderer.setPixelRatio(1);
+        resize();
+      }
     }
   }
 

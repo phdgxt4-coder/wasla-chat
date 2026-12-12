@@ -43,6 +43,18 @@ ok(x.status === 400 && x.body.error === 'bad_round', 'a bad round id is refused'
 x = await post('/api/games/delivery/round', { roundId: 'dlv900aaaa', orders: 1, safety: 100, crashes: 0, ms: 90000, score: 999999, finished: true });
 ok(x.status === 200 && x.body.score === 300, 'a score sent by the client is ignored, the server recomputes: ' + JSON.stringify({ score: x.body.score }));
 
+
+// مخالفات المرور: كل مخالفة بتنقص ٥ نقط، والسيرفر بيرفض الأرقام المستحيلة
+x = await post('/api/games/delivery/round', { roundId: 'dlv007aaaa', orders: 8, safety: 100, crashes: 0, violations: 4, ms: 90000, finished: true });
+ok(x.status === 200 && x.body.score === 980, 'traffic violations cost points: ' + JSON.stringify({ score: x.body.score }));
+x = await post('/api/games/delivery/round', { roundId: 'dlv008aaaa', orders: 8, safety: 100, crashes: 0, violations: 99, ms: 90000, finished: true });
+ok(x.status === 400 && x.body.error === 'violations_out_of_range', 'impossible violation counts are refused');
+// الإحياء بيتخصم من عملات الجولة نفسها
+x = await post('/api/games/delivery/round', { roundId: 'dlv009aaaa', orders: 8, safety: 100, crashes: 0, revives: 2, ms: 90000, finished: true });
+ok(x.status === 200 && x.body.reviveCost === 100 && x.body.reward.coins === 0 && x.body.reward.xp === 30, 'two revives cost 100 game coins out of the reward: ' + JSON.stringify({ reward: x.body.reward, cost: x.body.reviveCost }));
+x = await post('/api/games/delivery/round', { roundId: 'dlv010aaaa', orders: 8, safety: 100, crashes: 0, revives: 9, ms: 90000, finished: true });
+ok(x.status === 400 && x.body.error === 'revives_out_of_range', 'too many revives are refused');
+
 // السقف اليومي
 let capped = false, paid = 0;
 for (let i = 0; i < 15; i++) {
