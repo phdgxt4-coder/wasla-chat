@@ -1,0 +1,195 @@
+/* polish.css — طبقة تنفيذ نهائية لثلاث شاشات: مركز الألعاب، الرئيسية، الشات.
+   مش نسخة من أي تطبيق تاني: هوية وصلة الغامقة زي ما هي، والتحسين كله في جودة التنفيذ —
+   مسافات على شبكة 4px، ظلال متعددة الطبقات، حافة داخلية لامعة، حركة قصيرة محسوسة، وإيقاع ثابت.
+   بتتحمّل بعد games.css وباقي الملفات. مفيش جافاسكريبت، ومفيش فلتر ثقيل على القوايم:
+   الحركة على transform/opacity بس، والظل على عنصر واحد مش على صفوف القوايم. */
+
+:root {
+  --pl-ease: cubic-bezier(.22, .61, .36, 1);
+  --pl-spring: cubic-bezier(.34, 1.42, .52, 1);
+  /* ظل واحد مركّب: حافة + ظل قريب + ظل بعيد. بيتعاد استخدامه على الكروت كلها */
+  --pl-shadow-1:
+    inset 0 0 0 1px rgba(255,255,255,.10),
+    inset 0 1px 0 rgba(255,255,255,.14),
+    0 2px 4px -2px rgba(0,0,0,.55),
+    0 14px 26px -20px rgba(0,0,0,.9);
+}
+
+/* =====================================================================
+   1) مركز الألعاب — نفس الكروت المربعة، تنفيذ أنضف وأعمق
+   ===================================================================== */
+
+html[data-theme] body #paneGames .games-grid {
+  gap: 12px !important;
+  padding: 0 !important;
+}
+
+html[data-theme] body #paneGames .games-grid .game-card {
+  position: relative;
+  border-radius: 20px !important;
+  border: 0 !important;
+  background-image:
+    linear-gradient(180deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,.03) 30%, rgba(255,255,255,0) 55%),
+    linear-gradient(172deg, var(--g1), var(--g2)) !important;
+  background-color: var(--g2);
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,.12),
+    inset 0 1px 0 rgba(255,255,255,.28),
+    inset 0 -18px 24px -16px rgba(0,0,0,.5),
+    0 2px 4px -2px rgba(0,0,0,.5),
+    0 16px 28px -20px rgba(0,0,0,.9) !important;
+  transition: transform .11s var(--pl-ease), box-shadow .18s var(--pl-ease);
+}
+html[data-theme] body #paneGames .games-grid .game-card:active {
+  transform: scale(.97) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,.09),
+    inset 0 1px 0 rgba(255,255,255,.2),
+    inset 0 -10px 16px -12px rgba(0,0,0,.45),
+    0 1px 2px -1px rgba(0,0,0,.6),
+    0 6px 12px -10px rgba(0,0,0,.9) !important;
+}
+
+/* الصورة بتغطي الكارت كله بدل ما تسيب فراغ أسود حواليه، ومعاها تدرّج سفلي بسيط */
+html[data-theme] body #paneGames .game-card.has-cover > .game-cover {
+  inset: 0 !important;
+  inline-size: 100% !important;
+  block-size: 100% !important;
+  object-fit: cover !important;
+  object-position: center 38% !important;
+  opacity: 1 !important;
+  background: transparent !important;
+}
+html[data-theme] body #paneGames .game-card.has-cover::after {
+  content: '' !important;
+  position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(180deg, rgba(0,0,0,.04) 0%, rgba(0,0,0,.10) 36%, rgba(0,0,0,.62) 76%, rgba(0,0,0,.88) 100%) !important;
+}
+
+/* النص: أبيض تقيل، تقفيل حروف أضيق، وظل غامق هادي — من غير فقاعات ألوان */
+html[data-theme] body #paneGames .games-grid .game-card .game-name {
+  font-size: 15px !important;
+  font-weight: 800 !important;
+  line-height: 1.16 !important;
+  letter-spacing: -.2px;
+  color: #fff !important;
+  text-shadow: 0 1px 2px rgba(0,0,0,.55), 0 3px 10px rgba(0,0,0,.5) !important;
+}
+html[data-theme] body #paneGames .games-grid .game-card .game-wallet {
+  background: rgba(0,0,0,.30) !important;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.16);
+  color: #fff !important;
+  font-weight: 800;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html[data-theme] body #paneGames .games-grid .game-card .game-play {
+  min-height: 28px !important;
+  padding: 0 14px !important;
+  border-radius: 999px !important;
+  background: #F7FAFC !important;
+  color: #0B1220 !important;
+  font-size: 12.5px !important;
+  font-weight: 900 !important;
+  box-shadow: 0 1px 0 rgba(255,255,255,.7) inset, 0 4px 10px -6px rgba(0,0,0,.8);
+  transition: transform .12s var(--pl-spring);
+}
+html[data-theme] body #paneGames .games-grid .game-card:active .game-play { transform: scale(.95); }
+html[data-theme] body #paneGames .games-grid .game-card .game-ico {
+  background: rgba(0,0,0,.26) !important;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.2), 0 4px 12px -8px rgba(0,0,0,.9) !important;
+  color: #fff !important;
+}
+
+/* شريط «جديد» بلون وصلة الدهبي — نفس لغة الألقاب في التطبيق */
+html[data-theme] body #paneGames .game-card[data-game="million"] .game-name::after {
+  content: "جديد";
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 1px 7px 2px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #F3D9A4, #E9C46A);
+  color: #3A2A08;
+  font-size: 10px;
+  font-weight: 900;
+  vertical-align: middle;
+  box-shadow: 0 2px 5px -2px rgba(0,0,0,.7);
+  text-shadow: none;
+}
+
+/* دخول الكروت: نطة قصيرة بالترتيب، وبتقف لو الجهاز طالب تقليل الحركة */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-theme] body #paneGames .games-grid .game-card { animation: pl-card-in .3s var(--pl-spring) backwards; }
+  html[data-theme] body #paneGames .games-grid .game-card:nth-child(2) { animation-delay: .03s; }
+  html[data-theme] body #paneGames .games-grid .game-card:nth-child(3) { animation-delay: .06s; }
+  html[data-theme] body #paneGames .games-grid .game-card:nth-child(4) { animation-delay: .09s; }
+  html[data-theme] body #paneGames .games-grid .game-card:nth-child(5) { animation-delay: .12s; }
+  html[data-theme] body #paneGames .games-grid .game-card:nth-child(6) { animation-delay: .15s; }
+  html[data-theme] body #paneGames .games-grid .game-card:nth-child(7) { animation-delay: .18s; }
+  html[data-theme] body #paneGames .games-grid .game-card:nth-child(8) { animation-delay: .21s; }
+  html[data-theme] body #paneGames .games-grid .game-card:nth-child(9) { animation-delay: .24s; }
+  html[data-theme] body #paneGames .games-grid .game-card:nth-child(n+10) { animation-delay: .27s; }
+}
+@keyframes pl-card-in {
+  from { opacity: 0; transform: translateY(10px) scale(.96); }
+  to   { opacity: 1; transform: none; }
+}
+
+html[data-theme] body #paneGames .ex-title { letter-spacing: -.7px; }
+
+/* =====================================================================
+   2) الرئيسية — كروت أنضف، ظل أهدى، سطر أقرأ
+   ===================================================================== */
+
+html[data-theme] body #paneExplore .post,
+html[data-theme] body #feed .post {
+  border-radius: 22px !important;
+  border: 1px solid rgba(255,255,255,.07) !important;
+  background-image: linear-gradient(180deg, rgba(255,255,255,.045), rgba(255,255,255,0) 40%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.06),
+    0 2px 4px -2px rgba(0,0,0,.45),
+    0 16px 28px -24px rgba(0,0,0,.95) !important;
+  overflow: hidden;
+}
+html[data-theme] body #paneExplore .post .post-body { line-height: 1.72; }
+
+/* شرائح التابس والفلتر: ضغطة سريعة بدل ما تبقى جامدة */
+html[data-theme] body .seg button,
+html[data-theme] body .ex-filters button,
+html[data-theme] body .feed-tabs button {
+  transition: transform .12s var(--pl-ease), background-color .16s var(--pl-ease), color .16s var(--pl-ease);
+}
+html[data-theme] body .seg button:active,
+html[data-theme] body .ex-filters button:active,
+html[data-theme] body .feed-tabs button:active { transform: scale(.95); }
+
+html[data-theme] body .stories-shell button,
+html[data-theme] body .stories-shell .story { transition: transform .14s var(--pl-spring); }
+html[data-theme] body .stories-shell button:active,
+html[data-theme] body .stories-shell .story:active { transform: scale(.94); }
+
+/* =====================================================================
+   3) الشات — خفيف ونضيف: رد فعل محسوس، وحواف أنعم، من غير أي فلتر
+   ===================================================================== */
+
+html[data-theme] body #contacts .contact {
+  border-radius: 16px !important;
+  transition: background-color .14s var(--pl-ease), transform .1s var(--pl-ease);
+}
+html[data-theme] body #contacts .contact:active {
+  transform: scale(.985);
+  background-color: rgba(255,255,255,.06) !important;
+}
+html[data-theme] body #contacts .contact .avatar {
+  box-shadow: 0 0 0 1px rgba(255,255,255,.09), 0 6px 14px -10px rgba(0,0,0,.9);
+}
+html[data-theme] body #contacts .contact .cmeta small { font-variant-numeric: tabular-nums; }
+
+html[data-theme] body .composer button { transition: transform .12s var(--pl-spring), filter .16s var(--pl-ease); }
+html[data-theme] body .composer button:active { transform: scale(.92); }
+html[data-theme] body #sendBtn {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 6px 16px -12px var(--t-accent, #2DD4BF);
+}
+
+/* الفقاعات: نفس الألوان والتباين، حواف أنعم بس */
+html[data-theme] body .msgs .bubble { border-radius: 18px; }
