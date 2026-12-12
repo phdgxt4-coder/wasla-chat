@@ -150,23 +150,57 @@ async function main() {
   ok(moved > 10, 'accelerate pedal moves the car (' + Math.round(moved) + ' units)');
   ok(s1.speed > 5, 'speedometer reads a speed after accelerating (' + s1.speed + ')');
 
-  // الاستلام على الرجل: نسوق فعلاً لحد العميل بمفاتيح الكيبورد، لحد ما مرحلة المشي تبدأ
-  const key = async (type, code, keyName) => c.send('Input.dispatchKeyEvent', { type: type, code: code, key: keyName });
-  let reachedWalk = false, lastG = null;
-  for (let i = 0; i < 420; i++) {
+  // الاستلام على الرجل: نسوق فعلاً لحد العميل بالچويستيك (نفس اللي المشي بيستخدمه).
+  // نقطة العميل بتتولد عشوائية، فالمسافة والطريق بيختلفوا؛ الاختبار بيدور على الفشل الحقيقي:
+  // توصل، أو تفضل واقفة/بتلف في مكانها. لو اتحشرت في حيطة بترجع لورا شوية وتكمل.
+  const BUDGET = 2500, NO_MOVE_TICKS = 30, MAX_RECOVERIES = 10;
+  const jbox = await c.evaluate("(() => { const r = document.querySelector('.dv-joy'); if (!r) return null; const b = r.getBoundingClientRect(); return { x: b.x + b.width/2, y: b.y + b.height/2 }; })()");
+  assert.ok(jbox, 'the driving joystick is on screen');
+  const drive = async (dx, dy) => {
+    await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: jbox.x, y: jbox.y }] });
+    await c.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: jbox.x + dx, y: jbox.y + dy }] });
+  };
+  const release = async () => { await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
+  let reachedWalk = false, lastG = null, stuck = false, recoveries = 0;
+  const trail = [];
+  let lastX = null, lastY = null, stillTicks = 0, reversing = 0;
+  for (let i = 0; i < BUDGET; i++) {
     const g = JSON.parse(await c.evaluate('JSON.stringify(window.WaslaDelivery.state())'));
     lastG = g;
     if (!g || !g.car || !g.target) break;
     if (g.phase === 'walk') { reachedWalk = true; break; }
+    trail.push({ i, x: Math.round(g.car.x), y: Math.round(g.car.y), a: Math.round((g.car.a || 0) * 100) / 100, v: Math.round(g.speed || 0) });
+    if (trail.length > 10) trail.shift();
+    if (lastX !== null && Math.hypot(g.car.x - lastX, g.car.y - lastY) < 0.5) stillTicks++; else stillTicks = 0;
+    lastX = g.car.x; lastY = g.car.y;
+
     const ang = Math.atan2(g.target.y - g.car.y, g.target.x - g.car.x);
     const d = ((ang - g.car.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
     const dist = Math.hypot(g.target.x - g.car.x, g.target.y - g.car.y);
-    if (dist > 90) await key('keyDown', 'ArrowUp', 'ArrowUp'); else await key('keyUp', 'ArrowUp', 'ArrowUp');
-    if (d > 0.10) await key('keyDown', 'ArrowRight', 'ArrowRight'); else await key('keyUp', 'ArrowRight', 'ArrowRight');
-    if (d < -0.10) await key('keyDown', 'ArrowLeft', 'ArrowLeft'); else await key('keyUp', 'ArrowLeft', 'ArrowLeft');
-    await sleep(70);
+
+    if (reversing > 0) {
+      await drive(-Math.sign(d || 1) * 40, 40);   // لورا مع عكس الدريكسيون عشان تخرج من الحيطة
+      reversing--;
+      if (reversing === 0) await release();
+      await sleep(40);
+      continue;
+    }
+    if (stillTicks >= NO_MOVE_TICKS) {
+      recoveries++;
+      stillTicks = 0;
+      if (recoveries > MAX_RECOVERIES) { stuck = true; break; }
+      reversing = 22;
+      continue;
+    }
+    await drive(Math.max(-40, Math.min(40, d * 60)), dist > 90 ? -40 : 0);
+    await sleep(40);
+    await release();
   }
-  ok(reachedWalk, 'driving to the customer starts the on-foot pickup phase' + (reachedWalk ? '' : ' [last ' + JSON.stringify(lastG && { phase: lastG.phase, car: lastG.car, target: lastG.target }) + ']'));
+  const why = reachedWalk ? '' : ' [ticks=' + (trail.length ? trail[trail.length - 1].i : -1) + ' stuck=' + stuck +
+    ' recoveries=' + recoveries + ' trail=' + JSON.stringify(trail) +
+    ' target=' + JSON.stringify(lastG && lastG.target) + ' car=' + JSON.stringify(lastG && lastG.car) +
+    ' speed=' + (lastG && lastG.speed) + ']';
+  ok(reachedWalk, 'driving to the customer starts the on-foot pickup phase' + why);
   await c.shot('05-walk');
   let picked = false;
   for (let i = 0; i < 90; i++) {
