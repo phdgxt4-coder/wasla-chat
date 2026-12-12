@@ -45,6 +45,21 @@ function aisleTex() {
   return t;
 }
 
+function wallTex() {
+  const [c, g] = canvas2d(256, 256);
+  g.fillStyle = '#cddcec'; g.fillRect(0, 0, 256, 256);
+  g.fillStyle = 'rgba(255,255,255,.55)';
+  for (let i = 0; i < 4; i++) g.fillRect(0, i * 64, 256, 2);
+  g.fillStyle = 'rgba(120,150,180,.18)';
+  for (let i = 0; i < 4; i++) g.fillRect(0, i * 64 + 60, 256, 3);
+  g.fillStyle = '#2f6fb0'; g.fillRect(0, 226, 256, 10);
+  g.fillStyle = 'rgba(47,111,176,.22)'; g.fillRect(0, 212, 256, 6);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(4, 1);
+  return t;
+}
+
 function skyTex() {
   const [c, g] = canvas2d(256, 128);
   const grad = g.createLinearGradient(0, 0, 0, 128);
@@ -164,7 +179,7 @@ export function createIso(container, opts) {
   // ---- إضاءة ----
   scene.add(new THREE.HemisphereLight(0xdceeff, 0x2a3a4f, 1.15));
   const amb = new THREE.AmbientLight(0xffffff, 0.32); scene.add(amb);
-  const key = new THREE.DirectionalLight(0xfff3dc, 1.25);
+  const key = new THREE.DirectionalLight(0xfff3dc, 1.05);
   key.position.set(4.2, 7.5, 3.0);
   key.castShadow = true;
   key.shadow.mapSize.set(512, 512);
@@ -182,7 +197,8 @@ export function createIso(container, opts) {
   const lamp = (c, p) => new THREE.MeshLambertMaterial(Object.assign({ color: c }, p || {}));
   const box = (w, h, d, mat) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   const M = {
-    wall: lamp(0xe9f1fa), wallDark: lamp(0xc3d3e4), trim: lamp(0x2f6fb0),
+    wall: new THREE.MeshLambertMaterial({ map: wallTex() }),
+    wallDark: lamp(0xc3d3e4), trim: lamp(0x2f6fb0),
     bin: lamp(0xd7e4f2), binEdge: lamp(0x2f6fb0), metal: lamp(0xb9c6d4),
     floor: new THREE.MeshLambertMaterial({ map: carpetTex() }),
     aisle: new THREE.MeshLambertMaterial({ map: aisleTex() }),
@@ -203,7 +219,7 @@ export function createIso(container, opts) {
   const skyPlane = new THREE.Mesh(new THREE.PlaneGeometry(LEN, CAB.h), new THREE.MeshBasicMaterial({ map: sky }));
   skyPlane.rotation.y = Math.PI / 2; skyPlane.position.set(-CAB.hw - 0.10, CAB.h / 2, CZ); world.add(skyPlane);
   const WIN_Z = [2.62, 1.05, -0.52, -2.09];
-  const WIN_W = 0.62, SILL = 1.10, HEAD = 1.84;
+  const WIN_W = 0.64, SILL = 0.96, HEAD = 1.70;
   const wx = -CAB.hw + 0.04;
   const seg = (y0, y1, z0, z1, mat) => {
     const b = box(0.09, y1 - y0, z1 - z0, mat || M.wall);
@@ -216,6 +232,18 @@ export function createIso(container, opts) {
   let prev = CAB.z0;
   marks.forEach(([a, b]) => { if (a > prev) seg(SILL, HEAD, prev, a); prev = b; });
   if (prev < CAB.z1) seg(SILL, HEAD, prev, CAB.z1);
+  // إطار أزرق حوالين كل شباك + خط تحت الشبابيك
+  marks.forEach(([a, b]) => {
+    const fr = [[(b - a) + 0.06, 0.05, 0.06, 0, HEAD + 0.02, (a + b) / 2], [(b - a) + 0.06, 0.05, 0.06, 0, SILL - 0.02, (a + b) / 2]];
+    fr.forEach(([w, h, d, x, y, z]) => {
+      const m = box(0.10, h, d, M.trim);
+      m.position.set(wx, y, z); world.add(m);
+      const m2 = box(0.10, HEAD - SILL, 0.05, M.trim);
+      m2.position.set(wx, (SILL + HEAD) / 2, a - 0.02); world.add(m2);
+      const m3 = box(0.10, HEAD - SILL, 0.05, M.trim);
+      m3.position.set(wx, (SILL + HEAD) / 2, b + 0.02); world.add(m3);
+    });
+  });
   // رفوف فوقية على الحيطة البعيدة
   const bin = box(0.34, 0.30, LEN - 0.5, M.bin);
   bin.position.set(-CAB.hw + 0.20, 1.70, CZ); bin.castShadow = true; bin.receiveShadow = true; world.add(bin);
@@ -352,12 +380,15 @@ export function createIso(container, opts) {
     const parts = [
       [0.44, 0.10, 0.50, 0, 0.34, 0.00],        // قاعدة
       [0.42, 0.09, 0.44, 0, 0.42, 0.00],        // وسادة
-      [0.42, 0.52, 0.09, 0, 0.70, -0.21],       // مسند
-      [0.30, 0.16, 0.09, 0, 1.02, -0.22],       // مسند رأس
+      [0.42, 0.44, 0.09, 0, 0.66, -0.21],       // مسند
+      [0.30, 0.14, 0.09, 0, 0.94, -0.22],       // مسند رأس
       [0.05, 0.10, 0.34, -0.21, 0.52, 0.02],    // دراع شمال
       [0.05, 0.10, 0.34, 0.21, 0.52, 0.02],     // دراع يمين
       [0.06, 0.32, 0.06, -0.16, 0.16, -0.16],   // رجل
       [0.06, 0.32, 0.06, 0.16, 0.16, -0.16],
+      [0.34, 0.03, 0.07, 0, 0.50, 0.09],        // حزام
+      [0.05, 0.13, 0.10, -0.18, 0.93, -0.16],   // جناح مسند الراس
+      [0.05, 0.13, 0.10, 0.18, 0.93, -0.16],
     ];
     return mergeBoxes(parts);
   })();
@@ -365,26 +396,32 @@ export function createIso(container, opts) {
   // جسم راكب قاعد (رجليه للأمام) — لونه بيتغيّر per-instance
   const BODY_GEO = (() => {
     const parts = [
-      [0.34, 0.46, 0.24, 0, 0.72, 0.00],        // صدر
-      [0.10, 0.34, 0.11, -0.22, 0.70, 0.02],    // دراع
-      [0.10, 0.34, 0.11, 0.22, 0.70, 0.02],
-      [0.13, 0.36, 0.13, -0.09, 0.30, 0.20, -Math.PI / 2],  // فخذ
-      [0.13, 0.36, 0.13, 0.09, 0.30, 0.20, -Math.PI / 2],
+      [0.34, 0.38, 0.24, 0, 0.74, 0.00],        // صدر
+      [0.42, 0.11, 0.25, 0, 0.96, 0.00],        // كتفين
+      [0.09, 0.07, 0.09, 0, 1.03, 0.00],        // رقبة
+      [0.11, 0.34, 0.12, -0.235, 0.76, 0.01],   // دراع شمال
+      [0.11, 0.34, 0.12, 0.235, 0.76, 0.01],    // دراع يمين
+      [0.14, 0.34, 0.14, -0.09, 0.34, 0.19, -Math.PI / 2],  // فخذ
+      [0.14, 0.34, 0.14, 0.09, 0.34, 0.19, -Math.PI / 2],
+      [0.13, 0.30, 0.13, -0.09, 0.20, 0.36],    // سمانة
+      [0.13, 0.30, 0.13, 0.09, 0.20, 0.36],
     ];
     return mergeBoxes(parts);
   })();
   // جسم واقف
   const STAND_GEO = (() => {
     const parts = [
-      [0.34, 0.46, 0.24, 0, 0.72, 0.00],
-      [0.10, 0.34, 0.11, -0.22, 0.70, 0.02],
-      [0.10, 0.34, 0.11, 0.22, 0.70, 0.02],
-      [0.13, 0.44, 0.13, -0.09, 0.22, 0],
-      [0.13, 0.44, 0.13, 0.09, 0.22, 0],
+      [0.34, 0.40, 0.24, 0, 0.74, 0.00],
+      [0.42, 0.11, 0.25, 0, 0.96, 0.00],
+      [0.09, 0.07, 0.09, 0, 1.03, 0.00],
+      [0.11, 0.34, 0.12, -0.235, 0.76, 0.01],
+      [0.11, 0.34, 0.12, 0.235, 0.76, 0.01],
+      [0.14, 0.46, 0.14, -0.09, 0.25, 0],
+      [0.14, 0.46, 0.14, 0.09, 0.25, 0],
     ];
     return mergeBoxes(parts);
   })();
-  const HEAD_GEO = new THREE.SphereGeometry(0.135, 8, 6);
+  const HEAD_GEO = new THREE.SphereGeometry(0.115, 8, 6);
 
   const MAT_SKIN = new THREE.MeshLambertMaterial({ color: 0xe8b48a });
   const SHIRTS = [0xd94f4f, 0x2f6fb0, 0xe8c34a, 0x7a4fbf, 0x2f9e6b, 0xd97b2f, 0x3d9fd8, 0xc2568f];
@@ -421,7 +458,7 @@ export function createIso(container, opts) {
     paxList.forEach((s, i) => {
       o3.position.set(s.x, 0, s.z + 0.02); o3.rotation.set(0, Math.PI, 0); o3.scale.setScalar(1); o3.updateMatrix();
       bodies.setMatrixAt(i, o3.matrix);
-      o3.position.set(s.x, 1.02, s.z + 0.02); o3.updateMatrix();
+      o3.position.set(s.x, 1.12, s.z + 0.02); o3.updateMatrix();
       heads.setMatrixAt(i, o3.matrix);
       bodies.setColorAt(i, new THREE.Color(SHIRTS[i % SHIRTS.length]));
       const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: ICONS.help, transparent: true, depthTest: false }));
@@ -438,7 +475,7 @@ export function createIso(container, opts) {
     const body = new THREE.Mesh(STAND_GEO, new THREE.MeshLambertMaterial({ color: tint || 0x2f6fb0 }));
     body.castShadow = true; body.receiveShadow = true; g.add(body);
     const head = new THREE.Mesh(HEAD_GEO, MAT_SKIN);
-    head.position.y = 1.02; head.castShadow = true; g.add(head);
+    head.position.y = 1.12; head.castShadow = true; g.add(head);
     return g;
   }
   const CHAR_SCALE = 1.18;
@@ -488,12 +525,12 @@ export function createIso(container, opts) {
   // ---- لهب + دخان + علامات الأهداف ----
   const ftex = flameTex();
   const flames = [];
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 3; i++) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: ftex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.9 }));
     s.scale.setScalar(0.55); s.visible = false; world.add(s); flames.push(s);
   }
   const smokePuffs = [];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 2; i++) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: ftex, color: 0x30343a, transparent: true, opacity: 0.35, depthWrite: false }));
     s.scale.setScalar(0.9); s.visible = false; world.add(s); smokePuffs.push(s);
   }
@@ -714,11 +751,11 @@ export function createIso(container, opts) {
     // كاميرا: ورا اللاعب وبتلف معاه ببطء، وبتعلى لما تتزنق في آخر الكابينة
     let dyaw = ((face - camYaw + Math.PI * 3) % TAU) - Math.PI;
     camYaw += dyaw * Math.min(1, dt * 3.2);
-    const back = 3.3, baseUp = 1.85;
+    const back = 2.9, baseUp = 1.75;
     let cx = px - Math.sin(camYaw) * back, cz = pz - Math.cos(camYaw) * back;
     const cx2 = cl(cx, -CAB.hw + 0.34, CAB.hw - 0.34), cz2 = cl(cz, CAB.z0 + 0.42, CAB.z1 - 0.42);
     const squash = Math.hypot(cx2 - cx, cz2 - cz);
-    const wantUp = baseUp + Math.min(1.45, squash * 0.9);
+    const wantUp = baseUp + Math.min(0.5, squash * 0.3);
     camUp += (wantUp - camUp) * Math.min(1, dt * 3);
     camPos.set(cx2, camUp, cz2);
     if (shake > 0.01) {
@@ -726,9 +763,9 @@ export function createIso(container, opts) {
       camPos.y += Math.cos(now / 33) * 0.05 * shake;
     }
     camera.position.lerp(camPos, Math.min(1, dt * 9));
-    const ahead = 1.15 * (1 - Math.min(0.82, squash * 0.3));
+    const ahead = 1.15 * (1 - Math.min(0.95, squash * 0.42));
     const lookAtZ = pz + Math.cos(camYaw) * ahead, lookAtX = px + Math.sin(camYaw) * ahead;
-    camLook.lerp(new THREE.Vector3(lookAtX, 0.92, lookAtZ), Math.min(1, dt * 9));
+    camLook.lerp(new THREE.Vector3(lookAtX, 1.05, lookAtZ), Math.min(1, dt * 9));
     const wantRoll = reduce ? 0 : (-vx * 0.045 + Math.sin(now / 1400) * 0.012);
     roll += (wantRoll - roll) * Math.min(1, dt * 4);
     camera.up.set(Math.sin(roll), Math.cos(roll), 0);

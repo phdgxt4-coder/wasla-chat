@@ -379,7 +379,7 @@
     .ci-bottom{bottom:max(6px,env(safe-area-inset-bottom));padding:0 10px}
     .ci-slots{position:absolute;bottom:calc(100% + 5px);right:0}
     .ci-actsbox{position:relative}
-    .ci-cards{width:132px;top:calc(max(6px,env(safe-area-inset-top)) + 96px)}
+    .ci-cards{width:124px;right:78px;top:calc(max(6px,env(safe-area-inset-top)) + 112px)}
     .ci-bar{height:104px}
     .ci-side{right:7px}
     .ci-path{width:46%;top:calc(max(6px,env(safe-area-inset-top)) + 62px)}
