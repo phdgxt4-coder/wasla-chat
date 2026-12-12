@@ -282,7 +282,8 @@ export function createStreet(container, world, opts) {
           if (i % 11 === 7) return;                       // بلوك فاضي (ساحة/جراج)
           const src = blds[i % blds.length];
           const m = src.m.clone(true);
-          const k = Math.min((b.w * 0.74) / src.sz.x, (b.h * 0.74) / src.sz.z) * (0.85 + ((i * 7) % 5) * 0.09);
+          const foot = Math.max(src.sz.x, src.sz.z) || 1;
+          const k = Math.min(1.6, (Math.min(b.w, b.h) * 0.74) / foot) * (0.85 + ((i * 7) % 5) * 0.09);
           m.scale.setScalar(k);
           const bb2 = new THREE.Box3().setFromObject(m);
           const c2 = bb2.getCenter(new THREE.Vector3());
@@ -401,7 +402,7 @@ export function createStreet(container, world, opts) {
     );
   }).catch(() => {});
 
-  const shadow = blobShadow(52, 0.8);
+  const shadow = blobShadow(70, 0.85);
   scene.add(shadow);
 
   // علامة الهدف
@@ -429,7 +430,7 @@ export function createStreet(container, world, opts) {
     if (!car) return;
     van.position.set(car.x, 0, car.y);
     van.rotation.y = -car.a;
-    shadow.position.set(car.x, 0.05, car.y);
+    shadow.position.set(car.x, 0.08, car.y);
     if (target) {
       marker.visible = true;
       marker.position.set(target.x, 0, target.y);
