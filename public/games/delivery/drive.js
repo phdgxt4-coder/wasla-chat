@@ -72,6 +72,7 @@
     more: 'الشيفت الجاي',
     walkHint: 'قرّب من العميل',
     driftOn: 'انجراف!',
+    urgent: 'طلب مستعجل',
     driftWin: 'انجراف +٢ ثانية',
   };
 
@@ -83,7 +84,8 @@
     lightCycle: 8500, lightR: 44,
     reviveCost: 50, maxRevives: 3, maxViolations: 40,
     pickupR: 40, walkR: 20, zoom: 1.35,
-    crashMin: 1, crashMax: 8, driftTurn: 1.5, driftMin: 60, driftCost: 1.4, driftBonusMs: 2000, driftRewardMin: 700,
+    crashMin: 1, crashMax: 8,
+    ladder: [250, 420, 650], etaSpeed: 130, urgentBonus: 0.5, driftTurn: 1.5, driftMin: 60, driftCost: 1.4, driftBonusMs: 2000, driftRewardMin: 700,
   };
 
   const S = {
@@ -312,13 +314,33 @@
     return out;
   }
 
-  function pickTarget(kind) {
+  // مولّد أرقام مربوط بالجولة: نفس الـroundId بيدي نفس أماكن الطلبات، فالتوزيع بيتقاس ويتكرر
+  function seeded() {
+    S.rand = ((S.rand || 22695477) * 1664525 + 1013904223) % 4294967296;
+    return S.rand / 4294967296;
+  }
+  function seedFrom(id) {
+    let h = 2166136261;
+    const str = String(id || 'seed');
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = (h * 16777619) % 4294967296; }
+    return h || 22695477;
+  }
+  // كل طلب له مسافة دنيا متزايدة: الأول قريب للتعليم، والتالت أبعد وبيبقى مستعجل
+  function pickTarget(kind, minDist) {
     const from = S.car ? { x: S.car.x, y: S.car.y } : world.spots[0];
-    const pool = nearSpots(CFG.cell * 1.6, from, kind === 'drop' ? world.pickup : null);
+    let pool = nearSpots(minDist || CFG.cell * 1.6, from, kind === 'drop' ? world.pickup : null);
+    if (!pool.length) pool = nearSpots(CFG.cell * 1.6, from, kind === 'drop' ? world.pickup : null);
     const list = pool.length ? pool : world.spots;
-    const s = list[Math.floor(Math.random() * list.length)];
+    const s = list[Math.floor(seeded() * list.length)];
     S.target = { x: s.x, y: s.y, kind };
     if (kind === 'pickup') world.pickup = s;
+  }
+
+  // الطلب الجاي: المسافة الدنيا بتزيد مع رقم الطلب، والطلب الأخير مستعجل (مكافأة أكبر)
+  function nextPickup() {
+    const step = Math.min(S.orders, CFG.ladder.length - 1);
+    S.urgent = S.orders >= CFG.ordersPerShift - 1;
+    pickTarget('pickup', CFG.ladder[step]);
   }
 
   // الإشارة اللي العربية واقفة عندها (أو قريبة منها) واتجاهها
@@ -542,7 +564,7 @@
         const drifted = (S.driftMs || 0) >= CFG.driftRewardMin;
         // وقفة دقيقة: تدخل الحلقة وانت بطيء = وقت زيادة، دخول بسرعة = المكافأة الأساسية بس
         const precise = Math.abs(car.v) <= 90;
-        const bonus = CFG.bonusMs + (drifted ? CFG.driftBonusMs : 0) + (precise ? 1000 : 0);
+        const bonus = Math.round(CFG.bonusMs * (S.urgent ? 1 + CFG.urgentBonus : 1)) + (drifted ? CFG.driftBonusMs : 0) + (precise ? 1000 : 0);
         S.left = Math.min(CFG.shiftMs + 40000, S.left + bonus);
         S.driftMs = 0;
         flash(drifted ? TXT.driftWin : precise ? 'وقفة دقيقة +١ ثانية' : TXT.delivered, true); chord([760, 980, 1240], 80); buzz(22);
@@ -550,7 +572,7 @@
         pulse('.dv-chip.prog b');
         if (S.orders >= CFG.ordersPerShift) { finish(); return; }
         S.phase = 'pickup';
-        pickTarget('pickup');
+        nextPickup();
         syncHud();
       }
     }
@@ -743,7 +765,11 @@
     const lab = a.querySelector('span');
     const d = Math.round(Math.hypot(S.target.x - from.x, S.target.y - from.y) / 10);
     const label = S.phase === 'walk' ? TXT.walk : S.phase === 'pickup' ? TXT.pickup : TXT.drop;
-    if (lab) lab.textContent = label + ' · ' + d + 'م';
+    // المسافة والزمن المتوقع قبل ما تقرر، ومعاه نوع المسار (قريب/متوسط/بعيد) والطلب المستعجل
+    const units = Math.hypot(S.target.x - from.x, S.target.y - from.y);
+    const eta = Math.max(1, Math.round(units / CFG.etaSpeed));
+    const tier = units < CFG.ladder[0] ? 'قريب' : units < CFG.ladder[1] ? 'متوسط' : 'بعيد';
+    if (lab) lab.textContent = label + ' · ' + d + 'م · ' + eta + 'ث · ' + tier + (S.urgent && S.phase === 'pickup' ? ' · ' + TXT.urgent : '');
   }
 
   // ---------- التعليم المصوّر ----------
@@ -855,6 +881,7 @@
     const ov = $('.dv-ov'); if (ov) ov.remove();
     S.screen = 'play'; S.over = false; S.paused = false;
     S.roundId = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    S.rand = seedFrom(S.roundId);
     root.classList.add('dv-play');
     keys = {}; steer = gas = brake = 0; joy = { x: 0, y: 0 }; parts = [];
     S.startedAt = Date.now();
@@ -865,7 +892,7 @@
     const start = world.spots[Math.floor(world.spots.length / 2)];
     S.car = { x: start.x, y: start.y, a: -Math.PI / 2, v: 0 };
     world.pickup = null;
-    pickTarget('pickup');
+    nextPickup();
     mapCv = h('canvas', { class: 'dv-map', width: '78', height: '78', 'aria-hidden': 'true' });
     mapCx = mapCv.getContext('2d');
     root.replaceChildren(
