@@ -675,7 +675,7 @@ async function greetingGate() {
   const bg = el('div', { class: 'greet-bg' });
   const vid = document.createElement('video');
   vid.className = 'greet-video';
-  vid.src = '/gate-fire.mp4';
+  vid.src = '/gate/fire.mp4'; // الملف الحقيقي؛ gate-fire.mp4 كان مؤشر LFS ١٣٢ بايت والفيديو مش بيشتغل
   vid.poster = '/gate-fire.jpg';
   vid.muted = true; vid.loop = true; vid.autoplay = true; vid.playsInline = true;
   vid.setAttribute('muted', ''); vid.setAttribute('playsinline', ''); vid.setAttribute('aria-hidden', 'true');
