@@ -190,7 +190,6 @@
   .cr-hud .cr-lamp{font-size:9px}
   .cr-hud .cr-lamp i{height:7px}
   .cr-fps{position:absolute;bottom:6px;left:8px;font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:999px;background:rgba(8,14,22,.72);border:1px solid rgba(255,255,255,.16);color:#9df3bd;direction:ltr}
-  @media (max-width:340px){.cr3d{height:168px}}
   .cr-stage .cr-badge{position:absolute;top:7px;right:9px;font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;background:rgba(8,14,22,.72);border:1px solid rgba(255,255,255,.16)}
   .cr-gauges{display:flex;gap:7px;justify-content:space-between}
   .cr-g{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:6px 2px}
@@ -229,7 +228,16 @@
   .cr-bad{background:rgba(255,90,90,.16);border:1px solid rgba(255,90,90,.42);color:#ffc9c9;border-radius:12px;padding:8px 10px;font-size:12px}
   .cr-route{position:relative;height:44px;border-radius:12px;background:rgba(255,255,255,.04);overflow:hidden}
   .cr-route canvas{display:block;width:100%;height:44px}
-  @media (max-width:340px){.cr-title{font-size:15px}.cr-big{font-size:15px;padding:12px}.cr-code{font-size:24px;letter-spacing:5px}.cr-stage canvas{height:168px}.cr-g .vv{font-size:10.5px}}
+  @media (max-width:340px){.cr-title{font-size:15px}.cr-big{font-size:15px;padding:12px}.cr-code{font-size:24px;letter-spacing:5px}
+    .cr-hud-top{top:46px;left:8px;right:8px}
+    .cr-hud-bot{left:8px;right:8px;bottom:8px;max-height:50vh;padding-top:10px}
+    .cr-mini{font-size:10px;padding:2px 7px;gap:5px}
+    .cr-hud-bot .cr-card{padding:6px}
+    .cr-task{padding:7px 1px;font-size:10px}
+    .cr-ev{padding:6px 7px;gap:6px}
+    .cr-ev .t{font-size:12px}
+    .cr-ev .ring{width:28px;height:28px;font-size:10px}
+  }
   `;
 
   function mount() {
