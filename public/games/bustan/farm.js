@@ -72,10 +72,14 @@
   }
   function buzz(ms) { try { if (navigator.vibrate && S.sound) navigator.vibrate(ms || 10); } catch (e) { /* ignore */ } }
   // قرار عمرو: مفيش نغمة على زرع أو سقي أو شراء أو خطأ. صوت واحد بس، عند الحصاد، وملف مسجل مش توليد.
-  const HARVEST_SRC = '/games/voice/farm-harvest.mp3';
-  let harvestAudio = null;
+  // ملف صوت صاحب المشروع، بره مجلد voice لأن ده مسؤولية وكيل الشكل.
+  const HARVEST_SRC = '/games/bustan/harvest.mp3';
+  let harvestAudio = null, harvestAt = 0;
   function playHarvest() {
     if (!S.sound) return;
+    const now = Date.now();
+    if (now - harvestAt < 8000) return; // مرة واحدة في الجولة: الحصاد الجماعي بييجي ضربات ورا بعض
+    harvestAt = now;
     try {
       if (!harvestAudio) { harvestAudio = new Audio(HARVEST_SRC); harvestAudio.preload = 'auto'; }
       harvestAudio.currentTime = 0;
