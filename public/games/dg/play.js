@@ -251,9 +251,12 @@
       drawer: SOLO.drawer === 'you' ? t.you : t.ai,
       guessers: SOLO.gotIt ? [{ name: SOLO.gotIt === 'you' ? t.you : t.ai }] : [],
     });
+    const firstWho = SOLO.gotIt;
     SOLO.gotIt = '';
     S.lastTickAt = 0;
-    const whyText = why === 'all' ? t.allGuessed : t.timeUp;
+    // مين عرفها الأول: بيان واضح زي إعلان WePlay
+    const firstLine = firstWho === 'you' ? (t.firstYou || '') : firstWho === 'ai' ? (t.firstAi || '') : '';
+    const whyText = why === 'all' ? (firstLine || t.allGuessed) : t.timeUp;
     C0.veil(t.wordWas + ': ' + SOLO.word, whyText);
     C0.chatLine(t.wordWas + ': ' + SOLO.word);
     later(() => nextRound(), 5000);
@@ -285,11 +288,26 @@
       { name: t.ai, score: SOLO.score.ai, mine: false },
     ].sort((a, b) => b.score - a.score);
     if (ui.resRows) {
-      ui.resRows.replaceChildren(...rows.map((r, i) => C0.h('div', { class: 'dg-result-row' + (r.mine ? ' win' : '') }, [
-        C0.h('span', { class: 'dg-place', text: String(i + 1) }),
-        C0.h('span', { text: r.name }),
-        C0.h('span', { class: 'dg-pts', text: String(r.score) }),
-      ])));
+      const nodes = rows.map((r, i) => {
+        const pts = C0.h('span', { class: 'dg-pts', text: String(r.score) });
+        const row = C0.h('div', { class: 'dg-result-row' + (r.mine ? ' win' : '') }, [
+          C0.h('span', { class: 'dg-place', text: String(i + 1) }),
+          C0.h('span', { text: r.name }),
+          pts,
+        ]);
+        if (r.mine && r.score > 0) {
+          const t0 = performance.now(), dur = 650;
+          pts.textContent = '0';
+          const tick = (now) => {
+            const p = Math.min(1, (now - t0) / dur);
+            pts.textContent = String(Math.round(r.score * (1 - Math.pow(1 - p, 3))));
+            if (p < 1) requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        }
+        return row;
+      });
+      ui.resRows.replaceChildren(...nodes);
     }
     if (ui.resTitle) {
       const win = SOLO.score.you > SOLO.score.ai;
