@@ -250,6 +250,7 @@ fun GameScreen(g: GameInfo, version: Int, store: GamesStore, onClose: () -> Unit
                     settings.mediaPlaybackRequiresUserGesture = false
                     settings.allowFileAccess = false
                     settings.allowContentAccess = false
+                    addJavascriptInterface(GameNet(c, this), "WaslaNet")
                     val loader = WebViewAssetLoader.Builder()
                         .addPathHandler("/games/", object : WebViewAssetLoader.PathHandler {
                             override fun handle(path: String): WebResourceResponse? {
@@ -269,6 +270,14 @@ fun GameScreen(g: GameInfo, version: Int, store: GamesStore, onClose: () -> Unit
                         })
                         .build()
                     webViewClient = object : WebViewClient() {
+                        override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                            view.evaluateJavascript(GameNet.SHIM, null)
+                        }
+
+                        override fun onPageFinished(view: WebView, url: String?) {
+                            view.evaluateJavascript(GameNet.SHIM, null)
+                        }
+
                         override fun shouldInterceptRequest(
                             view: WebView,
                             request: WebResourceRequest,

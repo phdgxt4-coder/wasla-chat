@@ -1,9 +1,9 @@
 {
-  "versionCode": 12,
-  "versionName": "2.0",
+  "versionCode": 13,
+  "versionName": "2.1",
   "publishedAt": "2026-12-12",
   "size": 25803727,
-  "sha256": "1b22cc3c06123a96311bdfef794f014659ed01999e88c970adeed64ba01d45a2",
+  "sha256": "83ccfb4d5c5eaf0ee921d6467b83562e4f0b3ca099ec73f72fd88f285b74d566",
   "apkUrl": "https://wasla-chat-production.up.railway.app/download/android/wasla-native.apk",
-  "changelog": "قسم الألعاب جوه التطبيق: تاب «الألعاب» فيه مركز ألعاب، وكل لعبة تتنزّل على التليفون أول مرة وبعدها تشتغل من غير نت."
+  "changelog": "قسم الألعاب بقى متوصل بالسيرفر: اللعبة جوه التطبيق بتقرا بيانات حسابك وتسجّل نتيجتها، من غير ما الـWebView يشوف الجلسة."
 }
