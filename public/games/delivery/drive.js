@@ -574,6 +574,7 @@
       else if (j && j.error === 'bad_duration') noteEl.textContent = TXT.short;
       else noteEl.textContent = TXT.offline;
     } catch (e) { noteEl.textContent = TXT.offline; }
+    loadWallet(); openBoard();
   }
 
   async function openBoard() {
