@@ -166,7 +166,8 @@ export function createStreet(container, world, opts) {
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0xcfe6f8, 300, 700);
+  // ضباب بعيد وخفيف: القريب منه كان بيحوّل المباني لأبيض باهت
+  scene.fog = new THREE.Fog(0xd6e8f7, 900, 1700);
 
   const camera = new THREE.PerspectiveCamera(52, W / H, 0.5, 900);
 
@@ -179,7 +180,7 @@ export function createStreet(container, world, opts) {
       uniforms: {
         top: { value: new THREE.Color(0x1a5ecf) },
         mid: { value: new THREE.Color(0x5aa9e8) },
-        bot: { value: new THREE.Color(0xa8d4f2) },
+        bot: { value: new THREE.Color(0x8ec7ee) },
       },
       vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: 'uniform vec3 top; uniform vec3 mid; uniform vec3 bot; varying vec3 vP;' +
@@ -196,7 +197,7 @@ export function createStreet(container, world, opts) {
       new THREE.PlaneGeometry(220 + Math.random() * 160, 90 + Math.random() * 50),
       new THREE.MeshBasicMaterial({ map: cloudTex, transparent: true, opacity: 0.55 + Math.random() * 0.25, depthWrite: false })
     );
-    cl.position.set(-360 + Math.random() * 720, 95 + Math.random() * 60, -360 + Math.random() * 720);
+    cl.position.set(-360 + Math.random() * 720, 70 + Math.random() * 55, -360 + Math.random() * 720);
     cl.rotation.x = -Math.PI / 2.1;
     scene.add(cl);
   }
@@ -332,11 +333,14 @@ export function createStreet(container, world, opts) {
           m.traverse((o) => {
             if (!o.isMesh || !o.material) return;
             const mat = o.material;
-            if (mat.map || !mat.color) return;
+            if (!mat.color) return;
+            // خامة بدون صورة (أو صورة فشلت) = مبنى لون واحد فاتح في وسط المدينة
+            const hasArt = !!(mat.map && mat.map.image);
+            if (hasArt) return;
             const lum = (mat.color.r + mat.color.g + mat.color.b) / 3;
             if (lum < 0.28) return;
             o.material = mat.clone();
-            o.material.map = windowTexture(Math.max(2, Math.round(b.w / 26)), Math.max(2, Math.round(b.h / 22)), '#8d8577');
+            o.material.map = windowTexture(Math.max(2, Math.round(b.w / 24)), Math.max(2, Math.round(b.h / 20)), '#7d6a5c');
             o.material.color.setHex(0xffffff);
             o.material.needsUpdate = true;
           });
