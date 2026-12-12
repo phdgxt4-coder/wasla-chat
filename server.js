@@ -1649,8 +1649,20 @@ app.post('/api/password/reset/start', async (req, res) => {
       codeByUser.hit(key);
       const code = newCode();
       storeCode(u.id, 'reset', code, u.email);
+      // صاحب الحساب لو هو اللي طالب الاسترجاع من جهازه: بنستنى الإرسال ونقوله الحقيقة،
+      // عشان مايقعدش يستنى رسالة مش جاية. أي حد تاني (مش داخل بحسابه) بياخد نفس الرد
+      // المتعادل زي الأول، فالرد مايبقاش وسيلة لمعرفة الأسماء الموجودة.
+      const meNow = currentUser(req);
+      if (meNow && meNow.id === u.id) {
+        try {
+          await mail.sendCode({ to: u.email, code, purpose: 'reset', log });
+          return res.json({ sent: true, expiresInSec: CODE_TTL_MS / 1000 });
+        } catch (e) {
+          log('mail failed', (e && e.code) || 'unknown');
+          return res.json({ sent: false, error: 'mail_failed' });
+        }
+      }
       // Sent in the background so a real account and an unknown name take the same time to answer.
-      // A failed send is logged only; the member sees the same answer either way.
       mail.sendCode({ to: u.email, code, purpose: 'reset', log }).catch(e => log('mail failed', (e && e.code) || 'unknown'));
     }
   }

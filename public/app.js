@@ -1007,6 +1007,10 @@ async function resetStart() {
   try {
     const r = await api('POST', '/api/password/reset/start', { username });
     // حسابك إنت ومفيش إيميل عليه: بنقول الحقيقة بدل ما نسيبه يستنى رسالة مش جاية.
+    if (r && r.sent === false && r.error === 'mail_failed') {
+      authErr('مش قادرين نبعتلك الرسالة دلوقتي. جرّب تاني بعد شوية، أو استرجع بمفتاح الاسترجاع من الإعدادات.');
+      return;
+    }
     if (r && r.sent === false && r.error === 'no_email') {
       authErr('حسابك مش مربوط بإيميل، فمفيش رسالة هتوصل. سجّل دخولك من جهازك وضيف إيميلك من صفحة الحساب، وبعدها الكود هيوصلك. أو استرجع دلوقتي بمفتاح الاسترجاع.');
       return;
