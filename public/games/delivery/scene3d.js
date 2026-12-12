@@ -241,6 +241,7 @@ export function createStreet(container, world, opts) {
           m.rotation.y = size.x >= size.z ? Math.PI : Math.PI / 2;
           van.clear();
           van.add(m);
+          glbLoaded = true;
         } catch (e) {}
       },
       undefined,
@@ -322,7 +323,7 @@ export function createStreet(container, world, opts) {
         container.dataset.dbg = 'cam=' + camPos.toArray().map(Math.round).join(',') +
           ' van=' + car.toArray().map(Math.round).join(',') +
           ' rotY=' + a.toFixed(2) + ' d=' + Math.round(camPos.distanceTo(car)) +
-          ' asp=' + camera.aspect.toFixed(2) + ' kids=' + scene.children.length;
+          ' asp=' + camera.aspect.toFixed(2) + ' kids=' + scene.children.length + ' glb=' + (glbLoaded ? 1 : 0);
       } catch (e) {}
     }
 
