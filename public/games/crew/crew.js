@@ -168,6 +168,16 @@
   .cr3d{position:absolute;inset:0;z-index:0;background:#0b1220}
   #crRoot.cr-flight .cr-body{position:fixed;inset:0;padding:0;overflow:hidden}
   #crRoot.cr-flight .cr-top{position:absolute;top:0;left:0;right:0;z-index:4;background:linear-gradient(180deg,rgba(6,10,16,.62),rgba(6,10,16,0))}
+  .cr-viewbtn{position:absolute;top:116px;right:10px;z-index:5;pointer-events:auto;border:1px solid rgba(255,255,255,.25);background:rgba(8,14,22,.66);color:#fff;font:800 12px inherit;font-family:inherit;border-radius:999px;padding:7px 14px;backdrop-filter:blur(6px)}
+  .cr-ctl{display:none}
+  #crRoot.cr-out .cr-ctl{display:block}
+  #crRoot.cr-out .cr-hud-bot{display:none}
+  .cr-joy{position:absolute;left:18px;bottom:22px;width:128px;height:128px;border-radius:50%;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.3);touch-action:none;z-index:5;pointer-events:auto}
+  .cr-knob{position:absolute;left:50%;top:50%;width:54px;height:54px;border-radius:50%;transform:translate(-50%,-50%);background:linear-gradient(160deg,#bfe0ff,#7fb6f0);box-shadow:0 4px 14px rgba(0,0,0,.35);pointer-events:none}
+  .cr-thr{position:absolute;right:18px;bottom:22px;width:46px;height:128px;border-radius:23px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);touch-action:none;overflow:hidden;z-index:5;pointer-events:auto}
+  .cr-thr i{position:absolute;left:0;right:0;bottom:0;height:50%;background:linear-gradient(180deg,#ffd27a,#f08a4b);pointer-events:none}
+  .cr-thr span{position:absolute;top:6px;left:0;right:0;text-align:center;font-size:11px;font-weight:800;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.5);pointer-events:none}
+  .cr-fstat{position:absolute;top:154px;right:10px;z-index:5;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;background:rgba(8,14,22,.66);border:1px solid rgba(255,255,255,.2);direction:ltr}
   .cr-hud{position:absolute;inset:0;z-index:2;pointer-events:none}
   .cr-hud > *{pointer-events:auto}
   .cr-hud-top{position:absolute;top:50px;left:10px;right:10px;display:flex;flex-direction:column;gap:5px;align-items:flex-start}
@@ -526,9 +536,50 @@
       ]),
     ]);
     body.appendChild(hud);
+    body.appendChild(viewControls());
+    root.classList.toggle('cr-out', !!S.out);
     body.appendChild(h('div', { class: 'cr-fps', id: 'crFps', text: '— fps' }));
     body.appendChild(h('div', { id: 'crErr' }));
     updateFlight(S.view || {});
+  }
+
+
+  // ---- منظر برّه الطيارة + الجويستيك (المرحلة ١) ----
+  function viewControls() {
+    const wrap = h('div', { class: 'cr-viewwrap' }, []);
+    wrap.appendChild(h('button', { class: 'cr-viewbtn', type: 'button', id: 'crViewBtn', text: S.out ? 'كابينة' : 'منظر برّه', onclick: toggleOut }));
+    const knob = h('div', { class: 'cr-knob' });
+    const joy = h('div', { class: 'cr-joy cr-ctl', id: 'crJoy' }, [knob]);
+    const thrFill = h('i', {});
+    const thr = h('div', { class: 'cr-thr cr-ctl', id: 'crThr' }, [thrFill, h('span', { text: 'سرعة' })]);
+    const stat = h('div', { class: 'cr-fstat cr-ctl', id: 'crFStat', text: '' });
+    S.jx = 0; S.jy = 0; S.thr = 0.5;
+    let pid = null;
+    const mv = (e) => {
+      const r = joy.getBoundingClientRect(), R = r.width * 0.34;
+      let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      const d = Math.hypot(dx, dy); if (d > R) { dx = dx / d * R; dy = dy / d * R; }
+      S.jx = dx / R; S.jy = -dy / R; pushInput();
+      knob.style.transform = 'translate(calc(-50% + ' + Math.round(dx) + 'px), calc(-50% + ' + Math.round(dy) + 'px))';
+    };
+    joy.addEventListener('pointerdown', (e) => { e.preventDefault(); try { joy.setPointerCapture(e.pointerId); } catch (x) {} pid = e.pointerId; mv(e); });
+    joy.addEventListener('pointermove', (e) => { if (pid === e.pointerId) mv(e); });
+    const end = (e) => { if (pid !== e.pointerId) return; pid = null; S.jx = 0; S.jy = 0; pushInput(); knob.style.transform = 'translate(-50%,-50%)'; };
+    joy.addEventListener('pointerup', end); joy.addEventListener('pointercancel', end);
+    let tid = null;
+    const tm = (e) => { const r = thr.getBoundingClientRect(); S.thr = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height)); thrFill.style.height = Math.round(S.thr * 100) + '%'; pushInput(); };
+    thr.addEventListener('pointerdown', (e) => { e.preventDefault(); try { thr.setPointerCapture(e.pointerId); } catch (x) {} tid = e.pointerId; tm(e); });
+    thr.addEventListener('pointermove', (e) => { if (tid === e.pointerId) tm(e); });
+    thr.addEventListener('pointerup', () => { tid = null; }); thr.addEventListener('pointercancel', () => { tid = null; });
+    wrap.appendChild(joy); wrap.appendChild(thr); wrap.appendChild(stat);
+    return wrap;
+  }
+  function pushInput() { if (S.out && S.scene && S.scene.setInput) S.scene.setInput(S.jx || 0, S.jy || 0, S.thr); }
+  function toggleOut() {
+    S.out = !S.out;
+    if (root) root.classList.toggle('cr-out', S.out);
+    const b = document.getElementById('crViewBtn'); if (b) b.textContent = S.out ? 'كابينة' : 'منظر برّه';
+    drop3d(); ensure3d();
   }
 
   function ringHtml(pct, color) {
@@ -684,20 +735,21 @@
   function ensure3d() {
     const host = document.getElementById('cr3d');
     if (!host) return;
-    if (S.scene && S.sceneHost === host) { S.scene.update(S.view); return; }
-    if (S.scene && S.sceneHost !== host) drop3d();
+    if (S.scene && S.sceneHost === host && S.sceneMode === !!S.out) { S.scene.update(S.view); return; }
+    if (S.scene) drop3d();
     if (S.sceneLoading) return;
     S.sceneLoading = true;
-    import('/games/crew/scene3d.js?v=14').then((m) => {
+    const wantOut = !!S.out;
+    import(wantOut ? '/games/crew/sky3d.js?v=1' : '/games/crew/scene3d.js?v=14').then((m) => {
       S.sceneLoading = false;
       const el = document.getElementById('cr3d');
       if (!el) return;
-      S.scene = m.createCabin(el, {
-        reduce: reduce(),
-        onFps: (fps) => { const b = document.getElementById('crFps'); if (b) b.textContent = (fps || '—') + ' fps'; },
-      });
-      S.sceneHost = el;
+      if (wantOut !== !!S.out) { ensure3d(); return; }
+      const onFps = (fps) => { const b = document.getElementById('crFps'); if (b) b.textContent = (fps || '—') + ' fps'; };
+      S.scene = wantOut ? m.createSky(el, { reduce: reduce(), onFps }) : m.createCabin(el, { reduce: reduce(), onFps });
+      S.sceneHost = el; S.sceneMode = wantOut;
       S.scene.update(S.view);
+      if (wantOut) { pushInput(); S.fstat = setInterval(() => { const st = document.getElementById('crFStat'); const f = S.scene && S.scene.flight; if (st && f) st.textContent = Math.round(f.y) + ' m  ·  ' + Math.round(f.speed * 2.4) + ' km/h'; }, 250); }
     }).catch(() => {
       S.sceneLoading = false;
       const el = document.getElementById('cr3d');
@@ -706,6 +758,7 @@
   }
 
   function drop3d() {
+    if (S.fstat) { clearInterval(S.fstat); S.fstat = 0; }
     if (S.scene) { try { S.scene.dispose(); } catch (e) {} S.scene = null; S.sceneHost = null; }
   }
 
