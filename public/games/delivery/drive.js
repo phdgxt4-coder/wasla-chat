@@ -968,11 +968,25 @@
     S.raf = requestAnimationFrame(loop);
   }
 
+  // كارت شاشة برمجي (SwiftShader/llvmpipe) مش بيشيل المشهد 3D: بنروح للرسم 2D على طول
+  // بدل ما نسيب اللعبة تتلخم على 5 إطارات. الأجهزة الحقيقية بتاخد الـ3D عادي.
+  function softwareGL() {
+    try {
+      const c = document.createElement('canvas');
+      const gl = c.getContext('webgl2') || c.getContext('webgl');
+      if (!gl) return true;
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '') : '';
+      return /swiftshader|llvmpipe|software|basic render|mesa offscreen/i.test(name);
+    } catch (e) { return true; }
+  }
+
   let fpsSamples = [];
   function start3d() {
     stop3d();
     if (!st3dEl) return;
     const el = st3dEl;
+    if (!S.force3d && softwareGL()) { S.err3d = 'softgl'; const b = $('.dv-fps'); if (b) b.textContent = ''; return; }
     import(new URL('scene3d.js?v=25', gameBase).href).then((m) => {
       if (S.screen !== 'play' || el !== st3dEl) return;
       try {
