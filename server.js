@@ -22,6 +22,7 @@ const crew = require('./src/games/crew');
 const delivery = require('./src/games/delivery');
 const million = require('./src/games/million');
 const gamesWallet = require('./src/games/wallet-api');
+const shop = require('./src/shop');
 const casualGames = require('./src/games/casual');
 const { openDatabase } = require('./src/db');
 const { hashPassword, verifyPassword, newToken, tokenHash, makeLimiter } = require('./src/auth');
@@ -3334,6 +3335,7 @@ const crewGame = crew.mount(app, { db, requireUser, log });
 const deliveryGame = delivery.mount(app, { db, requireUser, log });
 million.mount(app, { db, requireUser });
 const gamesWalletApi = gamesWallet.mount(app, { db, requireUser, log });
+const shopApi = shop.mount(app, { db, requireUser });
 const casualGamesApi = casualGames.mount(app, { db, requireUser, log });
 
 app.delete('/api/posts/:id', requireUser, (req, res) => {

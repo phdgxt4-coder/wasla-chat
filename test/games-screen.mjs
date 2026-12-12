@@ -31,6 +31,11 @@ ok(/id="paneGames"[^>]*aria-label="ألعاب"/.test(html), 'شاشة الألع
 ok(/<h2 class="ex-title" data-i18n="games.title">ألعاب<\/h2>/.test(html), 'عنوان الشاشة عربي وبيتبع اللغة');
 ok(/id="gamesEmpty"/.test(html) && /مفيش ألعاب لسه/.test(html), 'الحالة الفاضية موجودة بالعربي');
 ok(/id="gamesGrid"/.test(html), 'فيه مكان ثابت تتضاف فيه الألعاب بعدين');
+ok(/id="shopBtn"/.test(html) && /متجر العملات/.test(html), 'زرار متجر العملات موجود في شاشة الألعاب');
+ok(/id="shopBox"/.test(html) && /aria-live="polite"/.test(html), 'مكان المتجر موجود ومعلّم للقارئ الصوتي');
+ok(/\/api\/shop/.test(app), 'الواجهة بتقرا المتجر من السيرفر');
+ok(/shop-frame-gold/.test(read('public/sections.css')) && /shop-chatbg-stars/.test(read('public/sections.css')), 'ستايل الإطار وخلفية الشات موجودين');
+ok(/price: 300/.test(read('src/shop.js')) && /price: 600/.test(read('src/shop.js')), 'أسعار المتجر ثابتة في السيرفر');
 
 ok(/const GAMES = \[/.test(app), 'قايمة الألعاب موجودة في الكود');
 ok(/id: 'football'/.test(app) && /name: 'FC 1\/2'/.test(app), 'لعبة الكورة متسجّلة في القايمة باسم FC 1/2');
@@ -58,7 +63,7 @@ ok(/for \(const k of \['kick', 'whistle-kickoff', 'whistle-fulltime', 'cheer'\]\
 ok(/\.catch\(\(\) => \{ \/\* /.test(game), 'لو أي أصل فشل تحميله اللعبة بتكمل');
 ok(/function renderGames\(\)/.test(app), 'فيه رسم للشاشة من القايمة');
 ok(/\$\('#gamesBtn'\)\.onclick = \(\) => showTab\('games'\)/.test(app), 'دوس الأيقونة بيفتح شاشة الألعاب');
-ok(/if \(name === 'games'\) renderGames\(\)/.test(app), 'فتح التاب بيرسم الشاشة');
+ok(/if \(name === 'games'\) \{ renderGames\(\); loadShop\(\); \}/.test(app), 'فتح التاب بيرسم الشاشة وبينادي المتجر');
 ok(/\^\(explore\|games\|chat\|me\|settings\)\$/.test(app) && /\^\(explore\|games\|reels\|chat\|me\|settings\)\$/.test(app), 'الرجوع لنفس الشاشة ولينك ?tab=games الاتنين بيعرفوا games');
 
 ok(/'games\.title': 'ألعاب'/.test(lang) && /'games\.title': 'Games'/.test(lang), 'الاسم مترجم عربي وإنجليزي');

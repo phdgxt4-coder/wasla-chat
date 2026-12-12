@@ -78,6 +78,28 @@ function credit(dbRaw, userId, { game, reason, opId, coins = 0, xp = 0 }) {
   return out;
 }
 
+// صرف من المحفظة: نفس الدفتر ونفس الحماية من التكرار، بس بالعكس.
+// بيرجع { ok:true, coins, xp, level } لو اتصرف، أو { ok:false, error:'insufficient' } لو الرصيد مش كفاية،
+// أو { ok:false, error:'duplicate' } لو نفس الـop_id اتصرف قبل كده (فمستحيل الحساب يتخصم مرتين لنفس الحاجة).
+function spend(dbRaw, userId, { game, reason, opId, coins = 0 } = {}) {
+  const db = H(dbRaw);
+  const c = Math.abs(Math.round(Number(coins) || 0));
+  let out = null;
+  db.tx(() => {
+    ensure(db, userId);
+    const dup = db.get('SELECT id FROM wallet_ledger WHERE user_id = ? AND op_id = ?', userId, opId);
+    if (dup) { out = { ok: false, error: 'duplicate', ...balance(db, userId) }; return; }
+    const row = db.get('SELECT coins, xp FROM wallet WHERE user_id = ?', userId) || { coins: 0, xp: 0 };
+    if ((Number(row.coins) || 0) < c) { out = { ok: false, error: 'insufficient', coins: Number(row.coins) || 0, xp: Number(row.xp) || 0, level: levelFor(Number(row.xp) || 0) }; return; }
+    db.run('UPDATE wallet SET coins = coins - ?, updated_at = ? WHERE user_id = ?', c, Date.now(), userId);
+    const after = db.get('SELECT coins, xp FROM wallet WHERE user_id = ?', userId);
+    db.run('INSERT INTO wallet_ledger (user_id, game, reason, op_id, d_coins, d_xp, coins_after, xp_after, created_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)',
+      userId, String(game || ''), String(reason || ''), opId, -c, after.coins, after.xp, Date.now());
+    out = { ok: true, coins: after.coins, xp: after.xp, level: levelFor(after.xp) };
+  });
+  return out;
+}
+
 // نقل أرصدة المزرعة القديمة للمحفظة مرة واحدة لكل حساب، بنفس القيمة بالظبط.
 function migrateFarm(dbRaw) {
   const db = H(dbRaw);
@@ -92,4 +114,4 @@ function migrateFarm(dbRaw) {
   return { migrated: n, total: rows.length };
 }
 
-module.exports = { install, credit, balance, levelFor, migrateFarm, LEVELS };
+module.exports = { install, credit, spend, balance, levelFor, migrateFarm, LEVELS };

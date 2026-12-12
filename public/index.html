@@ -926,6 +926,11 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
     <div class="ex-wrap">
       <h2 class="ex-title" data-i18n="games.title">ألعاب</h2>
       <p class="sec-sub" data-i18n="games.sub">العب لوحدك أو مع أصحابك، من غير تنزيل</p>
+      <div class="shop-bar">
+        <span class="shop-coins" id="shopCoins" hidden></span>
+        <button class="shop-open" type="button" id="shopBtn" aria-expanded="false" aria-controls="shopBox">متجر العملات</button>
+      </div>
+      <div id="shopBox" class="shop-box hidden" aria-live="polite"></div>
       <div id="gamesGrid" class="games-grid"></div>
       <div id="gamesEmpty" class="games-empty">
         <span class="games-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.9 9h10.2a4.3 4.3 0 0 1 4.2 5.2l-.5 2.3a2.5 2.5 0 0 1-4.3 1.1L15.2 16H8.8l-1.3 1.6a2.5 2.5 0 0 1-4.3-1.1l-.5-2.3A4.3 4.3 0 0 1 6.9 9Z"/><path d="M8.4 11.8v2.6M7.1 13.1h2.6"/><circle cx="15.8" cy="12.1" r=".9"/><circle cx="17.6" cy="13.9" r=".9"/></svg></span>

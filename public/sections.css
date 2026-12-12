@@ -277,3 +277,28 @@ html[data-scheme="light"] body .stories-shell .ws-add i { color: color-mix(in ok
 html[data-scheme="light"] body .stories-shell .ws-add b {
   background: rgba(255, 255, 255, .82); color: var(--ink); border-color: color-mix(in oklab, var(--hue-explore, var(--sec)) 22%, transparent); box-shadow: none;
 }
+
+/* ---------- متجر العملات (شكل بس، بيتشرى بالعملات) ---------- */
+.shop-bar { display: flex; align-items: center; gap: 10px; margin: 10px 0 14px; flex-wrap: wrap; }
+.shop-coins { font-size: 13px; font-weight: 800; color: var(--t-gold, #E9C46A); }
+.shop-open { min-height: 44px; padding: 0 16px; border-radius: 14px; border: 1px solid var(--t-line, #334155); background: var(--t-card, #111a2b); color: var(--t-ink, #E2E8F0); font: inherit; font-weight: 800; cursor: pointer; }
+.shop-open[aria-expanded="true"] { border-color: var(--t-accent, #2DD4BF); color: var(--t-accent-text, #2DD4BF); }
+.shop-box { display: grid; gap: 10px; margin: 0 0 16px; }
+.shop-item { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--t-line, #334155); background: var(--t-card, #111a2b); }
+.shop-item.on { border-color: var(--t-accent, #2DD4BF); }
+.shop-item-txt { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.shop-item-txt b { font-size: 15px; color: var(--t-ink, #F1F5F9); }
+.shop-item-txt small { font-size: 12.5px; color: var(--t-muted, #94A3B8); line-height: 1.6; }
+.shop-buy { min-height: 44px; padding: 0 14px; border-radius: 14px; border: 0; background: var(--t-accent, #2DD4BF); color: #04222a; font: inherit; font-weight: 900; cursor: pointer; white-space: nowrap; }
+.shop-buy:disabled { opacity: .55; cursor: default; }
+.shop-note { margin: 0; font-size: 12.5px; color: var(--t-muted, #94A3B8); }
+
+/* إطار البروفايل اللي بيتشرى */
+.avatar.shop-frame-gold { box-shadow: 0 0 0 2px #E9C46A, 0 0 14px rgba(233, 196, 106, .45); }
+.avatar.shop-frame-neon { box-shadow: 0 0 0 2px #22D3EE, 0 0 16px rgba(34, 211, 238, .55); }
+
+/* خلفية الشات اللي بتتشرى: بتظهر بس لو مفيش خلفية مخصوصة للمحادثة */
+body.shop-chatbg-stars #msgs:not([style*="background-image"]) {
+  background-image: radial-gradient(circle at 20% 30%, rgba(255,255,255,.16) 1px, transparent 1.6px), radial-gradient(circle at 70% 65%, rgba(255,255,255,.12) 1px, transparent 1.6px), linear-gradient(160deg, #0b1220, #101a33 60%, #0a1020);
+  background-size: 46px 46px, 62px 62px, 100% 100%;
+}

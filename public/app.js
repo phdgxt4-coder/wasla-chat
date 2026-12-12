@@ -628,6 +628,7 @@ async function afterSignIn(user, password) {
     else if (password) { S.priv = await unlockKey(password, user.keys.wrapped); await saveLocalKey(S.priv); }
     else return showUnlock('unlock');
   }
+  loadShop();
   await enterApp();
   // لينك منشور اتفتح من برة: بعد الدخول نرجعله على طول بدل ما نسيبه في الفيد.
   const nx = new URLSearchParams(location.search).get('next') || '';
@@ -2708,6 +2709,8 @@ function avatarNode(author, size) {
       if (node.parentNode) node.parentNode.replaceChild(sp, node);
     };
   }
+  // إطار المتجر بيتحط على صورتك انت بس، والباقي بيشوفوه كده في كل مكان.
+  if (author && author.username && author.username === S.me && S.shop && S.shop.equipped && S.shop.equipped.frame) node.classList.add('shop-' + S.shop.equipped.frame);
   if (go) { node.classList.add('tap-prof'); node.setAttribute('role', 'button'); node.setAttribute('tabindex', '0'); node.onclick = go; node.onkeydown = (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(ev); } }; }
   return node;
 }
@@ -4597,6 +4600,70 @@ function applyGamesWallet(w) {
     tag.hidden = false;
   });
 }
+// ---------- متجر العملات: أغراض شكل بس، بتتشرى بالعملات اللي بتتكسب من الألعاب ----------
+// السيرفر هو اللي بيخصم ويسجّل، والواجهة بتعرض وبتلبس. مفيش فلوس حقيقية ومفيش ميزة لعب.
+function shopCoinsText(coins) { return String(coins) + ' عملة'; }
+function applyShopLook() {
+  const eq = (S.shop && S.shop.equipped) || {};
+  document.body.classList.toggle('shop-frame-gold', eq.frame === 'frame-gold');
+  document.body.classList.toggle('shop-frame-neon', eq.frame === 'frame-neon');
+  document.body.classList.toggle('shop-chatbg-stars', eq.chatbg === 'bg-stars');
+}
+async function loadShop(force) {
+  if (S.shop && !force) { applyShopLook(); return S.shop; }
+  try {
+    const r = await api('GET', '/api/shop');
+    if (r && r.ok) { S.shop = r; applyShopLook(); paintShopCoins(); }
+  } catch (e) { /* المتجر مش حرج: باقي التطبيق بيفضل شغال */ }
+  return S.shop;
+}
+function paintShopCoins() {
+  const tag = $('#shopCoins');
+  if (!tag) return;
+  if (!S.shop) { tag.hidden = true; return; }
+  tag.hidden = false;
+  tag.textContent = shopCoinsText(S.shop.coins) + ' · ليفل ' + S.shop.level;
+}
+function paintShop() {
+  const box = $('#shopBox');
+  if (!box) return;
+  paintShopCoins();
+  if (!S.shop) { box.replaceChildren(el('p', { class: 'shop-note', text: 'بنحمّل المتجر…' })); return; }
+  const cards = S.shop.items.map((it) => {
+    const btn = el('button', { class: 'shop-buy', type: 'button' });
+    if (it.equipped) { btn.textContent = 'لابسه'; btn.disabled = true; }
+    else if (it.owned) { btn.textContent = 'استخدم'; }
+    else { btn.textContent = 'اشتري بـ' + it.price; btn.disabled = S.shop.coins < it.price; }
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      const was = btn.textContent;
+      btn.textContent = 'لحظة…';
+      try {
+        const r = await api('POST', it.owned ? '/api/shop/equip' : '/api/shop/buy', { id: it.id });
+        if (r && r.ok) {
+          S.shop = r; applyShopLook(); paintShop();
+          // كروت الألعاب بتعرض رصيد اللاعب، فلازم تتحدّث بعد أي شراء بدل ما تفضل على الرقم القديم.
+          gamesWalletCache = 0;
+          loadGamesWallet();
+          toast(it.owned ? 'اتلبس' : 'اتشرى، استخدمه دلوقتي');
+        }
+      } catch (e) {
+        toast(e && e.body && e.body.error === 'insufficient' ? 'العملات مش كفاية' : 'مش عارف أكمل، جرّب تاني');
+        btn.textContent = was;
+        btn.disabled = false;
+      }
+    });
+    return el('div', { class: 'shop-item' + (it.equipped ? ' on' : '') }, [
+      el('div', { class: 'shop-item-txt' }, [
+        el('b', { text: it.name }),
+        el('small', { text: it.desc }),
+      ]),
+      btn,
+    ]);
+  });
+  box.replaceChildren(...cards, el('p', { class: 'shop-note', text: 'العملات بتتكسب من الألعاب بس، ومفيش حاجة بفلوس.' }));
+}
+
 function renderGames() {
   try { for (const key of ['wasla.rush.best', 'wasla.rush.tut', 'wasla.rush.sound']) localStorage.removeItem(key); } catch (_) {}
   const grid = $('#gamesGrid'), empty = $('#gamesEmpty');
@@ -4682,7 +4749,7 @@ function showTab(name) {
   const nextSc = paneScroller(name);
   if (nextSc && scrollMem[name] != null) requestAnimationFrame(() => { try { nextSc.scrollTop = scrollMem[name]; } catch (e) {} });
   if (name === 'explore') { renderFeed(); if (!S.feed.length) loadFeed(true); if (window.WaslaExplore) window.WaslaExplore.start(); }
-  if (name === 'games') renderGames();
+  if (name === 'games') { renderGames(); loadShop(); }
   if (name === 'me' && !S.profileUser) openProfile(S.me);
   if (name === 'chat' && S.chat) requestAnimationFrame(() => markChatViewed(S.chat));
 }
@@ -5115,6 +5182,13 @@ function openWallpaperSheet() {
 
 // ---------- wire up ----------
 function wire() {
+  const shopBtn = $('#shopBtn');
+  if (shopBtn) shopBtn.addEventListener('click', async () => {
+    const box = $('#shopBox');
+    const open = box && box.classList.toggle('hidden') === false;
+    shopBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) { await loadShop(); paintShop(); }
+  });
   $('#switchBtn').onclick = () => setMode(S.mode === 'login' ? 'signup' : 'login');
   if ($('#segLogin')) $('#segLogin').onclick = () => { if (S.mode !== 'login') setMode('login'); };
   if ($('#segSignup')) $('#segSignup').onclick = () => { if (S.mode !== 'signup') setMode('signup'); };
