@@ -299,7 +299,7 @@ export function createStreet(container, world, opts) {
             const src = signals.length ? signals[k % signals.length] : null;
             if (src) {
               const m = src.m.clone(true);
-              const sc = roadW * 0.5 / Math.max(src.sz.x, src.sz.z);
+              const sc = 14 / Math.max(0.05, src.sz.y);
               m.scale.setScalar(sc);
               m.position.set(rx + roadW * 0.55, 0, ry + roadW * 0.55);
               m.rotation.y = k % 2 ? Math.PI / 2 : 0;
@@ -308,7 +308,7 @@ export function createStreet(container, world, opts) {
             if (lamps.length && k % 2 === 0) {
               const lp = lamps[k % lamps.length];
               const m2 = lp.m.clone(true);
-              const sc2 = 46 / Math.max(lp.sz.x, lp.sz.z);
+              const sc2 = 26 / Math.max(0.05, lp.sz.y);
               m2.scale.setScalar(sc2);
               m2.position.set(rx - roadW * 0.6, 0, ry + roadW * 0.6);
               cityGroup.add(m2);
@@ -316,7 +316,7 @@ export function createStreet(container, world, opts) {
             if (signs.length && k % 3 === 0) {
               const sg = signs[k % signs.length];
               const m3 = sg.m.clone(true);
-              m3.scale.setScalar(18 / Math.max(sg.sz.x, sg.sz.z));
+              m3.scale.setScalar(10 / Math.max(0.05, sg.sz.y));
               m3.position.set(rx + roadW * 0.5, 0, ry - roadW * 0.6);
               cityGroup.add(m3);
             }
@@ -331,7 +331,7 @@ export function createStreet(container, world, opts) {
           for (let t = 30; t < SPAN - 30; t += 95) {
             const src = trees[n % trees.length];
             const m = src.m.clone(true);
-            const k = 26 / Math.max(src.sz.x, src.sz.z);
+            const k = 14 / Math.max(0.05, src.sz.y);
             m.scale.setScalar(k);
             m.position.set(t, 0, ry + roadW / 2 + 11);
             cityGroup.add(m);
@@ -346,7 +346,7 @@ export function createStreet(container, world, opts) {
           for (let t = 90; t < SPAN - 90; t += 260) {
             const src = cars[n % cars.length];
             const m = src.m.clone(true);
-            const k = (roadW * 0.42) / Math.max(src.sz.x, src.sz.z);
+            const k = 14 / Math.max(0.05, Math.max(src.sz.x, src.sz.z));
             m.scale.setScalar(k);
             const side = n % 2 === 0 ? 1 : -1;
             m.position.set(t, 0, ry + side * (roadW / 2 - roadW * 0.18));
@@ -361,7 +361,7 @@ export function createStreet(container, world, opts) {
         world.roads.forEach((ry, i) => {
           const src = props[i % props.length];
           const m = src.m.clone(true);
-          const k = 30 / Math.max(src.sz.x, src.sz.z);
+          const k = 12 / Math.max(0.05, src.sz.y);
           m.scale.setScalar(k);
           m.position.set(world.roads[Math.min(i + 2, world.roads.length - 1)], 0, ry + roadW / 2 + 10);
           cityGroup.add(m);
