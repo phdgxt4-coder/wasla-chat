@@ -8,13 +8,9 @@
     draw: '/games/voice/draw.mp3',
     rlg: '/games/voice/kkcn.mp3',
     bustan: '/games/voice/farm.mp3',
-    airlines: '/games/voice/airlines.mp3',
-    football: '/games/voice/fc12.mp3',
-    racing: '/games/voice/racing.mp3',
     delivery: '/games/voice/delivery.mp3',
     crew: '/games/voice/crew.mp3',
-    million: '/games/voice/million.mp3',
-    omtv: '/games/voice/omtv.mp3'
+    million: '/games/voice/million.mp3'
   };
   var current = null;
   function heard(id) { try { localStorage.setItem(KEY + id, '1'); } catch (e) { /* التخزين ممكن يكون مقفول */ } }
