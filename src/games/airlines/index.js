@@ -5,13 +5,13 @@ const { safeName } = require('../foodrush');
 const roomStore = require('./rooms');
 
 const GATES = 6;
-const MAX_SCORE = 800;        // ٦ بوابات + بونص هبوط
+const MAX_SCORE = 1420;        // ٦ بوابات + بونص هبوط
 const MIN_MS = 3000;          // أقصر رحلة معقولة
 
 function rewardFor(score, landed) {
   const s = Math.max(0, Math.min(MAX_SCORE, Math.round(Number(score) || 0)));
-  const coins = Math.min(45, Math.round(s / 16) + (landed ? 5 : 0));
-  const xp = Math.min(30, Math.round(s / 25) + (landed ? 3 : 0));
+  const coins = Math.min(60, Math.round(s / 22) + (landed ? 5 : 0));
+  const xp = Math.min(36, Math.round(s / 34) + (landed ? 3 : 0));
   return { coins, xp };
 }
 
@@ -28,7 +28,7 @@ function mount(app, ctx) {
     if (score < 0 || score > MAX_SCORE) return res.status(400).json({ ok: false, error: 'score_out_of_range' });
     if (!Number.isInteger(gates) || gates < 0 || gates > GATES) return res.status(400).json({ ok: false, error: 'bad_gates' });
     if (ms < MIN_MS) return res.status(400).json({ ok: false, error: 'round_too_short' });
-    if (score > gates * 100 + 140) return res.status(400).json({ ok: false, error: 'score_over_gates' });
+    if (score > gates * 100 + 820) return res.status(400).json({ ok: false, error: 'score_over_gates' });
     const landed = b.landed === true;
     const r = rewardFor(score, landed);
     const out = wallet.credit(db, me.id, { game: 'airlines', reason: 'round', opId: 'airlines:' + roundId, coins: r.coins, xp: r.xp });
@@ -68,7 +68,7 @@ function mount(app, ctx) {
     if (score < 0 || score > MAX_SCORE) return res.status(400).json({ ok: false, error: 'score_out_of_range' });
     if (!Number.isInteger(gates) || gates < 0 || gates > GATES) return res.status(400).json({ ok: false, error: 'bad_gates' });
     if (ms < MIN_MS) return res.status(400).json({ ok: false, error: 'round_too_short' });
-    if (score > gates * 100 + 140) return res.status(400).json({ ok: false, error: 'score_over_gates' });
+    if (score > gates * 100 + 820) return res.status(400).json({ ok: false, error: 'score_over_gates' });
     const landed = b.landed === true;
     if (!seat.done) {
       seat.score = Math.round(score); seat.gates = gates; seat.landed = landed; seat.done = true;
