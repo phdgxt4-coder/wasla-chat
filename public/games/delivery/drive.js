@@ -94,6 +94,37 @@
   let world = null, car = null, st3d = null, st3dEl = null, keys = {}, steer = 0, gas = 0, brake = 0, crashAt = 0, shake = 0, flashT = 0, flashMsg = '', flashOk = true;
   const reduce = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const $ = (s) => (root ? root.querySelector(s) : null);
+  const gameBase = new URL('.', document.currentScript.src);
+  let orientationHeld = false;
+  function lockLandscape() {
+    if (!matchMedia('(pointer:coarse)').matches) return;
+    const orientation = screen.orientation;
+    if (!orientation || !orientation.lock) return;
+    const round = S.roundId;
+    orientation.lock('landscape').then(() => {
+      if (S.screen === 'play' && S.roundId === round) orientationHeld = true;
+      else if (S.screen !== 'play') orientation.unlock();
+    }).catch(() => {});
+  }
+  function unlockLandscape() {
+    if (!orientationHeld) return;
+    orientationHeld = false;
+    try { screen.orientation.unlock(); } catch (_) {}
+  }
+  function clearInputs() { keys = {}; steer = gas = brake = 0; }
+  function holdControl(label, text, change, wide = false) {
+    const pointers = new Set();
+    return h('button', { class: 'dv-key' + (wide ? ' wide' : ''), type: 'button', 'aria-label': label, text,
+      onpointerdown: (ev) => {
+        if (ev.button !== 0) return;
+        ev.currentTarget.setPointerCapture(ev.pointerId);
+        pointers.add(ev.pointerId); change(true);
+      },
+      onlostpointercapture: (ev) => {
+        pointers.delete(ev.pointerId); if (!pointers.size) change(false);
+      },
+    });
+  }
 
   // أي رقم أو عدّاد بيتعرض في عزل LTR، عشان «0 / 8» متتقلبش في واجهة عربية
   function num(v) { const s = document.createElement('span'); s.dir = 'ltr'; s.style.unicodeBidi = 'isolate'; s.textContent = String(v); return s; }
@@ -162,6 +193,7 @@
     '.dv-flash.bad{background:rgba(255,124,124,.94);color:#2a0808}',
     '.dv-pad{display:flex;gap:10px;padding:10px 14px calc(12px + env(safe-area-inset-bottom))}',
     '.dv-key{flex:1;min-height:60px;border-radius:16px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.09);color:#f4f1ea;font:900 15px inherit;font-family:inherit;display:flex;align-items:center;justify-content:center}',
+    '.dv-key{touch-action:none;user-select:none;-webkit-user-select:none}',
     '.dv-key.on{background:rgba(139,224,139,.26);border-color:#8be08b}',
     '.dv-key.wide{flex:1.5}',
     '.dv-tut{position:absolute;inset:0;background:rgba(6,8,12,.94);display:grid;place-items:center;padding:20px;z-index:6}',
@@ -171,6 +203,9 @@
     '.dv-row span{flex:1;font-weight:800;font-size:14px}',
     '.dv-row i{font-style:normal;font-weight:900;color:#8be08b}',
     '.dv-stars{letter-spacing:2px;color:#ffd97a;font-size:15px}',
+    '.dv-landhint{display:none}',
+    '@media (orientation:portrait) and (pointer:coarse){.dv-landhint{display:block;flex-basis:100%;text-align:center;font-size:11px;background:#151e2b99;padding:3px 8px;border-radius:9px;margin:0;color:#e2efef}}',
+    '@media (orientation:landscape) and (max-height:600px){#dvRoot.dv-play .dv-stage{position:absolute;inset:0;margin:0;border:0;border-radius:0}.dv-play .dv-top,.dv-play .dv-hud,.dv-play .dv-pad{z-index:2}.dv-play .dv-top{position:absolute;inset:0 0 auto;padding:4px max(12px,env(safe-area-inset-right)) 4px max(12px,env(safe-area-inset-left));padding-top:max(4px,env(safe-area-inset-top));background:linear-gradient(#0a131fdd,transparent)}.dv-play .dv-hud{position:absolute;top:calc(max(4px,env(safe-area-inset-top)) + 43px);right:max(12px,env(safe-area-inset-right));padding:0;gap:5px;pointer-events:none}.dv-play .dv-chip{padding:3px 8px;background:#0a131fcc}.dv-play .dv-arrow{top:calc(max(4px,env(safe-area-inset-top)) + 45px);left:max(12px,env(safe-area-inset-left));transform:none}.dv-play .dv-pad{position:absolute;bottom:0;left:0;right:0;display:grid;grid-template-columns:64px 64px 1fr 64px 76px;direction:ltr;padding:8px max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));pointer-events:none}.dv-play .dv-key{min-height:52px;background:#102137dc;pointer-events:auto}.dv-play .dv-key:active{background:#2c6647}.dv-play .dv-key:nth-child(3){grid-column:4}.dv-play .dv-fps{bottom:10px;right:auto;left:50%;transform:translateX(-50%)}}',
     '.dv-note{color:#b9c0d0;font-size:12.5px;text-align:center;margin:0}',
   ].join('');
 
@@ -342,8 +377,6 @@
 
   function step(dt) {
     if (S.screen !== 'play') return;
-    S.left -= dt * 1000;
-    if (S.left <= 0) { S.left = 0; finish(); return; }
     const throttle = (keys.ArrowUp || keys.KeyW || gas) ? 1 : 0;
     const braking = (keys.ArrowDown || keys.KeyS || keys.Space || brake) ? 1 : 0;
     const steerIn = (keys.ArrowLeft || keys.KeyA || steer < 0 ? -1 : 0) + (keys.ArrowRight || keys.KeyD || steer > 0 ? 1 : 0);
@@ -401,11 +434,16 @@
 
   function loop(ts) {
     if (S.screen !== 'play') { S.raf = 0; return; }
-    const dt = Math.min(0.05, (ts - (S.last || ts)) / 1000);
+    const elapsed = Math.max(0, (ts - (S.last || ts)) / 1000);
     S.last = ts;
-    step(dt);
+    S.left -= elapsed * 1000;
+    if (S.left <= 0) { S.left = 0; finish(); return; }
+    // Keep physics responsive at low frame rates without teleporting after a long suspension.
+    for (let left = Math.min(0.25, elapsed); left > 0 && S.screen === 'play';) {
+      const dt = Math.min(0.025, left); left -= dt; step(dt);
+    }
     if (S.screen === 'play') {
-      if (st3d) st3d.update(car, S.target, { crash: Date.now() - crashAt < 250 });
+      if (st3d) st3d.update(car, S.target, { crash: Date.now() - crashAt < 250 }, ts);
       else draw();
       updateArrow(); syncHud(); S.raf = requestAnimationFrame(loop);
     }
@@ -436,6 +474,8 @@
   function screenMenu() {
     stop3d();
     S.screen = 'menu';
+    root.classList.remove('dv-play');
+    unlockLandscape(); clearInputs();
     cancelAnimationFrame(S.raf); S.raf = 0;
     root.replaceChildren(
       h('div', { class: 'dv-top' }, [
@@ -495,8 +535,11 @@
     if (tutEl) { tutEl.remove(); tutEl = null; }
     S.screen = 'play';
     S.roundId = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    root.classList.add('dv-play');
+    clearInputs(); lockLandscape();
     S.startedAt = Date.now();
-    S.orders = 0; S.safety = 100; S.crashes = 0; S.left = CFG.roundMs; S.phase = 'pickup'; S.last = 0;
+    const startedFrame = performance.now();
+    S.orders = 0; S.safety = 100; S.crashes = 0; S.left = CFG.roundMs; S.phase = 'pickup'; S.last = startedFrame;
     world = buildWorld();
     const start = world.spots[Math.floor(world.spots.length / 2)];
     car = { x: start.x, y: start.y, a: -Math.PI / 2, v: 0 };
@@ -510,6 +553,7 @@
         h('button', { class: 'dv-ico-btn', type: 'button', 'aria-label': TXT.menu, text: '✕', onclick: () => { cancelAnimationFrame(S.raf); S.raf = 0; screenMenu(); } }),
       ]),
       h('div', { class: 'dv-hud' }, [
+        h('span', { class: 'dv-landhint', text: 'لف الموبايل عشان تلعب بالعرض' }),
         h('div', { class: 'dv-chip' }, [h('span', { text: TXT.time }), h('b', { dir: 'ltr' }, [num('90')]), h('span', { text: 'ث' })]),
         h('div', { class: 'dv-chip' }, [h('span', { text: TXT.orders }), h('b', { dir: 'ltr', text: '0 / ' + CFG.maxOrders })]),
         h('div', { class: 'dv-chip' }, [h('span', { text: TXT.safety }), h('b', { dir: 'ltr' }, [num('100')]), h('span', { text: '%' })]),
@@ -525,10 +569,10 @@
         h('div', { class: 'dv-flash' }, []),
       ]),
       h('div', { class: 'dv-pad' }, [
-        h('button', { class: 'dv-key', type: 'button', 'aria-label': TXT.left, text: '◀', onpointerdown: () => { steer = -1; }, onpointerup: () => { if (steer < 0) steer = 0; }, onpointerleave: () => { if (steer < 0) steer = 0; } }),
-        h('button', { class: 'dv-key', type: 'button', 'aria-label': TXT.right, text: '▶', onpointerdown: () => { steer = 1; }, onpointerup: () => { if (steer > 0) steer = 0; }, onpointerleave: () => { if (steer > 0) steer = 0; } }),
-        h('button', { class: 'dv-key', type: 'button', 'aria-label': TXT.brake, text: TXT.brake, onpointerdown: () => { brake = 1; }, onpointerup: () => { brake = 0; }, onpointerleave: () => { brake = 0; } }),
-        h('button', { class: 'dv-key wide', type: 'button', 'aria-label': TXT.gas, text: TXT.gas, onpointerdown: () => { gas = 1; }, onpointerup: () => { gas = 0; }, onpointerleave: () => { gas = 0; } }),
+        holdControl(TXT.left, '◀', (down) => { if (down) steer = -1; else if (steer < 0) steer = 0; }),
+        holdControl(TXT.right, '▶', (down) => { if (down) steer = 1; else if (steer > 0) steer = 0; }),
+        holdControl(TXT.brake, TXT.brake, (down) => { brake = Number(down); }),
+        holdControl(TXT.gas, TXT.gas, (down) => { gas = Number(down); }, true),
       ])
     );
     cx = cv.getContext('2d');
@@ -541,15 +585,14 @@
     stop3d();
     if (!st3dEl) return;
     const el = st3dEl;
-    const v = '3d' + '23';
-    const load3d = () => import('/games/delivery/scene3d.js?v=' + v).catch(() => import('./scene3d.js?v=' + v));
-    load3d().then((m) => {
+    import(new URL('scene3d.js?v=24', gameBase).href).then((m) => {
       if (S.screen !== 'play' || el !== st3dEl) return;
       try {
         st3d = m.createStreet(el, world, { reduce: reduce(), road: CFG.road, onFps: (f) => { const b = $('.dv-fps'); if (b) b.textContent = f + ' fps'; } });
         const st = $('.dv-stage'); if (st) st.classList.add('is3d');
       } catch (e) { st3d = null; const b = $('.dv-fps'); if (b) b.textContent = 'err1:' + ((e && e.message) || e); }
-    }).catch((e) => { st3d = null; const b = $('.dv-fps'); if (b) b.textContent = 'err2:' + ((e && e.message) || e); });
+    }).catch(() => {});
+
   }
 
   function stop3d() {
@@ -561,6 +604,8 @@
     stop3d();
     cancelAnimationFrame(S.raf); S.raf = 0;
     S.screen = 'result';
+    root.classList.remove('dv-play');
+    unlockLandscape(); clearInputs();
     const ms = Date.now() - S.startedAt;
     const localScore = S.orders * 100 + S.safety * 2;
     if (localScore > S.best) { S.best = localScore; try { localStorage.setItem('wasla.delivery.best', String(S.best)); } catch (e) {} }
@@ -640,6 +685,7 @@
   }
   window.addEventListener('keydown', (e) => onKey(e, true), { passive: false });
   window.addEventListener('keyup', (e) => onKey(e, false), { passive: false });
+  window.addEventListener('blur', clearInputs);
 
   function open() {
     ensureCss();
@@ -651,6 +697,7 @@
     screenMenu();
   }
   function close() {
+    stop3d(); unlockLandscape(); clearInputs();
     cancelAnimationFrame(S.raf); S.raf = 0;
     S.screen = 'menu';
     if (root) { root.remove(); root = null; }

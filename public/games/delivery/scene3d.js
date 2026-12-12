@@ -241,26 +241,26 @@ export function createStreet(container, world, opts) {
   const cityGroup = new THREE.Group();
   scene.add(cityGroup);
   const CITY_MODELS = [
-    ['/games/delivery/models/city/Big Building.glb', 'bld'],
-    ['/games/delivery/models/city/Brown Building.glb', 'bld'],
-    ['/games/delivery/models/city/Building Red Corner.glb', 'bld'],
-    ['/games/delivery/models/city/Building Green.glb', 'bld'],
-    ['/games/delivery/models/city/Tree.glb', 'tree'],
-    ['/games/delivery/models/city/light-square.glb', 'lamp'],
-    ['/games/delivery/models/city/traffic-light-object-horizontal.glb', 'signal'],
-    ['/games/delivery/models/city/road-sign-stop.glb', 'sign'],
-    ['/games/delivery/models/city/Pizza Corner.glb', 'bld'],
-    ['/games/delivery/models/city/Building Red.glb', 'bld'],
-    ['/games/delivery/models/city/Bus Stop.glb', 'prop'],
-    ['/games/delivery/models/city/Bench.glb', 'prop'],
-    ['/games/delivery/models/city/car-a.glb', 'car'],
-    ['/games/delivery/models/city/car-b.glb', 'car'],
-    ['/games/delivery/models/city/car-c.glb', 'car'],
+    ['models/city/Big Building.glb', 'bld'],
+    ['models/city/Brown Building.glb', 'bld'],
+    ['models/city/Building Red Corner.glb', 'bld'],
+    ['models/city/Building Green.glb', 'bld'],
+    ['models/city/Tree.glb', 'tree'],
+    ['models/city/light-square.glb', 'lamp'],
+    ['models/city/traffic-light-object-horizontal.glb', 'signal'],
+    ['models/city/road-sign-stop.glb', 'sign'],
+    ['models/city/Pizza Corner.glb', 'bld'],
+    ['models/city/Building Red.glb', 'bld'],
+    ['models/city/Bus Stop.glb', 'prop'],
+    ['models/city/Bench.glb', 'prop'],
+    ['models/city/car-a.glb', 'car'],
+    ['models/city/car-b.glb', 'car'],
+    ['models/city/car-c.glb', 'car'],
   ];
   import('/vendor/GLTFLoader.js').then(({ GLTFLoader }) => {
     const gl = new GLTFLoader();
     Promise.all(CITY_MODELS.map(([url, kind]) => new Promise((res) => {
-      gl.load(url, (g) => {
+      gl.load(new URL(url, import.meta.url).href, (g) => {
         const m = g.scene;
         m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
         const bb = new THREE.Box3().setFromObject(m);
@@ -269,7 +269,7 @@ export function createStreet(container, world, opts) {
       }, undefined, () => res(null));
     }))).then((list) => {
       const models = list.filter(Boolean);
-      if (!models.length) return;
+      if (disposed || !models.length) return;
       const blds = models.filter((x) => x.kind === 'bld');
       const trees = models.filter((x) => x.kind === 'tree');
       const lamps = models.filter((x) => x.kind === 'lamp');
@@ -378,9 +378,10 @@ export function createStreet(container, world, opts) {
   // ومش بنكسر المشهد: التحميل جوه try وديناميكي.
   import('/vendor/GLTFLoader.js').then(({ GLTFLoader }) => {
     new GLTFLoader().load(
-      '/games/delivery/models/delivery-flat.glb',
+      new URL('models/delivery-flat.glb', import.meta.url).href,
       (g) => {
         try {
+          if (disposed) return;
           const m = g.scene;
           m.traverse((o) => { if (o.isMesh) { o.castShadow = true; if (o.material) o.material.side = THREE.FrontSide; } });
           const box = new THREE.Box3().setFromObject(m);
@@ -421,12 +422,12 @@ export function createStreet(container, world, opts) {
   marker.add(disc);
   scene.add(marker);
 
-  let raf = 0, disposed = false, frames = 0, fpsAt = performance.now(), fps = 0, dbgTick = 0;
+  let disposed = false, glbLoaded = false, frames = 0, fpsAt = performance.now(), fps = 0, dbgTick = 0;
   const camPos = new THREE.Vector3(0, 60, 0);
   let shake = 0, camReady = false, targetKind = 'pickup';
 
-  function update(car, target, info) {
-    if (!car) return;
+  function update(car, target, info, now) {
+    if (!car || disposed) return;
     van.position.set(car.x, 0, car.y);
     van.rotation.y = -car.a;
     shadow.position.set(car.x, 0.05, car.y);
@@ -440,17 +441,19 @@ export function createStreet(container, world, opts) {
         ring.material.color.setHex(col);
       }
     } else marker.visible = false;
-    if (info && info.crash) shake = 1;
+    if (info && info.crash && !reduce) shake = 1;
+    frame(now);
   }
 
   const BACK = 74, UP = 30, AHEAD = 118, LOOK_Y = 7;
 
+  const desired = new THREE.Vector3();
   function frame(now) {
     if (disposed) return;
     const a = van.rotation.y;
     const fx = Math.cos(a), fz = -Math.sin(a); // اتجاه أنف العربية في العالم
     const car = van.position;
-    const desired = new THREE.Vector3(car.x - fx * BACK, UP, car.z - fz * BACK);
+    desired.set(car.x - fx * BACK, UP, car.z - fz * BACK);
     if (!camReady) { camPos.copy(desired); camReady = true; }
     camPos.lerp(desired, reduce ? 1 : 0.16);
     if (!reduce && shake > 0.01) {
@@ -488,11 +491,7 @@ export function createStreet(container, world, opts) {
       frames = 0; fpsAt = now;
       onFps(fps);
     }
-    raf = requestAnimationFrame(frame);
   }
-
-  if (reduce) { renderer.render(scene, camera); onFps(0); }
-  else raf = requestAnimationFrame(frame);
 
   function resize() {
     const s = size();
@@ -500,7 +499,6 @@ export function createStreet(container, world, opts) {
     renderer.setSize(W, H, false);
     camera.aspect = W / H;
     camera.updateProjectionMatrix();
-    if (reduce) renderer.render(scene, camera);
   }
   let ro = null;
   if (window.ResizeObserver) { ro = new ResizeObserver(resize); ro.observe(container); }
@@ -510,7 +508,6 @@ export function createStreet(container, world, opts) {
     fps: () => fps,
     dispose() {
       disposed = true;
-      if (raf) cancelAnimationFrame(raf);
       if (ro) ro.disconnect();
       scene.traverse((o) => {
         if (o.geometry) o.geometry.dispose();

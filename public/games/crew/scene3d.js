@@ -419,22 +419,22 @@ export function createCabin(container, opts) {
   }
 
   applyView(view);
-  if (reduce) { renderer.render(scene, camera); onFps(0); }
-  else raf = requestAnimationFrame(frame);
+  raf = requestAnimationFrame(frame);
 
   function resize() {
     const s = size();
     W = s.w; H = s.h;
     renderer.setSize(W, H, false);
     camera.aspect = W / H;
+    camera.filmOffset = W > H && H <= 600 ? camera.getFilmWidth() * 0.15 : 0;
     camera.updateProjectionMatrix();
-    if (reduce) renderer.render(scene, camera);
   }
+  resize();
   let ro = null;
   if (window.ResizeObserver) { ro = new ResizeObserver(resize); ro.observe(container); }
 
   return {
-    update: (v) => { applyView(v); if (reduce) renderer.render(scene, camera); },
+    update: applyView,
     fps: () => fpsShown,
     dispose() {
       disposed = true;

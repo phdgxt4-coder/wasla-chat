@@ -13,9 +13,10 @@ const STAGE = join(ROOT, '.build', 'android');
 // كل لعبة: مجلد الملفات + صفحة التشغيل + وصف الكارت
 const GAMES = [
   {
-    id: 'delivery', name: 'توصيلية', kind: '2d', online: false,
+    id: 'delivery', name: 'توصيلية', kind: '3d', online: false,
     dir: 'public/games/delivery', shell: 'android/shell/delivery.html',
-    files: ['drive.js'],
+    files: ['drive.js', 'scene3d.js', 'models'],
+    vendor: ['three.module.js', 'GLTFLoader.js', 'BufferGeometryUtils.js', 'THREE-LICENSE.txt'],
   },
 ];
 
@@ -35,8 +36,19 @@ const games = [];
 for (const g of GAMES) {
   const stage = join(STAGE, g.id);
   mkdirSync(stage, { recursive: true });
-  for (const f of g.files) cpSync(join(ROOT, g.dir, f), join(stage, f));
+  for (const f of g.files) cpSync(join(ROOT, g.dir, f), join(stage, f), { recursive: true });
+  if (g.vendor) {
+    mkdirSync(join(stage, 'vendor'), { recursive: true });
+    for (const f of g.vendor) cpSync(join(ROOT, 'public', 'vendor', f), join(stage, 'vendor', f));
+    for (const f of ['scene3d.js', 'vendor/GLTFLoader.js', 'vendor/BufferGeometryUtils.js']) {
+      const path = join(stage, f);
+      const src = readFileSync(path, 'utf8');
+      writeFileSync(path, src.replaceAll("'/vendor/", f.startsWith('vendor/') ? "'./" : "'./vendor/"));
+    }
+    cpSync(join(ROOT, 'public/games/CREDITS.md'), join(stage, 'CREDITS.md'));
+  }
   cpSync(join(ROOT, g.shell), join(stage, 'index.html'));
+  cpSync(join(ROOT, 'android/shell/delivery-boot.js'), join(stage, 'delivery-boot.js'));
 
   const zipName = g.id + '-' + version + '.zip';
   const zipPath = join(OUT, 'games', zipName);
@@ -45,9 +57,10 @@ for (const g of GAMES) {
   execFileSync('python3', ['-c', 'import sys,zipfile,os\n' +
     'out=sys.argv[1]; root=sys.argv[2]\n' +
     'zf=zipfile.ZipFile(out,"w",zipfile.ZIP_DEFLATED)\n' +
-    'for name in sorted(os.listdir(root)):\n' +
-    '    p=os.path.join(root,name)\n' +
-    '    if os.path.isfile(p): zf.write(p,name)\n' +
+    'for d, dirs, files in os.walk(root):\n' +
+    '    dirs.sort()\n' +
+    '    for name in sorted(files):\n' +
+    '        p=os.path.join(d,name); zf.write(p,os.path.relpath(p,root))\n' +
     'zf.close()', zipPath, stage], { stdio: 'inherit' });
 
   const buf = readFileSync(zipPath);

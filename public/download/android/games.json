@@ -1,15 +1,15 @@
 {
-  "version": 2,
+  "version": 3,
   "games": [
     {
       "id": "delivery",
       "name": "توصيلية",
-      "kind": "2d",
+      "kind": "3d",
       "online": false,
       "entry": "index.html",
-      "size": 10869,
-      "sha256": "7323aac7c5bdb3078df272fa8f7669e3de3de8b4da46ab9715cc179448e54e0e",
-      "url": "https://wasla-chat-production.up.railway.app/download/android/games/delivery-2.zip",
+      "size": 762549,
+      "sha256": "54b322937fb3b8446f0ead80cb3d54f86dee5dfd3774aafa6ccba676e1de27a2",
+      "url": "https://wasla-chat-production.up.railway.app/download/android/games/delivery-3.zip",
       "icon": "https://wasla-chat-production.up.railway.app/download/android/games/icons/delivery.png"
     }
   ]

@@ -240,7 +240,38 @@
     .cr-ev .t{font-size:12px}
     .cr-ev .ring{width:28px;height:28px;font-size:10px}
   }
+  .cr-landhint{display:none}
+  @media (orientation:portrait) and (pointer:coarse){.cr-landhint{display:block;color:#dde9f2;font-size:11px;background:#111d2bcc;border-radius:8px;padding:3px 8px;margin:0}}
+  @media (orientation:landscape) and (max-height:600px){
+    #crRoot.cr-flight .cr-top{padding:4px max(12px,env(safe-area-inset-right)) 4px max(12px,env(safe-area-inset-left));padding-top:max(4px,env(safe-area-inset-top))}
+    .cr-flight .cr-hud-top{top:calc(max(4px,env(safe-area-inset-top)) + 44px);left:max(12px,env(safe-area-inset-left));right:auto;max-width:calc(100% - 24px);flex-direction:row;gap:6px;flex-wrap:wrap;pointer-events:none}
+    .cr-flight .cr-hud-bot{top:calc(max(4px,env(safe-area-inset-top)) + 78px);right:max(12px,env(safe-area-inset-right));left:auto;bottom:max(8px,env(safe-area-inset-bottom));width:clamp(208px,34vw,298px);max-height:none;padding:0;background:none;overscroll-behavior:contain}
+    .cr-flight #crEvents{max-height:92px;overflow-y:auto}
+    .cr-flight .cr-crew{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+    .cr-flight .cr-member{padding:4px;font-size:11px;flex-wrap:wrap;gap:3px}
+    .cr-flight .cr-tasks{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .cr-flight .cr-task{min-height:44px;padding:4px 2px;gap:1px}
+    .cr-flight .cr-hud-bot .cr-card:last-child{order:-1}
+    .cr-flight .cr-ev .t{white-space:normal}
+    .cr-flight .cr-fps{left:max(12px,env(safe-area-inset-left));bottom:max(8px,env(safe-area-inset-bottom))}
+  }
   `;
+
+  let orientationHeld = false;
+  function lockLandscape(room) {
+    if (!matchMedia('(pointer:coarse)').matches) return;
+    const orientation = screen.orientation;
+    if (!orientation || !orientation.lock) return;
+    orientation.lock('landscape').then(() => {
+      if (root && S.code === room && (S.screen === 'lobby' || S.screen === 'flight')) orientationHeld = true;
+      else if (S.screen !== 'flight') orientation.unlock();
+    }).catch(() => {});
+  }
+  function unlockLandscape() {
+    if (!orientationHeld) return;
+    orientationHeld = false;
+    try { screen.orientation.unlock(); } catch (_) {}
+  }
 
   function mount() {
     if (root) return root;
@@ -286,7 +317,7 @@
     else if (S.screen === 'result') resultScreen(body);
     root.appendChild(body);
     if (S.screen === 'flight') ensure3d();
-    else drop3d();
+    else { if (S.screen !== 'lobby') unlockLandscape(); drop3d(); }
     if (scroll) body.scrollTop = scroll;
     if (!S.tut) tutOverlay();
   }
@@ -301,7 +332,7 @@
     ]));
   }
 
-  function leave() { stopPoll(); drop3d(); if (root) root.remove(); root = null; }
+  function leave() { stopPoll(); unlockLandscape(); drop3d(); if (root) root.remove(); root = null; }
 
   // ---- القائمة ----
   function menuScreen(body) {
@@ -453,9 +484,10 @@
   }
 
   async function startFlight() {
+    lockLandscape(S.code);
     const r = await api('/api/games/crew/room/' + S.code + '/start', {});
     if (r.status === 200) { S.view = r.body; S.screen = 'flight'; beep(700, 140); render(); }
-    else { S.err = r.body && r.body.error === 'need_crew' ? TXT.need2 : 'مش قادر أبدأ'; render(); }
+    else { unlockLandscape(); S.err = r.body && r.body.error === 'need_crew' ? TXT.need2 : 'مش قادر أبدأ'; render(); }
   }
 
   // ---- الطيران ----
@@ -479,6 +511,7 @@
       h('div', { class: 'cr-hud-top' }, [
         h('div', { class: 'cr-mini', id: 'crStrip' }),
         h('div', { class: 'cr-mini dim', id: 'crRes' }),
+        h('span', { class: 'cr-landhint', text: 'لف الموبايل عشان تلعب بالعرض' }),
       ]),
       h('div', { class: 'cr-hud-bot' }, [
         h('div', { class: 'cr-card cr-glass' }, [
@@ -655,7 +688,7 @@
     if (S.scene && S.sceneHost !== host) drop3d();
     if (S.sceneLoading) return;
     S.sceneLoading = true;
-    import('/games/crew/scene3d.js?v=13').then((m) => {
+    import('/games/crew/scene3d.js?v=14').then((m) => {
       S.sceneLoading = false;
       const el = document.getElementById('cr3d');
       if (!el) return;
