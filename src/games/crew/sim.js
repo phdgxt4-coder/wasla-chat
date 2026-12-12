@@ -74,14 +74,113 @@ function scheduleFromSeed(seed, count) {
   return out;
 }
 
-function newRoom(code, seed, now) {
-  return {
+
+// ---- الطيران الحقيقي (النسخة ٣D التجريبية فقط: room.mode === '3d') ----
+// العميل (القائد) بيحرك الطيارة محليًا وبيبعت مكانه كل نص ثانية، والسيرفر بيتأكد إنه معقول (سرعة وقفزات)
+// وهو اللي بيحسب البوابات والوقود والهبوط والنتيجة. لو مفيش قائد حقيقي بيشتغل طيار آلي على السيرفر.
+const GATE_COUNT = 6;
+const GATE_GAP = 2700;
+const GATE_R = 190;
+const RUNWAY_R = 300;
+const FLY = { maxSpeed: 150, minSpeed: 55, reportMinMs: 150, staleMs: 3500, softSpeed: 115, landY: 70 };
+
+function makeRoute(seed) {
+  const rnd = rngFrom((seed ^ 0x9e3779b9) >>> 0);
+  const gates = [];
+  let x = 0;
+  for (let i = 0; i < GATE_COUNT; i++) {
+    x = clamp(x + (rnd() * 2 - 1) * 650, -900, 900);
+    gates.push({ x: Math.round(x), y: Math.round(70 + rnd() * 120), z: -(i + 1) * GATE_GAP, r: GATE_R });
+  }
+  const runway = { x: Math.round(clamp(x * 0.4, -400, 400)), y: 8, z: -(GATE_COUNT + 1) * GATE_GAP, r: RUNWAY_R };
+  return { gates, runway };
+}
+
+function newFlight() {
+  return { x: 0, y: 90, z: 0, yaw: 0, speed: 100, throttle: 0.5, reportedAt: 0, gate: 0, hit: 0, landed: '', auto: true, piloted: false };
+}
+
+function humanPilot(room, now) {
+  return room.crew.find((c) => !c.bot && c.role === 'captain' && !isAway(c, now)) || null;
+}
+
+function dist3(a, b) { return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); }
+
+function checkGates(room) {
+  const f = room.flight, r = room.route;
+  if (!f || f.landed) return;
+  while (f.gate < r.gates.length && dist3(f, r.gates[f.gate]) <= r.gates[f.gate].r) {
+    f.gate++; f.hit++;
+    room.log.push({ t: room.t, kind: 'gate', text: 'عدّينا بوابة ' + f.hit + ' من ' + r.gates.length });
+  }
+  if (f.gate >= r.gates.length) {
+    const rw = r.runway;
+    if (Math.hypot(f.x - rw.x, f.z - rw.z) <= rw.r && f.y <= FLY.landY) {
+      const soft = f.speed <= FLY.softSpeed;
+      f.landed = soft ? 'soft' : 'hard';
+      if (!soft) room.integrity = clamp(room.integrity - 30, 0, 100);
+      room.log.push({ t: room.t, kind: 'land', text: soft ? 'هبوط ناعم على المدرج' : 'هبوط عنيف' });
+    }
+  }
+}
+
+// طيار آلي: بيتجه للهدف الجاي (بوابة أو مدرج) بسرعة هادية، وبينزل قبل المدرج
+function autoStep(room, sec) {
+  const f = room.flight, r = room.route;
+  if (!f || f.landed) return;
+  const target = f.gate < r.gates.length ? r.gates[f.gate] : r.runway;
+  const dx = target.x - f.x, dz = target.z - f.z;
+  const horiz = Math.hypot(dx, dz) || 1;
+  const toRunway = f.gate >= r.gates.length;
+  const wantThr = toRunway && horiz < 1500 ? 0.2 : 0.5;
+  f.throttle = wantThr;
+  const wantSpeed = FLY.minSpeed + (FLY.maxSpeed - FLY.minSpeed) * wantThr;
+  f.speed += (wantSpeed - f.speed) * Math.min(1, sec * 1.2);
+  const yawWant = Math.atan2(-dx, -dz);
+  let dyaw = yawWant - f.yaw; while (dyaw > Math.PI) dyaw -= 2 * Math.PI; while (dyaw < -Math.PI) dyaw += 2 * Math.PI;
+  f.yaw += clamp(dyaw, -1.0 * sec, 1.0 * sec);
+  const ty = toRunway ? (horiz < 900 ? 30 : 100) : target.y;
+  const stepLen = f.speed * sec;
+  const climb = clamp(ty - f.y, -stepLen * 0.4, stepLen * 0.4);
+  const fl = Math.cos(Math.asin(clamp(climb / Math.max(stepLen, 1), -1, 1)));
+  f.x += -Math.sin(f.yaw) * stepLen * fl;
+  f.z += -Math.cos(f.yaw) * stepLen * fl;
+  f.y = clamp(f.y + climb, 6, 420);
+  checkGates(room);
+}
+
+function flyReport(room, seat, body, now) {
+  const f = room.flight;
+  if (!f) return { error: 'not_3d' };
+  if (seat.role !== 'captain' || seat.bot) return { error: 'not_pilot' };
+  if (f.landed) return { ok: true, ignored: true };
+  const num = (v, lo, hi) => { const n = Number(v); return Number.isFinite(n) ? clamp(n, lo, hi) : null; };
+  const x = num(body.x, -20000, 20000), y = num(body.y, 0, 450), z = num(body.z, -40000, 20000);
+  const speed = num(body.speed, 0, FLY.maxSpeed * 1.15), thr = num(body.throttle, 0, 1), yaw = num(body.yaw, -100, 100);
+  if (x === null || y === null || z === null || speed === null || thr === null || yaw === null) return { error: 'bad_flight' };
+  const since = f.reportedAt ? now - f.reportedAt : 1000;
+  if (since < FLY.reportMinMs) return { ok: true, ignored: true };
+  const dt = Math.min(since, 5000) / 1000;
+  const moved = dist3(f, { x, y, z });
+  // أقصى حركة معقولة: أقصى سرعة × المدة (هامش ٢٥٪) + ثابت صغير للتأخير
+  if (f.reportedAt && moved > FLY.maxSpeed * 1.25 * dt + 40) return { error: 'too_fast', resync: true };
+  f.x = x; f.y = y; f.z = z; f.yaw = yaw; f.speed = speed; f.throttle = thr;
+  f.reportedAt = now; f.auto = false; f.piloted = true;
+  checkGates(room);
+  room.updatedAt = now;
+  return { ok: true };
+}
+
+function newRoom(code, seed, now, mode) {
+  const room = {
     code, seed, phase: 'lobby', createdAt: now, updatedAt: now,
     startedAt: null, endsAt: null, t: 0, lastTick: now,
     fuel: 100, integrity: 100, cabin: 100, passengers: 12,
     crew: [], events: [], seq: 0, log: [], outcome: null,
     schedule: scheduleFromSeed(seed, 8), spawned: 0, resolved: 0, helped: 0,
   };
+  if (mode === '3d') { room.mode = '3d'; room.route = makeRoute(seed); room.flight = newFlight(); }
+  return room;
 }
 
 function addPlayer(room, user, role, now = Date.now()) {
@@ -209,6 +308,16 @@ function applyTick(room, now) {
 
     // استهلاك أساسي + أثر الأحداث المفتوحة
     let fuel = 0.20, integrity = 0, cabin = 0;
+    if (room.flight) {
+      const fl = room.flight;
+      const pilot = humanPilot(room, now);
+      const stale = !pilot || !fl.reportedAt || now - fl.reportedAt > FLY.staleMs;
+      if (stale && !fl.landed) { fl.auto = true; fl.piloted = false; autoStep(room, sec); }
+      fuel = 0.20 * (0.55 + 0.9 * fl.throttle);            // كل ما السرعة أعلى الوقود يخلص أسرع
+      const nearRunway = fl.gate >= room.route.gates.length && Math.hypot(fl.x - room.route.runway.x, fl.z - room.route.runway.z) < 900;
+      if (fl.y < 22 && !nearRunway && !fl.landed) integrity += 1.2;   // طيران واطي قوي
+      if (fl.landed) { room.landedAt = room.t; break; }
+    }
     for (const ev of room.events) {
       if (ev.status !== 'open') continue;
       const k = KINDS[ev.kind];
@@ -235,7 +344,7 @@ function applyTick(room, now) {
   }
   botStep(room, now);
   room.lastTick = now;
-  if (room.t >= DURATION_MS || room.integrity <= 0 || room.fuel <= 0) finish(room);
+  if (room.t >= DURATION_MS || room.integrity <= 0 || room.fuel <= 0 || (room.flight && room.flight.landed)) finish(room);
 }
 
 function finish(room) {
@@ -244,16 +353,19 @@ function finish(room) {
   room.endedAt = room.lastTick;
   const crashed = room.integrity <= 0;
   const dry = room.fuel <= 0;
-  const win = !crashed && !dry && room.integrity >= 25 && room.fuel >= 4;
+  const fl3 = room.flight;
+  const win = !crashed && !dry && room.integrity >= 25 && room.fuel >= 4 && (!fl3 || !!fl3.landed);
   const handled = room.events.filter((e) => e.status === 'done').length;
   const failed = room.events.filter((e) => e.status === 'failed').length;
   const score = Math.round(
     handled * 120 + room.fuel * 1.5 + room.integrity * 2 + room.cabin * 1.5 + (win ? 200 : 0)
+    + (fl3 ? fl3.hit * 150 + (fl3.landed === 'soft' ? 300 : fl3.landed === 'hard' ? 80 : 0) + (fl3.landed ? Math.round(Math.max(0, DURATION_MS - room.t) / 1000 * 1.2) : 0) : 0)
   );
   const stars = !win ? 0 : (room.integrity >= 70 && room.cabin >= 70 ? 3 : room.integrity >= 45 ? 2 : 1);
   room.outcome = {
     win, crashed, dry, score, stars, handled, failed,
-    reason: crashed ? 'الطيارة اتضررت جامد' : dry ? 'الوقود خلص' : win ? 'هبوط آمن' : 'هبوط اضطراري',
+    reason: crashed ? 'الطيارة اتضررت جامد' : dry ? 'الوقود خلص' : win ? 'هبوط آمن' : (fl3 && !fl3.landed ? 'الوقت خلص قبل المدرج' : 'هبوط اضطراري'),
+    gates: fl3 ? fl3.hit : undefined,
     fuel: Math.round(room.fuel), integrity: Math.round(room.integrity), cabin: Math.round(room.cabin),
   };
   room.log.push({ t: room.t, kind: 'end', text: room.outcome.reason });
@@ -267,6 +379,12 @@ function act(room, user, body, now) {
   if (room.phase !== 'flying') return { error: 'not_flying' };
   applyTick(room, now);
   if (room.phase !== 'flying') return { error: 'finished', view: null };
+
+  if (type === 'fly') {
+    const out = flyReport(room, seat, body || {}, now);
+    if (out.resync) return { ...out, ok: false };
+    return out;
+  }
 
   if (type === 'resolve') {
     const ev = room.events.find((e) => e.id === String(body.eventId || ''));
@@ -342,10 +460,12 @@ function view(room, userId, now) {
     outcome: room.outcome,
     log: room.log.slice(-6),
     serverNow: now,
+    ...(room.flight ? { mode: '3d', route: room.route, flight: { x: Math.round(room.flight.x * 10) / 10, y: Math.round(room.flight.y * 10) / 10, z: Math.round(room.flight.z * 10) / 10, yaw: Math.round(room.flight.yaw * 1000) / 1000, speed: Math.round(room.flight.speed * 10) / 10, throttle: Math.round(room.flight.throttle * 100) / 100, gate: room.flight.gate, hit: room.flight.hit, gates: room.route.gates.length, landed: room.flight.landed, auto: room.flight.auto, piloted: room.flight.piloted } } : {}),
   };
 }
 
 module.exports = {
+  makeRoute, FLY,
   DURATION_MS, STEP_MS, MAX_CREW, MIN_CREW, ROLES, ROLE_LABEL, KINDS, TASKS, ROOM_TTL_MS,
   newRoom, addPlayer, addBot, fillBots, botStep, markSeen, applyTick, act, start, view, finish, scheduleFromSeed, clamp, BOT_PROFILES,
 };

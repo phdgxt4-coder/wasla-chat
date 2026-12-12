@@ -50,7 +50,7 @@ function mount(app, ctx) {
     const code = newCode();
     if (!code) return res.status(409).json({ ok: false, error: 'busy' });
     const seed = Math.floor(Math.random() * 0xFFFFFFFF) >>> 0;
-    const room = sim.newRoom(code, seed, now);
+    const room = sim.newRoom(code, seed, now, req.body && req.body.mode === '3d' ? '3d' : undefined);
     sim.addPlayer(room, { id: req.me.id, username: req.me.username, name: req.me.name }, String((req.body && req.body.role) || ''), now);
     sim.fillBots(room, now);                   // الطاقم مكتمل من أول ثانية — البوتات بتفسح للاعب الحقيقي
     rooms.set(code, room);

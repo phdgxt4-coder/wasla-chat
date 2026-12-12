@@ -819,6 +819,14 @@ function enterApp() {
       if (drawGame) drawGame.open(drawInvite).catch(() => toast('اللعبة مش راضية تفتح، جرّب تاني'));
     } catch (e) { /* يفضل المستخدم على مركز الألعاب لو الرابط غير قابل للفتح */ }
   }
+  // نسخة محاكي الطيران ٣D التجريبية: بتتفتح بالرابط ?crew3d=1 بس، واللعبة العادية متتغيرش لأي حد.
+  if (q.get('crew3d') === '1') {
+    try {
+      if (wantTab !== 'games') showTab('games');
+      const crewGame = GAMES.find(g => g.id === 'crew');
+      if (crewGame) crewGame.open({ beta: true }).catch(() => toast('اللعبة مش راضية تفتح، جرّب تاني'));
+    } catch (e) { /* يفضل المستخدم على مركز الألعاب */ }
+  }
   // لينك إشعار (?tab=chat&u=username) بيفتح المحادثة نفسها مش القايمة بس.
   const wantPeer = new URLSearchParams(location.search).get('u');
   if (wantPeer) {
@@ -4571,7 +4579,7 @@ const GAMES = [
     cover: '/games/card-covers/crew.webp',
     desc: 'من ٢ لـ٤ أصدقاء يطيروا طيارة واحدة: وقود وأعطال وركاب وطقس',
     icon: '<svg viewBox="0 0 24 24"><path d="M2 13l20-7-7 20-3-8-10-5z"/><path d="M12 18l-3-8"/></svg>',
-    open: () => loadGameScript('/games/crew/crew.js?v=15').then(() => { if (!window.WaslaCrew) throw new Error('crew missing'); window.WaslaCrew.open(); }),
+    open: (opts) => loadGameScript('/games/crew/crew.js?v=16').then(() => { if (!window.WaslaCrew) throw new Error('crew missing'); window.WaslaCrew.open(opts && opts.beta ? { beta: true } : undefined); }),
   },
   {
     id: 'million',

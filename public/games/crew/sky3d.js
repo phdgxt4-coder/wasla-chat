@@ -19,7 +19,7 @@ function buildPlane() {
 }
 
 export function createSky(container, opts) {
-  const o = Object.assign({ reduce: false, onFps: null }, opts || {});
+  const o = Object.assign({ reduce: false, onFps: null, onReport: null, onHud: null, onQuality: null, pilot: false, route: null, start: null }, opts || {});
   const renderer = new THREE.WebGLRenderer({ antialias: !o.reduce, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, o.reduce ? 1 : 1.5));
   renderer.domElement.style.cssText = 'width:100%;height:100%;display:block';
@@ -53,9 +53,24 @@ export function createSky(container, opts) {
     scene.add(c); clouds.push(c);
   }
   const plane = buildPlane(); scene.add(plane);
+  const gateMeshes = [];
+  const gateGeo = new THREE.TorusGeometry(1, 0.05, 8, 28);
+  if (o.route) {
+    for (const g of o.route.gates) {
+      const m = new THREE.Mesh(gateGeo, new THREE.MeshBasicMaterial({ color: 0x3aa0ff }));
+      m.scale.setScalar(g.r * 0.62); m.position.set(g.x, g.y, g.z); scene.add(m); gateMeshes.push(m);
+    }
+    const rw = o.route.runway;
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(70, 1.5, 900), mat(0x3a4250)); slab.position.set(rw.x, 0.8, rw.z); scene.add(slab);
+    for (let k = -4; k <= 4; k++) { const st = new THREE.Mesh(new THREE.BoxGeometry(3, 0.4, 40), mat(0xf5f5f5)); st.position.set(rw.x, 1.7, rw.z + k * 100); scene.add(st); }
+    const beacon = new THREE.Mesh(gateGeo, new THREE.MeshBasicMaterial({ color: 0x43d17c })); beacon.scale.setScalar(rw.r * 0.5); beacon.position.set(rw.x, 60, rw.z + 450); scene.add(beacon); gateMeshes.push(beacon);
+  }
+  const server = { x: 0, y: 90, z: 0, yaw: 0, speed: 100, at: performance.now(), gate: 0, landed: '', auto: true };
 
   const f = createFlight({ minSpeed: 55, maxSpeed: 150, agility: 1 });
   const input = { x: 0, y: 0, throttle: 0.5 };
+  if (o.start) { f.x = o.start.x; f.y = o.start.y; f.z = o.start.z; f.yaw = o.start.yaw || 0; f.speed = o.start.speed || 100; f.throttle = o.start.throttle == null ? 0.5 : o.start.throttle; input.throttle = f.throttle; }
+  let lowQ = false, slow = 0, lastReport = 0, prevYaw = f.yaw;
   const camPos = new THREE.Vector3(), target = new THREE.Vector3(), look = new THREE.Vector3();
   let first = true, last = performance.now(), raf = 0, frames = 0, fpsAt = last, disposed = false, stormy = false;
 
@@ -68,7 +83,30 @@ export function createSky(container, opts) {
   function frame(now) {
     if (disposed) return;
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    stepFlight(f, input, dt);
+    if (o.pilot) {
+      stepFlight(f, input, dt);
+      if (o.onReport && now - lastReport >= 500) { lastReport = now; o.onReport({ x: f.x, y: f.y, z: f.z, yaw: f.yaw, speed: f.speed, throttle: f.throttle }); }
+    } else {
+      // الطيار الآلي أو طيار تاني: بنمشي ورا حالة السيرفر مع تقدير الحركة بين التحديثات
+      const age = Math.min(1.4, (now - server.at) / 1000);
+      const tx = server.x - Math.sin(server.yaw) * server.speed * age, tz = server.z - Math.cos(server.yaw) * server.speed * age;
+      const k = 1 - Math.exp(-6 * dt);
+      f.x += (tx - f.x) * k; f.z += (tz - f.z) * k; f.y += (server.y - f.y) * k; f.speed += (server.speed - f.speed) * k;
+      let dy = server.yaw - f.yaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
+      f.yaw += dy * k; f.roll += (Math.max(-0.7, Math.min(0.7, -dy * 2.2)) - f.roll) * k;
+      f.pitch += (Math.max(-0.4, Math.min(0.4, (server.y - f.y) / 120)) - f.pitch) * k;
+    }
+    for (let i = 0; i < gateMeshes.length; i++) {
+      const gm = gateMeshes[i];
+      gm.material.color.setHex(i < server.gate ? 0x43d17c : i === server.gate ? 0xffd24f : 0x3aa0ff);
+      if (i === server.gate) gm.rotation.z += dt * 1.2;
+    }
+    if (o.onHud && o.route) {
+      const tgt = server.gate < o.route.gates.length ? o.route.gates[server.gate] : o.route.runway;
+      const dx = tgt.x - f.x, dz = tgt.z - f.z;
+      let rel = Math.atan2(-dx, -dz) - f.yaw; while (rel > Math.PI) rel -= 2 * Math.PI; while (rel < -Math.PI) rel += 2 * Math.PI;
+      o.onHud({ dist: Math.round(Math.hypot(dx, dz)), rel, dy: Math.round(tgt.y - f.y), runway: server.gate >= o.route.gates.length });
+    }
     plane.position.set(f.x, f.y, f.z);
     plane.rotation.set(f.pitch, f.yaw, f.roll, 'YXZ');
     plane.userData.prop.rotation.z += dt * (20 + f.speed * 0.4);
@@ -91,14 +129,28 @@ export function createSky(container, opts) {
     renderer.render(scene, camera);
     window.__crewFlight = { x: f.x, y: f.y, z: f.z, yaw: f.yaw, pitch: f.pitch, roll: f.roll, speed: f.speed };
     frames++;
-    if (now - fpsAt >= 500) { if (o.onFps) o.onFps(Math.round(frames * 1000 / (now - fpsAt))); frames = 0; fpsAt = now; }
+    if (now - fpsAt >= 500) {
+      const fps = Math.round(frames * 1000 / (now - fpsAt)); if (o.onFps) o.onFps(fps, lowQ); frames = 0; fpsAt = now;
+      slow = fps < 30 ? slow + 1 : 0;
+      if (!lowQ && slow >= 4) { setLow(); }
+    }
     raf = requestAnimationFrame(frame);
+  }
+  function setLow() {
+    lowQ = true; renderer.setPixelRatio(1); resize();
+    marks.count = Math.floor(N / 2);
+    clouds.forEach((c, i) => { c.visible = i % 2 === 0; });
+    scene.fog.near = 250; scene.fog.far = 1100; camera.far = 1500; camera.updateProjectionMatrix();
+    if (o.onQuality) o.onQuality('low');
   }
   raf = requestAnimationFrame(frame);
 
   return {
+    setLow, isLow: () => lowQ,
+    resync(fl) { if (fl) { f.x = fl.x; f.y = fl.y; f.z = fl.z; f.yaw = fl.yaw; } },
     setInput(x, y, thr) { input.x = x; input.y = y; if (thr != null) input.throttle = thr; },
     update(v) {
+      if (v && v.flight) { Object.assign(server, { x: v.flight.x, y: v.flight.y, z: v.flight.z, yaw: v.flight.yaw, speed: v.flight.speed, gate: v.flight.gate, landed: v.flight.landed, auto: v.flight.auto, at: performance.now() }); }
       const evs = (v && v.events) || [];
       const s = evs.some((e) => e.kind === 'weather');
       if (s !== stormy) { stormy = s; scene.background.copy(s ? storm : clear); scene.fog.color.copy(s ? storm : new THREE.Color(0xbfe0f5)); }

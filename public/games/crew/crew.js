@@ -170,7 +170,12 @@
   #crRoot.cr-flight .cr-top{position:absolute;top:0;left:0;right:0;z-index:4;background:linear-gradient(180deg,rgba(6,10,16,.62),rgba(6,10,16,0))}
   .cr-viewbtn{position:absolute;top:116px;right:10px;z-index:5;pointer-events:auto;border:1px solid rgba(255,255,255,.25);background:rgba(8,14,22,.66);color:#fff;font:800 12px inherit;font-family:inherit;border-radius:999px;padding:7px 14px;backdrop-filter:blur(6px)}
   .cr-ctl{display:none}
-  #crRoot.cr-out .cr-ctl{display:block}
+  #crRoot.cr-out.cr-pilot .cr-ctl{display:block}
+  .cr-nav{position:absolute;top:96px;left:50%;transform:translateX(-50%);z-index:5;display:none;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;background:rgba(8,14,22,.66);border:1px solid rgba(255,255,255,.2);font-size:12px;font-weight:800;direction:rtl}
+  #crRoot.cr-out .cr-nav{display:flex}
+  .cr-navarrow{display:inline-block;color:#ffd24f;font-size:16px;transition:transform .15s}
+  .cr-pilotnote{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);z-index:5;font-size:12px;font-weight:800;padding:6px 14px;border-radius:999px;background:rgba(8,14,22,.66);border:1px solid rgba(255,255,255,.2);display:none}
+  #crRoot.cr-out:not(.cr-pilot) .cr-pilotnote{display:block}
   #crRoot.cr-out .cr-hud-bot{display:none}
   .cr-joy{position:absolute;left:18px;bottom:22px;width:128px;height:128px;border-radius:50%;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.3);touch-action:none;z-index:5;pointer-events:auto}
   .cr-knob{position:absolute;left:50%;top:50%;width:54px;height:54px;border-radius:50%;transform:translate(-50%,-50%);background:linear-gradient(160deg,#bfe0ff,#7fb6f0);box-shadow:0 4px 14px rgba(0,0,0,.35);pointer-events:none}
@@ -349,8 +354,9 @@
     const hero = h('div', { class: 'cr-stage' }, [h('canvas', { width: '720', height: '396' })]);
     body.appendChild(hero);
     body.appendChild(h('div', { class: 'cr-card' }, [
+      S.beta ? h('p', { class: 'cr-note', text: 'نسخة ٣D تجريبية: الغرفة اللي هتفتحها بطيران حقيقي. الدخول بالكود بيشتغل زي العادي.' }) : null,
       h('p', { class: 'cr-sub', text: TXT.sub }),
-      h('button', { class: 'cr-big', type: 'button', text: TXT.create, onclick: createRoom }),
+      h('button', { class: 'cr-big', type: 'button', text: S.beta ? TXT.create + ' (٣D تجريبي)' : TXT.create, onclick: createRoom }),
       h('div', { class: 'cr-row' }, [
         h('input', { class: 'cr-in', id: 'crJoin', maxlength: '4', placeholder: 'ABCD', inputmode: 'text' }),
         h('button', { class: 'cr-btn', type: 'button', text: TXT.joinGo, onclick: joinRoom }),
@@ -422,8 +428,8 @@
   }
 
   async function createRoom() {
-    S.err = ''; S.busy = true;
-    const r = await api('/api/games/crew/room', {});
+    S.err = ''; S.busy = true; S.outInit = false;
+    const r = await api('/api/games/crew/room', S.beta ? { mode: '3d' } : {});
     S.busy = false;
     if (r.status !== 200) { S.err = 'مش قادر أفتح غرفة دلوقتي'; render(); return; }
     S.code = r.body.code; S.view = r.body; S.me = r.body.me; S.screen = 'lobby';
@@ -434,7 +440,7 @@
     const el = $('#crJoin');
     const code = ((el && el.value) || '').trim().toUpperCase();
     if (code.length < 4) { S.err = 'اكتب كود الغرفة (٤ حروف)'; render(); return; }
-    S.err = ''; S.busy = true;
+    S.err = ''; S.busy = true; S.outInit = false;
     const r = await api('/api/games/crew/room/join', { code });
     S.busy = false;
     if (r.status !== 200) {
@@ -536,8 +542,13 @@
       ]),
     ]);
     body.appendChild(hud);
-    body.appendChild(viewControls());
+    if (S.view && S.view.mode === '3d') {
+      if (!S.outInit) { S.out = true; S.outInit = true; }
+      body.appendChild(viewControls());
+      body.appendChild(h('div', { class: 'cr-nav cr-ctl2', id: 'crNav' }, [h('span', { class: 'cr-navarrow', id: 'crArrow', text: '▲' }), h('b', { id: 'crNavTxt', text: '' })]));
+    } else S.out = false;
     root.classList.toggle('cr-out', !!S.out);
+    root.classList.toggle('cr-pilot', !!(S.view && S.view.mode === '3d' && S.view.me && S.view.me.role === 'captain'));
     body.appendChild(h('div', { class: 'cr-fps', id: 'crFps', text: '— fps' }));
     body.appendChild(h('div', { id: 'crErr' }));
     updateFlight(S.view || {});
@@ -572,7 +583,18 @@
     thr.addEventListener('pointermove', (e) => { if (tid === e.pointerId) tm(e); });
     thr.addEventListener('pointerup', () => { tid = null; }); thr.addEventListener('pointercancel', () => { tid = null; });
     wrap.appendChild(joy); wrap.appendChild(thr); wrap.appendChild(stat);
+    wrap.appendChild(h('div', { class: 'cr-pilotnote', text: 'القائد هو اللي بيقود، الطيار الآلي أو زميلك' }));
     return wrap;
+  }
+  async function reportFlight(fl) {
+    if (!S.code || S.reporting) return;
+    S.reporting = true;
+    try {
+      const r = await api('/api/games/crew/room/' + S.code + '/act', { type: 'fly', x: +fl.x.toFixed(1), y: +fl.y.toFixed(1), z: +fl.z.toFixed(1), yaw: +fl.yaw.toFixed(3), speed: +fl.speed.toFixed(1), throttle: +fl.throttle.toFixed(2) });
+      const vw = r.body && r.body.view;
+      if (vw && r.body.error === 'too_fast' && S.scene && S.scene.resync) S.scene.resync(vw.flight);
+      if (vw) { S.view = vw; if (S.scene) S.scene.update(vw); if (vw.phase === 'done') afterView(); }
+    } catch (e) { /* الطلب الجاي بيعوّض */ } finally { S.reporting = false; }
   }
   function pushInput() { if (S.out && S.scene && S.scene.setInput) S.scene.setInput(S.jx || 0, S.jy || 0, S.thr); }
   function toggleOut() {
@@ -740,13 +762,20 @@
     if (S.sceneLoading) return;
     S.sceneLoading = true;
     const wantOut = !!S.out;
-    import(wantOut ? '/games/crew/sky3d.js?v=1' : '/games/crew/scene3d.js?v=14').then((m) => {
+    import(wantOut ? '/games/crew/sky3d.js?v=2' : '/games/crew/scene3d.js?v=14').then((m) => {
       S.sceneLoading = false;
       const el = document.getElementById('cr3d');
       if (!el) return;
       if (wantOut !== !!S.out) { ensure3d(); return; }
       const onFps = (fps) => { const b = document.getElementById('crFps'); if (b) b.textContent = (fps || '—') + ' fps'; };
-      S.scene = wantOut ? m.createSky(el, { reduce: reduce(), onFps }) : m.createCabin(el, { reduce: reduce(), onFps });
+      const v = S.view || {};
+      const isPilot = !!(v.me && v.me.role === 'captain');
+      S.scene = wantOut ? m.createSky(el, {
+        reduce: reduce(), route: v.route || null, pilot: isPilot && v.mode === '3d', start: v.flight || null,
+        onFps: (fps, low) => { const b = document.getElementById('crFps'); if (b) b.textContent = (fps || '—') + ' fps' + (low ? ' · جودة خفيفة' : ''); },
+        onReport: (fl) => reportFlight(fl),
+        onHud: (hd) => { const a = document.getElementById('crArrow'), t = document.getElementById('crNavTxt'); if (a) a.style.transform = 'rotate(' + Math.round(hd.rel * 180 / Math.PI) + 'deg)'; if (t) t.textContent = (hd.runway ? 'المدرج' : 'البوابة ' + (((S.view && S.view.flight && S.view.flight.gate) || 0) + 1)) + ' · ' + hd.dist + ' م'; },
+      }) : m.createCabin(el, { reduce: reduce(), onFps });
       S.sceneHost = el; S.sceneMode = wantOut;
       S.scene.update(S.view);
       if (wantOut) { pushInput(); S.fstat = setInterval(() => { const st = document.getElementById('crFStat'); const f = S.scene && S.scene.flight; if (st && f) st.textContent = Math.round(f.y) + ' m  ·  ' + Math.round(f.speed * 2.4) + ' km/h'; }, 250); }
@@ -788,7 +817,7 @@
   }
 
   window.WaslaCrew = {
-    open() { mount(); S.screen = 'menu'; S.code = ''; S.view = null; S.err = ''; S.evSeen = {}; render(); },
+    open(opts) { S.beta = !!(opts && opts.beta); S.outInit = false; mount(); S.screen = 'menu'; S.code = ''; S.view = null; S.err = ''; S.evSeen = {}; render(); },
     close: leave,
     state: () => ({ screen: S.screen, code: S.code, view: S.view, me: S.me }),
   };
