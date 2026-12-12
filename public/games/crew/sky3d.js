@@ -54,16 +54,16 @@ export function createSky(container, opts) {
   }
   const plane = buildPlane(); scene.add(plane);
   const gateMeshes = [];
-  const gateGeo = new THREE.TorusGeometry(1, 0.05, 8, 28);
+  const gateGeo = new THREE.TorusGeometry(1, 0.075, 10, 32);
   if (o.route) {
     for (const g of o.route.gates) {
-      const m = new THREE.Mesh(gateGeo, new THREE.MeshBasicMaterial({ color: 0x3aa0ff }));
+      const m = new THREE.Mesh(gateGeo, new THREE.MeshBasicMaterial({ color: 0x3aa0ff, fog: false }));
       m.scale.setScalar(g.r * 0.62); m.position.set(g.x, g.y, g.z); scene.add(m); gateMeshes.push(m);
     }
     const rw = o.route.runway;
     const slab = new THREE.Mesh(new THREE.BoxGeometry(70, 1.5, 900), mat(0x3a4250)); slab.position.set(rw.x, 0.8, rw.z); scene.add(slab);
     for (let k = -4; k <= 4; k++) { const st = new THREE.Mesh(new THREE.BoxGeometry(3, 0.4, 40), mat(0xf5f5f5)); st.position.set(rw.x, 1.7, rw.z + k * 100); scene.add(st); }
-    const beacon = new THREE.Mesh(gateGeo, new THREE.MeshBasicMaterial({ color: 0x43d17c })); beacon.scale.setScalar(rw.r * 0.5); beacon.position.set(rw.x, 60, rw.z + 450); scene.add(beacon); gateMeshes.push(beacon);
+    const beacon = new THREE.Mesh(gateGeo, new THREE.MeshBasicMaterial({ color: 0x43d17c, fog: false })); beacon.scale.setScalar(rw.r * 0.5); beacon.position.set(rw.x, 60, rw.z + 450); scene.add(beacon); gateMeshes.push(beacon);
   }
   const server = { x: 0, y: 90, z: 0, yaw: 0, speed: 100, at: performance.now(), gate: 0, landed: '', auto: true };
 

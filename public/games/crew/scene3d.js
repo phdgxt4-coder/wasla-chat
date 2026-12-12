@@ -118,19 +118,20 @@ export function createCabin(container, opts) {
   );
   shell.rotation.x = Math.PI / 2; shell.position.set(0, 1.4, -0.8); cabin.add(shell);
 
+  const prims = [];            // مجسمات بدائية بتتشال لما الـGLB يتحمّل
   // شريط أزرق على الحيطة + خط أبيض
   for (let side = -1; side <= 1; side += 2) {
     const band = box(0.06, 0.5, 9.6, C.band);
-    band.position.set(side * 1.46, 1.02, -0.6); band.rotation.z = side * 0.06; cabin.add(band);
+    band.position.set(side * 1.46, 1.02, -0.6); band.rotation.z = side * 0.06; cabin.add(band); prims.push(band);
     const line = box(0.05, 0.06, 9.6, C.seatTrim);
-    line.position.set(side * 1.47, 1.3, -0.6); cabin.add(line);
+    line.position.set(side * 1.47, 1.3, -0.6); cabin.add(line); prims.push(line);
   }
 
-  const floor = box(2.6, 0.14, 10.2, C.carpet); floor.position.set(0, 0.34, -0.8); cabin.add(floor);
+  const floor = box(2.6, 0.14, 10.2, C.carpet); floor.position.set(0, 0.34, -0.8); cabin.add(floor); prims.push(floor);
   for (let i = 0; i < 7; i++) {
-    const st = box(2.5, 0.012, 0.12, C.carpetLine); st.position.set(0, 0.42, 2.2 - i * 1.4); cabin.add(st);
+    const st = box(2.5, 0.012, 0.12, C.carpetLine); st.position.set(0, 0.42, 2.2 - i * 1.4); cabin.add(st); prims.push(st);
   }
-  const aisle = box(0.95, 0.02, 9.8, 0x35608f); aisle.position.set(0, 0.43, -0.8); cabin.add(aisle);
+  const aisle = box(0.95, 0.02, 9.8, 0x35608f); aisle.position.set(0, 0.43, -0.8); cabin.add(aisle); prims.push(aisle);
 
   // سقف + لمبات
   const ceil = box(2.7, 0.1, 10.2, C.ceiling); ceil.position.set(0, 2.86, -0.8); cabin.add(ceil);
@@ -152,31 +153,33 @@ export function createCabin(container, opts) {
   // شبابيك + ستائر
   const winMat = new THREE.MeshBasicMaterial({ map: skyTexture(false) });
   const curtains = [];
+  const winPlanes = [];
   for (let side = -1; side <= 1; side += 2) {
     for (let i = 0; i < 4; i++) {
       const z = 1.9 - i * 1.5;
       const w = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.46), winMat);
       w.position.set(side * 1.34, 1.62, z);
       w.rotation.y = side * -Math.PI / 2.35;
-      cabin.add(w);
+      cabin.add(w); winPlanes.push({ m: w, side, z });
       const cur = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.62), lam(C.curtain, { side: THREE.DoubleSide }));
       cur.position.set(side * 1.3, 1.62, z - 0.42);
       cur.rotation.y = side * -Math.PI / 2.35;
-      cabin.add(cur);
+      cabin.add(cur); prims.push(cur);
       curtains.push(cur);
     }
   }
 
   // ---- كراسي وركاب ----
   const passengers = [];
+  const seatSpots = [];
   const shirt = [0xd94f4f, 0x2f6fb0, 0xe8c34a, 0x7a4fbf, 0x2f9e6b, 0xd97b2f];
   for (let side = -1; side <= 1; side += 2) {
     for (let row = 0; row < 3; row++) {
       const z = 0.9 - row * 1.35;
-      const frame = box(0.66, 0.5, 0.66, C.seatDark); frame.position.set(side * 0.78, 0.62, z); cabin.add(frame);
-      const cush = box(0.6, 0.16, 0.58, C.seat); cush.position.set(side * 0.78, 0.9, z); cabin.add(cush);
-      const back = box(0.6, 0.52, 0.16, C.seat); back.position.set(side * 0.78, 1.14, z - 0.28); cabin.add(back);
-      const head = box(0.42, 0.14, 0.14, C.seatTrim); head.position.set(side * 0.78, 1.42, z - 0.3); cabin.add(head);
+      const frame = box(0.66, 0.5, 0.66, C.seatDark); frame.position.set(side * 0.78, 0.62, z); cabin.add(frame); prims.push(frame); seatSpots.push({ x: side * 0.78, z });
+      const cush = box(0.6, 0.16, 0.58, C.seat); cush.position.set(side * 0.78, 0.9, z); cabin.add(cush); prims.push(cush);
+      const back = box(0.6, 0.52, 0.16, C.seat); back.position.set(side * 0.78, 1.14, z - 0.28); cabin.add(back); prims.push(back);
+      const head = box(0.42, 0.14, 0.14, C.seatTrim); head.position.set(side * 0.78, 1.42, z - 0.3); cabin.add(head); prims.push(head);
       const p = makePerson(shirt[(row + (side > 0 ? 3 : 0)) % shirt.length], 0xffffff, row % 3 === 0 ? C.skin3 : (row % 2 ? C.skin2 : C.skin), null, true);
       p.position.set(side * 0.78, 0.86, z + 0.02);
       p.scale.setScalar(0.92);
@@ -197,12 +200,13 @@ export function createCabin(container, opts) {
   const mixers = [];
   import('/vendor/GLTFLoader.js').then(({ GLTFLoader }) => {
     import('/vendor/SkeletonUtils.js').then((SU) => {
-      new GLTFLoader().load('/games/crew/models/person-c.glb', (g) => {
+      new GLTFLoader().load('/games/crew/models/person-a.glb', (g) => {
         try {
           const proto = g.scene;
-          const sc = 0.3;                        // اتظبطت على طول الكابينة
+          const sc = 0.278;                      // person-a: نفس طول person-c بعد المعايرة
           const clips = g.animations || [];
-          const idle = clips.find((c) => /idle/i.test(c.name)) || clips[0] || null;
+          const idle = clips.find((c) => /Armature\|Idle$/i.test(c.name)) || clips.find((c) => /idle/i.test(c.name)) || clips[0] || null;
+          const sit = clips.find((c) => /SitIdle/i.test(c.name)) || clips.find((c) => /Sitting/i.test(c.name)) || idle;
           const place = (px, py, pz, ry, seated) => {
             const c2 = SU.clone(proto);
             c2.scale.setScalar(sc);
@@ -210,12 +214,13 @@ export function createCabin(container, opts) {
             c2.rotation.y = ry;
             c2.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
             cabin.add(c2);
-            if (idle) {
+            const clip = seated ? sit : idle;
+            if (clip) {
               const mx = new THREE.AnimationMixer(c2);
-              const act = mx.clipAction(idle);
-              act.timeScale = seated ? 0.75 : 1;
+              const act = mx.clipAction(clip);
+              act.timeScale = seated ? 0.8 : 1;
               act.play();
-              act.time = (px * 3 + pz) % Math.max(0.2, idle.duration || 1);
+              act.time = (px * 3 + pz) % Math.max(0.2, clip.duration || 1);
               mixers.push(mx);
             }
             return c2;
@@ -241,6 +246,57 @@ export function createCabin(container, opts) {
       });
     }).catch((e) => { const b = container.querySelector('.cr-fps'); if (b) b.dataset.glb = 'su:' + (e && e.message); });
   }).catch((e) => { const b = container.querySelector('.cr-fps'); if (b) b.dataset.glb = 'gl:' + (e && e.message); });
+
+
+  // ---- كابينة GLB (كرسي، حيطان، أرضية، رفوف): CC0 من Grab3D، بتتحمّل lazy وبتشيل المكعبات لما تجهز ----
+  import('/vendor/GLTFLoader.js').then(({ GLTFLoader }) => {
+    const ld = (n) => new Promise((res, rej) => new GLTFLoader().load('/games/crew/models/cabin/' + n + '.glb', res, undefined, rej));
+    Promise.all([ld('seat'), ld('wall'), ld('floor'), ld('locker')]).then(([seat, wall, flr, locker]) => {
+      if (disposed) return;
+      const meshOf = (g) => { let m = null; g.scene.traverse((o) => { if (o.isMesh && !m) m = o; }); return m; };
+      const prep = (obj, shadow) => obj.traverse((o) => { if (o.isMesh) { o.castShadow = !!shadow; o.receiveShadow = true; if (o.material && o.material.map) o.material.map.anisotropy = 4; } });
+      const glb = new THREE.Group(); cabin.add(glb);
+      // كراسي: mesh واحد instanced (draw call واحد) على أماكن الركاب
+      const sm = meshOf(seat);
+      if (sm && seatSpots.length) {
+        const inst = new THREE.InstancedMesh(sm.geometry, sm.material, seatSpots.length);
+        const o3 = new THREE.Object3D();
+        seatSpots.forEach((sp, i) => { o3.position.set(sp.x, 0.42, sp.z + 0.12); o3.rotation.set(0, Math.PI, 0); o3.scale.setScalar(1.0); o3.updateMatrix(); inst.setMatrixAt(i, o3.matrix); });
+        inst.castShadow = true; inst.receiveShadow = true; glb.add(inst);
+      }
+      // أرضية: بلاطات instanced
+      const fm = meshOf(flr);
+      if (fm) {
+        const tiles = []; for (let col = -1; col <= 1; col += 2) for (let r = 0; r < 8; r++) tiles.push([col * 0.65, 3.2 - r * 1.3]);
+        const inst = new THREE.InstancedMesh(fm.geometry, fm.material, tiles.length);
+        const o3 = new THREE.Object3D();
+        tiles.forEach((t, i) => { o3.position.set(t[0], 0.36, t[1]); o3.rotation.set(0, 0, 0); o3.scale.set(0.65, 1, 0.65); o3.updateMatrix(); inst.setMatrixAt(i, o3.matrix); });
+        inst.receiveShadow = true; glb.add(inst);
+      }
+      // حيطان: لوح على كل جنب (بنكرر نفس الـGLB)
+      for (let side = -1; side <= 1; side += 2) {
+        for (let i = 0; i < 6; i++) {
+          const w = wall.scene.clone(true);
+          w.scale.setScalar(0.85);
+          w.position.set(side * 1.5, 0.4, 3.0 - i * 1.7);
+          w.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
+          prep(w, false); glb.add(w);
+        }
+      }
+      // رفين رفوف (lockers) قدّام عند لوحة العدادات
+      for (let side = -1; side <= 1; side += 2) {
+        const l = locker.scene.clone(true); l.scale.setScalar(0.95);
+        l.position.set(side * 1.12, 0.4, -2.05); l.rotation.y = side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+        prep(l, true); glb.add(l);
+      }
+      // شبابيك: إطار + السما ورا لوح الحيطة بين الصفوف
+      winPlanes.forEach((wp) => { wp.m.position.x = wp.side * 1.36; wp.m.rotation.y = wp.side * -Math.PI / 2; wp.m.scale.set(1.05, 1.0, 1); wp.m.position.y = 1.62; });
+      prims.forEach((o) => { o.visible = false; });
+      // PBR: إضاءة محيط بسيطة + ظل ناعم (renderer.shadowMap PCFSoft مفعّل فوق)
+      scene.environment = null;
+      const gl = container.querySelector('.cr-fps'); if (gl) gl.dataset.cabin = 'glb';
+    }).catch((e) => { const gl = container.querySelector('.cr-fps'); if (gl) gl.dataset.cabin = 'err:' + ((e && e.message) || e); });
+  }).catch(() => {});
 
   // ---- لوحة العدادات (كبيرة وبارزة في مقدمة الكابينة) ----
   const panel = new THREE.Group();
