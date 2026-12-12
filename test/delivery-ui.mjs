@@ -127,6 +127,8 @@ async function main() {
   await sleep(300);
   ok(!(await c.evaluate("!!document.querySelector('#dvRoot .dv-ov')")), 'tutorial closes');
   // بنبدأ الشيفت بالـhook بتاع الاختبار مباشرة: الضغط على زرار في واجهة بطيئة بيقيس الجهاز مش اللعبة
+  // DLV_FORCE3D=1: نمنع الرجوع للرسم 2D عشان نقدر نصوّر المشهد 3D ونقيسه على 390px
+  if (process.env.DLV_FORCE3D === '1') await c.evaluate("window.WaslaDelivery.debugForce3d(true)");
   const started = await c.evaluate("window.WaslaDelivery.debugStartShift()");
   const up = await waitFor(c, "!!document.querySelector('#dvRoot.dv-play') && !!document.querySelector('.dv-joy') && !!window.WaslaDelivery.state() && window.WaslaDelivery.state().screen === 'play'", 30000);
   if (!up) {

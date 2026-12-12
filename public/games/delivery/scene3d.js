@@ -177,9 +177,9 @@ export function createStreet(container, world, opts) {
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
-        top: { value: new THREE.Color(0x2166d6) },
-        mid: { value: new THREE.Color(0x7cc0f2) },
-        bot: { value: new THREE.Color(0xeaf6ff) },
+        top: { value: new THREE.Color(0x1a5ecf) },
+        mid: { value: new THREE.Color(0x5aa9e8) },
+        bot: { value: new THREE.Color(0xa8d4f2) },
       },
       vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: 'uniform vec3 top; uniform vec3 mid; uniform vec3 bot; varying vec3 vP;' +
@@ -196,7 +196,7 @@ export function createStreet(container, world, opts) {
       new THREE.PlaneGeometry(220 + Math.random() * 160, 90 + Math.random() * 50),
       new THREE.MeshBasicMaterial({ map: cloudTex, transparent: true, opacity: 0.55 + Math.random() * 0.25, depthWrite: false })
     );
-    cl.position.set(-360 + Math.random() * 720, 120 + Math.random() * 70, -360 + Math.random() * 720);
+    cl.position.set(-360 + Math.random() * 720, 95 + Math.random() * 60, -360 + Math.random() * 720);
     cl.rotation.x = -Math.PI / 2.1;
     scene.add(cl);
   }
@@ -327,6 +327,19 @@ export function createStreet(container, world, opts) {
           const m = src.m.clone(true);
           const k = Math.min((b.w * 0.74) / src.sz.x, (b.h * 0.74) / src.sz.z) * (0.85 + ((i * 7) % 5) * 0.09);
           m.scale.setScalar(k);
+          // المبنى اللي جاي من الموديل من غير خامة بيفضل صندوق فاضي:
+          // بنكسيه خامة شبابيك مكررة بمقاس يتناسب مع حجمه
+          m.traverse((o) => {
+            if (!o.isMesh || !o.material) return;
+            const mat = o.material;
+            if (mat.map || !mat.color) return;
+            const lum = (mat.color.r + mat.color.g + mat.color.b) / 3;
+            if (lum < 0.28) return;
+            o.material = mat.clone();
+            o.material.map = windowTexture(Math.max(2, Math.round(b.w / 26)), Math.max(2, Math.round(b.h / 22)), '#8d8577');
+            o.material.color.setHex(0xffffff);
+            o.material.needsUpdate = true;
+          });
           const bb2 = new THREE.Box3().setFromObject(m);
           const c2 = bb2.getCenter(new THREE.Vector3());
           m.position.set(b.x + b.w / 2 - c2.x, -bb2.min.y, b.y + b.h / 2 - c2.z);
