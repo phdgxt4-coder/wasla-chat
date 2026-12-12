@@ -96,8 +96,6 @@ function mailErrText(e) {
 // ---------- helpers ----------
 /* @username بيتعرض كوحدة LTR جوه أي سطر عربي، فال@ مكانه ما يتلخبطش */
 function atUser(u){ return '\u2066@' + u + '\u2069'; }
-// اسم العرض لو مافيهوش حروف (رموز وأشكال بس) مش بيتقري في القايمة — نعرض اليوزر بدله.
-function readableName(n){ return (typeof n === 'string' && (n.match(/\p{L}/gu) || []).length >= 2) ? n : ''; }
 /* أرقام قصيرة بالعربي: أقل من ألف زي ما هي، وبعد كده ١٢.٤ ألف و١.٢ مليون */
 const AR_DIGITS = ['\u0660','\u0661','\u0662','\u0663','\u0664','\u0665','\u0666','\u0667','\u0668','\u0669'];
 function arNum(v){ return String(v).replace(/\d/g, d => AR_DIGITS[+d]); }
@@ -2633,7 +2631,7 @@ function buildPost(p) {
     avatarNode(p.author, 'sm'),
     el('div', { class: 'who' }, [
       // الاسم مش زرار: عمر طلب إن الاسم ما يفتحش البروفايل، الصورة بس هي اللي بتفتحه.
-      ...(readableName(p.author.name) && p.author.name !== p.author.username ? [el('b', { class: 'pname', text: p.author.name })] : []),
+      ...(p.author.name && p.author.name !== p.author.username ? [el('b', { class: 'pname', text: p.author.name })] : []),
       el('span', { class: 'handle', text: atUser(p.author.username) }),
       el('small', { text: fmtDay(p.ts) + ' · ' + fmtTime(p.ts) }),
     ]),
