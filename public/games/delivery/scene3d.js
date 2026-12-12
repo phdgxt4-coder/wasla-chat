@@ -3,7 +3,7 @@
 import * as THREE from '/vendor/three.module.js';
 
 const COL = {
-  asphalt: 0x333c49, line: 0xe8d99a, kerb: 0xa9b3bf, walk: 0x8c97a4, grass: 0x35604a,
+  asphalt: 0x3b4657, line: 0xffe27a, kerb: 0xc3ccd8, walk: 0xa2adba, grass: 0x3f7d4c,
   van: 0xf2f5f8, vanBox: 0x2fbf6b, glass: 0x1d2b3a, wheel: 0x161c24, hub: 0xb9c3cd,
   lamp: 0xfff6c2, tail: 0xff5a4a, pickup: 0xffc857, drop: 0x43d17c,
 };
@@ -127,12 +127,14 @@ export function createStreet(container, world, opts) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.18;
   renderer.setSize(W, H, false);
   renderer.domElement.style.cssText = 'width:100%;height:100%;display:block';
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0xbcd9ee, 260, 620);
+  scene.fog = new THREE.Fog(0xcfe6f8, 300, 700);
 
   const camera = new THREE.PerspectiveCamera(52, W / H, 0.5, 900);
 
@@ -143,9 +145,9 @@ export function createStreet(container, world, opts) {
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
-        top: { value: new THREE.Color(0x2f74c0) },
-        mid: { value: new THREE.Color(0x8ec4ea) },
-        bot: { value: new THREE.Color(0xdcecf6) },
+        top: { value: new THREE.Color(0x2166d6) },
+        mid: { value: new THREE.Color(0x7cc0f2) },
+        bot: { value: new THREE.Color(0xeaf6ff) },
       },
       vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: 'uniform vec3 top; uniform vec3 mid; uniform vec3 bot; varying vec3 vP;' +
@@ -245,8 +247,13 @@ export function createStreet(container, world, opts) {
     ['/games/delivery/models/city/Building Green.glb', 'bld'],
     ['/games/delivery/models/city/Tree.glb', 'tree'],
     ['/games/delivery/models/city/light-square.glb', 'light'],
+    ['/games/delivery/models/city/Pizza Corner.glb', 'bld'],
+    ['/games/delivery/models/city/Building Red.glb', 'bld'],
     ['/games/delivery/models/city/Bus Stop.glb', 'prop'],
     ['/games/delivery/models/city/Bench.glb', 'prop'],
+    ['/games/delivery/models/city/car-a.glb', 'car'],
+    ['/games/delivery/models/city/car-b.glb', 'car'],
+    ['/games/delivery/models/city/car-c.glb', 'car'],
   ];
   import('/vendor/GLTFLoader.js').then(({ GLTFLoader }) => {
     const gl = new GLTFLoader();
@@ -265,11 +272,12 @@ export function createStreet(container, world, opts) {
       const trees = models.filter((x) => x.kind === 'tree');
       const lights = models.filter((x) => x.kind === 'light');
       const props = models.filter((x) => x.kind === 'prop');
+      const cars = models.filter((x) => x.kind === 'car');
       if (blds.length) {
         world.buildings.forEach((b, i) => {
           const src = blds[i % blds.length];
           const m = src.m.clone(true);
-          const k = Math.min((b.w * 0.92) / src.sz.x, (b.h * 0.92) / src.sz.z);
+          const k = Math.min((b.w * 0.74) / src.sz.x, (b.h * 0.74) / src.sz.z) * (0.85 + ((i * 7) % 5) * 0.09);
           m.scale.setScalar(k);
           const bb2 = new THREE.Box3().setFromObject(m);
           const c2 = bb2.getCenter(new THREE.Vector3());
@@ -301,6 +309,23 @@ export function createStreet(container, world, opts) {
             const k = 26 / Math.max(src.sz.x, src.sz.z);
             m.scale.setScalar(k);
             m.position.set(t, 0, ry + roadW / 2 + 9);
+            cityGroup.add(m);
+            n++;
+          }
+        });
+      }
+      // عربيات متوقفة على جانب الطريق
+      if (cars.length) {
+        let n = 0;
+        world.roads.forEach((ry) => {
+          for (let t = 90; t < SPAN - 90; t += 260) {
+            const src = cars[n % cars.length];
+            const m = src.m.clone(true);
+            const k = (roadW * 0.42) / Math.max(src.sz.x, src.sz.z);
+            m.scale.setScalar(k);
+            const side = n % 2 === 0 ? 1 : -1;
+            m.position.set(t, 0, ry + side * (roadW / 2 - roadW * 0.18));
+            m.rotation.y = side > 0 ? 0 : Math.PI;
             cityGroup.add(m);
             n++;
           }
@@ -351,7 +376,7 @@ export function createStreet(container, world, opts) {
     );
   }).catch(() => {});
 
-  const shadow = blobShadow(64, 0.42);
+  const shadow = blobShadow(58, 0.62);
   scene.add(shadow);
 
   // علامة الهدف
