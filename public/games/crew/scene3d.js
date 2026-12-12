@@ -90,10 +90,10 @@ export function createCabin(container, opts) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x8ecbf7);
-  const camera = new THREE.PerspectiveCamera(82, W / H, 0.08, 70);
-  const camBase = new THREE.Vector3(0, 1.98, 2.7);
+  const camera = new THREE.PerspectiveCamera(88, W / H, 0.08, 70);
+  const camBase = new THREE.Vector3(0, 2.22, 3.35);
   camera.position.copy(camBase);
-  camera.lookAt(0, 1.34, -2.2);
+  camera.lookAt(0, 1.2, -2.3);
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0x6f8bab, 1.35));
   scene.add(new THREE.AmbientLight(0xffffff, 0.38));
@@ -378,7 +378,7 @@ export function createCabin(container, opts) {
       const jy = shake ? Math.cos(t * 31) * 0.024 : Math.sin(t * 0.9) * 0.005;
       camera.position.set(camBase.x + jx, camBase.y + jy, camBase.z);
       camera.rotation.z = roll;
-      camera.lookAt(0, 1.34 + jy * 0.4, -2.2);
+      camera.lookAt(0, 1.2 + jy * 0.4, -2.3);
 
       // الطاقم والركاب
       if (!attendant.visible) { /* الشخصية الـGLB ماخدة مكانها */ } else attendant.position.z = 0.7 + Math.sin(t * 0.55) * 1.35;
