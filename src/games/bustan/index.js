@@ -75,7 +75,8 @@ function mount(app, ctx) {
     return {
       ok: true,
       game: 'bustan',
-      top: rows.map((r, i) => ({ rank: i + 1, username: r.username, name: r.name || r.username, xp: r.xp, level: R.levelForXp(r.xp), coins: r.coins, farmCoins: r.farmCoins })),
+      // نفس معالجة الأسماء في باقي اللوحات: أي اسم فيه رموز مش مدعومة بيرجع لاسم المستخدم
+      top: rows.map((r, i) => ({ rank: i + 1, username: r.username, name: require('../foodrush').safeName(r.name, r.username), xp: r.xp, level: R.levelForXp(r.xp), coins: r.coins, farmCoins: r.farmCoins })),
       me: { rank, xp: mine.xp, coins: mine.coins, level: R.levelForXp(mine.xp) },
     };
   });

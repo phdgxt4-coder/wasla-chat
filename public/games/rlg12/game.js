@@ -479,6 +479,9 @@
 
   function finish(m) {
     cue('finish');
+    // النصيحة بتتقفل قبل ما النتيجة ترسم، عشان ما تغطيهاش
+    S.tut = 0;
+    paintTut();
     S.res = R().results(m);
     paintResult(S.res);
     show('result');
