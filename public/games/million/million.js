@@ -51,10 +51,16 @@
     room = next; stamp = performance.now();
     if (changed) {
       const prevFocus = document.activeElement?.dataset?.choice;
-      render();
-      if (prevFocus !== undefined) content.querySelector(`[data-choice="${prevFocus}"]:not(:disabled)`)?.focus();
-      // قرار عمرو: مفيش نغمة عند كشف كل سؤال. صوت واحد بس عند نهاية الجولة.
-      if (finished) tone();
+      if (finished) {
+        // إيقاع النهاية: شاشة النتيجة بعد ٤٠٠ مللي من آخر حدث، والعدّاد والمكافآت جوه result()
+        const delay = window.WaslaOutro ? window.WaslaOutro.timings.resultDelayMs : 400;
+        setTimeout(() => { if (root) render(); }, delay);
+        // قرار عمرو: مفيش نغمة عند كشف كل سؤال. صوت واحد بس عند نهاية الجولة.
+        tone();
+      } else {
+        render();
+        if (prevFocus !== undefined) content.querySelector(`[data-choice="${prevFocus}"]:not(:disabled)`)?.focus();
+      }
     }
     syncClock();
   }
@@ -200,9 +206,26 @@
     const me = room.players.find(p => p.self), opp = room.players.find(p => !p.self);
     const title = room.reason === 'forfeit' ? room.forfeited ? 'انسحبت من المواجهة' : 'المنافس انسحب' : !opp ? (me.points === 1000000 ? 'وصلت للمليون!' : 'التحدي خلص') : me.points === opp.points ? 'تعادل' : me.points > opp.points ? 'كسبت التحدي!' : 'المنافس كسب التحدي';
     const panel=make('section','qm-panel qm-result');
-    const total=make('div','qm-final'); total.append(number(me.points),make('small',null,'نقطة'));
-    panel.append(make('div','qm-emblem','★',{'aria-hidden':'true'}), make('h2',null,title),total,players(),button('ارجع للقائمة',()=>{room=null;render();},'qm-button qm-primary'),button('لوحة الأبطال',leaderboard));
+    const total=make('div','qm-final');
+    const finalNumber=make('bdi','qm-tabular','0',{dir:'ltr'});
+    total.append(finalNumber,make('small',null,'نقطة'));
+    const actions=make('div','qm-result-actions');
+    actions.append(button('ارجع للقائمة',()=>{room=null;render();},'qm-button qm-primary'),button('لوحة الأبطال',leaderboard));
+    actions.style.visibility='hidden';
+    panel.append(make('div','qm-emblem','★',{'aria-hidden':'true'}), make('h2',null,title),total,players(),actions);
     content.append(panel);
+    // إيقاع النهاية: العدّاد ١.٢ ثانية، بعده المكافآت/الأزرار، وفي المواجهة رجوع للوبي بعد ٢.٥ ثانية
+    const seq = window.WaslaOutro ? window.WaslaOutro.timings : { counterMs: 1200, backToLobbyMs: 2500 };
+    let raf=0, started=0;
+    const step=(now)=>{
+      if (!started) started=now;
+      const p=Math.min(1,(now-started)/seq.counterMs);
+      finalNumber.textContent=fmt.format(Math.round(me.points*p));
+      if (p<1) { raf=requestAnimationFrame(step); return; }
+      raf=0; actions.style.visibility='';
+      if (room?.mode==='duel') setTimeout(()=>{ if (root && room?.phase==='done') { room=null; render(); } }, seq.backToLobbyMs);
+    };
+    raf=requestAnimationFrame(step);
   }
   function render() {
     if (!root) return;

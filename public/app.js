@@ -4587,7 +4587,7 @@ const GAMES = [
     desc: 'جاوب صح وطلّع لحد المليون — لوحدك أو ضد صاحبك',
     cover: '/games/card-covers/million.webp',
     icon: '<svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7l9-5z"/><path d="M8 16v-3m4 3V8m4 8v-5"/></svg>',
-    open: () => loadGameScript('/games/million/million.js?v=1').then(() => window.WaslaMillion.open()),
+    open: () => loadGameScript('/games/outro.js').then(() => loadGameScript('/games/million/million.js?v=2')).then(() => window.WaslaMillion.open()),
   },
   {
     id: 'omtv',
