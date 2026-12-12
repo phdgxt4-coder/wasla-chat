@@ -165,7 +165,21 @@
   .cr-pill .v{font-size:15px;font-weight:900}
   .cr-stage{position:relative;border-radius:18px;background:#0b1220;border:1px solid rgba(255,255,255,.1);overflow:hidden;box-shadow:inset 0 0 40px rgba(0,0,0,.55)}
   .cr-stage canvas{display:block;width:100%;height:198px}
-  .cr3d{width:100%;height:198px;background:#0b1220}
+  .cr3d{position:absolute;inset:0;z-index:0;background:#0b1220}
+  #crRoot.cr-flight .cr-body{position:fixed;inset:0;padding:0;overflow:hidden}
+  #crRoot.cr-flight .cr-top{position:absolute;top:0;left:0;right:0;z-index:4;background:linear-gradient(180deg,rgba(6,10,16,.62),rgba(6,10,16,0))}
+  .cr-hud{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;justify-content:space-between;padding:52px 10px 10px;pointer-events:none}
+  .cr-hud > *{pointer-events:auto}
+  .cr-hud-top{display:flex;flex-direction:column;gap:6px}
+  .cr-hud-bot{display:flex;flex-direction:column;gap:6px;max-height:44vh;overflow-y:auto;padding-top:16px;background:linear-gradient(180deg,rgba(7,12,19,0),rgba(7,12,19,.78) 18%,rgba(7,12,19,.92))}
+  .cr-glass{background:rgba(11,18,27,.66);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);box-shadow:0 10px 24px rgba(0,0,0,.35)}
+  .cr-pill.glass,.cr-g.glass{background:rgba(11,18,27,.6);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(7px)}
+  .cr-g.big .vv{font-size:11.5px}
+  .cr-hud .cr-g{padding:2px 1px;gap:0;background:rgba(9,15,23,.42);border-color:rgba(255,255,255,.1)}
+  .cr-hud .cr-g .lb{font-size:9.5px}
+  .cr-hud .cr-gauges{gap:5px}
+  .cr-hud .cr-lamp{font-size:9px}
+  .cr-hud .cr-lamp i{height:7px}
   .cr-fps{position:absolute;bottom:6px;left:8px;font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:999px;background:rgba(8,14,22,.72);border:1px solid rgba(255,255,255,.16);color:#9df3bd;direction:ltr}
   @media (max-width:340px){.cr3d{height:168px}}
   .cr-stage .cr-badge{position:absolute;top:7px;right:9px;font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;background:rgba(8,14,22,.72);border:1px solid rgba(255,255,255,.16)}
@@ -245,6 +259,7 @@
       if (S.screen === 'menu') return leave();
       stopPoll(); drop3d(); S.screen = 'menu'; S.code = ''; S.view = null; render();
     }));
+    root.classList.toggle('cr-flight', S.screen === 'flight');
     const body = h('div', { class: 'cr-body' });
     if (S.screen === 'menu') menuScreen(body);
     else if (S.screen === 'lobby') lobbyScreen(body);
@@ -420,13 +435,14 @@
   }
 
   // ---- الطيران ----
-  function gauge(label, value, color, key) {
+  function gauge(label, value, color, key, size) {
     const pct = Math.max(0, Math.min(100, value || 0));
+    const sz = size || 56;
     const r = 22, C = 2 * Math.PI * r, dash = C * 0.75;
-    const svgHtml = '<svg viewBox="0 0 56 56" style="width:56px;height:56px;display:block;transform:rotate(135deg)">'
+    const svgHtml = '<svg viewBox="0 0 56 56" style="width:' + sz + 'px;height:' + sz + 'px;display:block;transform:rotate(135deg)">'
       + '<circle cx="28" cy="28" r="' + r + '" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="6" stroke-dasharray="' + dash + ' ' + C + '" stroke-linecap="round"/>'
       + '<circle cx="28" cy="28" r="' + r + '" fill="none" stroke="' + color + '" stroke-width="6" stroke-dasharray="' + (dash * pct / 100) + ' ' + C + '" stroke-linecap="round"/></svg>';
-    return h('div', { class: 'cr-g', id: 'crg-' + key }, [
+    return h('div', { class: 'cr-g' + (size ? ' big' : '') + ' glass', id: 'crg-' + key }, [
       h('div', { html: svgHtml, style: 'position:relative' }),
       h('span', { class: 'lb', text: label }),
       h('span', { class: 'vv' }, [num(Math.round(pct) + '%')]),
@@ -434,20 +450,29 @@
   }
 
   function flightScreen(body) {
-    const v = S.view || {};
-    body.appendChild(h('div', { class: 'cr-strip', id: 'crStrip' }));
-    body.appendChild(h('div', { class: 'cr-stage' }, [
-      h('div', { class: 'cr3d', id: 'cr3d' }),
-      h('div', { class: 'cr-badge', text: (S.me && S.me.roleLabel) ? TXT.yourRole + ': ' + S.me.roleLabel : '' }),
-      h('div', { class: 'cr-fps', id: 'crFps', text: '— fps' }),
-    ]));
-    body.appendChild(h('div', { class: 'cr-gauges', id: 'crGauges' }));
-    body.appendChild(h('div', { class: 'cr-lamps', id: 'crLamps' }));
-    body.appendChild(h('div', { class: 'cr-card' }, [h('h3', { class: 'cr-h', text: TXT.events }), h('div', { id: 'crEvents' })]));
-    body.appendChild(h('div', { class: 'cr-card' }, [h('h3', { class: 'cr-h', text: TXT.tasks }), h('div', { class: 'cr-tasks', id: 'crTasks' })]));
-    body.appendChild(h('div', { class: 'cr-card' }, [h('h3', { class: 'cr-h', text: TXT.crew }), h('div', { class: 'cr-crew', id: 'crCrew' })]));
+    body.appendChild(h('div', { class: 'cr3d', id: 'cr3d' }));
+    const hud = h('div', { class: 'cr-hud' }, [
+      h('div', { class: 'cr-hud-top' }, [
+        h('div', { class: 'cr-strip', id: 'crStrip' }),
+        h('div', { class: 'cr-gauges', id: 'crGauges' }),
+        h('div', { class: 'cr-lamps', id: 'crLamps' }),
+      ]),
+      h('div', { class: 'cr-hud-bot' }, [
+        h('div', { class: 'cr-card cr-glass' }, [
+          h('h3', { class: 'cr-h', text: TXT.events }),
+          h('div', { id: 'crEvents' }),
+          h('div', { class: 'cr-crew', id: 'crCrew', style: 'margin-top:6px' }),
+        ]),
+        h('div', { class: 'cr-card cr-glass' }, [
+          h('h3', { class: 'cr-h', text: TXT.tasks }),
+          h('div', { class: 'cr-tasks', id: 'crTasks' }),
+        ]),
+      ]),
+    ]);
+    body.appendChild(hud);
+    body.appendChild(h('div', { class: 'cr-fps', id: 'crFps', text: '— fps' }));
     body.appendChild(h('div', { id: 'crErr' }));
-    updateFlight(v);
+    updateFlight(S.view || {});
   }
 
   function ringHtml(pct, color) {
@@ -464,18 +489,18 @@
     const strip = document.getElementById('crStrip');
     if (strip) {
       strip.replaceChildren(
-        h('div', { class: 'cr-pill' }, [h('span', { class: 'k', text: TXT.time }), h('span', { class: 'v' }, [num(left), ' ', h('span', { class: 'k', text: TXT.sec })])]),
-        h('div', { class: 'cr-pill' }, [h('span', { class: 'k', text: TXT.passengers }), h('span', { class: 'v' }, [num(v.passengers || 0)])]),
-        h('div', { class: 'cr-pill' }, [h('span', { class: 'k', text: TXT.handled }), h('span', { class: 'v' }, [num(v.resolved || 0)])]),
-        h('div', { class: 'cr-pill' }, [h('span', { class: 'k', text: TXT.route }), h('span', { class: 'v' }, [num(Math.round((v.progress || 0) * 100) + '%')])])
+        h('div', { class: 'cr-pill glass' }, [h('span', { class: 'k', text: TXT.time }), h('span', { class: 'v' }, [num(left), ' ', h('span', { class: 'k', text: TXT.sec })])]),
+        h('div', { class: 'cr-pill glass' }, [h('span', { class: 'k', text: TXT.passengers }), h('span', { class: 'v' }, [num(v.passengers || 0)])]),
+        h('div', { class: 'cr-pill glass' }, [h('span', { class: 'k', text: TXT.handled }), h('span', { class: 'v' }, [num(v.resolved || 0)])]),
+        h('div', { class: 'cr-pill glass' }, [h('span', { class: 'k', text: TXT.route }), h('span', { class: 'v' }, [num(Math.round((v.progress || 0) * 100) + '%')])])
       );
     }
     const g = document.getElementById('crGauges');
     if (g) {
       g.replaceChildren(
-        gauge(TXT.fuel, v.fuel, '#4ee087', 'fuel'),
-        gauge(TXT.hull, v.integrity, '#5aa9ff', 'hull'),
-        gauge(TXT.cabin, v.cabin, '#ffc857', 'cabin')
+        gauge(TXT.fuel, v.fuel, '#4ee087', 'fuel', 42),
+        gauge(TXT.hull, v.integrity, '#5aa9ff', 'hull', 42),
+        gauge(TXT.cabin, v.cabin, '#ffc857', 'cabin', 42)
       );
     }
     const lampsEl = document.getElementById('crLamps');

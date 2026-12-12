@@ -1,292 +1,318 @@
 // كابينة «رحلة وصلة» ٣D — كل الأجسام مولّدة بالكود (low-poly) ومفيش أي أصل خارجي.
-// الملف ده طبقة عرض بس: بياخد حالة السيرفر ويرسمها، ومش بيحسب أي حاجة من نفسه.
+// المشهد full-bleed ورا واجهة شفافة. الملف طبقة عرض بس: بياخد حالة السيرفر ويرسمها.
 import * as THREE from '/vendor/three.module.js';
 
-const COL = {
-  wall: 0xe6ecf4, wallIn: 0xe4ecf6, floor: 0x3f5a78, floorLine: 0x516f8e,
-  seat: 0x2c4a72, seatTrim: 0x1d3556, skin: 0xf0c9a6,
-  captain: 0x22406e, engineer: 0xc96a2b, attendant: 0x1f7a6b,
-  panel: 0x1b2836, panelEdge: 0x2b3f55, dial: 0x0e1722,
-  ok: 0x3ddc84, warn: 0xffb703, bad: 0xff4d4d,
+const C = {
+  wallTop: 0xf2f7fc, wall: 0xe3edf8, band: 0x2f6fb0, bandDark: 0x1d4f86,
+  carpet: 0x274a76, carpetLine: 0x3d6796, ceiling: 0xf7fbff,
+  bin: 0xeef4fb, binEdge: 0x2f6fb0,
+  seat: 0x2f6fb0, seatDark: 0x1b3f66, seatTrim: 0xf2f7fc,
+  skin: 0xf1c9a5, skin2: 0xd9a877, skin3: 0xa9744c,
+  captain: 0x1c3f6e, captainTrim: 0xe8c34a,
+  engineer: 0xe07b2a, engineerHat: 0xf2b53c,
+  attendant: 0x1f8f7a, attendantTrim: 0xf2f7fc,
+  panel: 0x172433, panelFace: 0x1e3048, panelEdge: 0x3d6ea8,
+  dial: 0x0b1420, ok: 0x3ddc84, info: 0x5aa9ff, warn: 0xffc857, bad: 0xff4d4d,
+  curtain: 0x4b8ad0, bag1: 0xd94f4f, bag2: 0x2f6fb0, bag3: 0xe8c34a,
 };
 
-function mat(color, opts) {
-  return new THREE.MeshLambertMaterial(Object.assign({ color }, opts || {}));
-}
+const lam = (color, opts) => new THREE.MeshLambertMaterial(Object.assign({ color }, opts || {}));
+const basic = (color) => new THREE.MeshBasicMaterial({ color });
 
-function box(w, h, d, color) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color));
-  return m;
+function box(w, h, d, color, mat) {
+  return new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat || lam(color));
 }
-
 function cyl(rt, rb, h, seg, color) {
-  return new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg || 10), mat(color));
+  return new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg || 10), lam(color));
+}
+function sph(r, color, seg) {
+  return new THREE.Mesh(new THREE.SphereGeometry(r, seg || 12, (seg || 12) - 2), lam(color));
 }
 
-function sphere(r, color, seg) {
-  return new THREE.Mesh(new THREE.SphereGeometry(r, seg || 12, seg || 10), mat(color));
-}
-
-function personMesh(uniform, hatColor) {
+function makePerson(uniform, trim, skin, hatColor, seated) {
   const g = new THREE.Group();
-  const body = box(0.34, 0.5, 0.24, uniform); body.position.y = 0.42; g.add(body);
-  const head = sphere(0.13, COL.skin, 10); head.position.y = 0.78; g.add(head);
-  if (hatColor) { const hat = box(0.28, 0.07, 0.26, hatColor); hat.position.y = 0.9; g.add(hat); }
-  const armL = box(0.09, 0.34, 0.1, uniform); armL.position.set(-0.22, 0.44, 0); g.add(armL);
-  const armR = box(0.09, 0.34, 0.1, uniform); armR.position.set(0.22, 0.44, 0); g.add(armR);
-  const legL = box(0.12, 0.34, 0.12, 0x1d2b3f); legL.position.set(-0.09, 0.12, 0); g.add(legL);
-  const legR = box(0.12, 0.34, 0.12, 0x1d2b3f); legR.position.set(0.09, 0.12, 0); g.add(legR);
-  g.userData.arms = [armL, armR];
+  const torso = box(0.36, 0.5, 0.26, uniform); torso.position.y = 0.44; g.add(torso);
+  const trimStrip = box(0.37, 0.08, 0.27, trim); trimStrip.position.y = 0.6; g.add(trimStrip);
+  const head = sph(0.14, skin, 10); head.position.y = 0.82; g.add(head);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.145, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), lam(0x2a2118));
+  hair.position.y = 0.83; g.add(hair);
+  if (hatColor) {
+    const hat = box(0.3, 0.08, 0.28, hatColor); hat.position.y = 0.95; g.add(hat);
+    const brim = box(0.34, 0.03, 0.12, hatColor); brim.position.set(0, 0.92, -0.16); g.add(brim);
+  }
+  const armL = box(0.1, 0.36, 0.11, uniform); armL.position.set(-0.24, 0.44, 0); g.add(armL);
+  const armR = box(0.1, 0.36, 0.11, uniform); armR.position.set(0.24, 0.44, 0); g.add(armR);
+  const legColor = 0x233246;
+  const legL = box(0.13, 0.36, 0.13, legColor); legL.position.set(-0.09, 0.16, 0); g.add(legL);
+  const legR = box(0.13, 0.36, 0.13, legColor); legR.position.set(0.09, 0.16, 0); g.add(legR);
+  if (seated) { legL.rotation.x = -Math.PI / 2; legL.position.set(-0.09, 0.3, -0.18); legR.rotation.x = -Math.PI / 2; legR.position.set(0.09, 0.3, -0.18); }
+  g.userData = { armL, armR, head, hair };
   return g;
 }
 
 function skyTexture(weather) {
-  const c = document.createElement('canvas');
-  c.width = 64; c.height = 64;
-  const g = c.getContext('2d');
-  const grad = g.createLinearGradient(0, 0, 0, 64);
-  if (weather) { grad.addColorStop(0, '#2b3a57'); grad.addColorStop(1, '#0e1622'); }
-  else { grad.addColorStop(0, '#8fd0ff'); grad.addColorStop(.6, '#cbe8ff'); grad.addColorStop(1, '#f3f8ff'); }
-  g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
+  const cv = document.createElement('canvas');
+  cv.width = 96; cv.height = 96;
+  const g = cv.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, 96);
+  if (weather) { grad.addColorStop(0, '#2c3d5c'); grad.addColorStop(1, '#0f1725'); }
+  else { grad.addColorStop(0, '#4aa8f0'); grad.addColorStop(.55, '#a8d8ff'); grad.addColorStop(1, '#eef8ff'); }
+  g.fillStyle = grad; g.fillRect(0, 0, 96, 96);
   if (!weather) {
-    g.fillStyle = 'rgba(255,255,255,.85)';
-    g.beginPath(); g.arc(18, 42, 9, 0, Math.PI * 2); g.arc(28, 44, 11, 0, Math.PI * 2); g.arc(38, 43, 8, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.9)';
+    [[26, 62, 12], [40, 66, 15], [54, 64, 11]].forEach(([x, y, r]) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); });
+    g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.arc(70, 30, 9, 0, Math.PI * 2); g.fill();
   } else {
-    g.strokeStyle = 'rgba(190,215,255,.8)'; g.lineWidth = 1.6;
-    for (let i = 0; i < 12; i++) { g.beginPath(); g.moveTo(i * 6, (i * 11) % 64); g.lineTo(i * 6 - 4, ((i * 11) % 64) + 9); g.stroke(); }
+    g.strokeStyle = 'rgba(190,215,255,.85)'; g.lineWidth = 2;
+    for (let i = 0; i < 18; i++) { g.beginPath(); g.moveTo(i * 6, (i * 13) % 96); g.lineTo(i * 6 - 5, ((i * 13) % 96) + 12); g.stroke(); }
   }
-  const tex = new THREE.CanvasTexture(c);
+  const tex = new THREE.CanvasTexture(cv);
   return tex;
 }
 
 export function createCabin(container, opts) {
   const reduce = !!(opts && opts.reduce);
   const onFps = (opts && opts.onFps) || function () {};
-  const W = Math.max(160, container.clientWidth || 360);
-  const H = Math.max(140, container.clientHeight || 198);
+
+  const size = () => ({
+    w: Math.max(200, container.clientWidth || window.innerWidth || 360),
+    h: Math.max(200, container.clientHeight || window.innerHeight || 600),
+  });
+  let { w: W, h: H } = size();
 
   const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setSize(W, H, false);
-  renderer.domElement.style.width = '100%';
-  renderer.domElement.style.height = '100%';
-  renderer.domElement.style.display = 'block';
+  renderer.domElement.style.cssText = 'width:100%;height:100%;display:block';
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x9ed3f7);
-  const camera = new THREE.PerspectiveCamera(72, W / H, 0.1, 60);
-  camera.position.set(0, 1.3, 3.15);
-  camera.lookAt(0, 1.12, -2.4);
+  scene.background = new THREE.Color(0x8ecbf7);
+  const camera = new THREE.PerspectiveCamera(82, W / H, 0.08, 70);
+  const camBase = new THREE.Vector3(0, 1.98, 2.7);
+  camera.position.copy(camBase);
+  camera.lookAt(0, 1.34, -2.2);
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x33465c, 1.05));
-  const dir = new THREE.DirectionalLight(0xffffff, 0.75);
-  dir.position.set(-2.4, 4, 2.2);
-  scene.add(dir);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x6f8bab, 1.35));
+  scene.add(new THREE.AmbientLight(0xffffff, 0.22));
+  const dir = new THREE.DirectionalLight(0xffffff, 0.7); dir.position.set(-2.5, 4.5, 2.5); scene.add(dir);
+  const fill = new THREE.DirectionalLight(0xdcecff, 0.35); fill.position.set(2.5, 2, -3); scene.add(fill);
 
-  // ---- جسم الطيارة من جوه ----
   const cabin = new THREE.Group();
   scene.add(cabin);
 
+  // ---- هيكل الكابينة ----
   const shell = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.55, 1.55, 9.2, 18, 1, true, Math.PI * 0.12, Math.PI * 1.76),
-    new THREE.MeshLambertMaterial({ color: COL.wallIn, side: THREE.BackSide })
+    new THREE.CylinderGeometry(1.62, 1.62, 10.4, 20, 1, true, Math.PI * 0.1, Math.PI * 1.8),
+    new THREE.MeshLambertMaterial({ color: C.wall, side: THREE.BackSide })
   );
-  shell.rotation.x = Math.PI / 2;
-  shell.position.set(0, 1.35, -0.6);
-  cabin.add(shell);
+  shell.rotation.x = Math.PI / 2; shell.position.set(0, 1.4, -0.8); cabin.add(shell);
 
-  const floor = box(2.5, 0.12, 9.2, COL.floor);
-  floor.position.set(0, 0.36, -0.6);
-  cabin.add(floor);
-
-  const aisle = box(0.92, 0.02, 9.0, COL.floorLine);
-  aisle.position.set(0, 0.44, -0.6);
-  cabin.add(aisle);
-
-  // إضاءة السقف
-  for (let i = 0; i < 4; i++) {
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 0.16), new THREE.MeshBasicMaterial({ color: 0xfff6d8 }));
-    lamp.position.set(0, 2.78, 1.4 - i * 1.4);
-    cabin.add(lamp);
-  }
-  // رفوف فوق الكراسي
+  // شريط أزرق على الحيطة + خط أبيض
   for (let side = -1; side <= 1; side += 2) {
-    const bin = box(0.42, 0.3, 4.6, 0xdbe5f1);
-    bin.position.set(side * 1.16, 2.2, -0.2);
-    cabin.add(bin);
-  }
-  // شرايط الأرضية
-  for (let i = 0; i < 6; i++) {
-    const st = box(2.3, 0.01, 0.1, 0x516f8e);
-    st.position.set(0, 0.43, 1.5 - i * 1.5);
-    cabin.add(st);
+    const band = box(0.06, 0.5, 9.6, C.band);
+    band.position.set(side * 1.46, 1.02, -0.6); band.rotation.z = side * 0.06; cabin.add(band);
+    const line = box(0.05, 0.06, 9.6, C.seatTrim);
+    line.position.set(side * 1.47, 1.3, -0.6); cabin.add(line);
   }
 
-  // شبابيك
-  const winMat = new THREE.MeshBasicMaterial({ map: skyTexture(false) });
-  const windows = [];
+  const floor = box(2.6, 0.14, 10.2, C.carpet); floor.position.set(0, 0.34, -0.8); cabin.add(floor);
+  for (let i = 0; i < 7; i++) {
+    const st = box(2.5, 0.012, 0.12, C.carpetLine); st.position.set(0, 0.42, 2.2 - i * 1.4); cabin.add(st);
+  }
+  const aisle = box(0.95, 0.02, 9.8, 0x35608f); aisle.position.set(0, 0.43, -0.8); cabin.add(aisle);
+
+  // سقف + لمبات
+  const ceil = box(2.7, 0.1, 10.2, C.ceiling); ceil.position.set(0, 2.86, -0.8); cabin.add(ceil);
+  for (let i = 0; i < 5; i++) {
+    const lamp = box(0.46, 0.05, 0.2, 0xfff8e2, basic(0xfff6d8));
+    lamp.position.set(0, 2.8, 2.4 - i * 1.6); cabin.add(lamp);
+  }
+
+  // رفوف + كراتين
   for (let side = -1; side <= 1; side += 2) {
-    for (let i = 0; i < 4; i++) {
-      const w = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.42), winMat);
-      w.position.set(side * 1.28, 1.5, 0.9 - i * 1.35);
-      w.rotation.y = side * -Math.PI / 2.4;
-      cabin.add(w);
-      windows.push(w);
+    const bin = box(0.46, 0.34, 5.4, C.bin); bin.position.set(side * 1.2, 2.32, -0.2); cabin.add(bin);
+    const edge = box(0.48, 0.05, 5.4, C.binEdge); edge.position.set(side * 1.2, 2.14, -0.2); cabin.add(edge);
+    for (let i = 0; i < 3; i++) {
+      const bag = box(0.26, 0.2, 0.3, [C.bag1, C.bag2, C.bag3][i % 3]);
+      bag.position.set(side * 1.2, 2.16, 1.6 - i * 1.7); cabin.add(bag);
     }
   }
 
-  // كراسي وركاب
+  // شبابيك + ستائر
+  const winMat = new THREE.MeshBasicMaterial({ map: skyTexture(false) });
+  const curtains = [];
+  for (let side = -1; side <= 1; side += 2) {
+    for (let i = 0; i < 4; i++) {
+      const z = 1.9 - i * 1.5;
+      const w = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.46), winMat);
+      w.position.set(side * 1.34, 1.62, z);
+      w.rotation.y = side * -Math.PI / 2.35;
+      cabin.add(w);
+      const cur = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.62), lam(C.curtain, { side: THREE.DoubleSide }));
+      cur.position.set(side * 1.3, 1.62, z - 0.42);
+      cur.rotation.y = side * -Math.PI / 2.35;
+      cabin.add(cur);
+      curtains.push(cur);
+    }
+  }
+
+  // ---- كراسي وركاب ----
   const passengers = [];
+  const shirt = [0xd94f4f, 0x2f6fb0, 0xe8c34a, 0x7a4fbf, 0x2f9e6b, 0xd97b2f];
   for (let side = -1; side <= 1; side += 2) {
     for (let row = 0; row < 3; row++) {
-      const z = 0.5 - row * 1.25;
-      const seat = box(0.62, 0.55, 0.6, COL.seat);
-      seat.position.set(side * 0.72, 0.66, z);
-      cabin.add(seat);
-      const back = box(0.62, 0.5, 0.12, COL.seatTrim);
-      back.position.set(side * 0.72, 0.98, z - 0.26);
-      cabin.add(back);
-      const p = new THREE.Group();
-      const head = sphere(0.115, COL.skin, 8); head.position.y = 1.06; p.add(head);
-      const torso = box(0.3, 0.3, 0.24, row % 2 ? 0x8a6d3b : 0x5d7f9b); torso.position.y = 0.86; p.add(torso);
-      p.position.set(side * 0.72, 0, z);
-      p.userData.base = 1.06;
+      const z = 0.9 - row * 1.35;
+      const frame = box(0.66, 0.5, 0.66, C.seatDark); frame.position.set(side * 0.78, 0.62, z); cabin.add(frame);
+      const cush = box(0.6, 0.16, 0.58, C.seat); cush.position.set(side * 0.78, 0.9, z); cabin.add(cush);
+      const back = box(0.6, 0.52, 0.16, C.seat); back.position.set(side * 0.78, 1.14, z - 0.28); cabin.add(back);
+      const head = box(0.42, 0.14, 0.14, C.seatTrim); head.position.set(side * 0.78, 1.42, z - 0.3); cabin.add(head);
+      const p = makePerson(shirt[(row + (side > 0 ? 3 : 0)) % shirt.length], 0xffffff, row % 3 === 0 ? C.skin3 : (row % 2 ? C.skin2 : C.skin), null, true);
+      p.position.set(side * 0.78, 0.86, z + 0.02);
+      p.scale.setScalar(0.92);
       cabin.add(p);
       passengers.push(p);
     }
   }
 
-  // الطاقم
-  const captain = personMesh(COL.captain, 0x1f3b6b);
-  captain.position.set(-0.6, 0.5, -2.5);
-  cabin.add(captain);
-  const engineer = personMesh(COL.engineer, 0xe0a33a);
-  engineer.position.set(0.86, 0.44, -1.5);
-  cabin.add(engineer);
-  const attendant = personMesh(COL.attendant, 0x123f38);
-  attendant.position.set(0.34, 0.44, 1.1);
-  cabin.add(attendant);
+  // ---- الطاقم ----
+  const captain = makePerson(C.captain, C.captainTrim, C.skin, 0x16325a, true);
+  captain.position.set(-0.62, 0.62, -2.35); captain.rotation.y = 0.25; cabin.add(captain);
+  const engineer = makePerson(C.engineer, 0xf7f0e2, C.skin2, C.engineerHat, false);
+  engineer.position.set(0.92, 0.5, -1.55); engineer.rotation.y = -0.75; cabin.add(engineer);
+  const attendant = makePerson(C.attendant, C.attendantTrim, C.skin3, null, false);
+  attendant.position.set(0.44, 0.5, 0.6); cabin.add(attendant);
 
-  // ---- لوحة العدادات ٣D في المقدمة ----
+  // ---- لوحة العدادات (كبيرة وبارزة في مقدمة الكابينة) ----
   const panel = new THREE.Group();
-  panel.position.set(0, 1.12, -2.95);
+  panel.position.set(0, 1.6, -2.5);
+  panel.rotation.x = -0.08;
   cabin.add(panel);
-  const board = box(2.35, 1.15, 0.1, COL.panel);
-  panel.add(board);
-  const boardEdge = box(2.45, 0.06, 0.12, COL.panelEdge);
-  boardEdge.position.y = 0.6;
-  panel.add(boardEdge);
+  const board = box(3.0, 1.42, 0.12, C.panel); panel.add(board);
+  const boardFace = box(2.9, 1.32, 0.02, C.panelFace); boardFace.position.z = 0.08; panel.add(boardFace);
+  const topEdge = box(3.1, 0.08, 0.16, C.panelEdge); topEdge.position.y = 0.75; panel.add(topEdge);
+  const botEdge = box(3.1, 0.08, 0.16, C.panelEdge); botEdge.position.y = -0.75; panel.add(botEdge);
 
   const dials = [];
-  const DIAL_COLORS = [COL.ok, 0x5aa9ff, 0xffc857];
+  const DIALC = [C.ok, C.info, C.warn];
   for (let i = 0; i < 3; i++) {
-    const x = -0.78 + i * 0.78;
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.038, 6, 22), mat(DIAL_COLORS[i]));
-    ring.position.set(x, 0.18, 0.06);
-    panel.add(ring);
-    const face = new THREE.Mesh(new THREE.CircleGeometry(0.245, 18), mat(COL.dial));
-    face.position.set(x, 0.18, 0.055);
-    panel.add(face);
-    const needle = box(0.026, 0.2, 0.01, 0xffffff);
-    needle.position.set(x, 0.18, 0.07);
-    needle.geometry.translate(0, 0.1, 0);
+    const x = -0.95 + i * 0.95;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.05, 6, 24), lam(DIALC[i]));
+    ring.position.set(x, 0.24, 0.12); panel.add(ring);
+    const face = new THREE.Mesh(new THREE.CircleGeometry(0.33, 20), lam(C.dial));
+    face.position.set(x, 0.24, 0.11); panel.add(face);
+    // علامات
+    for (let k = 0; k < 9; k++) {
+      const tick = box(0.02, 0.07, 0.01, 0x9fb6cc);
+      const a = Math.PI * 0.75 + (k / 8) * Math.PI * 1.5;
+      tick.position.set(x + Math.cos(a) * 0.27, 0.24 + Math.sin(a) * 0.27, 0.125);
+      tick.rotation.z = a - Math.PI / 2;
+      panel.add(tick);
+    }
+    const needle = box(0.032, 0.26, 0.012, 0xffffff);
+    needle.geometry.translate(0, 0.13, 0);
+    needle.position.set(x, 0.24, 0.14);
     panel.add(needle);
     dials.push(needle);
   }
 
   const lamps = [];
   for (let i = 0; i < 4; i++) {
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.13, 0.05), new THREE.MeshBasicMaterial({ color: 0x1f2a36 }));
-    lamp.position.set(-0.9 + i * 0.6, -0.34, 0.07);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.05), basic(0x24303d));
+    lamp.position.set(-1.05 + i * 0.7, -0.42, 0.14);
     panel.add(lamp);
     lamps.push(lamp);
   }
+  // شريط الخطر الأحمر
+  const hazard = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.14, 0.04), basic(0x3a1620));
+  hazard.position.set(0, -0.66, 0.14);
+  panel.add(hazard);
 
-  // شرارات/دخان للمحرك
+  // شرارات
   const sparks = new THREE.Group();
-  sparks.position.set(0.9, 1.0, -2.4);
+  sparks.position.set(0.95, 1.05, -2.15);
   cabin.add(sparks);
   const sparkMeshes = [];
-  for (let i = 0; i < 12; i++) {
-    const s = sphere(0.045, 0xff8a3d, 6);
-    s.visible = false;
-    sparks.add(s);
-    sparkMeshes.push(s);
+  for (let i = 0; i < 10; i++) {
+    const s = sph(0.05, 0xff8a3d, 6); s.visible = false; sparks.add(s); sparkMeshes.push(s);
   }
 
-  // ---- حلقة الرسم ----
+  // ---- الحالة ----
   let raf = 0, frames = 0, fpsAt = performance.now(), last = performance.now(), disposed = false;
-  let view = { fuel: 100, integrity: 100, cabin: 100, events: [], progress: 0 };
-  let fpsShown = 0;
+  let fpsShown = 0, weatherNow = false, danger = false, shake = 0;
+  let view = { fuel: 100, integrity: 100, cabin: 100, events: [] };
 
   function applyView(v) {
     if (!v) return;
     view = v;
     const evs = v.events || [];
     const has = (k) => evs.some((e) => e.kind === k);
-    const weather = has('weather') || has('turbulence');
+    const weather = has('weather');
+    const turb = has('turbulence');
     if (weather !== weatherNow) {
       weatherNow = weather;
       winMat.map = skyTexture(weather);
       winMat.needsUpdate = true;
-      scene.background = new THREE.Color(weather ? 0x33465f : 0x9ed3f7);
+      scene.background = new THREE.Color(weather ? 0x3a4c66 : 0x8ecbf7);
     }
-    // عدادات: الزاوية من ١٣٥ لـ٤٠٥ درجة
     const vals = [v.fuel || 0, v.integrity || 0, v.cabin || 0];
     for (let i = 0; i < 3; i++) {
       const pct = Math.max(0, Math.min(100, vals[i])) / 100;
       dials[i].rotation.z = Math.PI * 0.75 - pct * Math.PI * 1.5;
     }
-    // لمبات: محرك، وقود، ركاب، طقس
-    const on = [has('engine_fire') || has('bird'), has('fuel_leak'), has('hungry') || has('unruly'), weather];
-    for (let i = 0; i < 4; i++) {
-      lamps[i].material.color.setHex(on[i] ? COL.bad : 0x1f2a36);
-    }
-    // شرارات المحرك
-    const fire = has('engine_fire');
-    sparkMeshes.forEach((s, i) => {
-      s.visible = fire && !reduce;
-      if (s.visible) s.userData.phase = i * 0.7;
-    });
+    const on = [has('engine_fire') || has('bird'), has('fuel_leak'), has('hungry') || has('unruly'), weather || turb];
+    for (let i = 0; i < 4; i++) lamps[i].material.color.setHex(on[i] ? C.bad : 0x24303d);
     danger = evs.some((e) => e.leftMs < 6000) || (v.integrity || 100) < 30;
+    hazard.material.color.setHex(danger ? C.bad : 0x3a1620);
+    shake = turb ? 1 : 0;
+    const fire = has('engine_fire');
+    sparkMeshes.forEach((s) => { s.visible = fire && !reduce; });
   }
-  let weatherNow = false;
-  let danger = false;
 
   function frame(now) {
     if (disposed) return;
+    const t = now / 1000;
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    const t = reduce ? 0 : now / 1000;
 
-    // حركة الطاقم والركاب
-    captain.position.y = 0.5 + Math.sin(t * 1.6) * 0.012;
-    attendant.position.z = reduce ? 0.4 : 0.5 + Math.sin(t * 0.55) * 1.0;
-    attendant.position.x = reduce ? 0.34 : 0.3 + Math.sin(t * 0.55 + 1.2) * 0.1;
-    attendant.position.y = 0.44 + (reduce ? 0 : Math.abs(Math.sin(t * 2.6)) * 0.03);
-    attendant.rotation.y = reduce ? 0 : Math.sin(t * 0.55) * 0.5;
-    const jig = (view.events || []).some((e) => e.kind === 'turbulence') && !reduce;
-    passengers.forEach((p, i) => {
-      p.position.y = jig ? Math.sin(t * 14 + i) * 0.03 : 0;
-    });
-    engineer.rotation.y = reduce ? -0.5 : -0.5 + Math.sin(t * 2.2) * 0.12;
-    // شرارات
     if (!reduce) {
-      sparkMeshes.forEach((s) => {
-        if (!s.visible) return;
-        const ph = (now / 620 + (s.userData.phase || 0)) % 1;
-        s.position.set((Math.sin(ph * 12) * 0.18), 0.1 + ph * 0.42, (Math.cos(ph * 9) * 0.16));
-        s.scale.setScalar(0.7 + ph * 1.2);
+      // كاميرا: ميلان مع الجو + اهتزاز مع المطبات + تنفّس خفيف
+      const roll = (weatherNow ? Math.sin(t * 0.7) * 0.05 : Math.sin(t * 0.35) * 0.012);
+      const jx = shake ? Math.sin(t * 26) * 0.03 : Math.sin(t * 1.3) * 0.006;
+      const jy = shake ? Math.cos(t * 31) * 0.024 : Math.sin(t * 0.9) * 0.005;
+      camera.position.set(camBase.x + jx, camBase.y + jy, camBase.z);
+      camera.rotation.z = roll;
+      camera.lookAt(0, 1.34 + jy * 0.4, -2.2);
+
+      // الطاقم والركاب
+      attendant.position.z = 0.7 + Math.sin(t * 0.55) * 1.35;
+      attendant.position.x = 0.44 + Math.sin(t * 0.55 + 1.1) * 0.08;
+      attendant.position.y = 0.5 + Math.abs(Math.sin(t * 2.9)) * 0.035;
+      attendant.rotation.y = Math.sin(t * 0.55) * 0.45;
+      captain.userData.armR.rotation.x = Math.sin(t * 1.7) * 0.28;
+      engineer.rotation.y = -0.75 + Math.sin(t * 2.1) * 0.16;
+      engineer.userData.armL.rotation.x = -0.3 + Math.sin(t * 3.1) * 0.5;
+      // راكب بيقف ويرجع يقعد
+      const p0 = passengers[1];
+      const cyc = (Math.sin(t * 0.45) + 1) / 2;
+      p0.position.y = 0.86 + Math.max(0, cyc - 0.72) * 1.1;
+      passengers.forEach((p, i) => {
+        if (p === p0) return;
+        p.rotation.y = Math.sin(t * 0.8 + i) * 0.09;
+        p.userData.head.rotation.y = Math.sin(t * 0.6 + i * 1.7) * 0.3;
       });
-    }
-    // خطر: نبض أحمر خفيف
-    if (danger) {
-      const k = reduce ? 0.5 : (0.5 + 0.5 * Math.sin(now / 160));
-      scene.background.setRGB(0.16 + 0.1 * k, 0.18, 0.24);
+      sparkMeshes.forEach((s, i) => {
+        if (!s.visible) return;
+        const ph = (now / 600 + i * 0.13) % 1;
+        s.position.set(Math.sin(ph * 13) * 0.2, 0.1 + ph * 0.5, Math.cos(ph * 9) * 0.18);
+        s.scale.setScalar(0.6 + ph * 1.3);
+      });
+      if (danger) {
+        const k = 0.5 + 0.5 * Math.sin(now / 170);
+        hazard.material.color.setRGB(0.85, 0.16 + 0.1 * k, 0.2);
+      }
     }
     renderer.render(scene, camera);
-
     frames++;
     if (now - fpsAt >= 500) {
       fpsShown = Math.round((frames * 1000) / (now - fpsAt));
@@ -301,9 +327,10 @@ export function createCabin(container, opts) {
   else raf = requestAnimationFrame(frame);
 
   function resize() {
-    const w = Math.max(160, container.clientWidth || W), hh = Math.max(140, container.clientHeight || H);
-    renderer.setSize(w, hh, false);
-    camera.aspect = w / hh;
+    const s = size();
+    W = s.w; H = s.h;
+    renderer.setSize(W, H, false);
+    camera.aspect = W / H;
     camera.updateProjectionMatrix();
     if (reduce) renderer.render(scene, camera);
   }
@@ -319,14 +346,10 @@ export function createCabin(container, opts) {
       if (ro) ro.disconnect();
       scene.traverse((o) => {
         if (o.geometry) o.geometry.dispose();
-        if (o.material) {
-          const m = o.material;
-          if (m.map) m.map.dispose();
-          m.dispose();
-        }
+        if (o.material) { const m = o.material; if (m.map) m.map.dispose(); m.dispose(); }
       });
       renderer.dispose();
-      if (renderer.domElement && renderer.domElement.parentNode) renderer.domElement.parentNode.removeChild(renderer.domElement);
+      if (renderer.domElement.parentNode) renderer.domElement.parentNode.removeChild(renderer.domElement);
     },
   };
 }

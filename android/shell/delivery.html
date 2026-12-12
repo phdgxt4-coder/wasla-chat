@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>توصيلية</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b1017;color:#e9eef5;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;overflow:hidden}
+  #boot{display:flex;align-items:center;justify-content:center;height:100%;font-size:14px;color:#9fb0c4}
+</style>
+</head>
+<body>
+<div id="boot">بتحميل توصيلية…</div>
+<script>
+(function () {
+  // التطبيق بيشغّل اللعبة من أصل محلي (appassets) — كل نداءات الـAPI بتروح للسيرفر بالعنوان الكامل.
+  var q = new URLSearchParams(location.search);
+  var API = q.get('api') || 'https://wasla-chat-production.up.railway.app';
+  var TOKEN = q.get('token') || '';
+  var orig = window.fetch;
+  window.fetch = function (input, init) {
+    var url = typeof input === 'string' ? input : (input && input.url) || '';
+    var opts = Object.assign({}, init || {});
+    if (url.charAt(0) === '/') {
+      url = API + url;
+      opts.mode = 'cors';
+      opts.credentials = 'omit';
+    }
+    if (TOKEN && url.indexOf(API) === 0) {
+      opts.headers = Object.assign({}, opts.headers || {}, { Authorization: 'Bearer ' + TOKEN });
+    }
+    return orig.call(window, url, opts);
+  };
+  var s = document.createElement('script');
+  s.src = 'drive.js';
+  s.onload = function () {
+    var b = document.getElementById('boot');
+    if (b) b.remove();
+    if (window.WaslaDelivery) window.WaslaDelivery.open();
+  };
+  s.onerror = function () {
+    var b = document.getElementById('boot');
+    if (b) b.textContent = 'ملفات اللعبة مش موجودة';
+  };
+  document.body.appendChild(s);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "games": [
+    {
+      "id": "delivery",
+      "name": "توصيلية",
+      "kind": "2d",
+      "online": false,
+      "entry": "index.html",
+      "size": 10910,
+      "sha256": "04115c4570807edc06538de40b3af510e931fbc0811b421c7b449b6eaddfe8fa",
+      "url": "https://wasla-chat-production.up.railway.app/download/android/games/delivery-1.zip",
+      "icon": "https://wasla-chat-production.up.railway.app/download/android/games/icons/delivery.png"
+    }
+  ]
+}
