@@ -91,6 +91,8 @@
     + '#rlgCv{position:absolute;inset:0;width:100%;height:100%;display:block}'
     + '.rlg-hud{position:absolute;inset:0;pointer-events:none;display:flex;flex-direction:column;'
     + 'padding:calc(8px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom))}'
+    + '.rlg-menubar{display:flex;justify-content:flex-start;margin:0 0 4px}'
+    + '.rlg-menubar .rlg-snd{width:40px;height:40px;border-radius:13px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);color:#f6f1e7;display:grid;place-items:center}'
     + '.rlg-top{display:flex;align-items:center;gap:8px;padding-inline-start:50px;flex:none;min-width:0}'
     + '.rlg-badge{display:flex;align-items:center;gap:7px;background:rgba(10,8,16,.62);border:1px solid rgba(255,255,255,.16);'
     + 'border-radius:999px;padding:6px 12px;font-size:13px;font-weight:800;backdrop-filter:blur(6px)}'
@@ -182,6 +184,7 @@
 
   // ---------- صوت مولَّد وقت التشغيل (مفيش ملفات صوت) ----------
   const AU = { ctx: null, on: true };
+  try { AU.on = localStorage.getItem('wasla.rlg.sound') !== 'off'; } catch (e) { AU.on = true; }
   function actx() {
     if (!AU.on) return null;
     if (!AU.ctx) {
@@ -234,10 +237,19 @@
     else if (kind === 'finish') { tone(523, 0.12, 'triangle', 0.10, 0); tone(659, 0.12, 'triangle', 0.10, 0.11); tone(784, 0.20, 'triangle', 0.10, 0.22); tone(1046, 0.26, 'triangle', 0.08, 0.36); }
     else if (kind === 'splash') { noise(0.22, 0.10, 0); }
   }
+  function SND_HTML() {
+    const on = AU.on;
+    return on
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;display:block"><path d="M4 9h3l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9c1 1 1 5 0 6M18.5 6.5c2.5 2.5 2.5 8.5 0 11" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;display:block"><path d="M4 9h3l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>';
+  }
   function toggleSound() {
     AU.on = !AU.on;
-    const b = $('#rlgSnd');
-    if (b) { b.textContent = AU.on ? '🔈' : '🔇'; b.classList.toggle('off', !AU.on); }
+    try { localStorage.setItem('wasla.rlg.sound', AU.on ? 'on' : 'off'); } catch (e) { /* ignore */ }
+    for (const id of ['rlgSnd', 'rlgSndMenu']) {
+      const b = document.getElementById(id);
+      if (b) { b.innerHTML = SND_HTML(); b.classList.toggle('off', !AU.on); }
+    }
     if (AU.on) cue('green');
   }
 
@@ -256,6 +268,9 @@
     // القائمة
     const menu = h('section', { class: 'rlg-scr on', id: 'rlgMenu' }, [
       h('div', { class: 'rlg-pad' }, [
+        h('div', { class: 'rlg-menubar' }, [
+          h('button', { class: 'rlg-snd', id: 'rlgSndMenu', type: 'button', 'aria-label': 'الصوت', html: SND_HTML(), onclick: toggleSound }),
+        ]),
         h('h1', { class: 'rlg-h1', text: TXT.title }),
         h('p', { class: 'rlg-sub', text: TXT.sub }),
         h('button', { class: 'rlg-btn', type: 'button', text: TXT.solo, onclick: () => startSolo() }),

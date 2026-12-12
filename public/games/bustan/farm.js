@@ -242,10 +242,11 @@
 
   function header(root, title, opts) {
     const o = opts || {};
+    // ترتيب ثابت في كل الألعاب: الكتم في أقصى اليمين، وبعده العنوان، والقفل في أقصى الشمال
     const bar = el('div', { class: 'bt-top' }, [
-      o.back ? el('button', { class: 'bt-x', type: 'button', 'aria-label': TXT.back, text: '‹', onclick: o.back }) : null,
-      el('div', { class: 'bt-title', text: title }),
       el('button', { class: 'bt-x', type: 'button', id: 'btSnd', 'aria-label': 'الصوت', html: SPK(S.sound), onclick: toggleSound }),
+      el('div', { class: 'bt-title', text: title }),
+      o.back ? el('button', { class: 'bt-x', type: 'button', 'aria-label': TXT.back, text: '‹', onclick: o.back }) : null,
       el('button', { class: 'bt-x', type: 'button', 'aria-label': TXT.close, text: '✕', onclick: close }),
     ]);
     root.appendChild(bar);

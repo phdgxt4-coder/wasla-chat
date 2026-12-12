@@ -74,6 +74,8 @@
     + '#dgOverlay{position:fixed;inset:0;z-index:120;display:flex;flex-direction:column;direction:rtl;'
     + 'background:radial-gradient(120% 80% at 50% 0%,#2a2340,#171327 60%,#100d1c);color:#f6f1e7;'
     + 'font-family:inherit;overscroll-behavior:contain}'
+    + '.dg-mutebar{display:flex;justify-content:flex-start;margin:0 0 6px}'
+    + '.dg-mutebar .dg-snd{width:40px;height:40px;border-radius:13px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);color:#f6f1e7;display:grid;place-items:center}'
     + '.dg-top{display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;flex:none}'
     + '.dg-back{width:38px;height:38px;flex:none;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);color:#f6f1e7;font-size:18px;line-height:1;display:grid;place-items:center}'
     + '.dg-round{font-size:13px;color:#c9bfe6;font-weight:700}'
@@ -373,6 +375,18 @@
   const $ = id => (el ? el.querySelector('#' + id) : null);
   let ui = {};
 
+  function dgSndHtml() {
+    const on = !(window.WaslaDgSound && window.WaslaDgSound.isMuted && window.WaslaDgSound.isMuted());
+    return on
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;display:block"><path d="M4 9h3l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9c1 1 1 5 0 6M18.5 6.5c2.5 2.5 2.5 8.5 0 11" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;display:block"><path d="M4 9h3l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>';
+  }
+  function toggleDgSound() {
+    if (window.WaslaDgSound && window.WaslaDgSound.toggle) window.WaslaDgSound.toggle();
+    const b = document.getElementById('dgSnd');
+    if (b) b.innerHTML = dgSndHtml();
+  }
+
   function markup() {
     const root = h('div', { id: 'dgOverlay', dir: 'rtl' });
     const top = h('div', { class: 'dg-top' }, [
@@ -397,6 +411,9 @@
 
     const menu = h('div', { class: 'dg-modal', id: 'dgMenu' }, [
       h('div', { class: 'dg-card' }, [
+        h('div', { class: 'dg-mutebar' }, [
+          h('button', { class: 'dg-snd', id: 'dgSnd', type: 'button', 'aria-label': 'الصوت', html: dgSndHtml(), onclick: toggleDgSound }),
+        ]),
         h('h3', { text: T.title }),
         h('p', { text: T.sub }),
         h('button', { class: 'dg-big-btn', id: 'dgSolo', type: 'button', text: T.solo }),
