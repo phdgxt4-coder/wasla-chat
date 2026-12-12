@@ -71,6 +71,8 @@
     fps: 'إطار',
     more: 'الشيفت الجاي',
     walkHint: 'قرّب من العميل',
+    driftOn: 'انجراف!',
+    driftWin: 'انجراف +٢ ثانية',
   };
 
   const CFG = {
@@ -81,6 +83,7 @@
     lightCycle: 8500, lightR: 44,
     reviveCost: 50, maxRevives: 3, maxViolations: 40,
     pickupR: 40, walkR: 20, zoom: 1.35,
+    crashMin: 1, crashMax: 8, driftTurn: 1.5, driftMin: 60, driftCost: 1.4, driftBonusMs: 2000, driftRewardMin: 700,
   };
 
   const S = {
@@ -88,7 +91,7 @@
     orders: 0, safety: 100, crashes: 0, violations: 0, revives: 0,
     left: CFG.shiftMs, best: 0, phase: 'pickup', target: null, walk: null,
     car: null, raf: 0, last: 0, paused: false, over: false, reviveAt: 0,
-    lightPhase: 0, speed: 0, hot: 0, crashCooldown: 0, shake: 0, road: 0,
+    lightPhase: 0, speed: 0, hot: 0, crashCooldown: 0, shake: 0, road: 0, driftMs: 0,
   };
   try { S.sound = localStorage.getItem('wasla.delivery.sound') !== 'off'; } catch (e) {}
   try { S.tut = localStorage.getItem('wasla.delivery.tut') === '1'; } catch (e) {}
@@ -237,6 +240,9 @@
     '.dv-pedal.brake{width:66px;height:74px}',
     '.dv-pedal.gas{width:78px;height:96px;background:linear-gradient(170deg,rgba(139,224,139,.3),rgba(79,185,106,.22));border-color:rgba(139,224,139,.5)}',
     '.dv-pedal.on{transform:scale(.95);background:rgba(139,224,139,.34)}',
+    '.dv-chip.spd.band-calm b{color:#8be08b}',
+    '.dv-chip.spd.band-normal b{color:#ffd166}',
+    '.dv-chip.spd.band-burst b{color:#ff7b6b}',
 
     /* تعليم مصوّر + إحياء */
     '.dv-ov{position:absolute;inset:0;background:rgba(6,8,12,.94);display:grid;place-items:center;padding:18px;z-index:9}',
@@ -430,11 +436,22 @@
     const throttle = (keys.ArrowUp || keys.KeyW || gas || joy.y < -0.35) ? 1 : 0;
     const braking = (keys.ArrowDown || keys.KeyS || keys.Space || brake || joy.y > 0.35) ? 1 : 0;
     const steerIn = (keys.ArrowLeft || keys.KeyA || steer < 0 || joy.x < -0.22 ? -1 : 0) + (keys.ArrowRight || keys.KeyD || steer > 0 || joy.x > 0.22 ? 1 : 0);
-    if (throttle) car.v += CFG.accel * dt;
+    // تسارع تدريجي: كل ما تقرب من السرعة القصوى الزيادة بتقل، فالعربية بتحس بوزنها
+    if (throttle) {
+      const near = Math.min(1, Math.abs(car.v) / CFG.maxSpeed);
+      car.v += CFG.accel * (1 - near * 0.55) * dt;
+    }
     if (braking) car.v -= CFG.brakeDec * dt;
     if (!throttle && !braking) car.v -= car.v * 1.5 * dt;
     car.v = clamp(car.v, -CFG.maxSpeed * 0.35, CFG.maxSpeed);
-    const grip = Math.min(1, Math.abs(car.v) / 90);
+    // انجراف: فرامل + اتجاه على سرعة = انعطاف أضيق، بثمن سلامة بسيط ومكافأة وقت عند التسليم
+    const sliding = braking && Math.abs(steerIn) > 0 && Math.abs(car.v) > CFG.driftMin;
+    if (sliding) {
+      car.v -= car.v * 0.5 * dt;
+      S.safety = Math.max(0, S.safety - CFG.driftCost * dt);
+      S.driftMs = (S.driftMs || 0) + dt * 1000;
+    }
+    const grip = Math.min(1, Math.abs(car.v) / 90) * (sliding ? CFG.driftTurn : 1);
     car.a += clamp(steerIn, -1, 1) * CFG.turn * dt * grip * (car.v < 0 ? -1 : 1);
     const nx = car.x + Math.cos(car.a) * car.v * dt;
     const ny = car.y + Math.sin(car.a) * car.v * dt;
@@ -454,9 +471,15 @@
       if (impact > 70 && now - (S.crashAt || 0) > 700) {
         S.crashAt = now;
         S.crashes += 1;
-        S.safety = Math.max(0, S.safety - 5);
-        S.shake = 10;
-        flash(TXT.crash, false); thud(); buzz(45);
+        // الخبطة بتتقاس بالسرعة: لمسة بطيئة غير خبطة على السرعة القصوى
+        const sev = Math.min(1, impact / CFG.maxSpeed);
+        const damage = Math.max(CFG.crashMin, Math.round(CFG.crashMin + sev * (CFG.crashMax - CFG.crashMin)));
+        S.safety = Math.max(0, S.safety - damage);
+        S.shake = 4 + damage * 2.2;
+        flash(sev > 0.6 ? 'خبطة جامدة!' : TXT.crash, false);
+        thud();
+        if (sev > 0.6) beep(92, 180, 'square', 0.07);
+        buzz(sev > 0.6 ? 45 : 22);
         spawnParts(car.x, car.y, 12, 'rgba(255,190,140,.9)', 90);
         syncHud();
         if (S.safety <= 0) { openRevive(); return; }
@@ -511,8 +534,14 @@
         syncHud();
       } else if (d < 34 && S.phase === 'drop') {
         S.orders += 1;
-        S.left = Math.min(CFG.shiftMs + 40000, S.left + CFG.bonusMs);
-        flash(TXT.delivered, true); chord([760, 980, 1240], 80); buzz(22);
+        // الانجراف في الطريق بيدفع وقت زيادة، فوق مكافأة التسليم
+        const drifted = (S.driftMs || 0) >= CFG.driftRewardMin;
+        // وقفة دقيقة: تدخل الحلقة وانت بطيء = وقت زيادة، دخول بسرعة = المكافأة الأساسية بس
+        const precise = Math.abs(car.v) <= 90;
+        const bonus = CFG.bonusMs + (drifted ? CFG.driftBonusMs : 0) + (precise ? 1000 : 0);
+        S.left = Math.min(CFG.shiftMs + 40000, S.left + bonus);
+        S.driftMs = 0;
+        flash(drifted ? TXT.driftWin : precise ? 'وقفة دقيقة +١ ثانية' : TXT.delivered, true); chord([760, 980, 1240], 80); buzz(22);
         spawnParts(car.x, car.y, 14, 'rgba(255,217,122,.95)', 80);
         pulse('.dv-chip.prog b');
         if (S.orders >= CFG.ordersPerShift) { finish(); return; }
@@ -680,7 +709,12 @@
     const clock = $('.dv-chip.time');
     if (clock) clock.classList.toggle('warn', secs <= 15);
     const sp = $('.dv-chip.spd');
-    if (sp) sp.classList.toggle('warn', S.speed > CFG.speedLimit + CFG.limitGrace);
+    if (sp) {
+      sp.classList.toggle('warn', S.speed > CFG.speedLimit + CFG.limitGrace);
+      sp.classList.toggle('band-calm', S.speed < 20);
+      sp.classList.toggle('band-normal', S.speed >= 20 && S.speed <= CFG.speedLimit + CFG.limitGrace);
+      sp.classList.toggle('band-burst', S.speed > CFG.speedLimit + CFG.limitGrace);
+    }
     // ودجت الإشارة
     const light = $('.dv-light');
     if (light && world && S.car) {
