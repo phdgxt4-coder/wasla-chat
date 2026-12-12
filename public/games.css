@@ -1,6 +1,6 @@
 /* games.css — هوية الألعاب: مرحة وملوّنة.
    - كل لعبة ليها «أرضية» مرسومة بالـCSS: ملعب نجيلة بخطوطه، أسفلت بحافة حمرا وبيضا، وشاشة كاميرا بنقط.
-   - الكورة بلاطة كبيرة بعرض الشاشة، والاتنين التانيين جنب بعض.
+   - كل لعبة كارت مربع، بعمودين على الموبايل.
    - الألوان ثابتة على كل الثيمات عشان دي ألوان اللعبة نفسها، والنص أبيض على أرضية غامقة كفاية في الفاتح والداكن.
    - العنوان تقيل وكبير، والضغطة بتنط شوية (ومفيش حركة لو الجهاز طالب تقليل الحركة). */
 
@@ -43,8 +43,6 @@ html[data-theme] body #paneGames .game-card[data-game="draw"] b { font-size: 27p
 html[data-theme] body #paneGames .game-card[data-game="rlg"] { grid-column: 1 / -1; min-block-size: 196px; --g1: #b3231f; --g2: #2a0b10; --g-pill: #ffe9a8; --g-pill-ink: #2a1113; }
 html[data-theme] body #paneGames .game-card[data-game="bustan"] { grid-column: 1 / -1; min-block-size: 196px; --g1: #2f7a3f; --g2: #0e2415; --g-pill: #ffe9a8; --g-pill-ink: #16281d; }
 html[data-theme] body #paneGames .game-card[data-game="bustan"] b { direction: rtl; }
-html[data-theme] body #paneGames .game-card[data-game="foodrush"] { grid-column: 1 / -1; min-block-size: 196px; --g1: #b3541e; --g2: #2a1408; --g-pill: #ffe9a8; --g-pill-ink: #2a1708; }
-html[data-theme] body #paneGames .game-card[data-game="foodrush"] b { direction: rtl; }
 html[data-theme] body #paneGames .game-card[data-game="airlines"] { grid-column: 1 / -1; min-block-size: 196px; --g1: #24406e; --g2: #0b1224; --g-pill: #bfe0ff; --g-pill-ink: #08101f; }
 html[data-theme] body #paneGames .game-card[data-game="airlines"] b { direction: rtl; }
 html[data-theme] body #paneGames .game-card { padding-block-start: 78px !important; }
@@ -58,7 +56,7 @@ html[data-theme] body #paneGames .game-card[data-game="rlg"]::before {
     radial-gradient(circle at 76% 42%, rgba(255,0,0,.3) 0 58px, transparent 60px),
     linear-gradient(to top, rgba(0,0,0,.5), transparent 60%);
 }
-html[data-theme] body #paneGames .game-card[data-game="rlg"] b { direction: rtl; }
+
 /* السباق: أسفلت وحافة حمرا وبيضا */
 html[data-theme] body #paneGames .game-card[data-game="racing"] { --g1: #2b2f36; --g2: #17191d; --g-pill: #ff5a36; --g-pill-ink: #fff; }
 html[data-theme] body #paneGames .game-card[data-game="racing"]::before {
@@ -111,4 +109,61 @@ html[data-theme] body #paneGames .game-card:focus-visible { outline: 3px solid v
   html[data-theme] body #paneGames .game-card[data-game="football"] { grid-column: auto; min-block-size: 280px; }
   html[data-theme] body #paneGames .game-card[data-game="draw"] { grid-column: auto; min-block-size: 280px; }
   html[data-theme] body #paneGames .game-card[data-game="rlg"] { grid-column: auto; min-block-size: 280px; }
+}
+
+/* Games Center square tiles. Art is optional; the per-game gradient is always underneath. */
+html[data-theme] body #paneGames .games-grid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:10px !important; }
+html[data-theme] body #paneGames .games-grid .game-card {
+  aspect-ratio:1/1; grid-column:auto; min-block-size:0; max-inline-size:100%; min-inline-size:0;
+  justify-content:center; align-items:center; gap:clamp(3px,1vw,7px); text-align:center;
+  padding:6px !important; border-radius:17px !important; border:1px solid #ffffff20 !important;
+}
+html[data-theme] body #paneGames .game-card > .game-cover {
+  position:absolute; z-index:-1; inset:0; width:100%; height:100%; object-fit:contain; object-position:center 10%;
+  background:#050505; opacity:0; pointer-events:none;
+}
+html[data-theme] body #paneGames .game-card.has-cover > .game-cover { opacity:1; height:78%; }
+html[data-theme] body #paneGames .game-card.has-cover { --g1:#070707; --g2:#070707; --g-pill:#f6f6f6; --g-pill-ink:#161616; }
+html[data-theme] body #paneGames .game-card.has-cover::before { background:none; }
+html[data-theme] body #paneGames .game-card.has-cover::after {
+  content:''; position:absolute; z-index:-1; inset:0; pointer-events:none;
+  background:linear-gradient(180deg,transparent 20%,rgba(5,5,5,.08) 38%,rgba(5,5,5,.86) 61%,#050505 79%);
+}
+html[data-theme] body #paneGames .game-card[data-game="million"] { --g1:#533678;--g2:#1d142e;--g-pill:#ffda91;--g-pill-ink:#2e173d; }
+html[data-theme] body #paneGames .game-card[data-game="delivery"] { --g1:#266149;--g2:#0f2927; }
+html[data-theme] body #paneGames .game-card[data-game="crew"]:not(.has-cover) { --g1:#31537d;--g2:#131b2b; }
+html[data-theme] body #paneGames .games-grid .game-card .game-ico {
+  position:relative; top:auto; inset-inline-start:auto; flex:none;
+  inline-size:clamp(27px,8vw,49px) !important; block-size:clamp(27px,8vw,49px) !important;
+  border-radius:11px !important;
+}
+html[data-theme] body #paneGames .games-grid .game-card .game-ico svg { inline-size:64% !important;block-size:64% !important; }
+html[data-theme] body #paneGames .games-grid .game-card.has-cover .game-ico { opacity:0; }
+html[data-theme] body #paneGames .games-grid .game-card .game-name {
+  margin:0; padding:0; max-inline-size:100%; font-size:clamp(13px,4vw,21px) !important;
+  text-align:center; line-height:1.12; direction:inherit; text-shadow:0 2px 5px #0009;
+}
+html[data-theme] body #paneGames .games-grid .game-card .game-wallet {
+  align-self:center; flex:none; padding:1px 5px; margin:0; font-size:clamp(9px,2.55vw,11px);
+  background:#ffffff22;color:#fff;white-space:nowrap; max-width:100%; font-variant-numeric:tabular-nums; gap:2px;
+}
+html[data-theme] body #paneGames .games-grid .game-card .game-play {
+  flex:none; margin-top:0 !important; min-height:23px; padding:0 12px !important;
+  font-size:clamp(11px,3.3vw,14px) !important;
+}
+@media (min-width:700px) { html[data-theme] body #paneGames .games-grid { grid-template-columns:repeat(3,minmax(0,1fr)) !important; } }
+@media (min-width:1040px) { html[data-theme] body #paneGames .games-grid { grid-template-columns:repeat(4,minmax(0,1fr)) !important; } }
+
+html[data-theme] body #paneGames .game-card[hidden] { display:none !important; }
+html[data-theme] body #paneGames .game-card.has-cover[data-game="million"] > .game-cover { height:62%; width:100%; object-position:center top; }
+html[data-theme] body #paneGames .game-card.has-cover[data-game="million"]::after { background:none; }
+html[data-theme] body #paneGames .game-card.has-cover { justify-content:flex-end; }
+html[data-theme] body #paneGames .game-card.has-cover .game-ico { display:none; }
+
+html[data-theme] body #paneGames .game-card.has-cover[data-game="crew"] > .game-cover { object-fit:contain; object-position:center top; }
+
+html[data-theme] body #paneGames .game-card.has-cover:is([data-game="delivery"],[data-game="draw"],[data-game="crew"]) > .game-cover { height:67%; object-fit:cover; object-position:center top; }
+
+html[data-theme] body #paneGames .games-grid .game-card.has-cover:is([data-game="delivery"],[data-game="draw"],[data-game="crew"]) .game-name {
+  font-size:clamp(10px,2.9vw,14px) !important; color:#ddd !important; font-weight:700 !important;
 }

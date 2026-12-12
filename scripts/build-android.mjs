@@ -2,7 +2,7 @@
 // الاستخدام: node scripts/build-android.mjs [--version N]
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync, readdirSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -13,7 +13,7 @@ const STAGE = join(ROOT, '.build', 'android');
 // كل لعبة: مجلد الملفات + صفحة التشغيل + وصف الكارت
 const GAMES = [
   {
-    id: 'delivery', name: 'توصيلية', kind: '3d', online: false,
+    id: 'delivery', name: 'محاكي التوصيل', kind: '3d', online: false,
     dir: 'public/games/delivery', shell: 'android/shell/delivery.html',
     files: ['drive.js', 'scene3d.js', 'models'],
     vendor: ['three.module.js', 'GLTFLoader.js', 'BufferGeometryUtils.js', 'THREE-LICENSE.txt'],
@@ -69,11 +69,16 @@ for (const g of GAMES) {
     id: g.id, name: g.name, kind: g.kind, online: g.online, entry: 'index.html',
     size: statSync(zipPath).size, sha256,
     url: BASE + '/download/android/games/' + zipName,
+    cover: BASE + '/games/card-covers/delivery.jpg',
     icon: BASE + '/download/android/games/icons/' + g.id + '.png',
   });
   console.log(g.id, 'zip', zipName, buf.length, 'bytes', sha256.slice(0, 12));
 }
 
+games.unshift(
+  { id: 'rlg', name: 'kkcn', kind: '2d', online: true, cover: BASE + '/games/card-covers/kkcn.jpg' },
+  { id: 'bustan', name: 'المزرعة السعيدة', kind: '2d', online: true, cover: BASE + '/games/card-covers/farm.jpg' },
+);
 const manifest = { version, games };
 writeFileSync(join(OUT, 'games.json'), JSON.stringify(manifest, null, 2) + '\n');
 console.log('games.json version', version, 'games', games.length);

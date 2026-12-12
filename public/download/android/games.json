@@ -1,15 +1,30 @@
 {
-  "version": 3,
+  "version": 4,
   "games": [
     {
+      "id": "rlg",
+      "name": "kkcn",
+      "kind": "2d",
+      "online": true,
+      "cover": "https://wasla-chat-production.up.railway.app/games/card-covers/kkcn.jpg"
+    },
+    {
+      "id": "bustan",
+      "name": "المزرعة السعيدة",
+      "kind": "2d",
+      "online": true,
+      "cover": "https://wasla-chat-production.up.railway.app/games/card-covers/farm.jpg"
+    },
+    {
       "id": "delivery",
-      "name": "توصيلية",
+      "name": "محاكي التوصيل",
       "kind": "3d",
       "online": false,
       "entry": "index.html",
-      "size": 762549,
-      "sha256": "54b322937fb3b8446f0ead80cb3d54f86dee5dfd3774aafa6ccba676e1de27a2",
-      "url": "https://wasla-chat-production.up.railway.app/download/android/games/delivery-3.zip",
+      "size": 762559,
+      "sha256": "6262cb03ed55815ebc7fede742381b558ed454c3bca321772bc1f226f068f1f4",
+      "url": "https://wasla-chat-production.up.railway.app/download/android/games/delivery-4.zip",
+      "cover": "https://wasla-chat-production.up.railway.app/games/card-covers/delivery.jpg",
       "icon": "https://wasla-chat-production.up.railway.app/download/android/games/icons/delivery.png"
     }
   ]

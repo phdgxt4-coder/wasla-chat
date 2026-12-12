@@ -18,7 +18,7 @@
   const N = () => window.WaslaRlgNet;
 
   const TXT = {
-    title: 'الضوء الأحمر',
+    title: 'kkcn',
     sub: 'اجري والنور أخضر، واقف والنور أحمر',
     solo: 'العب لوحدك', online: 'العب مع صحابك',
     level: 'الصعوبة', easy: 'هادي', normal: 'عادي', hard: 'شقي',
@@ -293,6 +293,7 @@
     // الغرفة
     const lobby = h('section', { class: 'rlg-scr', id: 'rlgLobby' }, [
       h('div', { class: 'rlg-pad' }, [
+        h('h2', { class: 'rlg-h1', dir: 'ltr', text: TXT.title }),
         h('p', { class: 'rlg-sub', id: 'rlgLobbyNote', text: TXT.waiting }),
         h('div', { class: 'rlg-code', id: 'rlgCode', text: '····' }),
         h('div', { class: 'rlg-chips' }, [
@@ -565,9 +566,9 @@
   // ملحوظة: ده مش الـDM composer بتاع التطبيق — ده محتاج سطر في app.js ومس مكتوب في التقرير.
   function shareCode() {
     const code = ($('#rlgCode') || {}).textContent || '';
-    const text = 'العب معايا «الضوء الأحمر» على وصلة — كود الغرفة: ' + code;
+    const text = 'العب معايا «kkcn» على وصلة — كود الغرفة: ' + code;
     if (navigator.share) {
-      navigator.share({ title: 'الضوء الأحمر', text: text }).catch(() => {});
+      navigator.share({ title: 'kkcn', text: text }).catch(() => {});
       return;
     }
     try { navigator.clipboard.writeText(text); toast(TXT.copied); } catch (e) { toast(text); }

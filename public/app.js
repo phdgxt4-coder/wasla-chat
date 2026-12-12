@@ -4480,7 +4480,7 @@ function paneScroller(name) {
   return pane.querySelector(SCROLLERS[name] || '.prof') || pane;
 }
 // ---------- ألعاب ----------
-// أي لعبة جديدة بتتضاف في القايمة دي: { id, name, desc, icon, open() } والشاشة بترسمها لوحدها.
+// أي لعبة جديدة بتتضاف في القايمة دي: { id, name, icon, cover?, open() } والشاشة بترسمها لوحدها.
 // كود اللعبة نفسها بيتحمّل أول ما حد يفتحها بس، عشان باقي التطبيق ميتقلش.
 const GAME_SCRIPTS = {};
 function loadGameScript(src) {
@@ -4499,33 +4499,29 @@ const GAMES = [
   {
     id: 'draw',
     name: 'ارسم وخمّن',
+    cover: '/games/card-covers/draw.jpg',
     desc: 'ارسم كلمة وخلي أصحابك يخمنوها — لوحدك أو أونلاين مع أصحابك',
     icon: '<svg viewBox="0 0 24 24"><path d="M4 20l1-4.4 9.6-9.6 3.4 3.4L8.4 19 4 20z"/><path d="M13.6 7.1l3.4 3.4"/><path d="M15.9 4.8a1.9 1.9 0 0 1 2.7 0l.6.6a1.9 1.9 0 0 1 0 2.7l-1.1 1.1-3.4-3.4z"/></svg>',
     open: (inviteCode) => loadGameScript('/games/dg/sound.js').then(() => loadGameScript('/games/dg/draw.js')).then(() => { if (!window.WaslaDraw) throw new Error('draw missing'); return window.WaslaDraw.open(inviteCode); }),
   },
   {
     id: 'rlg',
-    name: 'الضوء الأحمر',
+    name: 'kkcn',
+    cover: '/games/card-covers/kkcn.jpg',
     desc: 'اجري والنور أخضر، واقف أول ما يبقى أحمر — لوحدك أو مع صحابك',
     icon: '<svg viewBox="0 0 24 24"><rect x="9" y="2.6" width="6" height="18.8" rx="3"/><circle cx="12" cy="7" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="17" r="1.7"/></svg>',
     // الملفات اللي اللعبة محتاجاها بتتحمّل قبل ما القائمة تظهر، عشان الضغط على «العب لوحدك» ما يبقاش في الفراغ
     open: () => Promise.all(['/games/rlg12/rules.js', '/games/rlg12/view.js', '/games/rlg12/net.js'].map(loadGameScript))
-      .then(() => loadGameScript('/games/rlg12/game.js'))
+      .then(() => loadGameScript('/games/rlg12/game.js?v=kkcn1'))
       .then(() => { if (!window.WaslaRlg) throw new Error('rlg missing'); window.WaslaRlg.open(); }),
   },
   {
     id: 'bustan',
-    name: 'بستان',
+    name: 'المزرعة السعيدة',
+    cover: '/games/card-covers/farm.jpg',
     desc: 'مزرعتك: ازرع واسقي واحصد وبيع، وزور صاحبك، وتحدّاه في ٣ دقايق',
     icon: '<svg viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M6 20V9l6-5 6 5v11"/><path d="M10 20v-5h4v5"/></svg>',
-    open: () => loadGameScript('/games/bustan/farm.js').then(() => { if (!window.WaslaBustan) throw new Error('bustan missing'); window.WaslaBustan.open(); }),
-  },
-  {
-    id: 'foodrush',
-    name: 'مطبخ وصلة',
-    desc: 'طلبات بتوصل — جهّزها بسرعة قبل الوقت ما يخلص',
-    icon: '<svg viewBox="0 0 24 24"><path d="M4 12h16"/><path d="M6 12a6 6 0 0 1 12 0"/><path d="M12 3v2"/><path d="M5 16h14"/><path d="M7 20h10"/></svg>',
-    open: () => loadGameScript('/games/foodrush/rush.js').then(() => { if (!window.WaslaFoodRush) throw new Error('foodrush missing'); window.WaslaFoodRush.open(); }),
+    open: () => loadGameScript('/games/bustan/farm.js?v=farm-name1').then(() => { if (!window.WaslaBustan) throw new Error('bustan missing'); window.WaslaBustan.open(); }),
   },
   {
     id: 'airlines',
@@ -4537,6 +4533,7 @@ const GAMES = [
   {
     id: 'football',
     name: 'FC 1/2',
+    cover: '/games/card-covers/fc12.jpg',
     desc: 'ماتش كورة ١١ ضد ١١ — ٢٢ لاعب على الملعب',
     icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4"/><path d="M12 7.6l3.5 2.6-1.3 4.1h-4.4L8.5 10.2z"/><path d="M12 3.6v4M4.1 10.6l4.4-.4M19.9 10.6l-4.4-.4M7 19.1l3.2-4.8M17 19.1l-3.2-4.8"/></svg>',
     // محرّك الماتش الأول (نفس الملف اللي السيرفر بيشغّله) وبعدها ملف اللعبة
@@ -4551,14 +4548,16 @@ const GAMES = [
   },
   {
     id: 'delivery',
-    name: 'توصيلية',
+    name: 'محاكي التوصيل',
+    cover: '/games/card-covers/delivery.jpg',
     desc: 'شيفت توصيل: استلم الطلب وسوق وسلّم قبل الوقت',
     icon: '<svg viewBox="0 0 24 24"><path d="M3 16h2l2-5h7l2 5h3"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/><path d="M14 11V7h4l2 4"/></svg>',
-    open: () => loadGameScript('/games/delivery/drive.js?v=24').then(() => { if (!window.WaslaDelivery) throw new Error('delivery missing'); window.WaslaDelivery.open(); }),
+    open: () => loadGameScript('/games/delivery/drive.js?v=25').then(() => { if (!window.WaslaDelivery) throw new Error('delivery missing'); window.WaslaDelivery.open(); }),
   },
   {
     id: 'crew',
     name: 'محاكي الطيران',
+    cover: '/games/card-covers/crew.jpg',
     desc: 'من ٢ لـ٤ أصدقاء يطيروا طيارة واحدة: وقود وأعطال وركاب وطقس',
     icon: '<svg viewBox="0 0 24 24"><path d="M2 13l20-7-7 20-3-8-10-5z"/><path d="M12 18l-3-8"/></svg>',
     open: () => loadGameScript('/games/crew/crew.js?v=14').then(() => { if (!window.WaslaCrew) throw new Error('crew missing'); window.WaslaCrew.open(); }),
@@ -4566,6 +4565,7 @@ const GAMES = [
   {
     id: 'million',
     name: 'تحدي المليون',
+    cover: '/games/card-covers/million.jpg',
     icon: '<svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7l9-5z"/><path d="M8 16v-3m4 3V8m4 8v-5"/></svg>',
     open: () => loadGameScript('/games/million/million.js?v=1').then(() => window.WaslaMillion.open()),
   },
@@ -4580,27 +4580,38 @@ const GAMES = [
 ];
 let gamesWalletCache = 0;
 async function loadGamesWallet() {
-  if (gamesWalletCache && Date.now() - gamesWalletCache < 30000) return;
+  if (gamesWalletCache && Date.now() - gamesWalletCache.time < 30000) return applyGamesWallet(gamesWalletCache.data);
   try {
     const r = await fetch('/api/games/wallet', { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
     if (!r.ok) return;
     const w = await r.json();
     if (!w || !w.ok) return;
-    gamesWalletCache = Date.now();
-    document.querySelectorAll('.game-wallet').forEach((tag) => {
-      tag.textContent = w.coins + ' عملة · ليفل ' + w.level;
-      tag.hidden = false;
-    });
+    gamesWalletCache = { time: Date.now(), data: w };
+    applyGamesWallet(w);
   } catch (e) { /* المحفظة مش حرجة: الكارت بيفتح عادي من غيرها */ }
 }
+function applyGamesWallet(w) {
+  document.querySelectorAll('.game-wallet').forEach(tag => {
+    const value = n => el('bdi', { dir:'ltr', text:String(n) });
+    tag.replaceChildren(value(w.coins), document.createTextNode(' عملة · ليفل '), value(w.level));
+    tag.hidden = false;
+  });
+}
 function renderGames() {
+  try { for (const key of ['wasla.rush.best', 'wasla.rush.tut', 'wasla.rush.sound']) localStorage.removeItem(key); } catch (_) {}
   const grid = $('#gamesGrid'), empty = $('#gamesEmpty');
   if (!grid) return;
-  loadGamesWallet();
   const cards = GAMES.map(g => {
     const ico = el('span', { class: 'game-ico', 'aria-hidden': 'true' });
     if (g.icon) ico.innerHTML = g.icon;
-    const kids = [ico, el('b', { text: g.name })];
+    const kids = [ico, el('b', { class:'game-name', dir:'auto', text: g.name })];
+    if (g.cover) {
+      const art=el('img',{ class:'game-cover', alt:'', 'aria-hidden':'true', loading:'lazy', decoding:'async' });
+      art.addEventListener('load',()=>art.parentElement?.classList.add('has-cover'),{once:true});
+      art.addEventListener('error',()=>art.remove(),{once:true});
+      art.src=g.cover;
+      kids.unshift(art);
+    }
     // رصيد اللاعب وليفله على كل كارت — بيتحط بعد ما نوصل المحفظة
     const walletTag = el('span', { class: 'game-wallet', 'data-for': g.id, hidden: '' });
     kids.push(walletTag);
@@ -4630,12 +4641,13 @@ function renderGames() {
     return card;
   });
   grid.replaceChildren(...cards);
+  loadGamesWallet();
   const millionCard = grid.querySelector('[data-game="million"]');
   if (millionCard) {
-    millionCard.style.display = 'none';
+    millionCard.hidden = true;
     // The answer bank lives outside the source tree. Don't show a broken card before import.
     fetch('/api/games/million/status', { cache: 'no-store' }).then(r => r.json()).then(r => {
-      if (r.ready === true && millionCard.isConnected) millionCard.style.removeProperty('display');
+      if (r.ready === true && millionCard.isConnected) millionCard.hidden = false;
     }).catch(() => {});
   }
   if (empty) empty.classList.toggle('hidden', cards.length > 0);

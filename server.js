@@ -17,7 +17,6 @@ const fc12 = require('./src/fc12-rooms.js');
 const drawGuess = require('./src/games/draw-guess.js');
 const redLight = require('./public/games/rlg12/rooms.js');
 const bustan = require('./src/games/bustan');
-const foodRush = require('./src/games/foodrush');
 const airlines = require('./src/games/airlines');
 const crew = require('./src/games/crew');
 const delivery = require('./src/games/delivery');
@@ -3330,7 +3329,6 @@ require('./src/routes/notifications').mount(app, { db, requireUser, userBrief })
 
 // مزرعة «بستان»: المسارات محتاجة requireUser عشان بوابة الإيميل والتحية تشتغل عليها
 const bustanGame = bustan.mount(app, { db, requireUser, log });
-const foodRushGame = foodRush.mount(app, { db, requireUser, log });
 const airlinesGame = airlines.mount(app, { db, requireUser, log });
 const crewGame = crew.mount(app, { db, requireUser, log });
 const deliveryGame = delivery.mount(app, { db, requireUser, log });

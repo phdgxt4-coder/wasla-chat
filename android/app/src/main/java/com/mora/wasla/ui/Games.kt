@@ -2,23 +2,29 @@ package com.mora.wasla.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -32,6 +38,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,6 +66,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
+import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.Request
+import org.json.JSONObject
 
 private fun mb(bytes: Long): String {
     if (bytes <= 0) return ""
@@ -72,6 +88,7 @@ fun GamesTab() {
     var offline by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf<GameInfo?>(null) }
     var running by remember { mutableStateOf<Map<String, Float>>(emptyMap()) }
+    var wallet by remember { mutableStateOf<GamesWallet?>(null) }
 
     LaunchedEffect(Unit) {
         val fresh = withContext(Dispatchers.IO) {
@@ -83,6 +100,15 @@ fun GamesTab() {
         }
         if (fresh != null) manifest = fresh else offline = true
         loading = false
+        wallet = withContext(Dispatchers.IO) {
+            try {
+                client.newCall(Request.Builder().url(Http.BASE + "/api/games/wallet").build()).execute().use { r ->
+                    if (!r.isSuccessful) null else JSONObject(r.body?.string().orEmpty()).let { w ->
+                        if (w.optBoolean("ok")) GamesWallet(w.optLong("coins"), w.optInt("level", 1)) else null
+                    }
+                }
+            } catch (_: Exception) { null }
+        }
     }
 
     LaunchedEffect(manifest) {
@@ -90,7 +116,7 @@ fun GamesTab() {
         val wm = WorkManager.getInstance(ctx)
         while (true) {
             val next = HashMap<String, Float>()
-            for (g in m.games) {
+            for (g in m.games.filterNot { it.online }) {
                 val infos = withContext(Dispatchers.IO) {
                     try {
                         wm.getWorkInfosForUniqueWork(store.workName(g.id)).get()
@@ -137,9 +163,13 @@ fun GamesTab() {
                 )
             }
 
-            else -> LazyColumn(Modifier.fillMaxSize()) {
+            else -> LazyVerticalGrid(
+                columns = GridCells.Fixed(2), modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 if (offline) {
-                    item {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         Text(
                             "مفيش نت دلوقتي، دي آخر لعبة عرفناها.",
                             color = WaslaMuted, fontSize = 13.sp,
@@ -148,8 +178,8 @@ fun GamesTab() {
                     }
                 }
                 items(manifest!!.games.filter { !it.online }, key = { it.id }) { g ->
-                    GameRow(
-                        g = g,
+                    GameCard(
+                        g = g, wallet = wallet,
                         ready = store.ready(g.id, manifest!!.version),
                         pct = running[g.id],
                         onOpen = {
@@ -181,7 +211,7 @@ fun GamesTab() {
                     )
                 }
                 if (manifest!!.games.any { it.online }) {
-                    item {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         Text(
                             "ألعاب الأونلاين هتظهر هنا لما الجسر يغطي السوكيت.",
                             color = WaslaMuted, fontSize = 12.sp,
@@ -189,57 +219,79 @@ fun GamesTab() {
                         )
                     }
                 }
-                item { Box(Modifier.size(24.dp)) }
+                item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.size(24.dp)) }
             }
         }
     }
 }
 
+private data class GamesWallet(val coins: Long, val level: Int)
+
+// A public decorative image must never receive the user's Wasla session cookie.
+private val artClient = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build()
 @Composable
-private fun GameRow(g: GameInfo, ready: Boolean, pct: Float?, onOpen: () -> Unit) {
+private fun gameArtwork(url: String?): Bitmap? {
+    var image by remember(url) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(url) {
+        val u = url?.toHttpUrlOrNull() ?: return@LaunchedEffect
+        val site = Http.BASE.toHttpUrlOrNull() ?: return@LaunchedEffect
+        if (!u.isHttps || u.host != site.host || u.port != site.port) return@LaunchedEffect
+        image = withContext(Dispatchers.IO) {
+            try {
+                artClient.newCall(Request.Builder().url(u).build()).execute().use { res ->
+                    val body = res.body ?: return@use null
+                    if (!res.isSuccessful || body.contentLength() !in 1L..750_000L ||
+                        body.contentType()?.type != "image") null
+                    else body.bytes().let { data -> BitmapFactory.decodeByteArray(data, 0, data.size) }
+                }
+            } catch (_: Exception) { null }
+        }
+    }
+    return image
+}
+
+@Composable
+private fun GameCard(g: GameInfo, wallet: GamesWallet?, ready: Boolean, pct: Float?, onOpen: () -> Unit) {
     val downloading = pct != null && !ready
-    Row(
-        Modifier.fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(WaslaSurface)
-            .clickable { onOpen() }
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val cover = gameArtwork(g.cover)
+    val icon = gameArtwork(g.icon)
+    val shape = RoundedCornerShape(17.dp)
+    Box(
+        Modifier.fillMaxWidth().aspectRatio(1f).clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xFF266149), Color(0xFF0F2927))))
+            .clickable(enabled = !downloading, onClick = onOpen),
     ) {
-        Box(
-            Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(WaslaBg),
-            contentAlignment = Alignment.Center,
+        if (cover != null) {
+            Image(cover.asImageBitmap(), null, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xED050505)))))
+        }
+        Column(
+            Modifier.fillMaxSize().padding(7.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
         ) {
+            if (cover == null) {
+                Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = .18f)), contentAlignment = Alignment.Center) {
+                    if (icon != null) Image(icon.asImageBitmap(), null, Modifier.size(22.dp), contentScale = ContentScale.Fit)
+                    else Text(if (g.kind == "3d") "٣D" else "٢D", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            } else Box(Modifier.size(30.dp))
+            Text(g.name, color = Color.White, fontSize = 15.sp, lineHeight = 16.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (wallet != null) Text(
+                "${wallet.coins} عملة · ليفل ${wallet.level}", color = Color.White, fontSize = 10.sp, lineHeight = 12.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = .17f)).padding(horizontal = 5.dp),
+            )
             Text(
-                if (g.kind == "3d") "٣D" else "٢D",
-                color = WaslaAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                when { ready -> "العب"; downloading -> "${pct?.toInt() ?: 0}%"; else -> "نزّل · ${mb(g.size)}" },
+                color = Color(0xFF142D24), fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFFF5FEF7)).padding(horizontal = 9.dp, vertical = 2.dp),
+            )
+            if (downloading) LinearProgressIndicator(
+                progress = { ((pct ?: 0f) / 100f).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp), color = WaslaAccent, trackColor = WaslaDivider,
             )
         }
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(g.name, color = WaslaText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Text(
-                when {
-                    ready -> "جاهزة على التليفون"
-                    downloading -> "بننزّل… " + ((pct ?: 0f).toInt()) + "%"
-                    else -> "تنزيل " + mb(g.size)
-                },
-                color = WaslaMuted, fontSize = 13.sp,
-            )
-            if (downloading) {
-                LinearProgressIndicator(
-                    progress = { ((pct ?: 0f) / 100f).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                    color = WaslaAccent,
-                    trackColor = WaslaDivider,
-                )
-            }
-        }
-        Text(
-            if (ready) "افتح" else "نزّل",
-            color = if (ready) WaslaAccent else WaslaMuted,
-            fontSize = 14.sp, fontWeight = FontWeight.Bold,
-        )
     }
 }
 

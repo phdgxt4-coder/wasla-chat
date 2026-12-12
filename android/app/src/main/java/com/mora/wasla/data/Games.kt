@@ -26,6 +26,7 @@ data class GameInfo(
     val sha256: String,
     val url: String,
     val icon: String?,
+    val cover: String? = null,
 )
 
 data class GamesManifest(val version: Int, val games: List<GameInfo>)
@@ -38,32 +39,36 @@ data class GamesManifest(val version: Int, val games: List<GameInfo>)
 object GamesManifestReader {
     const val URL = "https://wasla-chat-production.up.railway.app/download/android/games.json"
 
-    fun parse(text: String): GamesManifest? = try {
-        val o = JSONObject(text)
-        val arr = o.optJSONArray("games") ?: return null
-        val list = ArrayList<GameInfo>()
-        for (i in 0 until arr.length()) {
-            val g = arr.optJSONObject(i) ?: continue
-            val id = g.optString("id", "")
-            val url = g.optString("url", "")
-            if (id.isEmpty() || !url.startsWith("https://")) continue
-            list.add(
-                GameInfo(
-                    id = id,
-                    name = g.optString("name", id),
-                    kind = g.optString("kind", "2d"),
-                    online = g.optBoolean("online", false),
-                    entry = g.optString("entry", "index.html"),
-                    size = g.optLong("size", 0L),
-                    sha256 = g.optString("sha256", "").lowercase(),
-                    url = url,
-                    icon = g.optString("icon", "").ifEmpty { null },
+    fun parse(text: String): GamesManifest? {
+        return try {
+            val o = JSONObject(text)
+            val arr = o.optJSONArray("games") ?: return null
+            val list = ArrayList<GameInfo>()
+            for (i in 0 until arr.length()) {
+                val g = arr.optJSONObject(i) ?: continue
+                val id = g.optString("id", "")
+                val url = g.optString("url", "")
+                val online = g.optBoolean("online", false)
+                if (id.isEmpty() || (!online && !url.startsWith("https://"))) continue
+                list.add(
+                    GameInfo(
+                        id = id,
+                        name = g.optString("name", id),
+                        kind = g.optString("kind", "2d"),
+                        online = online,
+                        entry = g.optString("entry", "index.html"),
+                        size = g.optLong("size", 0L),
+                        sha256 = g.optString("sha256", "").lowercase(),
+                        url = url,
+                        icon = g.optString("icon", "").ifEmpty { null },
+                        cover = g.optString("cover", "").ifEmpty { null },
+                    )
                 )
-            )
+            }
+            GamesManifest(o.optInt("version", 0), list)
+        } catch (e: Exception) {
+            null
         }
-        GamesManifest(o.optInt("version", 0), list)
-    } catch (e: Exception) {
-        null
     }
 
     fun fetchRaw(client: OkHttpClient): String? = try {

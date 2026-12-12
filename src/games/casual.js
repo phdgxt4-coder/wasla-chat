@@ -1,6 +1,6 @@
 'use strict';
 // الدفع في المحفظة المشتركة لألعاب «ارسم وخمّن» و«الضوء الأحمر».
-// نفس سقوف مطبخ وصلة (٦٠ عملة / ٤٠ خبرة) بس بحماية أشد: أقل مدة جولة، سقف يومي لكل لعبة،
+// سقوف ٦٠ عملة / ٤٠ خبرة: أقل مدة جولة، سقف يومي لكل لعبة،
 // وجولة واحدة بتتدفع مرة واحدة بمعرّف فريد، والنتيجة الضعيفة بتاخد أقل من السقف.
 const wallet = require('../wallet');
 
@@ -90,7 +90,7 @@ function mount(app, ctx) {
         'SELECT u.username, COALESCE(w.xp,0) AS xp, COALESCE(w.coins,0) AS coins FROM users u LEFT JOIN wallet w ON w.user_id = u.id WHERE u.id = ?',
         req.me.id
       ) || { username: '', xp: 0, coins: 0 };
-      const { safeName } = require('./foodrush');
+      const { safeName } = require('./safe-name');
       res.json({
         ok: true, game,
         top: rows.map((r, i) => ({ rank: i + 1, username: r.username, name: safeName(r.name, r.username), coins: r.coins, xp: r.xp, gameCoins: r.gameCoins })),

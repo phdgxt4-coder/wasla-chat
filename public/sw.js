@@ -1,10 +1,10 @@
 // Wasla service worker: keeps the app installable and fast on weak networks.
-const V = 'wasla-v92';
+const V = 'wasla-v93';
 const MEDIA_CACHE = 'wasla-media-v2';
 const MAX_MEDIA_ENTRIES = 80;
 const SHELL = [
-  '/', '/index.html', '/tokens.css', '/responsive.css', '/sections.css', '/palette.css', '/auth.css', '/chat.css', '/report.css', '/profile.css', '/games.css', '/explore.css', '/ui.css', '/ui.js', '/personality.css', '/art/i-warn.svg', '/art/i-bubble.svg', '/art/hoopoe-letter.svg', '/art/hoopoe-search.svg', '/redesign.css', '/modern.css', '/entry.css', '/theme.js', '/lang.js', '/media.js',
-  '/pwa.js', '/push.js', '/sw.js', '/manifest.webmanifest', '/features.js', '/chat-recovery.js', '/chat-rows.js', '/jump-new.js', '/app.js', '/audio.js', '/explore.js', '/links.js', '/keywrap.js',
+  '/', '/index.html', '/tokens.css', '/responsive.css', '/sections.css', '/palette.css', '/auth.css', '/chat.css', '/report.css', '/profile.css', '/games.css?v=2', '/explore.css', '/ui.css', '/ui.js', '/personality.css', '/art/i-warn.svg', '/art/i-bubble.svg', '/art/hoopoe-letter.svg', '/art/hoopoe-search.svg', '/redesign.css', '/modern.css', '/entry.css', '/theme.js', '/lang.js', '/media.js',
+  '/pwa.js', '/push.js', '/sw.js', '/manifest.webmanifest', '/features.js', '/chat-recovery.js', '/chat-rows.js', '/jump-new.js', '/app.js?v=games-square1', '/audio.js', '/explore.js', '/links.js', '/keywrap.js',
   '/reels.html', '/reels-page.js', '/perf.css', '/perf.js', '/icons/icon-192.png', '/icons/icon-512.png'
 ];
 

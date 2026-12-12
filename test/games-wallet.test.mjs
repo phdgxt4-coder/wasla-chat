@@ -21,13 +21,13 @@ db.close();
 const H = { Cookie: ck, 'Content-Type': 'application/json' };
 let w = await (await fetch(BASE + '/api/games/wallet', { headers: H })).json();
 ok(w.ok === true && w.coins === 0 && w.level === 1, 'new player starts at 0 coins level 1: ' + JSON.stringify(w));
-await fetch(BASE + '/api/games/foodrush/round', { method: 'POST', headers: H, body: JSON.stringify({ roundId: 'gw1aaaaaa', score: 300, done: 20, wrong: 1, ms: 60000 }) });
+await fetch(BASE + '/api/games/draw/round', { method: 'POST', headers: H, body: JSON.stringify({ roundId: 'gw1aaaaaa', score: 300, ms: 60000 }) });
 w = await (await fetch(BASE + '/api/games/wallet', { headers: H })).json();
-ok(w.coins > 0 && w.perGame && w.perGame.foodrush && w.perGame.foodrush.coins === w.coins, 'wallet shows the food rush money: ' + JSON.stringify(w));
-await fetch(BASE + '/api/games/airlines/round', { method: 'POST', headers: H, body: JSON.stringify({ roundId: 'gw2aaaaaa', score: 400, gates: 4, landed: false, ms: 20000 }) });
+ok(w.coins > 0 && w.perGame && w.perGame.draw && w.perGame.draw.coins === w.coins, 'wallet shows the draw money: ' + JSON.stringify(w));
+await fetch(BASE + '/api/games/redlight/round', { method: 'POST', headers: H, body: JSON.stringify({ roundId: 'gw2aaaaaa', score: 100, ms: 20000 }) });
 w = await (await fetch(BASE + '/api/games/wallet', { headers: H })).json();
-ok(w.perGame.airlines && w.perGame.airlines.coins > 0 && w.perGame.foodrush.coins > 0, 'one balance carries both games: ' + JSON.stringify(w.perGame));
-ok(w.coins === w.perGame.foodrush.coins + w.perGame.airlines.coins, 'per-game sums equal the balance');
+ok(w.perGame.redlight && w.perGame.redlight.coins > 0 && w.perGame.draw.coins > 0, 'one balance carries both games: ' + JSON.stringify(w.perGame));
+ok(w.coins === w.perGame.draw.coins + w.perGame.redlight.coins, 'per-game sums equal the balance');
 const anon = await fetch(BASE + '/api/games/wallet');
 ok(anon.status === 401, 'wallet needs a session');
 try { server.kill(); } catch (e) {}

@@ -76,7 +76,7 @@ function mount(app, ctx) {
       ok: true,
       game: 'bustan',
       // نفس معالجة الأسماء في باقي اللوحات: أي اسم فيه رموز مش مدعومة بيرجع لاسم المستخدم
-      top: rows.map((r, i) => ({ rank: i + 1, username: r.username, name: require('../foodrush').safeName(r.name, r.username), xp: r.xp, level: R.levelForXp(r.xp), coins: r.coins, farmCoins: r.farmCoins })),
+      top: rows.map((r, i) => ({ rank: i + 1, username: r.username, name: require('../safe-name').safeName(r.name, r.username), xp: r.xp, level: R.levelForXp(r.xp), coins: r.coins, farmCoins: r.farmCoins })),
       me: { rank, xp: mine.xp, coins: mine.coins, level: R.levelForXp(mine.xp) },
     };
   });

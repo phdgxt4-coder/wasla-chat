@@ -1,4 +1,4 @@
-# الضوء الأحمر — Red Light, Green Light
+# kkcn
 
 لعبة مركز ألعاب وصلة رقم ٢: اجري والنور أخضر، واقف أول ما يبقى أحمر. فردي ضد بوتات بتلعب بنفس القواعد،
 أو أونلاين في غرفة بكود مع لحد ٨ لاعبين. عربي الأول، RTL، وبتتلعب بإيد واحدة على الموبايل.
@@ -80,7 +80,7 @@
 ```js
   {
     id: 'rlg',
-    name: 'الضوء الأحمر',
+    name: 'kkcn',
     desc: 'اجري والنور أخضر، واقف أول ما يبقى أحمر — لوحدك أو مع صحابك',
     icon: '<svg viewBox="0 0 24 24"><rect x="9" y="2.6" width="6" height="18.8" rx="3"/><circle cx="12" cy="7" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="17" r="1.7"/></svg>',
     open: () => loadGameScript('/games/rlg12/game.js').then(() => { if (window.WaslaRlg) window.WaslaRlg.open(); }).catch(() => {}),
@@ -96,7 +96,7 @@ const redLight = require('./public/games/rlg12/rooms.js');
 **٣) في `server.js`، جوه هاندلر الرسايل، مع `dgMsg` و`fc12Msg` (سطر ٤١١٨، والميزانية ٤١٣٦، والتوصيل ٤١٦٩):**
 
 ```js
-    // رسايل «الضوء الأحمر»: مدخلات ١٠ في الثانية + اتهامات، فليها ميزانيتها
+    // رسايل «kkcn»: مدخلات ١٠ في الثانية + اتهامات، فليها ميزانيتها
     const rlgMsg = !!data && typeof data.type === 'string' && data.type.indexOf('rlg:') === 0;
 ```
 

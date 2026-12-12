@@ -572,6 +572,12 @@ function openDatabase(file) {
   // المحفظة المشتركة: جداولها بتتعمل مرة، وأرصدة المزرعة القديمة بتتنقل لها مرة واحدة بس (idempotent)
   require('./wallet').install(db);
   try { require('./wallet').migrateFarm(db); } catch (e) { /* الترحيل مايوقفش البوت */ }
+  // Retire only the deleted game's records. Shared balances and other games stay intact.
+  tx(() => {
+    const results = stmt('DELETE FROM game_results WHERE game = ?').run('foodrush').changes;
+    const ledger = stmt('DELETE FROM wallet_ledger WHERE game = ?').run('foodrush').changes;
+    if (results || ledger) console.log(`[games] retired kitchen rows: results=${results}, ledger=${ledger}`);
+  });
   return {
     engine,
     run: (sql, ...p) => stmt(sql).run(...p),
