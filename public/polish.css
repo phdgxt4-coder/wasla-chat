@@ -331,9 +331,4 @@ html[data-theme] body #paneSettings #privBtn[data-on="1"] {
   box-shadow: none !important;
 }
 
-/* كل شاشات الإعدادات الفرعية بتتحرك جوه نفس الحاوية، فالهامش ده بيغطيها كلها.
-   72px = ارتفاع شريط التاب (~57px) + مسافة تنفس، ومعاها safe-area في الآيفون. */
-html[data-theme] body #paneSettings .set {
-  padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
-  scroll-padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
-}
+/* هامش آخر عنصر في الإعدادات بيتحدد في redesign.css عند .set — مكان واحد بس، مش هنا. */
