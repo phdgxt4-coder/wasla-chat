@@ -21,6 +21,7 @@ const foodRush = require('./src/games/foodrush');
 const airlines = require('./src/games/airlines');
 const crew = require('./src/games/crew');
 const delivery = require('./src/games/delivery');
+const million = require('./src/games/million');
 const gamesWallet = require('./src/games/wallet-api');
 const casualGames = require('./src/games/casual');
 const { openDatabase } = require('./src/db');
@@ -3329,6 +3330,7 @@ const foodRushGame = foodRush.mount(app, { db, requireUser, log });
 const airlinesGame = airlines.mount(app, { db, requireUser, log });
 const crewGame = crew.mount(app, { db, requireUser, log });
 const deliveryGame = delivery.mount(app, { db, requireUser, log });
+million.mount(app, { db, requireUser });
 const gamesWalletApi = gamesWallet.mount(app, { db, requireUser, log });
 const casualGamesApi = casualGames.mount(app, { db, requireUser, log });
 

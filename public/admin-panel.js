@@ -491,7 +491,33 @@
   greetList(); greetSends();
   $('gMode').onchange();
 
-  $('reload').onclick = all;
+  function millionBankState(note) {
+    var field = $('millionBankFile'), btn = $('millionBankSend'), state = $('millionBankState');
+    if (!field || !btn || !state) return;
+    api('/million/bank').then(function (x) {
+      if (x.s !== 200) throw Error('unavailable');
+      state.textContent = (note ? note + ' ' : '') + 'الإجمالي: ' + x.d.count + ' / 15000 سؤال.';
+      field.disabled = btn.disabled = x.d.count >= 15000;
+    }).catch(function () { state.textContent = 'مش قادر أجيب حالة بنك الأسئلة.'; });
+    btn.onclick = async function () {
+      const file = field.files[0];
+      if (!file || file.size > 512000) { state.textContent = 'اختار ملف JSON سليم لحد ٥٠٠ كيلوبايت.'; return; }
+      let questions;
+      try { questions = JSON.parse(await file.text()); } catch (_) { state.textContent = 'الملف مش JSON سليم.'; return; }
+      if (!Array.isArray(questions) || !confirm('تستورد الدفعة؟ الأسئلة المكررة مش هتتضاف.')) return;
+      field.disabled = btn.disabled = true;
+      try {
+        const x = await api('/million/bank', { method:'POST', body:JSON.stringify({ questions }) });
+        if (x.s === 201 || x.s === 200) { field.value = ''; millionBankState('اتضاف ' + x.d.added + '، واترفض ' + x.d.duplicate + ' مكرر.'); return; }
+        if (x.s === 409) { millionBankState(); return; }
+        state.textContent = 'الأسئلة ما اتثبتتش. راجع صيغة الملف.';
+      } catch (_) { state.textContent = 'الطلب ما وصلش. حدّث حالة البنك قبل ما تحاول تاني.'; }
+      field.disabled = btn.disabled = false;
+    };
+  }
+
+  $('reload').onclick = function () { all(); millionBankState(); };
+  millionBankState();
   probe();
   $('q').oninput = users;
   document.addEventListener('change', function (e) {

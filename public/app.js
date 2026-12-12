@@ -4525,6 +4525,12 @@ const GAMES = [
     open: () => loadGameScript('/games/crew/crew.js?v=14').then(() => { if (!window.WaslaCrew) throw new Error('crew missing'); window.WaslaCrew.open(); }),
   },
   {
+    id: 'million',
+    name: 'تحدي المليون',
+    icon: '<svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7l9-5z"/><path d="M8 16v-3m4 3V8m4 8v-5"/></svg>',
+    open: () => loadGameScript('/games/million/million.js?v=1').then(() => window.WaslaMillion.open()),
+  },
+  {
     id: 'omtv',
     name: 'omtv',
     desc: 'كاميرا وميك — اتكلم مع شخص جديد عشوائي',
@@ -4585,6 +4591,14 @@ function renderGames() {
     return card;
   });
   grid.replaceChildren(...cards);
+  const millionCard = grid.querySelector('[data-game="million"]');
+  if (millionCard) {
+    millionCard.style.display = 'none';
+    // The answer bank lives outside the source tree. Don't show a broken card before import.
+    fetch('/api/games/million/status', { cache: 'no-store' }).then(r => r.json()).then(r => {
+      if (r.ready === true && millionCard.isConnected) millionCard.style.removeProperty('display');
+    }).catch(() => {});
+  }
   if (empty) empty.classList.toggle('hidden', cards.length > 0);
 }
 

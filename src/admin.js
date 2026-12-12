@@ -69,6 +69,18 @@ function mount(app, { db, requireUser, removeAccountData, sendTo }) {
     res.type('html').send(page(req.params.token).replace('</body>', '<p class="hint" style="text-align:center;opacity:.75">نسخة اللوحة: ' + build + '</p></body>'));
   });
 
+  app.get(base + '/api/million/bank', gate, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, ...require('./games/million/questions').statistics(db) });
+  });
+  app.post(base + '/api/million/bank', gate, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!req.is('application/json')) return res.status(415).json({ ok: false, error: 'json_required' });
+    const outcome = require('./games/million/questions').importBank(db, req.body?.questions);
+    if (outcome.code) return res.status(outcome.code === 'bank_full' ? 409 : 400).json({ ok: false, error: outcome.code });
+    return res.status(outcome.added ? 201 : 200).json({ ok: true, ...outcome });
+  });
+
   // الـCSP بيسمح بس بملفات السكربت من نفس الموقع، فالسكريبت ملف مش inline.
   // نسخة احتياطية فورية من اللوحة، وحالة آخر نسخة.
   app.post(base + '/backup', gate, async (req, res) => {
@@ -568,6 +580,12 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--muted);font-size:13.5p
 </section>
 
 <section class="pane" data-pane="tools">
+  <h2>تحدي المليون</h2>
+  <div class="box"><p id="millionBankState" class="hint" role="status">بنشوف حالة بنك الأسئلة…</p>
+    <label for="millionBankFile">ملف بنك الأسئلة الخاص (JSON)</label>
+    <div class="row"><input id="millionBankFile" type="file" accept="application/json,.json" disabled>
+    <button id="millionBankSend" type="button" disabled>استورد الدفعة</button></div>
+  </div>
   <h2>قياس سحب تيك توك</h2><div class="box" id="probe"></div>
 </section>
 </main>
