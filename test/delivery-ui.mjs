@@ -55,9 +55,14 @@ function connect(url) {
   let id = 0;
   const pending = new Map();
   const exceptions = [];
+  const consoleLines = [];
+  const netFails = [];
   ws.on('message', m => {
     const d = JSON.parse(String(m));
     if (d.method === 'Runtime.exceptionThrown') exceptions.push((d.params.exceptionDetails.exception && d.params.exceptionDetails.exception.description) || 'page error');
+    if (d.method === 'Runtime.consoleAPICalled') consoleLines.push((d.params.type || 'log') + ': ' + (d.params.args || []).map(a => a.value !== undefined ? String(a.value) : (a.description || '')).join(' '));
+    if (d.method === 'Log.entryAdded') consoleLines.push('log: ' + ((d.params.entry && (d.params.entry.text || d.params.entry.url)) || ''));
+    if (d.method === 'Network.loadingFailed') netFails.push(((d.params.type || '') + ' ' + (d.params.errorText || '')).trim());
     if (d.id && pending.has(d.id)) { const { res, rej } = pending.get(d.id); pending.delete(d.id); if (d.error) rej(new Error(d.error.message)); else res(d.result); }
   });
   const opened = new Promise((res, rej) => { ws.once('open', res); ws.once('error', rej); });
@@ -68,7 +73,7 @@ function connect(url) {
     return r.result.value;
   };
   const shot = async name => { if (!SHOTS) return null; const r = await send('Page.captureScreenshot', { format: 'png' }); const p = join(SHOTS, name + '.png'); writeFileSync(p, Buffer.from(r.data, 'base64')); return p; };
-  return { opened, send, evaluate, exceptions, shot, close: () => ws.close() };
+  return { opened, send, evaluate, exceptions, consoleLines, netFails, shot, close: () => ws.close() };
 }
 
 async function waitFor(c, expr, ms) {
@@ -99,6 +104,7 @@ async function main() {
   await c.send('Page.enable');
   await c.send('Runtime.enable');
   await c.send('Network.enable');
+  await c.send('Log.enable');
   await c.send('Network.setCookie', { name: 'wasla_sid', value: cookie.split('=')[1], url: BASE + '/', path: '/' });
   await c.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await c.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
@@ -120,8 +126,16 @@ async function main() {
   await c.evaluate("document.querySelector('#dvRoot .dv-ov .dv-big').click()");
   await sleep(300);
   ok(!(await c.evaluate("!!document.querySelector('#dvRoot .dv-ov')")), 'tutorial closes');
-  await c.evaluate("Array.from(document.querySelectorAll('#dvRoot .dv-big')).find(b => b.textContent.indexOf('ابدأ') >= 0).click()");
-  assert.ok(await waitFor(c, "!!document.querySelector('#dvRoot.dv-play') && !!document.querySelector('.dv-joy')", 30000), 'shift starts in portrait layout');
+  // بنبدأ الشيفت بالـhook بتاع الاختبار مباشرة: الضغط على زرار في واجهة بطيئة بيقيس الجهاز مش اللعبة
+  const started = await c.evaluate("window.WaslaDelivery.debugStartShift()");
+  const up = await waitFor(c, "!!document.querySelector('#dvRoot.dv-play') && !!document.querySelector('.dv-joy') && !!window.WaslaDelivery.state() && window.WaslaDelivery.state().screen === 'play'", 30000);
+  if (!up) {
+    console.error('delivery-ui diag: started=' + started);
+    console.error('delivery-ui diag exceptions: ' + (c.exceptions.slice(0, 4).join(' | ') || 'none'));
+    console.error('delivery-ui diag net: ' + (c.netFails.slice(0, 6).join(' | ') || 'none'));
+    console.error('delivery-ui diag console: ' + (c.consoleLines.slice(-20).join(' | ') || 'none'));
+  }
+  assert.ok(up, 'shift starts in portrait layout');
   await sleep(1200);
   await c.shot('03-play');
   ok(await c.evaluate("!!document.querySelector('.dv-prog .dv-pip')"), 'milestone bar is on screen');

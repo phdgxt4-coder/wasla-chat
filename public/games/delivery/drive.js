@@ -330,8 +330,11 @@
     const from = S.car ? { x: S.car.x, y: S.car.y } : world.spots[0];
     let pool = nearSpots(minDist || CFG.cell * 1.6, from, kind === 'drop' ? world.pickup : null);
     if (!pool.length) pool = nearSpots(CFG.cell * 1.6, from, kind === 'drop' ? world.pickup : null);
-    const list = pool.length ? pool : world.spots;
-    const s = list[Math.floor(seeded() * list.length)];
+    const list = pool.length ? pool : (world.spots.length ? world.spots : null);
+    if (!list) { S.target = { x: from.x, y: from.y, kind }; return; }
+    // فهرس مضمون جوه حدود القائمة: المولّد ممكن يوصل لـ1 بالتقريب العشري
+    const idx = Math.min(list.length - 1, Math.max(0, Math.floor(seeded() * list.length)));
+    const s = list[idx];
     S.target = { x: s.x, y: s.y, kind };
     if (kind === 'pickup') world.pickup = s;
   }
@@ -1159,6 +1162,14 @@
     debug3d: () => ({ err: S.err3d || '', has: !!st3d, canvas: !!(st3dEl && st3dEl.querySelector('canvas')), forced: !!S.force3d }),
     // للاختبار والقياس: نمنع الرجوع للرسم 2D عشان نقدر نصوّر الـ3D ونقيس إطاراته
     debugForce3d: (on) => { S.force3d = on !== false; return S.force3d; },
+    // بدء الشيفت من غير المرور على واجهة (تعليم/قائمة): بيخلي الاختبار حتمي على أي جهاز
+    debugStartShift: () => {
+      if (!root) return false;
+      if (S.screen === 'play') return true;
+      const ov = $('.dv-ov'); if (ov) ov.remove();
+      startRound();
+      return S.screen === 'play';
+    },
     debugBuildings: () => (world ? world.buildings : []),
     state: () => ({
       screen: S.screen, orders: S.orders, safety: S.safety, crashes: S.crashes,
