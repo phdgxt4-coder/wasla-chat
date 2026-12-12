@@ -171,11 +171,15 @@
   .cr-hud{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;justify-content:space-between;padding:52px 10px 10px;pointer-events:none}
   .cr-hud > *{pointer-events:auto}
   .cr-hud-top{display:flex;flex-direction:column;gap:6px}
-  .cr-hud-bot{display:flex;flex-direction:column;gap:6px;max-height:44vh;overflow-y:auto;padding-top:16px;background:linear-gradient(180deg,rgba(7,12,19,0),rgba(7,12,19,.78) 18%,rgba(7,12,19,.92))}
-  .cr-glass{background:rgba(11,18,27,.66);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);box-shadow:0 10px 24px rgba(0,0,0,.35)}
+  .cr-hud-bot{display:flex;flex-direction:column;gap:5px;max-height:40vh;overflow-y:auto;padding-top:14px;background:linear-gradient(180deg,rgba(7,12,19,0),rgba(7,12,19,.62) 16%,rgba(7,12,19,.86))}
+  .cr-hud-bot .cr-card{padding:8px}
+  .cr-glass{background:rgba(11,18,27,.52);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);box-shadow:0 10px 24px rgba(0,0,0,.35)}
   .cr-pill.glass,.cr-g.glass{background:rgba(11,18,27,.6);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(7px)}
   .cr-g.big .vv{font-size:11.5px}
-  .cr-hud .cr-g{padding:2px 1px;gap:0;background:rgba(9,15,23,.42);border-color:rgba(255,255,255,.1)}
+  .cr-hud .cr-g{padding:1px;gap:0;background:transparent;border:0;box-shadow:none;flex-direction:row;gap:5px;align-items:center}
+  .cr-hud .cr-g .lb{font-size:10px;order:2}
+  .cr-hud .cr-g .vv{order:3;font-size:11px}
+  .cr-hud .cr-g>div:first-child{order:1}
   .cr-hud .cr-g .lb{font-size:9.5px}
   .cr-hud .cr-gauges{gap:5px}
   .cr-hud .cr-lamp{font-size:9px}
@@ -498,9 +502,9 @@
     const g = document.getElementById('crGauges');
     if (g) {
       g.replaceChildren(
-        gauge(TXT.fuel, v.fuel, '#4ee087', 'fuel', 42),
-        gauge(TXT.hull, v.integrity, '#5aa9ff', 'hull', 42),
-        gauge(TXT.cabin, v.cabin, '#ffc857', 'cabin', 42)
+        gauge(TXT.fuel, v.fuel, '#4ee087', 'fuel', 34),
+        gauge(TXT.hull, v.integrity, '#5aa9ff', 'hull', 34),
+        gauge(TXT.cabin, v.cabin, '#ffc857', 'cabin', 34)
       );
     }
     const lampsEl = document.getElementById('crLamps');
