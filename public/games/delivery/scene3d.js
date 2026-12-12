@@ -1,6 +1,7 @@
 // شوارع «توصيلية» ٣D — كل الأجسام مولّدة بالكود (low-poly) من نفس خريطة اللعبة.
 // طبقة عرض بس: بتاخد عربية اللاعب والهدف من منطق اللعبة وترسمهم، ومش بتحسب فيزياء ولا نتيجة.
 import * as THREE from '/vendor/three.module.js';
+import { GLTFLoader } from '/vendor/GLTFLoader.js';
 
 const COL = {
   asphalt: 0x333c49, line: 0xe8d99a, kerb: 0xa9b3bf, walk: 0x8c97a4, grass: 0x35604a,
@@ -218,10 +219,34 @@ export function createStreet(container, world, opts) {
     scene.add(roof);
   }
 
-  // العربية
+  // العربية: موديل GLB حقيقي (CC0) ولو لسه بيتحمّل بيبان الشكل البدائي مكانه
   const van = buildVan();
   van.scale.setScalar(0.62);
   scene.add(van);
+  let glbVan = null;
+  new GLTFLoader().load(
+    '/games/delivery/models/van.glb',
+    (g) => {
+      const m = g.scene;
+      m.traverse((o) => { if (o.isMesh && o.material) { o.material.side = THREE.FrontSide; o.castShadow = false; } });
+      const box = new THREE.Box3().setFromObject(m);
+      const size = box.getSize(new THREE.Vector3());
+      const longest = Math.max(size.x, size.z) || 1;
+      const s2 = 26 / longest;
+      m.scale.setScalar(s2);
+      const box2 = new THREE.Box3().setFromObject(m);
+      const c2 = box2.getCenter(new THREE.Vector3());
+      m.position.set(-c2.x, -box2.min.y, -c2.z);
+      // الموديل بيتوجه على طول أطول محور أفقي؛ ولو اتجاهه معكوس بنلفّه ١٨٠°
+      if (size.x >= size.z) m.rotation.y = Math.PI;
+      else m.rotation.y = Math.PI / 2;
+      glbVan = m;
+      van.clear();
+      van.add(m);
+    },
+    undefined,
+    () => {}
+  );
   const shadow = blobShadow(64, 0.42);
   scene.add(shadow);
 

@@ -541,15 +541,15 @@
     stop3d();
     if (!st3dEl) return;
     const el = st3dEl;
-    const v = '3d' + '8';
+    const v = '3d' + '11';
     const load3d = () => import('/games/delivery/scene3d.js?v=' + v).catch(() => import('./scene3d.js?v=' + v));
     load3d().then((m) => {
       if (S.screen !== 'play' || el !== st3dEl) return;
       try {
         st3d = m.createStreet(el, world, { reduce: reduce(), road: CFG.road, onFps: (f) => { const b = $('.dv-fps'); if (b) b.textContent = f + ' fps'; } });
         const st = $('.dv-stage'); if (st) st.classList.add('is3d');
-      } catch (e) { st3d = null; }
-    }).catch(() => { st3d = null; });
+      } catch (e) { st3d = null; const b = $('.dv-fps'); if (b) b.textContent = 'err1:' + ((e && e.message) || e); }
+    }).catch((e) => { st3d = null; const b = $('.dv-fps'); if (b) b.textContent = 'err2:' + ((e && e.message) || e); });
   }
 
   function stop3d() {
