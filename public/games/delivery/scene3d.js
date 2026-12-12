@@ -426,7 +426,19 @@ export function createStreet(container, world, opts) {
         try {
           if (disposed) return;
           const m = g.scene;
-          m.traverse((o) => { if (o.isMesh) { o.castShadow = true; if (o.material) o.material.side = THREE.FrontSide; } });
+          // الموديل بييجي أبيض بالكامل، فبنلوّن الأجزاء الفاتحة بلون العربية
+          // (الكاوتش والشبابيك الغامقة بتفضل زي ما هي)
+          m.traverse((o) => {
+            if (!o.isMesh) return;
+            o.castShadow = true;
+            if (!o.material) return;
+            o.material.side = THREE.FrontSide;
+            const c = o.material.color;
+            if (c && (c.r + c.g + c.b) / 3 > 0.55) {
+              o.material = o.material.clone();
+              o.material.color.setHex(0xd94f3d);
+            }
+          });
           const box = new THREE.Box3().setFromObject(m);
           const size = box.getSize(new THREE.Vector3());
           const longest = Math.max(size.x, size.z) || 1;
