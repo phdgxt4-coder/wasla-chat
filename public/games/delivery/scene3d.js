@@ -376,7 +376,14 @@ export function createStreet(container, world, opts) {
           for (let t = 30; t < SPAN - 30; t += 95) {
             const src = trees[n % trees.length];
             const m = src.m.clone(true);
-            // سقف للمقياس: موديل شجرته صغيرة كان بيتضخّم لعملاق أبيض في المشهد
+            // الشجر بييجي أبيض من الموديل: بنلوّن الورق أخضر والجذع بنّي
+            m.traverse((o) => {
+              if (!o.isMesh || !o.material || !o.material.color) return;
+              o.material = o.material.clone();
+              const c = o.material.color;
+              const lum = (c.r + c.g + c.b) / 3;
+              o.material.color.setHex(lum > 0.45 ? 0x4b8b3b : 0x6b4a2f);
+            });
             const k = Math.min(3.5, 30 / Math.max(2, src.sz.y || 0));
             if (!isFinite(k) || k <= 0) return;
             m.scale.setScalar(k);
