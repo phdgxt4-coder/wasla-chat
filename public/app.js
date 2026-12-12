@@ -5255,7 +5255,19 @@ function wire() {
     if (!rf || !rl) return;
     const show = () => rl.classList.remove('hidden');
     const hide = () => rl.classList.add('hidden');
-    rf.addEventListener('load', hide);
+    // الإطار بيحمّل الـHTML بسرعة، بس الفيد الأول بياخد وقت. فبنستنى لحد ما الفيد يترسم.
+    const waitForFeed = () => {
+      let tries = 0;
+      const tick = () => {
+        tries += 1;
+        let ready = false;
+        try { const d = rf.contentDocument; ready = !!(d && d.querySelector('#feed > *')); } catch (e) { ready = true; }
+        if (ready || tries > 32) { hide(); return; }
+        setTimeout(tick, 250);
+      };
+      setTimeout(tick, 150);
+    };
+    rf.addEventListener('load', waitForFeed);
     new MutationObserver(show).observe(rf, { attributes: true, attributeFilter: ['src'] });
   })();
   // النشر مكانه صفحة واحدة بس: /publish
