@@ -1,7 +1,7 @@
 'use strict';
 // «طيران وصلة» — Crazy Airlines على السيرفر: بيتحقق من الرحلة ويدفع من المحفظة المشتركة.
 const wallet = require('../../wallet');
-const { safeName } = require('../foodrush');
+const { safeName } = require('../safe-name');
 const roomStore = require('./rooms');
 
 const GATES = 6;

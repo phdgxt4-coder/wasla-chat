@@ -2,7 +2,7 @@
 // «رحلة وصلة» — الوضع التعاوني (٢–٤ لاعبين) جنب الفردي والسباق الموجودين.
 // كل المسارات تحت /api/games/crew ومبتلمسش مسارات «طيران وصلة» القديمة.
 const wallet = require('../../wallet');
-const { safeName } = require('../foodrush');
+const { safeName } = require('../safe-name');
 const sim = require('./sim');
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
