@@ -4,7 +4,7 @@ import * as THREE from '/vendor/three.module.js';
 
 const COL = {
   asphalt: 0x3b4657, line: 0xffe27a, kerb: 0xc3ccd8, walk: 0xa2adba, grass: 0x3f7d4c,
-  van: 0xf2f5f8, vanBox: 0x2fbf6b, glass: 0x1d2b3a, wheel: 0x161c24, hub: 0xb9c3cd,
+  van: 0xe0563f, vanBox: 0x2fbf6b, glass: 0x1d2b3a, wheel: 0x161c24, hub: 0xb9c3cd,
   lamp: 0xfff6c2, tail: 0xff5a4a, pickup: 0xffc857, drop: 0x43d17c,
 };
 
@@ -113,6 +113,38 @@ function buildVan() {
   return van;
 }
 
+// سحاب مسطح: بقع ناعمة على Plane بعيد في السما — رخيص جدًا وبيكسر اللون الواحد
+function cloudTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 128;
+  const g = c.getContext('2d');
+  for (let i = 0; i < 26; i++) {
+    const x = 20 + Math.random() * 216, y = 40 + Math.random() * 48, r = 14 + Math.random() * 26;
+    const grd = g.createRadialGradient(x, y, 1, x, y, r);
+    grd.addColorStop(0, 'rgba(255,255,255,.85)');
+    grd.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grd; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+// أسفلت بخامة: نقط وحبيبات صغيرة بدل لون واحد مسطح
+function asphaltTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#3b4657'; g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 900; i++) {
+    const v = 40 + Math.random() * 60;
+    g.fillStyle = 'rgba(' + v + ',' + (v + 8) + ',' + (v + 18) + ',.5)';
+    g.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(12, 12);
+  return t;
+}
+
 export function createStreet(container, world, opts) {
   opts = opts || {};
   const onFps = opts.onFps || function () {};
@@ -157,6 +189,17 @@ export function createStreet(container, world, opts) {
     })
   );
   scene.add(sky);
+  // سحاب مسطح فوق المدينة
+  const cloudTex = cloudTexture();
+  for (let i = 0; i < 7; i++) {
+    const cl = new THREE.Mesh(
+      new THREE.PlaneGeometry(220 + Math.random() * 160, 90 + Math.random() * 50),
+      new THREE.MeshBasicMaterial({ map: cloudTex, transparent: true, opacity: 0.55 + Math.random() * 0.25, depthWrite: false })
+    );
+    cl.position.set(-360 + Math.random() * 720, 210 + Math.random() * 90, -360 + Math.random() * 720);
+    cl.rotation.x = -Math.PI / 2.1;
+    scene.add(cl);
+  }
 
   scene.add(new THREE.HemisphereLight(0xdfefff, 0x4a5a52, 0.95));
   const sun = new THREE.DirectionalLight(0xfff2d8, 1.15);
@@ -187,7 +230,7 @@ export function createStreet(container, world, opts) {
   ground.receiveShadow = true;
   scene.add(ground);
 
-  const roadMat = lam(COL.asphalt);
+  const roadMat = lam(0xffffff, { map: asphaltTexture() });
   const lineMat = bas(COL.line);
   const walkMat = lam(COL.walk);
   const kerbMat = lam(COL.kerb);

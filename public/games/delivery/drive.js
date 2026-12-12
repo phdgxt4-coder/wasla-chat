@@ -85,7 +85,7 @@
     reviveCost: 50, maxRevives: 3, maxViolations: 40,
     pickupR: 40, walkR: 20, zoom: 1.35,
     crashMin: 1, crashMax: 8,
-    ladder: [250, 420, 650], etaSpeed: 130, urgentBonus: 0.5, driftTurn: 1.5, driftMin: 60, driftCost: 1.4, driftBonusMs: 2000, driftRewardMin: 700,
+    ladder: [250, 420, 650], etaSpeed: 130, urgentBonus: 0.5, fallbackFps: 14, driftTurn: 1.5, driftMin: 60, driftCost: 1.4, driftBonusMs: 2000, driftRewardMin: 700,
   };
 
   const S = {
@@ -518,9 +518,9 @@
 
     // حشر حقيقي: لو العربية بتتحرك في اتجاه (قدام أو ورا) ومش بتتحرك في المكان خالص،
     // بنسحبها لأقرب طريق. الفحص مش مربوط بالغاز، لأن الحشر بيحصل كمان وانت راجع لورا.
-    // علامة الحشر: سرعة حقيقية على العداد ومفيش حركة على الأرض.
-    // (سرعة عالية + مكان ثابت = الحيطة سادّة، ودي الحالة اللي بنسحب فيها العربية)
-    const wantsMove = Math.abs(car.v) > 40;
+    // علامة الحشر: اللاعب بيدوس (غاز أو فرامل أو فيه سرعة) والعربية مش بتتحرك على الأرض.
+    // مش مربوطة بالسرعة العالية، لأن الحشر بيحصل كمان بسرعة بطيئة لما تكون لازق في ركن.
+    const wantsMove = Math.abs(car.v) > 4 || throttle || braking;
     if (wantsMove) {
       const moved = Math.hypot(car.x - (S.stuckX || car.x), car.y - (S.stuckY || car.y));
       S.stuckT = (S.stuckT || 0) + dt;
@@ -620,11 +620,19 @@
     cx.scale(Z, Z);
     const vw = w / Z, vh = hh / Z;
     const camX = focus.x - vw / 2 + sx, camY = focus.y - vh / 2 + sy;
-    cx.fillStyle = '#1a2030'; cx.fillRect(0, 0, vw, vh);
-    // شوارع
-    cx.fillStyle = '#262e3d';
-    for (const r of world.roads) { cx.fillRect(r - CFG.road / 2 - camX, -camY, CFG.road, CFG.world); cx.fillRect(-camX, r - CFG.road / 2 - camY, CFG.world, CFG.road); }
-    cx.strokeStyle = 'rgba(255,255,255,.22)'; cx.lineWidth = 2; cx.setLineDash([14, 14]);
+    // أرضية خضرا، وبعدها الأرصفة، وبعدها الأسفلت — عشان الشارع يبان شارع
+    cx.fillStyle = '#22331f'; cx.fillRect(0, 0, vw, vh);
+    for (const r of world.roads) {
+      cx.fillStyle = '#8b8f93';
+      cx.fillRect(r - CFG.road / 2 - 6 - camX, -camY, CFG.road + 12, CFG.world);
+      cx.fillRect(-camX, r - CFG.road / 2 - 6 - camY, CFG.world, CFG.road + 12);
+    }
+    for (const r of world.roads) {
+      cx.fillStyle = '#2b3341';
+      cx.fillRect(r - CFG.road / 2 - camX, -camY, CFG.road, CFG.world);
+      cx.fillRect(-camX, r - CFG.road / 2 - camY, CFG.world, CFG.road);
+    }
+    cx.strokeStyle = 'rgba(255,255,255,.55)'; cx.lineWidth = 2.4; cx.setLineDash([16, 14]);
     for (const r of world.roads) {
       cx.beginPath(); cx.moveTo(r - camX, -camY); cx.lineTo(r - camX, CFG.world - camY); cx.stroke();
       cx.beginPath(); cx.moveTo(-camX, r - camY); cx.lineTo(CFG.world - camX, r - camY); cx.stroke();
@@ -632,10 +640,20 @@
     cx.setLineDash([]);
     // مباني
     for (const b of world.buildings) {
-      cx.fillStyle = 'rgba(120,140,170,' + (0.16 + b.tone * 0.14).toFixed(2) + ')';
-      cx.fillRect(b.x - camX, b.y - camY, b.w, b.h);
-      cx.strokeStyle = 'rgba(190,210,235,.16)'; cx.lineWidth = 1.5;
-      cx.strokeRect(b.x - camX, b.y - camY, b.w, b.h);
+      const bx = b.x - camX, by = b.y - camY;
+      if (bx > vw || by > vh || bx + b.w < 0 || by + b.h < 0) continue;
+      const face = b.tone < 0.34 ? '#6f6a63' : b.tone < 0.67 ? '#7b6f66' : '#6a7482';
+      cx.fillStyle = face; cx.fillRect(bx, by, b.w, b.h);
+      cx.strokeStyle = 'rgba(12,16,22,.55)'; cx.lineWidth = 2; cx.strokeRect(bx, by, b.w, b.h);
+      // شبابيك مكررة: صفوف وأعمدة، والقزاز لامع شوية
+      cx.fillStyle = 'rgba(150,196,225,.85)';
+      const stepX = 20, stepY = 18;
+      for (let x = bx + 7; x < bx + b.w - 9; x += stepX) {
+        for (let y = by + 7; y < by + b.h - 9; y += stepY) cx.fillRect(x, y, 9, 7);
+      }
+      // باب على الضلع القبلي
+      cx.fillStyle = 'rgba(30,24,20,.9)';
+      cx.fillRect(bx + b.w / 2 - 6, by + b.h - 3, 12, 3);
     }
     // إشارات
     for (const l of world.lights) {
@@ -663,9 +681,22 @@
     } else {
       const car = S.car;
       cx.save(); cx.translate(car.x - camX, car.y - camY); cx.rotate(car.a + Math.PI / 2);
-      cx.fillStyle = 'rgba(0,0,0,.35)'; cx.fillRect(-13, -20, 26, 42);
-      cx.fillStyle = '#ff9f43'; cx.beginPath(); cx.roundRect ? cx.roundRect(-12, -19, 24, 38, 6) : cx.rect(-12, -19, 24, 38); cx.fill();
-      cx.fillStyle = 'rgba(255,255,255,.75)'; cx.fillRect(-8, -10, 16, 9);
+      cx.fillStyle = 'rgba(0,0,0,.4)'; cx.fillRect(-13, -19, 26, 40);
+      // كاوتش أربعة
+      cx.fillStyle = '#14181e';
+      cx.fillRect(-14, -15, 4, 9); cx.fillRect(10, -15, 4, 9);
+      cx.fillRect(-14, 5, 4, 9); cx.fillRect(10, 5, 4, 9);
+      // جسم بلون حقيقي + خط جانبي
+      cx.fillStyle = '#e0563f';
+      cx.beginPath(); cx.roundRect ? cx.roundRect(-12, -19, 24, 38, 6) : cx.rect(-12, -19, 24, 38); cx.fill();
+      cx.fillStyle = 'rgba(255,255,255,.22)'; cx.fillRect(-12, 2, 24, 3);
+      // شبابيك: قدام وورا
+      cx.fillStyle = 'rgba(24,32,44,.85)';
+      cx.fillRect(-8, -14, 16, 8);
+      cx.fillRect(-8, 8, 16, 6);
+      // فوانيس قدام (أبيض) وورا (أحمر)
+      cx.fillStyle = '#fff3c4'; cx.fillRect(-9, -21, 6, 3); cx.fillRect(3, -21, 6, 3);
+      cx.fillStyle = '#ff5b4a'; cx.fillRect(-9, 18, 6, 3); cx.fillRect(3, 18, 6, 3);
       cx.restore();
     }
     drawMap();
@@ -949,15 +980,17 @@
           const b = $('.dv-fps'); if (b) b.textContent = f + ' ' + TXT.fps;
           if (S.screen !== 'play') return;
           fpsSamples.push(f);
-          if (fpsSamples.length >= 4 && fpsSamples.slice(-4).every((v) => v > 0 && v < 22)) {
+          // آخر خط دفاع بس: 2D بنرجع له لو الجهاز مش قادر خالص (14 إطار) أو مفيش WebGL،
+          // مش عند 22 — لأن 22 كانت بتقفل الـ3D على أجهزة متوسطة المفروض تنزّل جودتها وتكمل
+          if (!S.force3d && fpsSamples.length >= 4 && fpsSamples.slice(-4).every((v) => v > 0 && v < CFG.fallbackFps)) {
             fpsSamples = [];
             stop3d();
             const st = $('.dv-stage'); if (st) st.classList.remove('is3d');
           }
         } });
         const st = $('.dv-stage'); if (st) st.classList.add('is3d');
-      } catch (e) { st3d = null; const b = $('.dv-fps'); if (b) b.textContent = ''; }
-    }).catch(() => {});
+      } catch (e) { st3d = null; S.err3d = 'err1:' + ((e && e.message) || e); const b = $('.dv-fps'); if (b) b.textContent = S.err3d; }
+    }).catch((e) => { S.err3d = 'err0:' + ((e && e.message) || e); });
   }
 
   function stop3d() {
@@ -1109,6 +1142,9 @@
       S.stuckT = 0; S.stuckX = S.car.x; S.stuckY = S.car.y;
       return { x: S.car.x, y: S.car.y, v: S.car.v, a: S.car.a };
     },
+    debug3d: () => ({ err: S.err3d || '', has: !!st3d, canvas: !!(st3dEl && st3dEl.querySelector('canvas')), forced: !!S.force3d }),
+    // للاختبار والقياس: نمنع الرجوع للرسم 2D عشان نقدر نصوّر الـ3D ونقيس إطاراته
+    debugForce3d: (on) => { S.force3d = on !== false; return S.force3d; },
     debugBuildings: () => (world ? world.buildings : []),
     state: () => ({
       screen: S.screen, orders: S.orders, safety: S.safety, crashes: S.crashes,
