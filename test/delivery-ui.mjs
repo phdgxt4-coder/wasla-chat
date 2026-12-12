@@ -18,7 +18,7 @@ const PORT = 47200 + Math.floor(Math.random() * 300);
 const BASE = 'http://127.0.0.1:' + PORT;
 const SHOTS = process.env.DLV_SHOT_DIR || '';
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-let server = null, chrome = null, failures = 0;
+let server = null, chrome = null, failures = 0, lastConn = null;
 const ok = (c, l) => { console.log((c ? 'PASS ' : 'FAIL ') + l); if (!c) failures++; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const timer = setTimeout(() => { console.error('delivery-ui: timed out'); process.exit(1); }, 300000);
