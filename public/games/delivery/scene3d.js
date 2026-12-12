@@ -125,6 +125,8 @@ export function createStreet(container, world, opts) {
 
   const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.setSize(W, H, false);
   renderer.domElement.style.cssText = 'width:100%;height:100%;display:block';
   container.appendChild(renderer.domElement);
@@ -155,9 +157,19 @@ export function createStreet(container, world, opts) {
   scene.add(sky);
 
   scene.add(new THREE.HemisphereLight(0xdfefff, 0x4a5a52, 0.95));
-  const sun = new THREE.DirectionalLight(0xfff2d8, 1.05);
+  const sun = new THREE.DirectionalLight(0xfff2d8, 1.15);
   sun.position.set(-140, 210, 120);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.near = 20;
+  sun.shadow.camera.far = 520;
+  sun.shadow.camera.left = -130;
+  sun.shadow.camera.right = 130;
+  sun.shadow.camera.top = 130;
+  sun.shadow.camera.bottom = -130;
+  sun.shadow.bias = -0.0006;
   scene.add(sun);
+  scene.add(sun.target);
   const fill = new THREE.DirectionalLight(0x9fc3e8, 0.35);
   fill.position.set(160, 90, -140);
   scene.add(fill);
@@ -170,31 +182,36 @@ export function createStreet(container, world, opts) {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(MAP, MAP), lam(COL.grass));
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(SPAN / 2, -0.06, SPAN / 2);
+  ground.receiveShadow = true;
   scene.add(ground);
 
   const roadMat = lam(COL.asphalt);
   const lineMat = bas(COL.line);
   const walkMat = lam(COL.walk);
   const kerbMat = lam(COL.kerb);
+  const procRoadGroup = new THREE.Group();
+  scene.add(procRoadGroup);
+  const procBldGroup = new THREE.Group();
+  scene.add(procBldGroup);
   for (const r of world.roads) {
     const hRoad = new THREE.Mesh(new THREE.PlaneGeometry(MAP, roadW), roadMat);
-    hRoad.rotation.x = -Math.PI / 2; hRoad.position.set(SPAN / 2, 0, r); scene.add(hRoad);
+    hRoad.rotation.x = -Math.PI / 2; hRoad.position.set(SPAN / 2, 0, r); procRoadGroup.add(hRoad);
     const vRoad = new THREE.Mesh(new THREE.PlaneGeometry(roadW, MAP), roadMat);
-    vRoad.rotation.x = -Math.PI / 2; vRoad.position.set(r, 0.004, SPAN / 2); scene.add(vRoad);
+    vRoad.rotation.x = -Math.PI / 2; vRoad.position.set(r, 0.004, SPAN / 2); procRoadGroup.add(vRoad);
     for (const s of [-1, 1]) {
       const walk = new THREE.Mesh(new THREE.PlaneGeometry(MAP, 12), walkMat);
       walk.rotation.x = -Math.PI / 2;
       walk.position.set(SPAN / 2, 0.012, r + s * (roadW / 2 + 6));
-      scene.add(walk);
+      procRoadGroup.add(walk);
       const kerb = new THREE.Mesh(new THREE.BoxGeometry(MAP, 2.2, 2), kerbMat);
       kerb.position.set(SPAN / 2, 1.1, r + s * (roadW / 2 + 0.4));
-      scene.add(kerb);
+      procRoadGroup.add(kerb);
     }
     for (let t = 40; t < SPAN; t += 96) {
       const hl = new THREE.Mesh(new THREE.PlaneGeometry(38, 3.2), lineMat);
-      hl.rotation.x = -Math.PI / 2; hl.position.set(t, 0.02, r); scene.add(hl);
+      hl.rotation.x = -Math.PI / 2; hl.position.set(t, 0.02, r); procRoadGroup.add(hl);
       const vl = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 38), lineMat);
-      vl.rotation.x = -Math.PI / 2; vl.position.set(r, 0.02, t); scene.add(vl);
+      vl.rotation.x = -Math.PI / 2; vl.position.set(r, 0.02, t); procRoadGroup.add(vl);
     }
   }
 
@@ -212,11 +229,96 @@ export function createStreet(container, world, opts) {
     const hgt = 30 + Math.round(b.tone * 105);
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, hgt, b.h), mats[Math.floor(b.tone * 3) % 3]);
     mesh.position.set(b.x + b.w / 2, hgt / 2, b.y + b.h / 2);
-    scene.add(mesh);
+    procBldGroup.add(mesh);
     const roof = new THREE.Mesh(new THREE.BoxGeometry(b.w + 3, 3, b.h + 3), roofMat);
     roof.position.set(b.x + b.w / 2, hgt + 1.5, b.y + b.h / 2);
-    scene.add(roof);
+    procBldGroup.add(roof);
   }
+
+  // ---- مدينة Kenney (CC0): مباني حقيقية + إشارات + شجر + أثاث شارع ----
+  const cityGroup = new THREE.Group();
+  scene.add(cityGroup);
+  const CITY_MODELS = [
+    ['/games/delivery/models/city/Big Building.glb', 'bld'],
+    ['/games/delivery/models/city/Brown Building.glb', 'bld'],
+    ['/games/delivery/models/city/Building Red Corner.glb', 'bld'],
+    ['/games/delivery/models/city/Building Green.glb', 'bld'],
+    ['/games/delivery/models/city/Tree.glb', 'tree'],
+    ['/games/delivery/models/city/light-square.glb', 'light'],
+    ['/games/delivery/models/city/Bus Stop.glb', 'prop'],
+    ['/games/delivery/models/city/Bench.glb', 'prop'],
+  ];
+  import('/vendor/GLTFLoader.js').then(({ GLTFLoader }) => {
+    const gl = new GLTFLoader();
+    Promise.all(CITY_MODELS.map(([url, kind]) => new Promise((res) => {
+      gl.load(url, (g) => {
+        const m = g.scene;
+        m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+        const bb = new THREE.Box3().setFromObject(m);
+        const sz = bb.getSize(new THREE.Vector3());
+        res({ kind, m, sz });
+      }, undefined, () => res(null));
+    }))).then((list) => {
+      const models = list.filter(Boolean);
+      if (!models.length) return;
+      const blds = models.filter((x) => x.kind === 'bld');
+      const trees = models.filter((x) => x.kind === 'tree');
+      const lights = models.filter((x) => x.kind === 'light');
+      const props = models.filter((x) => x.kind === 'prop');
+      if (blds.length) {
+        world.buildings.forEach((b, i) => {
+          const src = blds[i % blds.length];
+          const m = src.m.clone(true);
+          const k = Math.min((b.w * 0.92) / src.sz.x, (b.h * 0.92) / src.sz.z);
+          m.scale.setScalar(k);
+          const bb2 = new THREE.Box3().setFromObject(m);
+          const c2 = bb2.getCenter(new THREE.Vector3());
+          m.position.set(b.x + b.w / 2 - c2.x, -bb2.min.y, b.y + b.h / 2 - c2.z);
+          cityGroup.add(m);
+        });
+        procBldGroup.visible = false;
+      }
+      // إشارات مرور على التقاطعات
+      if (lights.length) {
+        world.roads.forEach((rx) => {
+          world.roads.forEach((ry) => {
+            const src = lights[(rx + ry) % lights.length];
+            const m = src.m.clone(true);
+            const k = roadW * 0.32 / Math.max(src.sz.x, src.sz.z);
+            m.scale.setScalar(k);
+            m.position.set(rx + roadW * 0.42, 0, ry + roadW * 0.42);
+            cityGroup.add(m);
+          });
+        });
+      }
+      // شجر على الأرصفة
+      if (trees.length) {
+        let n = 0;
+        world.roads.forEach((ry) => {
+          for (let t = 30; t < SPAN - 30; t += 150) {
+            const src = trees[n % trees.length];
+            const m = src.m.clone(true);
+            const k = 26 / Math.max(src.sz.x, src.sz.z);
+            m.scale.setScalar(k);
+            m.position.set(t, 0, ry + roadW / 2 + 9);
+            cityGroup.add(m);
+            n++;
+          }
+        });
+      }
+      // أثاث: محطة باص وبنش قريبين من بعض التقاطعات
+      if (props.length) {
+        world.roads.forEach((ry, i) => {
+          const src = props[i % props.length];
+          const m = src.m.clone(true);
+          const k = 30 / Math.max(src.sz.x, src.sz.z);
+          m.scale.setScalar(k);
+          m.position.set(world.roads[Math.min(i + 2, world.roads.length - 1)], 0, ry + roadW / 2 + 10);
+          cityGroup.add(m);
+        });
+      }
+    }).catch(() => {});
+  }).catch(() => {});
 
   // العربية: موديل GLB حقيقي (CC0) ولو لسه بيتحمّل بيبان الشكل البدائي مكانه
   const van = buildVan();
@@ -230,7 +332,7 @@ export function createStreet(container, world, opts) {
       (g) => {
         try {
           const m = g.scene;
-          m.traverse((o) => { if (o.isMesh && o.material) o.material.side = THREE.FrontSide; });
+          m.traverse((o) => { if (o.isMesh) { o.castShadow = true; if (o.material) o.material.side = THREE.FrontSide; } });
           const box = new THREE.Box3().setFromObject(m);
           const size = box.getSize(new THREE.Vector3());
           const longest = Math.max(size.x, size.z) || 1;
@@ -291,7 +393,7 @@ export function createStreet(container, world, opts) {
     if (info && info.crash) shake = 1;
   }
 
-  const BACK = 88, UP = 40, AHEAD = 130, LOOK_Y = 10;
+  const BACK = 74, UP = 30, AHEAD = 118, LOOK_Y = 7;
 
   function frame(now) {
     if (disposed) return;
@@ -308,6 +410,9 @@ export function createStreet(container, world, opts) {
     }
     camera.position.copy(camPos);
     camera.lookAt(car.x + fx * AHEAD, LOOK_Y, car.z + fz * AHEAD);
+    sun.position.set(car.x - 110, 190, car.z + 100);
+    sun.target.position.set(car.x, 0, car.z);
+    sun.target.updateMatrixWorld();
     sky.position.copy(camPos);
 
     if (!reduce && marker.visible) {
