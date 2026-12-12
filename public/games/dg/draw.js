@@ -837,11 +837,59 @@
     return loading;
   }
 
+  // أحسن نتيجة بقت من السيرفر كمان: الجهاز ممكن يتغير، التقدّم لأ
   function showBest() {
     if (!ui.best) return;
-    let best = 0;
-    try { best = Number(localStorage.getItem('wasla.dg.best') || 0) || 0; } catch (e) { /* التخزين مقفول */ }
-    ui.best.textContent = best ? (T.best + ': ' + best + ' ' + T.points) : '';
+    let local = 0;
+    try { local = Number(localStorage.getItem('wasla.dg.best') || 0) || 0; } catch (e) { /* التخزين مقفول */ }
+    const paint = (best, rounds) => {
+      ui.best.textContent = best ? (T.best + ': ' + best + ' ' + T.points + (rounds ? ' · ' + rounds + ' جولة' : '')) : '';
+    };
+    paint(local, 0);
+    fetch('/api/games/draw/profile', { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+      .then((r) => r.json())
+      .then((j) => { if (j && j.ok) paint(Math.max(local, Number(j.best) || 0), Number(j.rounds) || 0); })
+      .catch(() => {});
+  }
+
+  function dismissTut() {
+    const box = document.getElementById('dgTut');
+    if (box && box.parentNode) box.parentNode.removeChild(box);
+    try { localStorage.setItem('wasla.dg.tut', '1'); } catch (e) { /* ignore */ }
+  }
+
+  // تعليم أول مرة على شكل كارت مصوّر، مرة واحدة بس
+  function maybeTut() {
+    let seen = false;
+    try { seen = localStorage.getItem('wasla.dg.tut') === '1'; } catch (e) { /* التخزين مقفول */ }
+    if (seen) return;
+    const svg = {
+      draw: '<svg viewBox="0 0 48 40" aria-hidden="true" style="width:52px;height:42px;flex:none"><rect x="3" y="5" width="30" height="26" rx="4" fill="#fff" stroke="#8be08b" stroke-width="2"/><path d="M10 24l6-8 5 6 4-4 5 6" stroke="#4fb96a" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M34 22l9-9 3 3-9 9-4 1z" fill="#ffd97a" stroke="#c9a13b" stroke-width="1.5"/></svg>',
+      chat: '<svg viewBox="0 0 48 40" aria-hidden="true" style="width:52px;height:42px;flex:none"><rect x="4" y="5" width="30" height="18" rx="6" fill="#8be08b"/><path d="M12 23l-2 7 8-7z" fill="#8be08b"/><rect x="16" y="18" width="26" height="16" rx="6" fill="rgba(255,255,255,.16)" stroke="rgba(255,255,255,.4)" stroke-width="1.5"/><path d="M31 38l2-5 6 5z" fill="rgba(255,255,255,.16)"/></svg>',
+      win: '<svg viewBox="0 0 48 40" aria-hidden="true" style="width:52px;height:42px;flex:none"><path d="M14 6h20v6a10 10 0 01-20 0z" fill="#ffd97a"/><path d="M14 8H8v3a6 6 0 006 6M34 8h6v3a6 6 0 01-6 6" stroke="#c9a13b" stroke-width="2" fill="none"/><rect x="21" y="22" width="6" height="7" fill="#c9a13b"/><rect x="14" y="29" width="20" height="4" rx="2" fill="#c9a13b"/></svg>',
+    };
+    const box = document.createElement('div');
+    box.id = 'dgTut';
+    box.setAttribute('dir', 'rtl');
+    box.style.cssText = 'position:fixed;inset:0;z-index:95;background:rgba(6,8,12,.94);display:grid;place-items:center;padding:18px';
+    const card = document.createElement('div');
+    card.style.cssText = 'max-width:360px;width:100%;background:#151a24;border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:10px;color:#f4f1ea;font-family:inherit;text-align:center';
+    const row = (icon, text) => '<div style="display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.05);border-radius:12px;padding:9px 10px;text-align:right">' + icon + '<p style="margin:0;font-size:12.5px;line-height:1.6;color:#d7dce6">' + text + '</p></div>';
+    card.innerHTML = '<h3 style="margin:0;font-size:17px">إزاي تلعب ارسم وخمّن</h3>'
+      + row(svg.draw, 'الراسم بيختار كلمة سر ويحاول يرسمها بأدوات اللوحة، ومحدش بيشوف الكلمة غير هو.')
+      + row(svg.chat, 'الباقي بيكتبوا تخميناتهم في الشات. الأسرع في الإجابة بياخد أكتر نقط، والتلميحات بتنزل حرف حرف.')
+      + row(svg.win, 'بعد كل الجولات بتطلع لوحة النتيجة بأحسن لاعب، والتقدّم بيتحفظ على حسابك.');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = 'فهمت، يلا';
+    btn.style.cssText = 'min-height:52px;border:0;border-radius:16px;font:900 17px inherit;font-family:inherit;background:linear-gradient(160deg,#8be08b,#4fb96a);color:#08170c';
+    btn.addEventListener('click', () => {
+      try { localStorage.setItem('wasla.dg.tut', '1'); } catch (e) { /* ignore */ }
+      box.remove();
+    });
+    card.appendChild(btn);
+    box.appendChild(card);
+    document.body.appendChild(box);
   }
   function saveBest(score) {
     try {
@@ -916,13 +964,14 @@
 
   function bindUi() {
     if (ui.back) ui.back.onclick = () => close();
-    if (ui.solo) ui.solo.onclick = () => { if (window.WaslaDgSolo) window.WaslaDgSolo.start(S.level); };
+    if (ui.solo) ui.solo.onclick = () => { dismissTut(); if (window.WaslaDgSolo) window.WaslaDgSolo.start(S.level); };
     if (ui.level) {
       ui.level.querySelectorAll('[data-level]').forEach(b => {
         b.onclick = () => { S.level = b.getAttribute('data-level'); paintLevel(); };
       });
     }
     if (ui.online) ui.online.onclick = () => {
+      dismissTut();
       if (ui.netBox) ui.netBox.classList.toggle('hidden');
       if (ui.netNote) ui.netNote.textContent = '';
     };
@@ -993,6 +1042,7 @@
       goMenu();
       resize();
       loop();
+      maybeTut();
       tickTimer = setInterval(onTick, 200);
       if (inviteCode) joinRoomWithCode(inviteCode);
       return true;
@@ -1011,6 +1061,8 @@
     window.removeEventListener('resize', resize);
     window.removeEventListener('orientationchange', resize);
     if (el && el.parentNode) el.parentNode.removeChild(el);
+    const tut = document.getElementById('dgTut');
+    if (tut && tut.parentNode) tut.parentNode.removeChild(tut);
     el = null; cv = null; ctx = null; ui = {}; mounted = false;
     strokes = []; drawing = null; pending = []; aiQueue = [];
   }

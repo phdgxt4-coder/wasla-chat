@@ -322,7 +322,7 @@
     try {
       const r = await fetch('/api/games/draw/round', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ roundId: SOLO.roundId, score: SOLO.score.you, ms: Date.now() - (SOLO.startedAt || Date.now()), finished: SOLO.round >= SOLO.rounds }),
+        body: JSON.stringify({ roundId: SOLO.roundId, score: SOLO.score.you, mode: 'solo', ms: Date.now() - (SOLO.startedAt || Date.now()), finished: SOLO.round >= SOLO.rounds }),
       });
       const j = await r.json();
       if (note && j && j.ok && j.reward) setPayNote(note, j.reward);

@@ -61,6 +61,16 @@ function mount(app, ctx) {
       if (paidToday(db, req.me.id, game) >= rule.dailyPaid) return res.status(429).json({ ok: false, error: 'daily_cap' });
       const r = rewardFor(game, score);
       const out = wallet.credit(db, req.me.id, { game, reason: rule.reason, opId: game + ':' + roundId, coins: r.coins, xp: r.xp });
+      // تقدّم الفردي بيتسجل على السيرفر مرة واحدة لكل جولة، عشان اللوحة والبروفايل ميضيعوش
+      if (out && out.paid && game === 'draw') {
+        const mode = b.mode === 'online' ? 'online' : 'solo';
+        try {
+          db.run(
+            'INSERT INTO game_results (game, user_id, mode, score, place, players, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            'draw', req.me.id, mode, Math.round(score), 1, 2, Date.now()
+          );
+        } catch (e) { /* الإحصائيات مش هتوقف الدفع */ }
+      }
       return res.json({
         ok: true,
         paid: !!(out && out.paid),
@@ -75,6 +85,17 @@ function mount(app, ctx) {
 
   app.post('/api/games/draw/round', requireUser, handle('draw'));
   app.post('/api/games/redlight/round', requireUser, handle('redlight'));
+
+  // بروفايل «ارسم وخمّن»: أحسن نتيجة فردية وعدد الجولات على السيرفر، مش على الجهاز
+  app.get('/api/games/draw/profile', requireUser, (req, res) => {
+    let best = 0, rounds = 0, total = 0;
+    try {
+      const row = db.get("SELECT MAX(score) AS best, COUNT(*) AS rounds, SUM(score) AS total FROM game_results WHERE game='draw' AND user_id=? AND mode='solo'", req.me.id) || {};
+      best = row.best || 0; rounds = row.rounds || 0; total = row.total || 0;
+    } catch (e) { /* الجدول ممكن يكون فاضي */ }
+    const w = db.get('SELECT coins, xp FROM wallet WHERE user_id = ?', req.me.id) || {};
+    res.json({ ok: true, best: best, rounds: rounds, total: total, coins: w.coins || 0, xp: w.xp || 0, level: Math.floor((w.xp || 0) / 100) + 1 });
+  });
 
   function leaderboard(game) {
     return (req, res) => {

@@ -374,6 +374,29 @@
     return null;
   }
 
+  // خروج مضمون من التصادم: بنحسب أقصى تداخل مع كل حرف ونطلع من أقربه،
+  // فالمركز لو بقى جوّه المبنى (سبون أو دفع) العربية بتطلع من أقرب حرف مش من تحت دايماً
+  function pushOut(car, b) {
+    const r = CFG.carR;
+    const left = (car.x + r) - b.x;
+    const right = (b.x + b.w) - (car.x - r);
+    const top = (car.y + r) - b.y;
+    const bottom = (b.y + b.h) - (car.y - r);
+    const m = Math.min(left, right, top, bottom);
+    if (m === left) car.x = b.x - r - 1;
+    else if (m === right) car.x = b.x + b.w + r + 1;
+    else if (m === top) car.y = b.y - r - 1;
+    else car.y = b.y + b.h + r + 1;
+  }
+  function unstick(car) {
+    for (let i = 0; i < 6; i++) {
+      const b = hitsBuilding(car.x, car.y);
+      if (!b) return true;
+      pushOut(car, b);
+    }
+    return !hitsBuilding(car.x, car.y);
+  }
+
   function step(dt, now) {
     if (S.screen !== 'play' || S.paused || S.over) return;
     const car = S.car;
@@ -402,6 +425,8 @@
       return;
     }
 
+    // لو العربية لقيت نفسها جوّه مبنى لأي سبب، بنطلعها قبل أي فيزياء
+    unstick(car);
     const throttle = (keys.ArrowUp || keys.KeyW || gas || joy.y < -0.35) ? 1 : 0;
     const braking = (keys.ArrowDown || keys.KeyS || keys.Space || brake || joy.y > 0.35) ? 1 : 0;
     const steerIn = (keys.ArrowLeft || keys.KeyA || steer < 0 || joy.x < -0.22 ? -1 : 0) + (keys.ArrowRight || keys.KeyD || steer > 0 || joy.x > 0.22 ? 1 : 0);
@@ -416,12 +441,17 @@
     const hit = hitsBuilding(nx, ny);
     if (!hit) { car.x = nx; car.y = ny; }
     else {
-      const cx0 = clamp(nx, hit.x, hit.x + hit.w), cy0 = clamp(ny, hit.y, hit.y + hit.h);
-      const dx = nx - cx0, dy = ny - cy0;
-      if (Math.abs(dx) > Math.abs(dy)) car.x = hit.x + (dx >= 0 ? hit.w + CFG.carR + 2 : -CFG.carR - 2);
-      else car.y = hit.y + (dy >= 0 ? hit.h + CFG.carR + 2 : -CFG.carR - 2);
-      car.v = -car.v * 0.18;
-      if (now - (S.crashAt || 0) > 700) {
+      // انزلاق على الحيط: بنجرّب المحورين لوحدهم، فالعربية بتلف حوالين المبنى بدل ما تدخل جواه
+      const impact = Math.abs(car.v);
+      const canX = !hitsBuilding(nx, car.y);
+      const canY = !hitsBuilding(car.x, ny);
+      if (canX) car.x = nx;
+      if (canY) car.y = ny;
+      // لو الاتجاهين مسدودين (ركنة) بنسيبها واقفة واللاعب يرجع لورا؛ مفيش دفع غريب
+      // الانزلاق على الحيط مش بياكل السرعة؛ الركنة بس هي اللي بتوقف
+      if (!canX && !canY) car.v = 0;
+      else if (impact > 70) car.v = -car.v * 0.18;
+      if (impact > 70 && now - (S.crashAt || 0) > 700) {
         S.crashAt = now;
         S.crashes += 1;
         S.safety = Math.max(0, S.safety - 5);
@@ -440,6 +470,19 @@
     car.x = clamp(car.x, 20, CFG.world - 20);
     car.y = clamp(car.y, 20, CFG.world - 20);
     if (S.shake > 0) S.shake = Math.max(0, S.shake - dt * 42);
+
+    // لو الغاز مضغوط والعربية مش بتتحرك خالص، بنسحبها لأقرب طريق
+    if (throttle) {
+      const moved = Math.hypot(car.x - (S.stuckX || car.x), car.y - (S.stuckY || car.y));
+      S.stuckT = (S.stuckT || 0) + dt;
+      if (moved > 6) { S.stuckX = car.x; S.stuckY = car.y; S.stuckT = 0; }
+      else if (S.stuckT > 1.2) {
+        const sp = nearestSpot(car.x, car.y);
+        car.x = sp.x; car.y = sp.y; car.v = 0;
+        S.stuckT = 0; S.stuckX = car.x; S.stuckY = car.y;
+        flash(TXT.newCar, false);
+      }
+    } else { S.stuckT = 0; S.stuckX = car.x; S.stuckY = car.y; }
 
     // حد السرعة
     const kmh = Math.abs(car.v) * CFG.kmh;
@@ -977,6 +1020,15 @@
 
   window.WaslaDelivery = {
     open, close,
+    // أدوات للاختبار: نحط العربية جوّه مبنى ونتأكد إنها بتطلع
+    debugPlaceInBuilding: () => {
+      if (!world || !S.car || !world.buildings.length) return null;
+      const b = world.buildings[0];
+      S.car.x = b.x + b.w / 2; S.car.y = b.y + b.h / 2; S.car.v = 0;
+      S.stuckT = 0; S.stuckX = S.car.x; S.stuckY = S.car.y;
+      return { x: S.car.x, y: S.car.y };
+    },
+    debugBuildings: () => (world ? world.buildings : []),
     state: () => ({
       screen: S.screen, orders: S.orders, safety: S.safety, crashes: S.crashes,
       violations: S.violations, revives: S.revives, left: S.left, phase: S.phase,

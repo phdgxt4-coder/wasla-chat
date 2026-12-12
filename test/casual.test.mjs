@@ -31,6 +31,11 @@ x = await post('/api/games/draw/round', { roundId: 'drw003aaa', score: 500, ms: 
 ok(x.status === 400 && x.body.error === 'round_too_short', 'a short draw round is refused: ' + JSON.stringify(x.body));
 x = await post('/api/games/draw/round', { roundId: 'drw004aaa', score: 9999, ms: 120000, finished: true });
 ok(x.status === 400 && x.body.error === 'score_out_of_range', 'an impossible draw score is refused');
+// بروفايل الفردي على السيرفر: أحسن نتيجة وعدد الجولات
+const pf = await (await fetch(BASE + '/api/games/draw/profile', { headers: H })).json();
+ok(pf.ok === true && pf.best >= 300 && pf.rounds >= 2, 'draw profile returns server-side best and rounds: ' + JSON.stringify({ best: pf.best, rounds: pf.rounds, total: pf.total }));
+const pfAnon = await fetch(BASE + '/api/games/draw/profile');
+ok(pfAnon.status === 401 || pfAnon.status === 403, 'draw profile needs a session');
 x = await post('/api/games/redlight/round', { roundId: 'rlg001aaa', score: 140, ms: 30000, finished: true });
 ok(x.status === 200 && x.body.paid === true && x.body.reward.coins === 60, 'a winning red light round pays the cap: ' + JSON.stringify(x.body.reward));
 x = await post('/api/games/redlight/round', { roundId: 'rlg002aaa', score: 70, ms: 30000, finished: true });
