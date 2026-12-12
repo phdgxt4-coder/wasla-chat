@@ -71,8 +71,19 @@
     } catch (e) { /* ignore */ }
   }
   function buzz(ms) { try { if (navigator.vibrate && S.sound) navigator.vibrate(ms || 10); } catch (e) { /* ignore */ } }
-  // قرار عمرو (٢١:٣٢): مفيش نغمة على زرع أو سقي أو شراء أو خطأ. المزرعة من غير beep على الحركات.
-  function cue() { /* مقصود إنها فاضية */ }
+  // قرار عمرو: مفيش نغمة على زرع أو سقي أو شراء أو خطأ. صوت واحد بس، عند الحصاد، وملف مسجل مش توليد.
+  const HARVEST_SRC = '/games/voice/farm-harvest.mp3';
+  let harvestAudio = null;
+  function playHarvest() {
+    if (!S.sound) return;
+    try {
+      if (!harvestAudio) { harvestAudio = new Audio(HARVEST_SRC); harvestAudio.preload = 'auto'; }
+      harvestAudio.currentTime = 0;
+      const p = harvestAudio.play();
+      if (p && p.catch) p.catch(() => {});
+    } catch (e) { /* الملف لسه ماوصلش: بنكمل بدون صوت */ }
+  }
+  function cue(kind) { if (kind === 'harvest') playHarvest(); }
   function toggleSound() {
     S.sound = !S.sound;
     try { localStorage.setItem('wasla.farm.sound', S.sound ? 'on' : 'off'); } catch (e) { /* ignore */ }
@@ -438,7 +449,7 @@
   async function harvest(tiles) {
     const out = await act('harvest', '/harvest', { tiles: tiles.map((t) => t.i), revision: S.farm.revision });
     S.farm = out.farm;
-    cue('coin');
+    cue('harvest');
     toast('+' + out.coins + ' ' + TXT.coins);
   }
 
