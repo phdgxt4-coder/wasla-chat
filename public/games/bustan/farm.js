@@ -294,6 +294,7 @@
     if (S.screen === 'market') return screenMarket(root);
     if (S.screen === 'visit') return screenVisit(root);
     if (S.screen === 'challenge') return screenChallenge(root);
+    if (S.screen === 'board') return screenBoard(root);
     return screenMenu(root);
   }
 
@@ -356,6 +357,7 @@
     ]));
     body.appendChild(el('div', { class: 'bt-row' }, [
       el('button', { class: 'bt-btn gold', type: 'button', text: TXT.challenge, onclick: go('challenge') }),
+      el('button', { class: 'bt-btn', type: 'button', text: TXT.board, onclick: go('board') }),
     ]));
     if (S.visits.length) {
       body.appendChild(el('div', { class: 'bt-card' }, [el('h3', { text: TXT.visits }), el('div', { class: 'bt-list' }, S.visits.map((v) => el('div', { class: 'bt-item' }, [
@@ -558,6 +560,26 @@
       body.appendChild(g);
       body.appendChild(el('p', { class: 'bt-sub', text: v.helpedToday ? TXT.helped : TXT.helpOne }));
     }
+  }
+
+  // ---------- لوحة الصدارة ----------
+  async function screenBoard(root) {
+    header(root, TXT.board, { back: () => { S.screen = 'menu'; render(); } });
+    const body = el('div', { class: 'bt-body' });
+    root.appendChild(body);
+    const card = el('div', { class: 'bt-card' }, [el('p', { class: 'bt-sub', text: '…' })]);
+    body.appendChild(card);
+    try {
+      const r = await fetch('/api/games/bustan/leaderboard', { headers: { Accept: 'application/json' } });
+      const j = await r.json();
+      const rows = (j && (j.top || j.rows)) || [];
+      if (!rows.length) { card.replaceChildren(el('p', { class: 'bt-sub', text: TXT.boardEmpty })); return; }
+      card.replaceChildren(...rows.map((row, i) => el('div', { class: 'bt-item' }, [
+        el('span', { class: 'bt-grow' }, [el('div', { class: 'bt-name', text: (row.rank || i + 1) + '. ' + (row.name || row.username) })]),
+        el('span', { class: 'bt-sub', text: (row.gameCoins != null ? row.gameCoins : row.coins) + ' عملة' }),
+      ])));
+      if (j && j.me) body.appendChild(el('div', { class: 'bt-card' }, [el('p', { class: 'bt-name', text: TXT.boardMe + ': ' + j.me.coins + ' عملة · ' + j.me.xp + ' نقطة' })]));
+    } catch (e) { card.replaceChildren(el('p', { class: 'bt-sub', text: TXT.boardEmpty })); }
   }
 
   // ---------- التحدي ----------
