@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.mora.wasla",
+      "sha256_cert_fingerprints": [
+        "A0:66:34:02:4E:F5:BA:19:73:75:F4:FE:FF:9A:C8:22:D2:99:9F:98:5D:FC:62:42:70:E4:68:58:50:9E:A1:EE"
+      ]
+    }
+  }
+]

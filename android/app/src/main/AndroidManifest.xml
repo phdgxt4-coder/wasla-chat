@@ -30,9 +30,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Wasla links open in the app. Not autoVerified yet: the site has no assetlinks.json,
-                 so Android asks him which app to use the first time instead of claiming the domain. -->
-            <intent-filter android:autoVerify="false">
+            <!-- Wasla links open in the app. autoVerify is on because the site now serves
+                 /.well-known/assetlinks.json with this build's signing certificate. -->
+            <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />

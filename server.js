@@ -3837,6 +3837,17 @@ app.use((req, res, next) => {
   req.url = avif + req.url.slice(req.path.length);
   next();
 });
+// أندرويد: ملف إثبات ملكية الدومين، عشان لينك وصلة يفتح في التطبيق على طول من غير سؤال.
+// لازم مسار صريح: express.static تحت بيعدّي على المجلدات اللي تبدأ بنقطة (dotfiles: 'ignore').
+const ASSETLINKS_FILE = path.join(__dirname, 'public', '.well-known', 'assetlinks.json');
+app.get('/.well-known/assetlinks.json', (req, res) => {
+  let body = null;
+  try { body = fs.readFileSync(ASSETLINKS_FILE); } catch (e) { body = null; }
+  if (!body) return res.status(404).type('application/json').send('[]');
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.send(body);
+});
 app.use(express.static(path.join(__dirname, 'public'), {
   index: 'index.html', dotfiles: 'ignore', maxAge: 0,
   setHeaders: (res, file) => {
