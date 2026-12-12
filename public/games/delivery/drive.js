@@ -541,7 +541,8 @@
     stop3d();
     if (!st3dEl) return;
     const el = st3dEl;
-    const load3d = () => import('/games/delivery/scene3d.js').catch(() => import('./scene3d.js'));
+    const v = '3d' + '3';
+    const load3d = () => import('/games/delivery/scene3d.js?v=' + v).catch(() => import('./scene3d.js?v=' + v));
     load3d().then((m) => {
       if (S.screen !== 'play' || el !== st3dEl) return;
       try {
