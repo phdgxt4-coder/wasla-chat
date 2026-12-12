@@ -201,7 +201,8 @@ button { touch-action: manipulation; }
 .prof-actions .mini, .prof-actions label { min-height: 46px; border-radius: 13px; }
 .prof-items { width: min(100%, 820px); margin-inline: auto; padding-bottom: calc(26px + env(safe-area-inset-bottom)); }
 .set {
-  width: min(100%, 760px); margin-inline: auto; padding: 14px 16px calc(30px + env(safe-area-inset-bottom)); gap: 13px;
+  /* 30px مكانتش كفاية: شريط التاب ٥٧px، فآخر زرار (تسجيل الخروج) كان مدفون تحته ٢٣px. */
+  width: min(100%, 760px); margin-inline: auto; padding: 14px 16px calc(84px + env(safe-area-inset-bottom)); gap: 13px;
   overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-gutter: stable;
 }
 .set-head { min-height: 48px; }
