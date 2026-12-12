@@ -30,6 +30,14 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Wasla links open in the app. Not autoVerified yet: the site has no assetlinks.json,
+                 so Android asks him which app to use the first time instead of claiming the domain. -->
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="wasla-chat-production.up.railway.app" />
+            </intent-filter>
         </activity>
         <service
             android:name=".push.WaslaMessagingService"

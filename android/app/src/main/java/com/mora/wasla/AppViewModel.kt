@@ -143,6 +143,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // A link can open the app before the session is ready, so it waits here until the list is up.
+    private var pendingLink: String? = null
+
+    /** A wasla link carried a username (?u=): open that chat, or remember it until we are signed in. */
+    fun openFromLink(username: String) {
+        val u = username.trim().trimStart('@')
+        if (u.isEmpty()) return
+        if (_ui.value.screen == Screen.List) openChat(u) else pendingLink = u
+    }
+
     private suspend fun afterAuth() {
         repo.uploadPendingKeys()
         val gate = try { repo.api.greeting() } catch (e: Exception) { null }
@@ -155,6 +165,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         loadContacts()
         loadGroupsNow()
         _ui.update { it.copy(screen = Screen.List, busy = false, error = null, me = repo.displayName) }
+        pendingLink?.let { pendingLink = null; openChat(it) }
         applyPendingCall()
     }
 

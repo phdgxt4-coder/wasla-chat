@@ -57,6 +57,12 @@ class MainActivity : ComponentActivity() {
      * ringing call is in front of him, and the notification is cleared because the app owns it now.
      */
     private fun fromIntent(intent: Intent?) {
+        // A wasla link opened the app: https://<site>/?u=<username> means "show that chat".
+        val link = try { intent?.data?.getQueryParameter("u")?.trim().orEmpty() } catch (_: Exception) { "" }
+        if (link.isNotEmpty() && intent != null) {
+            intent.data = null   // handled: a rotation or a second intent must not reopen it
+            vm.openFromLink(link)
+        }
         val callId = intent?.getStringExtra(EXTRA_CALL) ?: return
         val action = intent.getStringExtra(EXTRA_CALL_ACTION).orEmpty()
         val peer = intent.getStringExtra(EXTRA_CALL_PEER).orEmpty()

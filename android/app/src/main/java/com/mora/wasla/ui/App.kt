@@ -7,6 +7,7 @@ import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.net.Uri
 import android.widget.VideoView
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -109,6 +110,22 @@ import androidx.compose.material3.SmallFloatingActionButton
 @Composable
 fun AppRoot(vm: AppViewModel) {
     val ui by vm.ui.collectAsStateWithLifecycle()
+    // The system back gesture used to close the whole app from any screen, including the admin
+    // panel and an open chat. Now it walks back one step at a time, like every other Android app.
+    BackHandler(
+        enabled = ui.callPhase == CallPhase.None && (
+            ui.sheet != null || ui.forwarding != null || ui.editing != null || ui.replyTo != null ||
+                ui.screen == Screen.Chat || ui.screen == Screen.GroupChat || ui.screen == Screen.Admin
+            ),
+    ) {
+        when {
+            ui.sheet != null || ui.forwarding != null -> vm.closeSheet()
+            ui.editing != null || ui.replyTo != null -> vm.cancelComposeMode()
+            ui.screen == Screen.Chat -> vm.backToList()
+            ui.screen == Screen.GroupChat -> vm.backFromGroup()
+            ui.screen == Screen.Admin -> vm.closeAdmin()
+        }
+    }
     Surface(color = WaslaBg, modifier = Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
             when (ui.screen) {
