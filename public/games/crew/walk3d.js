@@ -4,6 +4,7 @@
 import * as THREE from '/vendor/three.module.js';
 import { GLTFLoader } from '/vendor/GLTFLoader.js';
 import { clone as skClone } from '/vendor/SkeletonUtils.js';
+import { mergeGeometries } from '/vendor/BufferGeometryUtils.js';
 
 const cl = (v, a, b) => Math.max(a, Math.min(b, v));
 const TAU = Math.PI * 2;
@@ -166,7 +167,7 @@ export function createIso(container, opts) {
   const key = new THREE.DirectionalLight(0xfff3dc, 1.25);
   key.position.set(4.2, 7.5, 3.0);
   key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.mapSize.set(512, 512);
   key.shadow.camera.left = -3.4; key.shadow.camera.right = 3.4;
   key.shadow.camera.top = 6.0; key.shadow.camera.bottom = -6.0;
   key.shadow.camera.near = 1; key.shadow.camera.far = 22;
@@ -253,6 +254,36 @@ export function createIso(container, opts) {
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.24), lamp(0x2f6fb0));
   sign.rotation.y = Math.PI / 2; sign.position.set(-CAB.hw + 0.05, 2.06, 1.6); world.add(sign);
 
+  // ---- دمج الأشكال الثابتة: mesh واحد لكل مادة بدل عشرات ----
+  (function mergeStatic() {
+    const byMat = new Map();
+    const rest = [];
+    world.children.slice().forEach((o) => {
+      if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.children.length || o.isSprite) { rest.push(o); return; }
+      const k = o.material;
+      if (!byMat.has(k)) byMat.set(k, []);
+      byMat.get(k).push(o);
+    });
+    byMat.forEach((list, mat) => {
+      if (list.length < 2) { rest.push(list[0]); return; }
+      const geos = [];
+      let cast = false, recv = false;
+      list.forEach((m) => {
+        m.updateMatrix();
+        const g = m.geometry.clone();
+        g.applyMatrix4(m.matrix);
+        geos.push(g);
+        cast = cast || m.castShadow; recv = recv || m.receiveShadow;
+        world.remove(m);
+      });
+      const merged = mergeGeometries(geos, false);
+      if (!merged) { rest.push(...list); return; }
+      const mesh = new THREE.Mesh(merged, mat);
+      mesh.castShadow = cast; mesh.receiveShadow = recv;
+      world.add(mesh);
+    });
+  })();
+
   // ---- كراسي (GLB) + ركاب ----
   const seats = [];   // {x,z,side,row}
   ROWS.forEach((z, r) => {
@@ -264,19 +295,24 @@ export function createIso(container, opts) {
   const pax = [];     // {seat, obj, mixer, icon}
   const ICONS = { food: iconTex('food'), drink: iconTex('drink'), blanket: iconTex('blanket'), help: iconTex('help'), fire: iconTex('fire') };
 
-  const satDots = [];
-  for (let r = 0; r < ROWS.length; r++) {
-    const d = new THREE.Mesh(new THREE.CircleGeometry(0.045, 12), new THREE.MeshBasicMaterial({ color: 0x3ddc84 }));
-    d.rotation.y = Math.PI / 2;
-    d.position.set(-CAB.hw + 0.09, 1.32, ROWS[r]);
-    world.add(d); satDots.push(d);
-  }
+  const satDots = new THREE.InstancedMesh(new THREE.CircleGeometry(0.045, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }), ROWS.length);
+  (function () {
+    const o3 = new THREE.Object3D();
+    ROWS.forEach((z, r) => {
+      o3.position.set(-CAB.hw + 0.09, 1.32, z);
+      o3.rotation.set(0, Math.PI / 2, 0);
+      o3.updateMatrix(); satDots.setMatrixAt(r, o3.matrix);
+      satDots.setColorAt(r, new THREE.Color(0x3ddc84));
+    });
+    world.add(satDots);
+  })();
 
-  // ---- مجسمات GLB ----
+  // ---- هندسة الكابينة (low-poly مبني بالكود: كراسي وركاب) ----
+  // الميزانية: الكرسي ~٧٠ مثلث ×٢٤ instanced = draw call واحد، والراكب ~١٦٠ مثلث ×١٢ = اتنين.
   const loader = new GLTFLoader();
   const load = (n) => new Promise((res, rej) => loader.load('/games/crew/models/' + n, res, undefined, rej));
-  let playerProto = null, ready = false;
-  const badge = () => container.querySelector('.cr-fps');
+  let ready = false;
+  const badge = () => (container.parentNode || container).querySelector('.cr-fps');
 
   function personHeight(root) {
     let lo = 1e9, hi = -1e9;
@@ -301,51 +337,128 @@ export function createIso(container, opts) {
     });
   }
 
-  function makePax(proto, sc) {
-    const c = skClone(proto);
-    c.scale.setScalar(sc);
-    c.rotation.y = Math.PI;
-    prep(c, true);
-    return c;
+  function mergeBoxes(specs) {
+    const gs = specs.map(([w, h, d, x, y, z, rx]) => {
+      const g = new THREE.BoxGeometry(w, h, d);
+      if (rx) g.rotateX(rx);
+      g.translate(x, y, z);
+      return g;
+    });
+    return mergeGeometries(gs, false);
   }
+
+  // كرسي طيارة: قاعدة + وسادة + مسند + مسند رأس + دراعات
+  const SEAT_GEO = (() => {
+    const parts = [
+      [0.44, 0.10, 0.50, 0, 0.34, 0.00],        // قاعدة
+      [0.42, 0.09, 0.44, 0, 0.42, 0.00],        // وسادة
+      [0.42, 0.52, 0.09, 0, 0.70, -0.21],       // مسند
+      [0.30, 0.16, 0.09, 0, 1.02, -0.22],       // مسند رأس
+      [0.05, 0.10, 0.34, -0.21, 0.52, 0.02],    // دراع شمال
+      [0.05, 0.10, 0.34, 0.21, 0.52, 0.02],     // دراع يمين
+      [0.06, 0.32, 0.06, -0.16, 0.16, -0.16],   // رجل
+      [0.06, 0.32, 0.06, 0.16, 0.16, -0.16],
+    ];
+    return mergeBoxes(parts);
+  })();
+
+  // جسم راكب قاعد (رجليه للأمام) — لونه بيتغيّر per-instance
+  const BODY_GEO = (() => {
+    const parts = [
+      [0.34, 0.46, 0.24, 0, 0.72, 0.00],        // صدر
+      [0.10, 0.34, 0.11, -0.22, 0.70, 0.02],    // دراع
+      [0.10, 0.34, 0.11, 0.22, 0.70, 0.02],
+      [0.13, 0.36, 0.13, -0.09, 0.30, 0.20, -Math.PI / 2],  // فخذ
+      [0.13, 0.36, 0.13, 0.09, 0.30, 0.20, -Math.PI / 2],
+    ];
+    return mergeBoxes(parts);
+  })();
+  // جسم واقف
+  const STAND_GEO = (() => {
+    const parts = [
+      [0.34, 0.46, 0.24, 0, 0.72, 0.00],
+      [0.10, 0.34, 0.11, -0.22, 0.70, 0.02],
+      [0.10, 0.34, 0.11, 0.22, 0.70, 0.02],
+      [0.13, 0.44, 0.13, -0.09, 0.22, 0],
+      [0.13, 0.44, 0.13, 0.09, 0.22, 0],
+    ];
+    return mergeBoxes(parts);
+  })();
+  const HEAD_GEO = new THREE.SphereGeometry(0.135, 8, 6);
+
+  const MAT_SKIN = new THREE.MeshLambertMaterial({ color: 0xe8b48a });
+  const SHIRTS = [0xd94f4f, 0x2f6fb0, 0xe8c34a, 0x7a4fbf, 0x2f9e6b, 0xd97b2f, 0x3d9fd8, 0xc2568f];
+
+  function seatMesh() {
+    const inst = new THREE.InstancedMesh(SEAT_GEO, new THREE.MeshLambertMaterial({ color: 0x2f6fb0 }), seats.length);
+    const d3 = new THREE.Object3D();
+    seats.forEach((s, i) => {
+      d3.position.set(s.x, 0, s.z + 0.06);
+      d3.rotation.set(0, Math.PI, 0);
+      d3.scale.setScalar(1);
+      d3.updateMatrix(); inst.setMatrixAt(i, d3.matrix);
+    });
+    inst.castShadow = false; inst.receiveShadow = true;
+    world.add(inst);
+    return inst;
+  }
+
+  // ---- مجسمات GLB (اللاعب المتحرك + خزانة الأدوات بس) ----
+  let playerProto = null, npcIdleClip = null;
 
   let player = null, pWalk = null, aWalk = null, aIdle = null;
 
-  Promise.all([load('cabin/seat.glb'), load('person-a.glb'), load('cabin/locker.glb')]).then(([seatG, perG, lockG]) => {
+  // الكراسي: draw call واحد لكل ٢٤ كرسي
+  seatMesh();
+
+  // الركاب: جسم instanced بلون قميص لكل واحد + رؤوس instanced
+  const paxList = paxSeats.slice(0, 12);
+  const bodies = new THREE.InstancedMesh(BODY_GEO, new THREE.MeshLambertMaterial({ color: 0xffffff }), paxList.length);
+  const heads = new THREE.InstancedMesh(HEAD_GEO, MAT_SKIN, paxList.length);
+  bodies.receiveShadow = true;
+  (function buildPax() {
+    const o3 = new THREE.Object3D();
+    paxList.forEach((s, i) => {
+      o3.position.set(s.x, 0, s.z + 0.02); o3.rotation.set(0, Math.PI, 0); o3.scale.setScalar(1); o3.updateMatrix();
+      bodies.setMatrixAt(i, o3.matrix);
+      o3.position.set(s.x, 1.02, s.z + 0.02); o3.updateMatrix();
+      heads.setMatrixAt(i, o3.matrix);
+      bodies.setColorAt(i, new THREE.Color(SHIRTS[i % SHIRTS.length]));
+      const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: ICONS.help, transparent: true, depthTest: false }));
+      spr.scale.setScalar(0.3);
+      spr.position.set(s.x, 1.46, s.z + 0.02);
+      spr.visible = false; world.add(spr);
+      pax.push({ seat: s, obj: null, mixer: null, icon: spr });
+    });
+    world.add(bodies); world.add(heads);
+  })();
+
+  function makeChar(tint) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(STAND_GEO, new THREE.MeshLambertMaterial({ color: tint || 0x2f6fb0 }));
+    body.castShadow = true; body.receiveShadow = true; g.add(body);
+    const head = new THREE.Mesh(HEAD_GEO, MAT_SKIN);
+    head.position.y = 1.02; head.castShadow = true; g.add(head);
+    return g;
+  }
+  const CHAR_SCALE = 1.18;
+  // لاعب احتياطي بالكود: بيظهر فورًا وبيتبدّل بـperson-a لما يوصل
+  player = makeChar(0x2f6fb0);
+  player.scale.setScalar(CHAR_SCALE);
+  player.position.set(0, 0, 1.35);
+  player.rotation.y = Math.PI;
+  world.add(player);
+  const fallbackPlayer = player;
+
+  try { window.__paxStart = (window.__paxStart || 0) + 1; } catch (x) {}
+  load('person-a.glb').then((perG) => {
+    try { window.__paxThen = (window.__paxThen || 0) + 1; window.__paxDisposed = disposed; } catch (x) {}
     if (disposed) return;
-    let sm = null;
-    seatG.scene.traverse((n) => { if (n.isMesh && !sm) sm = n; });
-    if (sm) {
-      const bb = new THREE.Box3().setFromObject(seatG.scene);
-      const dim = bb.getSize(new THREE.Vector3());
-      const sc = 0.44 / Math.max(0.01, dim.x);
-      const inst = new THREE.InstancedMesh(sm.geometry, sm.material, seats.length);
-      const d3 = new THREE.Object3D();
-      seats.forEach((s, i) => {
-        d3.position.set(s.x, 0, s.z + 0.06);
-        d3.rotation.set(0, Math.PI, 0);
-        d3.scale.setScalar(sc);
-        d3.updateMatrix(); inst.setMatrixAt(i, d3.matrix);
-      });
-      inst.castShadow = true; inst.receiveShadow = true;
-      if (sm.material && sm.material.map) { sm.material.map.anisotropy = 4; sm.material.map.colorSpace = THREE.SRGBColorSpace; }
-      world.add(inst);
-    }
-    if (lockG) {
-      const lb = new THREE.Box3().setFromObject(lockG.scene);
-      const ld = lb.getSize(new THREE.Vector3());
-      const lsc = 1.25 / Math.max(0.01, ld.y);
-      const lk = lockG.scene.clone(true);
-      lk.scale.setScalar(lsc);
-      lk.position.set(CABINET.x, 0, CABINET.z);
-      lk.rotation.y = Math.PI / 2;
-      prep(lk, true); world.add(lk);
-    }
     playerProto = perG.scene;
     const clips = perG.animations || [];
-    const pick = (re) => clips.find((c) => re.test(c.name)) || null;
+    const pick = (re) => clips.find((c) => c.name && re.test(c.name)) || null;
     const walkClip = pick(/Walking/i), idleClip = pick(/Idle$/i) || clips[0];
-    const sitClip = pick(/SitIdle/i) || pick(/Sitting/i) || idleClip;
+    npcIdleClip = idleClip;
     let sc = 0.278;
     try {
       const probe = skClone(playerProto);
@@ -353,35 +466,24 @@ export function createIso(container, opts) {
       const h0 = personHeight(probe);
       if (h0 > 0.0001) sc = 1.52 / h0;
     } catch (e) { /* نرجع للمعايرة القديمة */ }
-    paxSeats.forEach((s, i) => {
-      if (i >= 12) return;
-      const c = makePax(playerProto, sc);
-      c.position.set(s.x, 0, s.z + 0.02);
-      world.add(c);
-      let mx = null;
-      if (sitClip) {
-        mx = new THREE.AnimationMixer(c);
-        const a = mx.clipAction(sitClip);
-        a.timeScale = 0.85; a.play();
-        a.time = (i * 0.37) % Math.max(0.4, sitClip.duration || 1);
-      }
-      const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: ICONS.help, transparent: true, depthTest: false }));
-      spr.scale.setScalar(0.34);
-      spr.position.set(s.x, 1.62, s.z + 0.02);
-      spr.visible = false; world.add(spr);
-      pax.push({ seat: s, obj: c, mixer: mx, icon: spr });
-    });
-    player = makePax(playerProto, sc);
+    if (fallbackPlayer && fallbackPlayer.parent) fallbackPlayer.parent.remove(fallbackPlayer);
+    player = skClone(playerProto);
+    player.scale.setScalar(sc);
+    player.rotation.y = Math.PI;
+    prep(player, true);
     player.position.set(0, 0, 1.35);
     world.add(player);
     pWalk = new THREE.AnimationMixer(player);
     if (walkClip) { aWalk = pWalk.clipAction(walkClip); aWalk.play(); aWalk.weight = 0; }
     if (idleClip) { aIdle = pWalk.clipAction(idleClip); aIdle.play(); aIdle.weight = 1; }
-    npcScale = sc; npcIdleClip = idleClip;
     ready = true;
     setCrew(crewList);
     const b = badge(); if (b) b.dataset.iso = 'ok:' + clips.length;
-  }).catch((e) => { const b = badge(); if (b) b.dataset.iso = 'err:' + ((e && e.message) || e); });
+  }).catch((e) => {
+    try { window.__loadErr = String((e && (e.stack || e.message)) || e); } catch (x) {}
+    const b = badge(); if (b) b.dataset.iso = 'err:' + ((e && e.message) || e);
+  });
+
 
   // ---- لهب + دخان + علامات الأهداف ----
   const ftex = flameTex();
@@ -410,11 +512,13 @@ export function createIso(container, opts) {
     { id: 'wrench', x: -0.75, z: -3.0 },
     { id: 'food', x: 0.75, z: -3.6 },
   ];
-  const takeRings = [];
-  TAKE.forEach((t) => {
-    const r = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.31, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, side: THREE.DoubleSide }));
-    r.rotation.x = -Math.PI / 2; r.position.set(t.x, 0.02, t.z); world.add(r); takeRings.push(r);
+  const ringGeos = TAKE.map((t) => {
+    const g = new THREE.RingGeometry(0.24, 0.31, 20);
+    g.rotateX(-Math.PI / 2); g.translate(t.x, 0.02, t.z);
+    return g;
   });
+  const takeRings = [new THREE.Mesh(mergeGeometries(ringGeos, false), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, side: THREE.DoubleSide }))];
+  world.add(takeRings[0]);
   // طفاية في إيد اللاعب لما ياخدها
   let extMesh = null;
   function buildExt() {
@@ -495,10 +599,10 @@ export function createIso(container, opts) {
     else { flames.forEach((f) => { f.visible = false; }); smokePuffs.forEach((s) => { s.visible = false; }); }
     // مؤشرات الرضا
     const cab = (v && v.cabin) || 0;
-    satDots.forEach((d) => {
-      const k = cl(cab / 100, 0, 1);
-      d.material.color.setRGB(1 - k * 0.75, 0.25 + k * 0.6, 0.25);
-    });
+    const kk = cl(cab / 100, 0, 1);
+    const col = new THREE.Color(1 - kk * 0.75, 0.25 + kk * 0.6, 0.25);
+    for (let r = 0; r < ROWS.length; r++) satDots.setColorAt(r, col);
+    if (satDots.instanceColor) satDots.instanceColor.needsUpdate = true;
   }
 
   // ---- لافتات أسماء اللاعبين + شخصيات الطاقم التانية ----
@@ -526,20 +630,17 @@ export function createIso(container, opts) {
         return;
       }
       const st = STATION[m.role] || [0, 0];
-      const c = makePax(playerProto, playerNpcScale());
+      const c = makeChar(SHIRTS[(npcGroup.children.length / 2) % SHIRTS.length]);
+      c.scale.setScalar(CHAR_SCALE);
       c.position.set(st[0], 0, st[1]);
       c.rotation.y = Math.PI;
       npcGroup.add(c);
       const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTex(nm), transparent: true, depthTest: false }));
       spr.scale.set(0.42, 0.105, 1); spr.position.set(st[0], 1.65, st[1]);
       npcGroup.add(spr);
-      let mx = null;
-      if (npcIdleClip) { mx = new THREE.AnimationMixer(c); const a = mx.clipAction(npcIdleClip); a.play(); a.time = Math.random() * 2; }
-      npcs.push({ obj: c, mixer: mx, z: st[1] });
+      npcs.push({ obj: c, mixer: null, z: st[1] });
     });
   }
-  let npcScale = 0.278, npcIdleClip = null;
-  function playerNpcScale() { return npcScale; }
 
   // ---- الإدخال ----
   function setMove(x, y) { mvx = cl(x || 0, -1, 1); mvy = cl(y || 0, -1, 1); }
@@ -625,7 +726,7 @@ export function createIso(container, opts) {
       camPos.y += Math.cos(now / 33) * 0.05 * shake;
     }
     camera.position.lerp(camPos, Math.min(1, dt * 9));
-    const ahead = 1.15 * (1 - Math.min(0.55, squash * 0.16));
+    const ahead = 1.15 * (1 - Math.min(0.82, squash * 0.3));
     const lookAtZ = pz + Math.cos(camYaw) * ahead, lookAtX = px + Math.sin(camYaw) * ahead;
     camLook.lerp(new THREE.Vector3(lookAtX, 0.92, lookAtZ), Math.min(1, dt * 9));
     const wantRoll = reduce ? 0 : (-vx * 0.045 + Math.sin(now / 1400) * 0.012);
@@ -657,12 +758,7 @@ export function createIso(container, opts) {
       extMesh.visible = hasExt;
     }
     // حلقات الأخذ: تختفي لما العنصر يتاخد
-    takeRings.forEach((r, i) => {
-      const t = TAKE[i];
-      const taken = (t.id === 'ext' && hasExt);
-      r.visible = !taken;
-      r.material.opacity = 0.45 + Math.sin(now / 380 + i) * 0.25;
-    });
+    takeRings.forEach((r) => { r.material.opacity = 0.45 + Math.sin(now / 380) * 0.25; });
     // نبض العلامات
     const pulse = 0.75 + Math.sin(now / 260) * 0.25;
     markers.forEach((m) => { if (m.visible) { m.material.opacity = pulse; m.scale.setScalar(0.9 + pulse * 0.2); } });
