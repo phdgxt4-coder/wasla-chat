@@ -1,7 +1,7 @@
 'use strict';
 // Sends the 6-digit codes. Four ways, first one that is configured wins:
 //   1. HTTPS APIs (work on hosts that block SMTP such as Railway), first configured wins:
-//      Brevo: BREVO_API_KEY + MAIL_FROM | SendGrid: SENDGRID_API_KEY + MAIL_FROM
+//      Resend: RESEND_API_KEY + MAIL_FROM | Brevo: BREVO_API_KEY + MAIL_FROM | SendGrid: SENDGRID_API_KEY + MAIL_FROM
 //      SMTP2GO: SMTP2GO_API_KEY + MAIL_FROM | Mailjet: MAILJET_CREDENTIALS (API_KEY:SECRET_KEY) أو MAILJET_API_KEY + MAILJET_SECRET_KEY، مع MAIL_FROM
 //   2. Gmail API over HTTPS with OAuth: GMAIL_API_CLIENT_ID + GMAIL_API_CLIENT_SECRET + GMAIL_API_REFRESH_TOKEN
 //      (GMAIL_API_FROM optional، الافتراضي MAIL_FROM). بيشتغل على استضافة بتقفل SMTP زي Railway.
@@ -18,6 +18,9 @@ const BREVO_TIMEOUT_MS = 12000;
 const SENDGRID_URL = 'https://api.sendgrid.com/v3/mail/send';
 const SMTP2GO_URL = 'https://api.smtp2go.com/v3/email/send';
 const MAILJET_URL = 'https://api.mailjet.com/v3.1/send';
+// Resend: نفس شكل SendGrid (HTTPS + Bearer)، والـbase قابل للتغيير عشان الاختبار المحلي
+// يوجّه الطلبات على سيرفر وهمي بدل ما يبعت إيميل حقيقي.
+const resendUrl = () => String(process.env.RESEND_API_BASE || 'https://api.resend.com').replace(/\/+$/, '') + '/emails';
 const GMAIL_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const GMAIL_SEND_URL = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
 const API_TIMEOUT_MS = 12000;
@@ -45,6 +48,9 @@ function mjCreds() {
   }
   return { key: String(process.env.MAILJET_API_KEY || '').trim(), secret: String(process.env.MAILJET_SECRET_KEY || '').trim() };
 }
+function resendConfigured() {
+  return !!(process.env.RESEND_API_KEY && process.env.MAIL_FROM);
+}
 function mailjetConfigured() {
   const c = mjCreds();
   return !!(c.key && c.secret && process.env.MAIL_FROM);
@@ -61,7 +67,7 @@ function gmailConfigured() {
   return !!(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD);
 }
 function configured() {
-  return brevoConfigured() || sendgridConfigured() || smtp2goConfigured() || mailjetConfigured() || gmailApiConfigured() || smtpConfigured() || gmailConfigured();
+  return resendConfigured() || brevoConfigured() || sendgridConfigured() || smtp2goConfigured() || mailjetConfigured() || gmailApiConfigured() || smtpConfigured() || gmailConfigured();
 }
 // Which sender a code would use right now: 'brevo', 'smtp', 'gmail' or 'console'.
 function mode() {
@@ -71,6 +77,10 @@ function mode() {
   // Gmail API (OAuth على HTTPS) بيكسب على كل مسارات SMTP والمسارات القديمة: هو الوحيد اللي بيشتغل
   // على استضافة بتقفل SMTP، وبيتبعت من حساب جيميل صاحبه. بيتفعّل بس لما التلات متغيرات بتوعه موجودين،
   // فمسارات الإرسال القديمة بتفضل شغالة زي ما هي لو اتشالت أو فشلت.
+  // Resend هو المزوّد الحالي لإيميلات التحقق/إعادة التعيين: بيكسب على كل المسارات التانية
+  // (Gmail API وBrevo وMailjet) حتى لو مفاتيحها لسه موجودة على السيرفر، عشان التبديل يتم
+  // بمفتاح واحد من غير ما نمسح إعدادات قديمة.
+  if (resendConfigured()) return 'resend';
   if (gmailApiConfigured()) return 'gmail_api';
   // Mailjet هو المزوّد الحالي: بيكسب على مسارات brevo/gmail القديمة حتى لو MAIL_PROVIDER لسه مكتوب عليها،
   // عشان تبديل المزوّد يتم بمفتاح واحد من غير ما نلمس متغيرات تانية.
@@ -78,12 +88,14 @@ function mode() {
   // SMTP2GO كمان مزوّد HTTPS بمفتاح: بيكسب على مسار جيميل القديم حتى لو MAIL_PROVIDER لسه مكتوب عليه،
   // عشان مفتاح واحد يكفي لتبديل المزوّد (وجيميل محجوب على الاستضافة أصلاً).
   if (smtp2goConfigured()) return 'smtp2go';
+  if (forced === 'resend' && resendConfigured()) return 'resend';
   if (forced === 'brevo' && brevoConfigured()) return 'brevo';
   if (forced === 'sendgrid' && sendgridConfigured()) return 'sendgrid';
   if (forced === 'smtp2go' && smtp2goConfigured()) return 'smtp2go';
   if (forced === 'mailjet' && mailjetConfigured()) return 'mailjet';
   if (forced === 'smtp' && smtpConfigured()) return 'smtp';
   if (forced === 'gmail' && gmailConfigured()) return 'gmail';
+  if (resendConfigured()) return 'resend';
   if (brevoConfigured()) return 'brevo';
   if (sendgridConfigured()) return 'sendgrid';
   if (smtp2goConfigured()) return 'smtp2go';
@@ -281,6 +293,18 @@ async function sendGmailApi({ to, subject, text, html }) {
   lastAccepted = 'gmail_api id=' + ((reply && reply.id) || 'accepted');
   return reply || true;
 }
+async function sendResend({ to, subject, text, html }) {
+  const r = await postJson(resendUrl(), { authorization: 'Bearer ' + process.env.RESEND_API_KEY }, {
+    from: 'وصلة <' + process.env.MAIL_FROM + '>',
+    to: [to],
+    subject,
+    text,
+    html: html || undefined,
+  }, 'resend');
+  const id = r && r.id;
+  lastAccepted = 'resend accepted' + (id ? ' id=' + id : '');
+  return r;
+}
 async function sendMailjet({ to, subject, text, html }) {
   const mjc = mjCreds();
   const auth = Buffer.from(mjc.key + ':' + mjc.secret).toString('base64');
@@ -365,6 +389,10 @@ async function deliverInner({ to, subject, text, html, onConsole }) {
   if (m === 'smtp2go') {
     await sendSmtp2go({ to, subject, text, html });
     return 'smtp2go';
+  }
+  if (m === 'resend') {
+    await sendResend({ to, subject, text, html });
+    return 'resend';
   }
   if (m === 'mailjet') {
     await sendMailjet({ to, subject, text, html });
