@@ -4506,7 +4506,6 @@ function renderGames() {
     const ico = el('span', { class: 'game-ico', 'aria-hidden': 'true' });
     if (g.icon) ico.innerHTML = g.icon;
     const kids = [ico, el('b', { text: g.name })];
-    if (g.desc) kids.push(el('span', { class: 'game-desc', text: g.desc }));
     // رصيد اللاعب وليفله على كل كارت — بيتحط بعد ما نوصل المحفظة
     const walletTag = el('span', { class: 'game-wallet', 'data-for': g.id, hidden: '' });
     kids.push(walletTag);
