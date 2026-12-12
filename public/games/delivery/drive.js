@@ -91,7 +91,7 @@
   try { S.best = Number(localStorage.getItem('wasla.delivery.best') || 0) || 0; } catch (e) { S.best = 0; }
 
   let root = null, cv = null, cx = null, ac = null, boardEl = null, tutEl = null;
-  let world = null, car = null, keys = {}, steer = 0, gas = 0, brake = 0, crashAt = 0, shake = 0, flashT = 0, flashMsg = '', flashOk = true;
+  let world = null, car = null, st3d = null, st3dEl = null, keys = {}, steer = 0, gas = 0, brake = 0, crashAt = 0, shake = 0, flashT = 0, flashMsg = '', flashOk = true;
   const reduce = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const $ = (s) => (root ? root.querySelector(s) : null);
 
@@ -150,6 +150,9 @@
     '.dv-chip b{color:#8be08b}',
     '.dv-stage{position:relative;flex:1;min-height:0;margin:0 10px;border-radius:18px;overflow:hidden;border:1px solid rgba(255,255,255,.12);background:#151a24}',
     '.dv-cv{display:block;width:100%;height:100%;touch-action:none}',
+    '.dv-3d{position:absolute;inset:0;z-index:0}',
+    '.dv-stage.is3d .dv-cv{display:none}',
+    '.dv-fps{position:absolute;bottom:6px;right:6px;z-index:3;font-size:11px;font-weight:800;padding:3px 7px;border-radius:8px;background:rgba(8,12,18,.6);color:#8be08b;pointer-events:none}',
     '.dv-arrow{position:absolute;top:8px;left:50%;transform:translateX(-50%);background:rgba(8,12,18,.72);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:800;display:flex;align-items:center;gap:6px;pointer-events:none;white-space:nowrap;max-width:92%}',
     '@media (max-width:340px){.dv-arrow{font-size:11.5px;padding:4px 9px}.dv-chip{font-size:12px;padding:5px 9px}}',
     '.dv-arrow-ico{display:inline-flex;transition:transform .12s linear}.dv-arrow-ico svg{width:22px;height:22px;display:block}',
@@ -401,7 +404,11 @@
     const dt = Math.min(0.05, (ts - (S.last || ts)) / 1000);
     S.last = ts;
     step(dt);
-    if (S.screen === 'play') { draw(); updateArrow(); syncHud(); S.raf = requestAnimationFrame(loop); }
+    if (S.screen === 'play') {
+      if (st3d) st3d.update(car, S.target, { crash: Date.now() - crashAt < 250 });
+      else draw();
+      updateArrow(); syncHud(); S.raf = requestAnimationFrame(loop);
+    }
   }
 
   function syncHud() {
@@ -427,6 +434,7 @@
 
   // ---------- الشاشات ----------
   function screenMenu() {
+    stop3d();
     S.screen = 'menu';
     cancelAnimationFrame(S.raf); S.raf = 0;
     root.replaceChildren(
@@ -507,7 +515,9 @@
         h('div', { class: 'dv-chip' }, [h('span', { text: TXT.safety }), h('b', { dir: 'ltr' }, [num('100')]), h('span', { text: '%' })]),
       ]),
       h('div', { class: 'dv-stage' }, [
+        (st3dEl = h('div', { class: 'dv-3d', 'aria-hidden': 'true' })),
         (cv = h('canvas', { class: 'dv-cv', 'aria-hidden': 'true' })),
+        h('div', { class: 'dv-fps', dir: 'ltr', text: '' }),
         h('div', { class: 'dv-arrow' }, [
           h('span', { text: '' }),
           h('span', { class: 'dv-arrow-ico', html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 15-7-4-7 4z" fill="#8be08b"/></svg>' }),
@@ -523,10 +533,31 @@
     );
     cx = cv.getContext('2d');
     syncHud();
+    start3d();
     S.raf = requestAnimationFrame(loop);
   }
 
+  function start3d() {
+    stop3d();
+    if (!st3dEl) return;
+    const el = st3dEl;
+    const load3d = () => import('/games/delivery/scene3d.js').catch(() => import('./scene3d.js'));
+    load3d().then((m) => {
+      if (S.screen !== 'play' || el !== st3dEl) return;
+      try {
+        st3d = m.createStreet(el, world, { reduce: reduce(), road: CFG.road, onFps: (f) => { const b = $('.dv-fps'); if (b) b.textContent = f + ' fps'; } });
+        const st = $('.dv-stage'); if (st) st.classList.add('is3d');
+      } catch (e) { st3d = null; }
+    }).catch(() => { st3d = null; });
+  }
+
+  function stop3d() {
+    if (st3d) { try { st3d.dispose(); } catch (e) {} st3d = null; }
+    const st = $('.dv-stage'); if (st) st.classList.remove('is3d');
+  }
+
   async function finish() {
+    stop3d();
     cancelAnimationFrame(S.raf); S.raf = 0;
     S.screen = 'result';
     const ms = Date.now() - S.startedAt;
