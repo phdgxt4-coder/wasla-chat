@@ -450,6 +450,9 @@ function view(room, userId, now) {
     fuel: Math.round(room.fuel * 10) / 10, integrity: Math.round(room.integrity * 10) / 10,
     cabin: Math.round(room.cabin * 10) / 10, passengers: room.passengers,
     events: open, resolved: room.resolved,
+    // نقاط حيّة بنفس معادلة النهاية (بدون بونوس الهبوط) — السيرفر هو مصدرها
+    score: Math.round(room.resolved * 120 + room.fuel * 1.5 + room.integrity * 2 + room.cabin * 1.5
+      + (room.flight ? room.flight.hit * 150 : 0)),
     crew: room.crew.map((c) => ({
       username: c.username, name: c.name, role: c.role, roleLabel: ROLE_LABEL[c.role],
       bot: !!c.bot, avatar: c.avatar || null,

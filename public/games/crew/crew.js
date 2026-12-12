@@ -63,6 +63,13 @@
     route: 'مسار الرحلة',
     now: 'دلوقتي',
     arrival: 'الوصول',
+    pState: 'الطيارة',
+    pSat: 'الركاب',
+    hold: 'اضغط باستمرار',
+    goTo: 'روح للمكان',
+    needExt: 'خد الطفاية من خزانة الأدوات الأول',
+    lives: 'أرواح',
+    walkHint: 'جويستيك تحت الشمال — امشي في الممر',
   };
 
   const ROLE_LABEL = { captain: 'قائد', engineer: 'فني', attendant: 'مضيف', copilot: 'مساعد' };
@@ -93,6 +100,11 @@
     wing: '<path d="M3 15l18-6-6 12-3-5-9-1z" fill="currentColor"/>',
     plane: '<path d="M2 13l20-7-7 20-3-8-10-5z" fill="currentColor"/>',
     back: '&#8592;',
+    hand: '<path d="M9 11V5.5a1.6 1.6 0 0 1 3.2 0V11m0-1.4a1.5 1.5 0 0 1 3 0V11m0-.6a1.5 1.5 0 0 1 3 0v4.2A6 6 0 0 1 12 21h-1a6 6 0 0 1-6-6v-2.4a1.6 1.6 0 0 1 3.2 0" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round"/>',
+    spray: '<path d="M9 8h5v13H9z" fill="currentColor"/><path d="M10.5 8V5h2v3" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M14 5h4M14 8h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M6 12c-1.6 1.4-2 3-2 5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/>',
+    run: '<circle cx="14" cy="5" r="2" fill="currentColor"/><path d="M11 21l2.5-5-2.5-3 1-5 3.5 3 2.5 1" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 12l3-1M7 19l3-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+    chute: '<path d="M3 11a9 9 0 0 1 18 0z" fill="currentColor"/><path d="M12 11v8" stroke="currentColor" stroke-width="1.6"/><path d="M8 19h8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+    bell: '<path d="M12 3a5 5 0 0 0-5 5v4l-2 3h14l-2-3V8a5 5 0 0 0-5-5z" fill="currentColor"/><path d="M10 18a2 2 0 0 0 4 0" stroke="currentColor" stroke-width="1.8" fill="none"/>',
   };
 
   const S = {
@@ -126,6 +138,30 @@
   const SPK = (on) => on
     ? '<svg viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;display:block"><path d="M4 9h3l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9c1 1 1 5 0 6M18.5 6.5c2.5 2.5 2.5 8.5 0 11" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>'
     : '<svg viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;display:block"><path d="M4 9h3l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>';
+
+  // ---- أصوات الركاب: ١٠ سطور قصيرة بصوت صاحب الحساب، واحد عشوائي كل ٨–١٥ ثانية ----
+  const PAX_N = 10;
+  let paxT = 0, paxLast = -1;
+  function stopPax() { if (paxT) { clearTimeout(paxT); paxT = 0; } }
+  function startPax() {
+    stopPax();
+    const tick = () => {
+      paxT = 0;
+      if (!root || S.screen !== 'flight') return;
+      if (S.sound) {
+        let i = Math.floor(Math.random() * PAX_N);
+        if (i === paxLast) i = (i + 1 + Math.floor(Math.random() * (PAX_N - 1))) % PAX_N;
+        paxLast = i;
+        try {
+          const a = new Audio('/games/crew/audio/pax/pax-' + String(i + 1).padStart(2, '0') + '.mp3');
+          a.volume = 0.32;
+          a.play().catch(() => {});
+        } catch (e) { /* الصوت مش متاح */ }
+      }
+      paxT = setTimeout(tick, 8000 + Math.random() * 7000);
+    };
+    paxT = setTimeout(tick, 3500 + Math.random() * 4000);
+  }
 
   function beep(freq, ms, type) {
     if (!S.sound) return;
@@ -271,6 +307,63 @@
     .cr-flight .cr-ev .t{white-space:normal}
     .cr-flight .cr-fps{left:max(12px,env(safe-area-inset-left));bottom:max(8px,env(safe-area-inset-bottom))}
   }
+
+  /* ---- واجهة المنظر الإيزومتريك (نسخة تجريبية) ---- */
+  #crRoot.ci .cr-hud{display:none}
+  #crRoot.ci .cr-fps{display:none}
+  .ci-hud{position:absolute;inset:0;z-index:3;pointer-events:none}
+  .ci-hud button{pointer-events:auto;font-family:inherit}
+  .ci-top{position:absolute;top:calc(max(6px,env(safe-area-inset-top)) + 46px);left:10px;right:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+  .ci-score{display:flex;flex-direction:column;gap:1px;background:rgba(8,15,24,.6);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:4px 11px}
+  .ci-score b{font-size:19px;color:#fff;line-height:1.1;font-variant-numeric:tabular-nums}
+  .ci-score span{font-size:9.5px;color:#9fb6cc}
+  .ci-ico{display:flex;gap:6px}
+  .ci-ico button{width:32px;height:32px;border-radius:50%;background:rgba(8,15,24,.62);border:1px solid rgba(255,255,255,.16);color:#dbe8f5;display:grid;place-items:center}
+  .ci-alert{position:absolute;left:0;right:0;top:calc(max(6px,env(safe-area-inset-top)) + 92px);height:24px;overflow:hidden;opacity:0;transition:opacity .25s}
+  .ci-alert.on{opacity:1}
+  .ci-alert div{white-space:nowrap;background:linear-gradient(90deg,#7d1414,#c62828 45%,#7d1414);color:#fff;font-size:11.5px;font-weight:700;padding:4px 0;animation:ciRoll 6s linear infinite}
+  @keyframes ciRoll{from{transform:translateX(105%)}to{transform:translateX(-105%)}}
+  .ci-side{position:absolute;right:9px;top:calc(50% + 6px);transform:translateY(-50%);display:flex;gap:5px;align-items:flex-end}
+  .ci-lives{position:absolute;right:2px;bottom:100%;margin-bottom:8px;display:flex;gap:2px;color:#ffd24f}
+  .ci-lives i{opacity:.28}
+  .ci-lives i.on{opacity:1}
+  .ci-bar{width:13px;height:132px;border-radius:8px;background:rgba(6,12,20,.66);border:1px solid rgba(255,255,255,.18);position:relative;overflow:hidden}
+  .ci-bar i{position:absolute;left:0;right:0;bottom:0;border-radius:8px;transition:height .35s}
+  .ci-bar.hot i{background:linear-gradient(180deg,#ffb03a,#e8442a)}
+  .ci-bar.cool i{background:linear-gradient(180deg,#7be2ff,#2f8fd8)}
+  .ci-prog{width:15px;height:168px;border-radius:8px;background:rgba(6,12,20,.66);border:1px solid rgba(255,255,255,.18);position:relative;overflow:hidden}
+  .ci-prog u{position:absolute;left:3px;right:3px;bottom:3px;background:linear-gradient(180deg,#ff6b5a,#3ddc84);border-radius:6px;opacity:.55}
+  .ci-prog span{position:absolute;left:-4px;right:-4px;bottom:0;display:grid;place-items:center;color:#fff;filter:drop-shadow(0 1px 2px #000);transition:bottom .4s}
+  .ci-cards{position:absolute;right:52px;top:calc(max(6px,env(safe-area-inset-top)) + 104px);display:flex;flex-direction:column;gap:5px;width:116px;max-height:44vh;overflow:hidden}
+  .ci-card{background:rgba(8,15,24,.74);border:1px solid rgba(255,255,255,.14);border-right:3px solid #4ee087;border-radius:9px;padding:4px 6px;display:flex;align-items:center;gap:5px;font-size:10.5px;color:#eaf4ff;line-height:1.25}
+  .ci-card .ic{flex:0 0 auto;color:#9fd8ff;display:flex}
+  .ci-card b{display:block;font-weight:600}
+  .ci-card small{display:block;font-size:8.5px;color:#9fb6cc}
+  .ci-card.urgent{border-right-color:#ff5a4a;animation:ciPulse 1.1s infinite}
+  @keyframes ciPulse{50%{background:rgba(122,22,22,.82)}}
+  .ci-bottom{position:absolute;left:0;right:0;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 6px);display:flex;align-items:flex-end;justify-content:space-between;padding:0 12px;gap:8px;direction:ltr}
+  .ci-acts{direction:ltr}
+  .ci-joy{width:100px;height:100px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.16),rgba(6,12,20,.52));border:2px solid rgba(255,255,255,.3);position:relative;touch-action:none;pointer-events:auto;flex:0 0 auto}
+  .ci-joy b{position:absolute;left:50%;top:50%;width:42px;height:42px;margin:-21px 0 0 -21px;border-radius:50%;background:rgba(255,255,255,.88);box-shadow:0 3px 10px rgba(0,0,0,.45)}
+  .ci-acts{display:flex;gap:7px;align-items:flex-end;flex-wrap:wrap;justify-content:flex-end}
+  .ci-acts button{width:50px;height:50px;border-radius:50%;border:2px solid rgba(255,255,255,.32);background:rgba(10,18,28,.74);color:#fff;display:grid;place-items:center;touch-action:none;transition:transform .1s}
+  .ci-acts button.on{border-color:#4ee087;background:rgba(38,138,88,.85);transform:scale(.93)}
+  .ci-acts button[data-a=spray]{background:rgba(150,32,32,.82)}
+  .ci-acts button[data-a=spray].on{background:rgba(210,60,40,.9);border-color:#ffd24f}
+  .ci-acts button[data-a=dash]{background:rgba(52,84,150,.82)}
+  .ci-hint{position:absolute;left:50%;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 74px);transform:translateX(-50%);background:rgba(8,15,24,.78);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:4px 11px;font-size:11px;color:#eaf4ff;white-space:nowrap;opacity:0;transition:opacity .2s;max-width:86vw;overflow:hidden;text-overflow:ellipsis}
+  .ci-hint.on{opacity:1}
+  .ci-hold{position:absolute;width:64px;height:64px;margin:-32px 0 0 -32px;display:none;pointer-events:none}
+  .ci-hold.on{display:block}
+  .ci-fps2{position:absolute;left:9px;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 112px);font-size:9.5px;color:#c9dbea;background:rgba(6,12,20,.55);padding:1px 6px;border-radius:6px;pointer-events:none}
+  .ci-smoke{position:absolute;inset:0;background:#05080c;opacity:0;transition:opacity .9s;pointer-events:none;z-index:2}
+  .ci-fire{position:absolute;inset:0;background:radial-gradient(circle at 50% 62%,rgba(255,64,20,.3),transparent 72%);opacity:0;transition:opacity .5s;pointer-events:none;z-index:2}
+  @media (max-height:640px){
+    .ci-bar{height:104px}
+    .ci-prog{height:132px}
+    .ci-cards{max-height:38vh}
+  }
+
   `;
 
   let orientationHeld = false;
@@ -326,6 +419,7 @@
       stopPoll(); drop3d(); S.screen = 'menu'; S.code = ''; S.view = null; render();
     }));
     root.classList.toggle('cr-flight', S.screen === 'flight');
+    root.classList.toggle('ci', S.screen === 'flight' && !!S.beta);
     const body = h('div', { class: 'cr-body' });
     if (S.screen === 'menu') menuScreen(body);
     else if (S.screen === 'lobby') lobbyScreen(body);
@@ -348,7 +442,7 @@
     ]));
   }
 
-  function leave() { stopPoll(); unlockLandscape(); drop3d(); if (root) root.remove(); root = null; }
+  function leave() { stopPoll(); stopPax(); unlockLandscape(); drop3d(); if (root) root.remove(); root = null; }
 
   // ---- القائمة ----
   function menuScreen(body) {
@@ -524,6 +618,7 @@
 
   function flightScreen(body) {
     body.appendChild(h('div', { class: 'cr3d', id: 'cr3d' }));
+    if (S.beta) { isoFlight(body); return; }
     const hud = h('div', { class: 'cr-hud' }, [
       h('div', { class: 'cr-hud-top' }, [
         h('div', { class: 'cr-mini', id: 'crStrip' }),
@@ -553,6 +648,7 @@
     body.appendChild(h('div', { class: 'cr-fps', id: 'crFps', text: '— fps' }));
     body.appendChild(h('div', { id: 'crErr' }));
     updateFlight(S.view || {});
+    startPax();
   }
 
 
@@ -692,6 +788,7 @@
     }
     const errEl = document.getElementById('crErr');
     if (errEl) errEl.replaceChildren(S.err ? h('div', { class: 'cr-bad', text: S.err }) : h('span'));
+    if (S.beta) isoUpdate(v);
   }
 
   async function solveEvent(id) {
@@ -754,6 +851,174 @@
     loadBoard();
   }
 
+  // ---- واجهة المنظر الإيزومتريك (النسخة التجريبية) ----
+  function setFps(txt) {
+    const a = document.getElementById('crFps'); if (a) a.textContent = txt;
+    const b = document.getElementById('ciFps2'); if (b) b.textContent = txt;
+  }
+
+  function isoJoystick() {
+    const knob = h('b');
+    const joy = h('div', { class: 'ci-joy', id: 'ciJoy' }, [knob]);
+    let pid = null;
+    const mv = (e) => {
+      const r = joy.getBoundingClientRect(), R = r.width * 0.36;
+      let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      const d = Math.hypot(dx, dy);
+      if (d > R) { dx = dx / d * R; dy = dy / d * R; }
+      if (S.scene && S.scene.setMove) S.scene.setMove(dx / R, -dy / R);
+      knob.style.transform = 'translate(' + Math.round(dx) + 'px,' + Math.round(dy) + 'px)';
+    };
+    joy.addEventListener('pointerdown', (e) => { e.preventDefault(); try { joy.setPointerCapture(e.pointerId); } catch (x) {} pid = e.pointerId; mv(e); });
+    joy.addEventListener('pointermove', (e) => { if (pid === e.pointerId) mv(e); });
+    const end = (e) => {
+      if (pid !== e.pointerId) return;
+      pid = null;
+      if (S.scene && S.scene.setMove) S.scene.setMove(0, 0);
+      knob.style.transform = '';
+    };
+    joy.addEventListener('pointerup', end); joy.addEventListener('pointercancel', end);
+    return joy;
+  }
+
+  function isoActs() {
+    const mk = (a, icon, label) => {
+      const b = h('button', { type: 'button', 'data-a': a, 'aria-label': label, html: svg(icon, 22) });
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        b.classList.add('on');
+        if (a === 'dash') { if (S.scene && S.scene.setDash) S.scene.setDash(true); }
+        else if (S.scene && S.scene.hold) { S.scene.hold(a); beep(420, 40); }
+      });
+      const up = () => {
+        b.classList.remove('on');
+        if (a === 'dash') { if (S.scene && S.scene.setDash) S.scene.setDash(false); }
+        else if (S.scene && S.scene.release) S.scene.release();
+      };
+      b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
+      return b;
+    };
+    return h('div', { class: 'ci-acts' }, [mk('hand', 'hand', TXT.solve), mk('spray', 'spray', TXT.lampEngine), mk('wrench', 'wrench', TXT.tasks), mk('dash', 'run', TXT.walkHint)]);
+  }
+
+  function isoFlight(body) {
+    root.classList.add('ci');
+    const ringSvg = '<svg viewBox="0 0 64 64" style="width:64px;height:64px;display:block">'
+      + '<circle cx="32" cy="32" r="27" fill="rgba(8,15,24,.55)" stroke="rgba(255,255,255,.22)" stroke-width="6"/>'
+      + '<circle id="ciRing" cx="32" cy="32" r="27" fill="none" stroke="#4ee087" stroke-width="6" stroke-linecap="round" stroke-dasharray="0 170" transform="rotate(-90 32 32)"/>'
+      + '</svg>';
+    const lives = h('div', { class: 'ci-lives', id: 'ciLives' }, [0, 1, 2, 3].map((i) => h('i', { class: 'on', html: svg('chute', 15) })));
+    body.appendChild(h('div', { class: 'ci-hud' }, [
+      h('div', { class: 'ci-smoke', id: 'ciSmoke' }),
+      h('div', { class: 'ci-fire', id: 'ciFire' }),
+      h('div', { class: 'ci-top' }, [
+        h('div', { class: 'ci-score' }, [h('b', { id: 'ciScore', text: '0' }), h('span', { text: TXT.score })]),
+        h('div', { class: 'ci-ico' }, [
+          h('button', { type: 'button', 'aria-label': TXT.sound, html: SPK(S.sound), onclick: () => { S.sound = !S.sound; try { localStorage.setItem('wasla.crew.sound', S.sound ? 'on' : 'off'); } catch (e) {} beep(660, 80); render(); } }),
+          h('button', { type: 'button', 'aria-label': 'منظر برّه', html: svg('wing', 16), onclick: toggleOut }),
+        ]),
+      ]),
+      h('div', { class: 'ci-alert', id: 'ciAlert' }, [h('div', { id: 'ciAlertTxt', text: '' })]),
+      h('div', { class: 'ci-side' }, [
+        lives,
+        h('div', { class: 'ci-bar hot' }, [h('i', { id: 'ciBarA' })]),
+        h('div', { class: 'ci-bar cool' }, [h('i', { id: 'ciBarB' })]),
+        h('div', { class: 'ci-prog' }, [h('u', { id: 'ciProgFill' }), h('span', { id: 'ciPlane', html: svg('plane', 12) })]),
+      ]),
+      h('div', { class: 'ci-cards', id: 'ciCards' }),
+      h('div', { class: 'ci-hint', id: 'ciHint' }),
+      h('div', { class: 'ci-hold', id: 'ciHold', html: ringSvg }),
+      h('div', { class: 'ci-bottom' }, [isoJoystick(), isoActs()]),
+      h('div', { class: 'ci-fps2', id: 'ciFps2', text: '— fps' }),
+      h('div', { id: 'crErr' }),
+    ]));
+    updateFlight(S.view || {});
+    if (!S.isoRaf) S.isoRaf = requestAnimationFrame(isoTick);
+  }
+
+  function isoAct(act, t) {
+    if (act === 'cabinet') { beep(780, 110); return; }
+    if (!t) return;
+    if (t.kind === 'event') solveEvent(t.id);
+    else if (t.kind === 'task' && t.task) doTask(t.task);
+  }
+
+  function isoUpdate(v) {
+    if (!S.beta || !root) return;
+    v = v || {};
+    const fuel = Math.max(0, Math.min(100, v.fuel || 0));
+    const cab = Math.max(0, Math.min(100, v.cabin || 0));
+    const hull = Math.max(0, Math.min(100, v.integrity || 0));
+    const a = document.getElementById('ciBarA'); if (a) a.style.height = Math.round(fuel) + '%';
+    const b = document.getElementById('ciBarB'); if (b) b.style.height = Math.round(cab) + '%';
+    const pf = document.getElementById('ciProgFill'); if (pf) pf.style.height = Math.round((v.progress || 0) * 100) + '%';
+    const pl = document.getElementById('ciPlane'); if (pl) pl.style.bottom = 'calc(' + Math.round((v.progress || 0) * 100) + '% - 8px)';
+    const sc = document.getElementById('ciScore'); if (sc) sc.textContent = String(Math.round(v.score || 0));
+    const worst = Math.min(fuel, cab, hull);
+    const n = worst > 75 ? 4 : worst > 50 ? 3 : worst > 25 ? 2 : 1;
+    const lv = document.querySelectorAll('#ciLives i');
+    for (let i = 0; i < lv.length; i++) lv[i].classList.toggle('on', i < n);
+    // كروت المهام
+    const box = document.getElementById('ciCards');
+    if (box) {
+      const evs = (v.events || []).slice(0, 4);
+      if (evs.length) {
+        box.replaceChildren(...evs.map((e) => {
+          const urgent = e.leftMs < 9000;
+          return h('div', { class: 'ci-card' + (urgent ? ' urgent' : '') }, [
+            h('span', { class: 'ic', html: svg(EVENT_ICON[e.kind] || 'person', 16) }),
+            h('div', {}, [h('b', { text: e.label }), h('small', { text: e.needLabel + ' · ' + Math.ceil(e.leftMs / 1000) + TXT.sec })]),
+          ]);
+        }));
+      } else {
+        const mine = Object.keys(TASKS).filter((k) => S.me && TASKS[k].role === S.me.role);
+        box.replaceChildren(...(mine.length ? mine : Object.keys(TASKS)).map((k) => h('div', { class: 'ci-card' }, [
+          h('span', { class: 'ic', html: svg(TASKS[k].icon, 16) }),
+          h('div', {}, [h('b', { text: TASKS[k].label }), h('small', { text: TXT.tasks })]),
+        ])));
+      }
+    }
+    // شريط الإنذار الأحمر
+    const evs = v.events || [];
+    const fresh = evs.find((e) => !S.alertSeen || !S.alertSeen[e.id]);
+    if (fresh) {
+      S.alertSeen = S.alertSeen || {};
+      evs.forEach((e) => { S.alertSeen[e.id] = 1; });
+      const t = document.getElementById('ciAlertTxt');
+      const al = document.getElementById('ciAlert');
+      if (t) t.textContent = '⚠ ' + fresh.label + '!';
+      if (al) { al.classList.add('on'); if (S.alertT) clearTimeout(S.alertT); S.alertT = setTimeout(() => al.classList.remove('on'), 6000); }
+    }
+    const fire = evs.some((e) => e.kind === 'engine_fire');
+    const f = document.getElementById('ciFire'); if (f) f.style.opacity = fire ? '1' : '0';
+  }
+
+  function isoTick() {
+    S.isoRaf = 0;
+    if (!root || !S.beta || S.screen !== 'flight' || !S.scene || !S.scene.state) return;
+    const st = S.scene.state();
+    const holdEl = document.getElementById('ciHold');
+    if (holdEl) {
+      if (st.hold > 0.02 && st.near) {
+        holdEl.classList.add('on');
+        holdEl.style.left = Math.round(st.screen.x) + 'px';
+        holdEl.style.top = Math.round(st.screen.y) + 'px';
+        const r = document.getElementById('ciRing');
+        if (r) r.setAttribute('stroke-dasharray', (Math.min(1, st.hold) * 170).toFixed(1) + ' 170');
+      } else holdEl.classList.remove('on');
+    }
+    const hint = document.getElementById('ciHint');
+    if (hint) {
+      let t = '';
+      if (st.needExt) t = TXT.needExt;
+      else if (st.near) t = TXT.hold + ' · ' + st.near.label;
+      hint.textContent = t;
+      hint.classList.toggle('on', !!t);
+    }
+    const sm = document.getElementById('ciSmoke'); if (sm) sm.style.opacity = String(st.smoke || 0);
+    S.isoRaf = requestAnimationFrame(isoTick);
+  }
+
   // ---- كابينة ٣D (Three.js محلي في الريبو) ----
   function ensure3d() {
     const host = document.getElementById('cr3d');
@@ -763,17 +1028,29 @@
     if (S.sceneLoading) return;
     S.sceneLoading = true;
     const wantOut = !!S.out;
-    import(wantOut ? '/games/crew/sky3d.js?v=2' : '/games/crew/scene3d.js?v=14').then((m) => {
+    const mod = wantOut ? '/games/crew/sky3d.js?v=2' : (S.beta ? '/games/crew/walk3d.js?v=1' : '/games/crew/scene3d.js?v=14');
+    import(mod).then((m) => {
       S.sceneLoading = false;
       const el = document.getElementById('cr3d');
       if (!el) return;
       if (wantOut !== !!S.out) { ensure3d(); return; }
-      const onFps = (fps) => { const b = document.getElementById('crFps'); if (b) b.textContent = (fps || '—') + ' fps'; };
+      const onFps = (fps) => setFps((fps || '—') + ' fps');
       const v = S.view || {};
       const isPilot = !!(v.me && v.me.role === 'captain');
+      if (S.beta && !wantOut) {
+        S.scene = m.createIso(el, {
+          reduce: reduce(),
+          onFps: (fps) => setFps((fps || '—') + ' fps'),
+          onAct: (act, t) => isoAct(act, t),
+        });
+        S.sceneHost = el; S.sceneMode = wantOut;
+        S.scene.update(S.view || {});
+        if (!S.isoRaf) S.isoRaf = requestAnimationFrame(isoTick);
+        return;
+      }
       S.scene = wantOut ? m.createSky(el, {
         reduce: reduce(), route: v.route || null, pilot: isPilot && v.mode === '3d', start: v.flight || null,
-        onFps: (fps, low) => { const b = document.getElementById('crFps'); if (b) b.textContent = (fps || '—') + ' fps' + (low ? ' · جودة خفيفة' : ''); },
+        onFps: (fps, low) => setFps((fps || '—') + ' fps' + (low ? ' · جودة خفيفة' : '')),
         onReport: (fl) => reportFlight(fl),
         onHud: (hd) => { const a = document.getElementById('crArrow'), t = document.getElementById('crNavTxt'); if (a) a.style.transform = 'rotate(' + Math.round(hd.rel * 180 / Math.PI) + 'deg)'; if (t) t.textContent = (hd.runway ? 'المدرج' : 'البوابة ' + (((S.view && S.view.flight && S.view.flight.gate) || 0) + 1)) + ' · ' + hd.dist + ' م'; },
       }) : m.createCabin(el, { reduce: reduce(), onFps });
@@ -789,6 +1066,7 @@
 
   function drop3d() {
     if (S.fstat) { clearInterval(S.fstat); S.fstat = 0; }
+    if (S.isoRaf) { cancelAnimationFrame(S.isoRaf); S.isoRaf = 0; }
     if (S.scene) { try { S.scene.dispose(); } catch (e) {} S.scene = null; S.sceneHost = null; }
   }
 
