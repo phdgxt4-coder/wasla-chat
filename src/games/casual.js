@@ -31,6 +31,18 @@ function rewardFor(game, score) {
   };
 }
 
+// دفع جولة واحدة: بيتحقق من السقف اليومي ومن إن الجولة مادفعتش قبل كده
+function payRound(db, userId, game, opts) {
+  const rule = RULES[game];
+  if (!rule) return { paid: false, error: 'bad_game' };
+  const roundId = String((opts && opts.roundId) || '').slice(0, 60);
+  if (!/^[a-z0-9:_-]{6,60}$/i.test(roundId)) return { paid: false, error: 'bad_round' };
+  if (paidToday(db, userId, game) >= rule.dailyPaid) return { paid: false, error: 'daily_cap' };
+  const r = rewardFor(game, opts.score);
+  const out = wallet.credit(db, userId, { game, reason: rule.reason, opId: game + ':' + roundId, coins: r.coins, xp: r.xp });
+  return { paid: !!(out && out.paid), reward: r, coins: out ? out.coins : 0, xp: out ? out.xp : 0, level: out ? out.level : 1 };
+}
+
 function mount(app, ctx) {
   const { db, requireUser } = ctx;
 
@@ -93,4 +105,4 @@ function mount(app, ctx) {
   return { mounted: true, RULES, rewardFor };
 }
 
-module.exports = { mount, rewardFor, RULES };
+module.exports = { mount, rewardFor, payRound, RULES };

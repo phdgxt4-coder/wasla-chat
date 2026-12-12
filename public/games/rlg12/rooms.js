@@ -307,7 +307,13 @@ function tick(nowMs) {
       room.phase = 'over';
       const results = rules.results(m);
       broadcast(room, { type: 'rlg:end', results: results, order: m.order.map(o => o.seat) });
-      try { hooks.saveResult(room.code, results); } catch (e) { /* مش شرط */ }
+      try {
+        // بنبعت الـ userId للسيرفر بس (مش للعملاء) عشان الدفع في المحفظة
+        hooks.saveResult(room.code, results.map((r) => {
+          const pl = room.players.find((x) => x.seat === r.seat) || {};
+          return { seat: r.seat, place: r.place, out: r.out, timeMs: r.timeMs, userId: pl.userId };
+        }));
+      } catch (e) { /* مش شرط */ }
     }
   }
 }

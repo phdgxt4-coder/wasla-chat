@@ -176,6 +176,7 @@ function finish(room) {
       userId: p.userId, score: p.score,
       place: table.findIndex(t => t.username === p.username) + 1,
       players: room.players.length,
+      roomCode: room.code,
     })));
   } catch (e) { /* الإحصائيات مش هتوقف الماتش */ }
 }

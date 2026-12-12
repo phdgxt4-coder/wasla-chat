@@ -4379,6 +4379,8 @@ drawGuess.configure({
     const at = Date.now();
     for (const r of rows) {
       try { db.run('INSERT INTO game_results (game, user_id, mode, score, place, players, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', 'draw', r.userId, 'online', r.score, r.place, r.players, at); } catch (e) { /* الإحصائيات مش هتوقف الماتش */ }
+      // الجولة الأونلاين بتتدفع مرة واحدة لكل غرفة من نفس المحفظة المشتركة
+      try { casualGames.payRound(db, r.userId, 'draw', { roundId: 'online:' + String(r.roomCode || '') + ':' + r.userId, score: r.score }); } catch (e) { /* الفلوس مش هتوقف الماتش */ }
     }
   },
 });
@@ -4386,6 +4388,15 @@ const dgLoop = setInterval(() => { try { drawGuess.tick(); } catch (e) { /* غر
 if (dgLoop.unref) dgLoop.unref();
 
 // «الضوء الأحمر»: السيرفر بيحكم الحركة كل ٥٠ مللي
+redLight.configure({
+  saveResult: (code, results) => {
+    for (const r of results) {
+      if (!r || !r.userId) continue;
+      const score = Math.min(140, Math.max(0, 100 - ((r.place || 1) - 1) * 15) + (r.out ? 0 : 40));
+      try { casualGames.payRound(db, r.userId, 'redlight', { roundId: 'online:' + String(code || '') + ':' + r.userId, score }); } catch (e) { /* الفلوس مش هتوقف الماتش */ }
+    }
+  },
+});
 const rlgLoop = setInterval(() => { try { redLight.tick(); } catch (e) { /* غرفة بايظة متوقفش الباقي */ } }, 50);
 if (rlgLoop.unref) rlgLoop.unref();
 
