@@ -448,27 +448,136 @@ export function createIso(container, opts) {
   // الكراسي: draw call واحد لكل ٢٤ كرسي
   seatMesh();
 
-  // الركاب: جسم instanced بلون قميص لكل واحد + رؤوس instanced
-  const paxList = paxSeats.slice(0, 12);
-  const bodies = new THREE.InstancedMesh(BODY_GEO, new THREE.MeshLambertMaterial({ color: 0xffffff }), paxList.length);
-  const heads = new THREE.InstancedMesh(HEAD_GEO, MAT_SKIN, paxList.length);
-  bodies.receiveShadow = true;
-  (function buildPax() {
+  // الركاب: موديل بشري GLB حقيقي (person-c) مدموج في mesh واحد بلون لكل راكب
+  const paxList = paxSeats.slice(0, 8);
+  let humanReady = false;
+  const paxHosts = [], paxMixers = [];
+  function bakeHuman(gltf, shirtHex) {
+    const geos = [];
+    let skel = null, bind = null;
+    gltf.scene.updateMatrixWorld(true);
+    gltf.scene.traverse((n) => {
+      if (!n.isSkinnedMesh) return;
+      if (/eyes|socks/i.test((n.material && n.material.name) || '')) return;
+      if (!skel) { skel = n.skeleton; bind = n.bindMatrix.clone(); }
+      const g = n.geometry.index ? n.geometry.toNonIndexed() : n.geometry.clone();
+      for (const k of ['position', 'normal', 'skinIndex', 'skinWeight']) if (!g.getAttribute(k)) return;
+      if (!g.getAttribute('uv')) {
+        const n2 = g.getAttribute('position').count;
+        g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n2 * 2), 2));
+      }
+      const col = new THREE.Color(n.material && n.material.color ? n.material.color.getHex() : 0xffffff);
+      const nm = (n.material && n.material.name) || '';
+      if (shirtHex && /shirt|torso|body/i.test(nm)) col.setHex(shirtHex);
+      const n3 = g.getAttribute('position').count;
+      const arr = new Float32Array(n3 * 3);
+      for (let i = 0; i < n3; i++) { arr[i * 3] = col.r; arr[i * 3 + 1] = col.g; arr[i * 3 + 2] = col.b; }
+      g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+      geos.push(g);
+    });
+    if (!geos.length) return null;
+    const merged = mergeGeometries(geos, false);
+    if (!merged) return null;
+    // نشيل الـ٦ meshes الأصلية ونسيب الهيكل (العظام) في المشهد ونحط mesh واحد مكانها
+    const root = gltf.scene;
+    const old = [];
+    root.traverse((n) => { if (n.isSkinnedMesh) old.push(n); });
+    old.forEach((n) => { if (n.parent) n.parent.remove(n); });
+    const mesh = new THREE.SkinnedMesh(merged, new THREE.MeshLambertMaterial({ vertexColors: true }));
+    mesh.frustumCulled = false;
+    mesh.bind(skel, bind || new THREE.Matrix4());
+    root.add(mesh);
+    return root;
+  }
+  const PAX_TINTS = [0xd94f4f, 0x2f6fb0, 0xe8c34a, 0x7a4fbf, 0x2f9e6b, 0xd97b2f];
+  function placeHumans(proto, scale, seated) {
     const o3 = new THREE.Object3D();
     paxList.forEach((s, i) => {
-      o3.position.set(s.x, 0, s.z + 0.02); o3.rotation.set(0, Math.PI, 0); o3.scale.setScalar(1); o3.updateMatrix();
-      bodies.setMatrixAt(i, o3.matrix);
-      o3.position.set(s.x, 1.12, s.z + 0.02); o3.updateMatrix();
-      heads.setMatrixAt(i, o3.matrix);
-      bodies.setColorAt(i, new THREE.Color(SHIRTS[i % SHIRTS.length]));
+      if (i >= 12) return;
+      const c = skClone(proto);
+      c.scale.setScalar(scale);
+      c.rotation.y = Math.PI;
+      c.position.set(s.x, 0, s.z + 0.02);
+      c.traverse((n) => { if (n.isSkinnedMesh || n.isMesh) { n.castShadow = false; n.receiveShadow = true; n.frustumCulled = false; } });
+      world.add(c);
+      paxHosts.push(c);
+      if (!pax[i]) {
+        const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: ICONS.help, transparent: true, depthTest: false }));
+        spr.scale.setScalar(0.3);
+        spr.position.set(s.x, 1.5, s.z + 0.02);
+        spr.visible = false; world.add(spr);
+        pax.push({ seat: s, obj: c, mixer: null, icon: spr });
+      }
+    });
+  }
+  // موديلات الركاب: ٣ نسخ بلون قميص مختلف من نفس الموديل، وكل راكب بياخد نسخة
+  Promise.all([load('person-c.glb'), load('person-c.glb'), load('person-c.glb'), load('person-c.glb')]).then((arr) => {
+    if (disposed) return;
+    const protos = [];
+    let sitClip = null, walkClip = null, idleClip = null;
+    arr.forEach((g, i) => {
+      const clips = g.animations || [];
+      if (!sitClip) sitClip = clips.find((c) => /SitIdle|Sitting/i.test(c.name)) || null;
+      if (!walkClip) walkClip = clips.find((c) => /Walking/i.test(c.name)) || null;
+      if (!idleClip) idleClip = clips.find((c) => /Idle$/i.test(c.name)) || clips[0] || null;
+      const p = bakeHuman(g, PAX_TINTS[i % PAX_TINTS.length]);
+      if (p) protos.push(p);
+    });
+    let hRaw = 5.4;
+    try {
+      const bb = new THREE.Box3().setFromObject(protos[0]);
+      const hh = bb.max.y - bb.min.y;
+      if (hh > 0.001) hRaw = hh;
+    } catch (e) {}
+    const playerProtoH = protos.length ? protos[protos.length - 1] : null;
+    const paxProtos = protos.slice(0, Math.max(1, protos.length - 1));
+    // اللاعب من نفس العائلة
+    if (playerProtoH) {
+      if (fallbackPlayer && fallbackPlayer.parent) fallbackPlayer.parent.remove(fallbackPlayer);
+      const pl = skClone(playerProtoH);
+      pl.scale.setScalar(1.55 / hRaw);
+      pl.rotation.y = Math.PI;
+      pl.traverse((n) => { if (n.isSkinnedMesh || n.isMesh) { n.castShadow = true; n.receiveShadow = true; n.frustumCulled = false; } });
+      pl.position.set(0, 0, 1.35);
+      world.add(pl);
+      player = pl;
+      pWalk = new THREE.AnimationMixer(pl);
+      if (walkClip) { aWalk = pWalk.clipAction(walkClip); aWalk.play(); aWalk.weight = 0; }
+      if (idleClip) { aIdle = pWalk.clipAction(idleClip); aIdle.play(); aIdle.weight = 1; }
+      ready = true;
+      setCrew(crewList);
+    }
+    if (!protos.length) return;
+    let sc = 1;
+    try {
+      const bb = new THREE.Box3().setFromObject(protos[0]);
+      const h = bb.max.y - bb.min.y;
+      if (h > 0.001) sc = 1.55 / h;
+    } catch (e) {}
+    paxList.forEach((s, i) => {
+      if (i >= 12) return;
+      const c = skClone(paxProtos[i % paxProtos.length]);
+      c.scale.setScalar(sc);
+      c.rotation.y = Math.PI;
+      c.position.set(s.x, 0.06, s.z + 0.02);
+      c.traverse((n) => { if (n.isSkinnedMesh || n.isMesh) { n.castShadow = false; n.receiveShadow = true; n.frustumCulled = false; } });
+      world.add(c);
+      paxHosts.push(c);
+      if (sitClip) {
+        const mx = new THREE.AnimationMixer(c);
+        const a = mx.clipAction(sitClip);
+        a.play(); a.time = (i * 0.31) % Math.max(0.4, sitClip.duration || 1);
+        paxMixers.push(mx);
+      }
       const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: ICONS.help, transparent: true, depthTest: false }));
       spr.scale.setScalar(0.3);
-      spr.position.set(s.x, 1.46, s.z + 0.02);
+      spr.position.set(s.x, 1.42, s.z + 0.02);
       spr.visible = false; world.add(spr);
-      pax.push({ seat: s, obj: null, mixer: null, icon: spr });
+      pax.push({ seat: s, obj: c, mixer: null, icon: spr });
     });
-    world.add(bodies); world.add(heads);
-  })();
+    humanReady = true;
+    try { window.__paxHumans = protos.length; } catch (e) {}
+  }).catch((e) => { try { window.__paxErr = String(e && e.message); } catch (x) {} });
 
   function makeChar(tint) {
     const g = new THREE.Group();
@@ -487,8 +596,7 @@ export function createIso(container, opts) {
   world.add(player);
   const fallbackPlayer = player;
 
-  try { window.__paxStart = (window.__paxStart || 0) + 1; } catch (x) {}
-  load('person-a.glb').then((perG) => {
+  function loadPlayerLegacy(perG) {
     try { window.__paxThen = (window.__paxThen || 0) + 1; window.__paxDisposed = disposed; } catch (x) {}
     if (disposed) return;
     playerProto = perG.scene;
@@ -516,10 +624,7 @@ export function createIso(container, opts) {
     ready = true;
     setCrew(crewList);
     const b = badge(); if (b) b.dataset.iso = 'ok:' + clips.length;
-  }).catch((e) => {
-    try { window.__loadErr = String((e && (e.stack || e.message)) || e); } catch (x) {}
-    const b = badge(); if (b) b.dataset.iso = 'err:' + ((e && e.message) || e);
-  });
+  }
 
 
   // ---- لهب + دخان + علامات الأهداف ----
@@ -534,12 +639,13 @@ export function createIso(container, opts) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: ftex, color: 0x30343a, transparent: true, opacity: 0.35, depthWrite: false }));
     s.scale.setScalar(0.9); s.visible = false; world.add(s); smokePuffs.push(s);
   }
-  const ringGeo = new THREE.RingGeometry(0.30, 0.40, 28);
-  const markers = [];
-  for (let i = 0; i < 5; i++) {
-    const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0x4ee087, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
-    m.rotation.x = -Math.PI / 2; m.visible = false; world.add(m); markers.push(m);
-  }
+  const ringGeo = new THREE.RingGeometry(0.30, 0.40, 24);
+  ringGeo.rotateX(-Math.PI / 2);
+  const markerInst = new THREE.InstancedMesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide }), 5);
+  markerInst.frustumCulled = false;
+  (function () { const o = new THREE.Object3D(); o.scale.setScalar(0); o.updateMatrix(); for (let i = 0; i < 5; i++) { markerInst.setMatrixAt(i, o.matrix); markerInst.setColorAt(i, new THREE.Color(0x4ee087)); } })();
+  world.add(markerInst);
+  const markers = { inst: markerInst, set(i, t) {}, pulse() {} };
   const tipSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: ICONS.help, transparent: true, depthTest: false }));
   tipSprite.scale.setScalar(0.38); tipSprite.visible = false; world.add(tipSprite);
 
@@ -549,6 +655,27 @@ export function createIso(container, opts) {
     { id: 'wrench', x: -0.75, z: -3.0 },
     { id: 'food', x: 0.75, z: -3.6 },
   ];
+  // لوحة الأدوات الحائطية: كماشة + مفك + مفتاح + جركن (كل واحد يتاخد لوحده)
+  const BOARD = { x: -CAB.hw + 0.16, z: -1.05 };
+  const BOARD_ITEMS = [
+    { id: 'pliers', label: 'كماشة', color: 0x9aa7b4, dy: 0.12 },
+    { id: 'driver', label: 'مفك', color: 0x2f6fb0, dy: 0.02 },
+    { id: 'wrench2', label: 'مفتاح', color: 0xe8c34a, dy: -0.08 },
+    { id: 'jerry', label: 'جركن', color: 0xc62828, dy: -0.18 },
+  ];
+  const boardMeshes = {};
+  (function buildBoard() {
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.62, 0.9), new THREE.MeshLambertMaterial({ color: 0x1e3048 }));
+    back.position.set(BOARD.x - 0.04, 1.28, BOARD.z);
+    world.add(back);
+    BOARD_ITEMS.forEach((it) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, 0.1), new THREE.MeshLambertMaterial({ color: it.color }));
+      m.position.set(BOARD.x + 0.03, 1.28 + it.dy + 0.16, BOARD.z);
+      m.castShadow = true;
+      world.add(m);
+      boardMeshes[it.id] = m;
+    });
+  })();
   const ringGeos = TAKE.map((t) => {
     const g = new THREE.RingGeometry(0.24, 0.31, 20);
     g.rotateX(-Math.PI / 2); g.translate(t.x, 0.02, t.z);
@@ -557,7 +684,7 @@ export function createIso(container, opts) {
   const takeRings = [new THREE.Mesh(mergeGeometries(ringGeos, false), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, side: THREE.DoubleSide }))];
   world.add(takeRings[0]);
   // طفاية في إيد اللاعب لما ياخدها
-  let extMesh = null;
+  let extMesh = null, handMesh = null;
   function buildExt() {
     const g = new THREE.Group();
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.3, 10), new THREE.MeshLambertMaterial({ color: 0xc62828 }));
@@ -570,7 +697,7 @@ export function createIso(container, opts) {
   // ---- الحالة ----
   let view = {}, targets = [], evSeat = {}, crewList = [];
   let px = 0, pz = 1.35, face = Math.PI, moving = 0;
-  let mvx = 0, mvy = 0, dashing = false, held = null, holdT = 0, near = null, hasExt = false;
+  let mvx = 0, mvy = 0, dashing = false, held = null, holdT = 0, near = null, hasExt = false, inHand = null;
   let shake = 0, fireOn = false, disposed = false, fpsShown = 0, frames = 0, fpsAt = performance.now(), last = performance.now();
   let npcs = [];
 
@@ -615,15 +742,26 @@ export function createIso(container, opts) {
     ];
     T.forEach((t) => { if (t.role === mine) list.push(t); });
     list.push({ id: 'cabinet', kind: 'cabinet', act: 'hand', x: CABINET.x + 0.5, z: CABINET.z, label: 'خزانة الأدوات' });
+    BOARD_ITEMS.forEach((it) => {
+      if (boardMeshes[it.id] && boardMeshes[it.id].visible) {
+        list.push({ id: 'take_' + it.id, kind: 'take', item: it.id, act: 'hand', x: BOARD.x + 0.45, z: BOARD.z, label: 'لوحة الأدوات · ' + it.label });
+      }
+    });
     targets = list;
     // علامات
-    markers.forEach((m, i) => {
-      const t = list[i];
-      if (!t) { m.visible = false; return; }
-      m.visible = true;
-      m.position.set(t.x, 0.02, t.z);
-      m.material.color.setHex(t.kind === 'cabinet' ? 0xffc857 : (t.act === 'spray' ? 0xff6b5a : 0x4ee087));
-    });
+    (function placeMarkers() {
+      const o = new THREE.Object3D();
+      for (let i = 0; i < 5; i++) {
+        const t = list[i];
+        if (!t) { o.scale.setScalar(0); } else {
+          o.position.set(t.x, 0.02, t.z); o.scale.setScalar(1);
+          markerInst.setColorAt(i, new THREE.Color(t.kind === 'cabinet' ? 0xffc857 : (t.act === 'spray' ? 0xff6b5a : 0x4ee087)));
+        }
+        o.updateMatrix(); markerInst.setMatrixAt(i, o.matrix);
+      }
+      markerInst.instanceMatrix.needsUpdate = true;
+      if (markerInst.instanceColor) markerInst.instanceColor.needsUpdate = true;
+    })();
     // أيقونات فوق الركاب
     pax.forEach((p) => { if (p.icon) p.icon.visible = false; });
     list.forEach((t) => {
@@ -719,7 +857,7 @@ export function createIso(container, opts) {
     if (aWalk) aWalk.weight = reduce ? 0 : moving;
     if (aIdle) aIdle.weight = reduce ? 1 : 1 - moving * 0.9;
     if (pWalk) pWalk.update(dt * (0.7 + moving * 0.75));
-    if (!reduce) pax.forEach((p) => { if (p.mixer) p.mixer.update(dt); });
+    if (!reduce) paxMixers.forEach((mx) => mx.update(dt));
     npcs.forEach((n) => { if (n.mixer) n.mixer.update(dt); });
 
     // الهدف القريب
@@ -739,6 +877,7 @@ export function createIso(container, opts) {
           if (holdT >= 1) {
             holdT = 0;
             if (t.kind === 'cabinet') { hasExt = true; onAct('cabinet', null); }
+            else if (t.kind === 'take') { inHand = t.item; if (boardMeshes[t.item]) boardMeshes[t.item].visible = false; onAct('take', null); }
             else {
               if (held === 'spray') hasExt = false;
               onAct(held, t);
@@ -789,6 +928,13 @@ export function createIso(container, opts) {
       fireLight.intensity = 5 + Math.sin(now / 90) * 2.5;
     } else fireLight.intensity = 0;
 
+    // أداة في الإيد
+    if (player) {
+      if (!handMesh) { handMesh = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.2, 0.07), new THREE.MeshLambertMaterial({ color: 0xffffff })); handMesh.position.set(0.22, 0.6, 0.1); player.add(handMesh); }
+      const it = BOARD_ITEMS.find((b) => b.id === inHand);
+      handMesh.visible = !!it;
+      if (it) handMesh.material.color.setHex(it.color);
+    }
     // طفاية في الإيد
     if (player) {
       if (!extMesh) { extMesh = buildExt(); player.add(extMesh); extMesh.position.set(0.26, 0.55, 0.08); }
@@ -797,8 +943,7 @@ export function createIso(container, opts) {
     // حلقات الأخذ: تختفي لما العنصر يتاخد
     takeRings.forEach((r) => { r.material.opacity = 0.45 + Math.sin(now / 380) * 0.25; });
     // نبض العلامات
-    const pulse = 0.75 + Math.sin(now / 260) * 0.25;
-    markers.forEach((m) => { if (m.visible) { m.material.opacity = pulse; m.scale.setScalar(0.9 + pulse * 0.2); } });
+    markerInst.material.opacity = 0.55 + Math.sin(now / 260) * 0.3;
   }
 
   function frame(now) {
@@ -849,7 +994,7 @@ export function createIso(container, opts) {
       const n = nearest(held);
       return {
         near: n ? { id: n.id, kind: n.kind, act: n.act, label: n.label } : null,
-        hold: holdT, hasExt, px, pz, moving,
+        hold: holdT, hasExt, inHand, px, pz, moving,
         needExt: !!held && held === 'spray' && !hasExt,
         screen: playerScreen(),
         smoke: fireOn ? 0.22 : 0,
