@@ -5400,7 +5400,16 @@ function wire() {
       };
       setTimeout(tick, 200);
     };
-    rf.addEventListener('load', waitForFeed);
+    // الـsrc بيتظبط مرة واحدة، فلو الشاشة اتفتحت والإطار محمّل خلاص، السبينر ماكانش بيظهر
+    // أصلاً وكانت بتفضل شاشة سودة. فبنشغّله مع فتح شاشة الريلز نفسها.
+    const sec = document.getElementById('reels');
+    const start = () => {
+      if (!sec || sec.classList.contains('hidden')) return;
+      show();
+      waitForFeed();
+    };
+    if (sec) new MutationObserver(start).observe(sec, { attributes: true, attributeFilter: ['class'] });
+    rf.addEventListener('load', start);
     new MutationObserver(show).observe(rf, { attributes: true, attributeFilter: ['src'] });
   })();
   // النشر مكانه صفحة واحدة بس: /publish
