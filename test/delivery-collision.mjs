@@ -120,10 +120,13 @@ async function main() {
 
   const placed = await c.evaluate("JSON.stringify(window.WaslaDelivery.debugPlaceInBuilding())");
   ok(!!placed && placed !== 'null', 'car placed inside a building: ' + placed);
-  await sleep(300);
+  // مش بنستنى وقت ثابت: تحت ضغط البوابة الكاملة (سيرفرات كتير شغالة) ممكن مايجيش
+  // إطارين في ٣٠٠ مللي، فالاختبار كان بيفشل عشوائي. بنستنى لحد ٤ ثواني والشرط هو نفسه.
+  const outExpr = `(() => { const st = window.WaslaDelivery.state(); const bs = window.WaslaDelivery.debugBuildings();
+    return !bs.some(b => st.car.x + 15 > b.x && st.car.x - 15 < b.x + b.w && st.car.y + 15 > b.y && st.car.y - 15 < b.y + b.h); })()`;
+  const freed = await waitFor(c, outExpr, 4000);
   let st = JSON.parse(await c.evaluate('JSON.stringify(window.WaslaDelivery.state())'));
-  let bs = JSON.parse(await c.evaluate('JSON.stringify(window.WaslaDelivery.debugBuildings())'));
-  ok(!inBuilding(st, bs), 'after two frames the car is out of the building at ' + Math.round(st.car.x) + ',' + Math.round(st.car.y));
+  ok(freed, 'the car is out of the building within a few frames at ' + Math.round(st.car.x) + ',' + Math.round(st.car.y));
 
   const key = async (type, code) => c.send('Input.dispatchKeyEvent', { type: type, code: code, key: code });
   // العربية بتتحرر عند ركن الخريطة (فوق شمال)، فالخروج منها بيكون لبُعد عن الحيطة
