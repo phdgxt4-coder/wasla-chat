@@ -3872,6 +3872,18 @@ try {
   try { fs.rmSync(path.join(DATA_DIR, 'backups'), { recursive: true, force: true }); } catch (e) { /* مش موجودة */ }
   bk.start({ db, dataDir: DATA_DIR, uploadDir: UPLOAD_DIR, log });
 } catch (e) { log('backup start: ' + e.message); }
+// صفحات المستندات من غير .html: /help و/about و/privacy و/terms كانت بترجع 404
+// (الناس بتكتبها كده، واللينكات القديمة كمان). بنسمح بالصفحات دي بس، مش أي ملف في public.
+const CLEAN_DOC_PAGES = new Set(['about', 'help', 'privacy', 'terms']);
+app.use((req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+  const name = req.path.replace(/^\/+|\/+$/g, '');
+  if (!CLEAN_DOC_PAGES.has(name)) return next();
+  const file = path.join(__dirname, 'public', name + '.html');
+  if (!fs.existsSync(file)) return next();
+  res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+  return res.sendFile(file);
+});
 app.use((req, res) => notFound(res));
 app.use((err, req, res, next) => {
   if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'bad_json' });

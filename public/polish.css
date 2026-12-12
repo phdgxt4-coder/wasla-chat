@@ -298,3 +298,13 @@ html[data-theme] body #msgs.is-empty::after {
   font-weight: 600;
   line-height: 1.7;
 }
+
+/* إطار تيك توك في البوست: كان بيبان مستطيل أسود كبير لغاية ما الإمبيد يرسم.
+   البلاسهولدر ده بلون هوية وصلة وبيختفي أول ما الإمبيد يحمّل. */
+.post-tt{
+  background:
+    radial-gradient(70% 55% at 50% 0%,rgba(231,199,102,.10),transparent 72%),
+    radial-gradient(80% 60% at 50% 100%,rgba(45,212,191,.07),transparent 70%),
+    linear-gradient(180deg,#0f191b,#0a1214);
+  border-radius:14px;
+}
