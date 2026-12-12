@@ -319,7 +319,12 @@
   .ci-score span{font-size:9.5px;color:#9fb6cc}
   .ci-ico{display:flex;gap:6px}
   .ci-ico button{width:32px;height:32px;border-radius:50%;background:rgba(8,15,24,.62);border:1px solid rgba(255,255,255,.16);color:#dbe8f5;display:grid;place-items:center}
-  .ci-alert{position:absolute;left:0;right:0;top:calc(max(6px,env(safe-area-inset-top)) + 92px);height:24px;overflow:hidden;opacity:0;transition:opacity .25s}
+  .ci-path{position:absolute;left:50%;transform:translateX(-50%);top:calc(max(6px,env(safe-area-inset-top)) + 98px);width:52%;height:11px;border-radius:6px;background:rgba(6,12,20,.66);border:1px solid rgba(255,255,255,.2);overflow:visible}
+  .ci-path u{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:linear-gradient(90deg,#ff5a4a,#ffa53a,#ffd24f,#3ddc84);transition:width .4s}
+  .ci-path b{position:absolute;top:-7px;color:#fff;filter:drop-shadow(0 1px 2px #000);transition:left .4s}
+  .ci-path i{position:absolute;top:-2px;width:2px;height:15px;background:rgba(255,255,255,.55)}
+  .ci-path i.m1{left:33%} .ci-path i.m2{left:66%} .ci-path i.m3{right:0}
+  .ci-alert{position:absolute;left:0;right:0;top:calc(max(6px,env(safe-area-inset-top)) + 118px);height:26px;overflow:hidden;opacity:0;transition:opacity .25s;border-top:3px solid #f2c231;border-bottom:3px solid #f2c231;background:repeating-linear-gradient(90deg,#f2c231 0 6px,#1a1a1a 6px 12px);background-size:100% 3px;background-repeat:no-repeat;background-position:top,bottom}
   .ci-alert.on{opacity:1}
   .ci-alert div{white-space:nowrap;background:linear-gradient(90deg,#7d1414,#c62828 45%,#7d1414);color:#fff;font-size:11.5px;font-weight:700;padding:4px 0;animation:ciRoll 6s linear infinite}
   @keyframes ciRoll{from{transform:translateX(105%)}to{transform:translateX(-105%)}}
@@ -334,7 +339,7 @@
   .ci-prog{width:15px;height:168px;border-radius:8px;background:rgba(6,12,20,.66);border:1px solid rgba(255,255,255,.18);position:relative;overflow:hidden}
   .ci-prog u{position:absolute;left:3px;right:3px;bottom:3px;background:linear-gradient(180deg,#ff6b5a,#3ddc84);border-radius:6px;opacity:.55}
   .ci-prog span{position:absolute;left:-4px;right:-4px;bottom:0;display:grid;place-items:center;color:#fff;filter:drop-shadow(0 1px 2px #000);transition:bottom .4s}
-  .ci-cards{position:absolute;right:52px;top:calc(max(6px,env(safe-area-inset-top)) + 104px);display:flex;flex-direction:column;gap:5px;width:116px;max-height:44vh;overflow:hidden}
+  .ci-cards{position:absolute;right:52px;top:calc(max(6px,env(safe-area-inset-top)) + 152px);display:flex;flex-direction:column;gap:5px;width:116px;max-height:44vh;overflow:hidden}
   .ci-card{background:rgba(8,15,24,.74);border:1px solid rgba(255,255,255,.14);border-right:3px solid #4ee087;border-radius:9px;padding:4px 6px;display:flex;align-items:center;gap:5px;font-size:10.5px;color:#eaf4ff;line-height:1.25}
   .ci-card .ic{flex:0 0 auto;color:#9fd8ff;display:flex}
   .ci-card b{display:block;font-weight:600}
@@ -345,6 +350,10 @@
   .ci-acts{direction:ltr}
   .ci-joy{width:100px;height:100px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.16),rgba(6,12,20,.52));border:2px solid rgba(255,255,255,.3);position:relative;touch-action:none;pointer-events:auto;flex:0 0 auto}
   .ci-joy b{position:absolute;left:50%;top:50%;width:42px;height:42px;margin:-21px 0 0 -21px;border-radius:50%;background:rgba(255,255,255,.88);box-shadow:0 3px 10px rgba(0,0,0,.45)}
+  .ci-actsbox{display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+  .ci-slots{display:flex;gap:5px;direction:ltr}
+  .ci-slot{width:26px;height:26px;border-radius:7px;background:rgba(6,12,20,.6);border:1px solid rgba(255,255,255,.2);display:grid;place-items:center;color:#9fb6cc}
+  .ci-slot.on{color:#fff;border-color:#4ee087;background:rgba(38,138,88,.7)}
   .ci-acts{display:flex;gap:7px;align-items:flex-end;flex-wrap:wrap;justify-content:flex-end}
   .ci-acts button{width:50px;height:50px;border-radius:50%;border:2px solid rgba(255,255,255,.32);background:rgba(10,18,28,.74);color:#fff;display:grid;place-items:center;touch-action:none;transition:transform .1s}
   .ci-acts button.on{border-color:#4ee087;background:rgba(38,138,88,.85);transform:scale(.93)}
@@ -898,7 +907,14 @@
       b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
       return b;
     };
-    return h('div', { class: 'ci-acts' }, [mk('hand', 'hand', TXT.solve), mk('spray', 'spray', TXT.lampEngine), mk('wrench', 'wrench', TXT.tasks), mk('dash', 'run', TXT.walkHint)]);
+    const slots = h('div', { class: 'ci-slots' }, [
+      h('div', { class: 'ci-slot', id: 'ciSlot1' }, [h('span', { id: 'ciSlot1i', html: svg('spray', 15) })]),
+      h('div', { class: 'ci-slot', id: 'ciSlot2' }),
+    ]);
+    return h('div', { class: 'ci-actsbox' }, [
+      h('div', { class: 'ci-acts' }, [mk('wrench', 'wrench', TXT.tasks), mk('spray', 'spray', TXT.lampEngine), mk('hand', 'hand', TXT.solve), mk('dash', 'run', TXT.walkHint)]),
+      slots,
+    ]);
   }
 
   function isoFlight(body) {
@@ -907,7 +923,7 @@
       + '<circle cx="32" cy="32" r="27" fill="rgba(8,15,24,.55)" stroke="rgba(255,255,255,.22)" stroke-width="6"/>'
       + '<circle id="ciRing" cx="32" cy="32" r="27" fill="none" stroke="#4ee087" stroke-width="6" stroke-linecap="round" stroke-dasharray="0 170" transform="rotate(-90 32 32)"/>'
       + '</svg>';
-    const lives = h('div', { class: 'ci-lives', id: 'ciLives' }, [0, 1, 2, 3].map((i) => h('i', { class: 'on', html: svg('chute', 15) })));
+    const lives = h('div', { class: 'ci-lives', id: 'ciLives' }, [0, 1, 2, 3, 4].map((i) => h('i', { class: 'on', html: svg('chute', 14) })));
     body.appendChild(h('div', { class: 'ci-hud' }, [
       h('div', { class: 'ci-smoke', id: 'ciSmoke' }),
       h('div', { class: 'ci-fire', id: 'ciFire' }),
@@ -919,11 +935,15 @@
         ]),
       ]),
       h('div', { class: 'ci-alert', id: 'ciAlert' }, [h('div', { id: 'ciAlertTxt', text: '' })]),
+      h('div', { class: 'ci-path', id: 'ciPath' }, [
+        h('u', { id: 'ciProgFill' }),
+        h('b', { id: 'ciPlane', html: svg('plane', 13) }),
+        h('i', { class: 'm1' }), h('i', { class: 'm2' }), h('i', { class: 'm3' }),
+      ]),
       h('div', { class: 'ci-side' }, [
         lives,
         h('div', { class: 'ci-bar hot' }, [h('i', { id: 'ciBarA' })]),
         h('div', { class: 'ci-bar cool' }, [h('i', { id: 'ciBarB' })]),
-        h('div', { class: 'ci-prog' }, [h('u', { id: 'ciProgFill' }), h('span', { id: 'ciPlane', html: svg('plane', 12) })]),
       ]),
       h('div', { class: 'ci-cards', id: 'ciCards' }),
       h('div', { class: 'ci-hint', id: 'ciHint' }),
@@ -951,11 +971,12 @@
     const hull = Math.max(0, Math.min(100, v.integrity || 0));
     const a = document.getElementById('ciBarA'); if (a) a.style.height = Math.round(fuel) + '%';
     const b = document.getElementById('ciBarB'); if (b) b.style.height = Math.round(cab) + '%';
-    const pf = document.getElementById('ciProgFill'); if (pf) pf.style.height = Math.round((v.progress || 0) * 100) + '%';
-    const pl = document.getElementById('ciPlane'); if (pl) pl.style.bottom = 'calc(' + Math.round((v.progress || 0) * 100) + '% - 8px)';
+    const pct = Math.round((v.progress || 0) * 100);
+    const pf = document.getElementById('ciProgFill'); if (pf) pf.style.width = pct + '%';
+    const pl = document.getElementById('ciPlane'); if (pl) pl.style.left = 'calc(' + pct + '% - 8px)';
     const sc = document.getElementById('ciScore'); if (sc) sc.textContent = String(Math.round(v.score || 0));
     const worst = Math.min(fuel, cab, hull);
-    const n = worst > 75 ? 4 : worst > 50 ? 3 : worst > 25 ? 2 : 1;
+    const n = worst > 80 ? 5 : worst > 60 ? 4 : worst > 40 ? 3 : worst > 20 ? 2 : 1;
     const lv = document.querySelectorAll('#ciLives i');
     for (let i = 0; i < lv.length; i++) lv[i].classList.toggle('on', i < n);
     // كروت المهام
@@ -1016,6 +1037,8 @@
       hint.classList.toggle('on', !!t);
     }
     const sm = document.getElementById('ciSmoke'); if (sm) sm.style.opacity = String(st.smoke || 0);
+    const sl = document.getElementById('ciSlot1');
+    if (sl) sl.classList.toggle('on', !!st.hasExt);
     S.isoRaf = requestAnimationFrame(isoTick);
   }
 
