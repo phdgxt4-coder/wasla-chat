@@ -332,7 +332,7 @@
         h('h1', { class: 'rlg-h1', text: TXT.results }),
         h('p', { class: 'rlg-headline', id: 'rlgResHead' }),
         h('div', { class: 'rlg-res', id: 'rlgResList' }),
-        h('p', { class: 'rlg-note', id: 'rlgPayNote' }),
+        h('p', { class: 'rlg-note', id: 'rlgPayNote', style: 'margin:2px 0 14px' }),
         h('button', { class: 'rlg-btn', type: 'button', id: 'rlgAgain', text: TXT.again, onclick: again }),
         h('button', { class: 'rlg-btn ghost', type: 'button', text: TXT.menu, onclick: back }),
       ]),
