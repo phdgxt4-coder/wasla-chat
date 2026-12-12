@@ -680,6 +680,10 @@ export function createIso(container, opts) {
     if (now - fpsAt >= 500) {
       fpsShown = Math.round((frames * 1000) / (now - fpsAt));
       frames = 0; fpsAt = now;
+      try {
+        const ri = renderer.info;
+        window.__perf = { fps: fpsShown, calls: ri.render.calls, tris: ri.render.triangles, geos: ri.memory.geometries, texs: ri.memory.textures, progs: ri.programs ? ri.programs.length : 0 };
+      } catch (e) { /* قياس بس */ }
       onFps(fpsShown);
     }
     raf = requestAnimationFrame(frame);
