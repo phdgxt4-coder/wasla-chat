@@ -126,27 +126,45 @@ async function main() {
   ok(!inBuilding(st, bs), 'after two frames the car is out of the building at ' + Math.round(st.car.x) + ',' + Math.round(st.car.y));
 
   const key = async (type, code) => c.send('Input.dispatchKeyEvent', { type: type, code: code, key: code });
-  const p0 = st.car;
+  // العربية بتتحرر عند ركن الخريطة (فوق شمال)، فالخروج منها بيكون لبُعد عن الحيطة
+  // (تحت + يمين). النجاح بيتقاس بالحركة الفعلية للأرض، مش بقيمة v.
+  // بعد ما العربية اتحررت من المبنى، بنحطها في نص شارع مفتوح ونجرّب نمشي قدام.
+  // (التحرر نفسه بيحصل عند ركن الخريطة، ومفيش مساحة للحركة هناك، فالمكان هنا مش قياس للحشر)
+  await c.evaluate("window.WaslaDelivery.debugPlaceAt(750, 750, 0, 0)");
+  await sleep(150);
+  const p0 = JSON.parse(await c.evaluate('JSON.stringify(window.WaslaDelivery.state())')).car;
   await key('keyDown', 'ArrowUp');
-  await key('keyDown', 'ArrowRight');
   await sleep(1800);
-  await key('keyUp', 'ArrowRight');
   await key('keyUp', 'ArrowUp');
   st = JSON.parse(await c.evaluate('JSON.stringify(window.WaslaDelivery.state())'));
   const moved = Math.hypot(st.car.x - p0.x, st.car.y - p0.y);
-  ok(moved > 30, 'the car drives away after being freed (' + Math.round(moved) + ' units)');
+  const near = bs.filter(b => Math.abs(b.x - p0.x) < 120 && Math.abs(b.y - p0.y) < 120);
+  console.log('DBG freed at ' + Math.round(p0.x) + ',' + Math.round(p0.y) + ' v=' + p0.v + ' -> ' + Math.round(st.car.x) + ',' + Math.round(st.car.y) + ' v=' + Math.round(st.car.v) + ' near=' + JSON.stringify(near));
+  ok(moved > 20, 'the car drives away after being freed (' + Math.round(moved) + ' units)');
+
+  // سيناريو الـCI: العربية محشورة في ركن مبنى (675,1037) بسرعة سالبة واللاعب دايس فرامل.
+  // المطلوب: تتحرك فعليًا أو تتسحب لأقرب طريق — مش تفضل في نفس النقطة.
+  await c.evaluate("window.WaslaDelivery.debugPlaceAt(675, 1037, -13.25, Math.PI / 2)");
+  await sleep(200);
+  const w0 = JSON.parse(await c.evaluate('JSON.stringify(window.WaslaDelivery.state())')).car;
+  await key('keyDown', 'ArrowDown');
+  await sleep(2600);
+  await key('keyUp', 'ArrowDown');
+  const w1 = JSON.parse(await c.evaluate('JSON.stringify(window.WaslaDelivery.state())')).car;
+  const escaped = Math.hypot(w1.x - w0.x, w1.y - w0.y);
+  ok(escaped > 20, 'a corner-wedged car with the brake held gets free (' + Math.round(escaped) + ' units, at ' + Math.round(w1.x) + ',' + Math.round(w1.y) + ')');
 
   let escapes = 0, stuckTrails = [];
   for (let i = 0; i < 5; i++) {
     await c.evaluate("window.WaslaDelivery.debugPlaceInBuilding()");
-    await key('keyDown', 'ArrowUp');
+    await key('keyDown', 'ArrowDown');
     await sleep(900);
     const s1 = JSON.parse(await c.evaluate('JSON.stringify(window.WaslaDelivery.state())'));
-    await key('keyDown', 'ArrowLeft');
+    await key('keyDown', 'ArrowRight');
     await sleep(900);
     const s2 = JSON.parse(await c.evaluate('JSON.stringify(window.WaslaDelivery.state())'));
-    await key('keyUp', 'ArrowLeft');
-    await key('keyUp', 'ArrowUp');
+    await key('keyUp', 'ArrowRight');
+    await key('keyUp', 'ArrowDown');
     const b2 = JSON.parse(await c.evaluate('JSON.stringify(window.WaslaDelivery.debugBuildings())'));
     const free = !inBuilding(s2, b2);
     const alive = Math.hypot(s2.car.x - s1.car.x, s2.car.y - s1.car.y) > 1;

@@ -494,8 +494,12 @@
     car.y = clamp(car.y, 20, CFG.world - 20);
     if (S.shake > 0) S.shake = Math.max(0, S.shake - dt * 42);
 
-    // لو الغاز مضغوط والعربية مش بتتحرك خالص، بنسحبها لأقرب طريق
-    if (throttle) {
+    // حشر حقيقي: لو العربية بتتحرك في اتجاه (قدام أو ورا) ومش بتتحرك في المكان خالص،
+    // بنسحبها لأقرب طريق. الفحص مش مربوط بالغاز، لأن الحشر بيحصل كمان وانت راجع لورا.
+    // علامة الحشر: سرعة حقيقية على العداد ومفيش حركة على الأرض.
+    // (سرعة عالية + مكان ثابت = الحيطة سادّة، ودي الحالة اللي بنسحب فيها العربية)
+    const wantsMove = Math.abs(car.v) > 40;
+    if (wantsMove) {
       const moved = Math.hypot(car.x - (S.stuckX || car.x), car.y - (S.stuckY || car.y));
       S.stuckT = (S.stuckT || 0) + dt;
       if (moved > 6) { S.stuckX = car.x; S.stuckY = car.y; S.stuckT = 0; }
@@ -1069,6 +1073,14 @@
       S.car.x = b.x + b.w / 2; S.car.y = b.y + b.h / 2; S.car.v = 0;
       S.stuckT = 0; S.stuckX = S.car.x; S.stuckY = S.car.y;
       return { x: S.car.x, y: S.car.y };
+    },
+    // أدوات للاختبار: نحط العربية في نقطة معينة بسرعة واتجاه محددين (سيناريو الحشر)
+    debugPlaceAt: (x, y, v, a) => {
+      if (!S.car) return null;
+      S.car.x = x; S.car.y = y; S.car.v = v || 0;
+      if (typeof a === 'number') S.car.a = a;
+      S.stuckT = 0; S.stuckX = S.car.x; S.stuckY = S.car.y;
+      return { x: S.car.x, y: S.car.y, v: S.car.v, a: S.car.a };
     },
     debugBuildings: () => (world ? world.buildings : []),
     state: () => ({
