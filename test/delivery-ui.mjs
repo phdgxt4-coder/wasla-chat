@@ -246,6 +246,7 @@ try {
 } catch (e) {
   failures++;
   console.error('delivery-ui: ' + (e && e.message));
+  try { console.error('delivery-ui exceptions: ' + (c && c.exceptions && c.exceptions.length ? c.exceptions.slice(0, 4).join(' | ') : 'none')); } catch (_) {}
 } finally {
   try { if (chrome) chrome.kill(); } catch (e) {}
   try { if (server) server.kill(); } catch (e) {}
