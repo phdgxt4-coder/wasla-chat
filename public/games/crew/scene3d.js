@@ -200,7 +200,7 @@ export function createCabin(container, opts) {
       new GLTFLoader().load('/games/crew/models/person-c.glb', (g) => {
         try {
           const proto = g.scene;
-          const sc = 0.62;                       // موديلات Kenney بارتفاع ~١.٨ وحدة
+          const sc = 0.3;                        // اتظبطت على طول الكابينة
           const clips = g.animations || [];
           const idle = clips.find((c) => /idle/i.test(c.name)) || clips[0] || null;
           const place = (px, py, pz, ry, seated) => {
@@ -223,12 +223,12 @@ export function createCabin(container, opts) {
           passengers.forEach((pp, i) => {
             pp.visible = false;
             const side = pp.position.x < 0 ? -1 : 1;
-            place(pp.position.x, 0.42, pp.position.z, Math.PI, true);
+            place(pp.position.x, 0, pp.position.z + 0.06, Math.PI, true);
           });
           [captain, engineer, attendant].forEach((c3) => { c3.visible = false; });
-          place(-0.62, 0.62, -2.3, Math.PI * 0.92, true);
-          place(0.92, 0.5, -1.55, Math.PI * 1.2, false);
-          place(0.44, 0.5, 0.6, Math.PI * 1.05, false);
+          place(-0.62, 0, -2.3, Math.PI * 0.92, true);
+          place(0.92, 0, -1.55, Math.PI * 1.2, false);
+          place(0.44, 0, 0.6, Math.PI * 1.05, false);
           const badge = container.querySelector('.cr-fps');
           if (badge) badge.dataset.glb = 'ok:' + (g.animations || []).length;
         } catch (e) {
