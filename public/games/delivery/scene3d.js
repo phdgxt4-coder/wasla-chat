@@ -29,7 +29,7 @@ export function createStreet(container, world, opts) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x9fd0f0);
-  scene.fog = new THREE.Fog(0x9fd0f0, 220, 520);
+  scene.fog = new THREE.Fog(0x9fd0f0, 320, 620);
 
   const camera = new THREE.PerspectiveCamera(62, W / H, 0.5, 900);
 
@@ -105,7 +105,7 @@ export function createStreet(container, world, opts) {
   });
   const head = new THREE.Mesh(new THREE.BoxGeometry(2, 4, 4), basic(C.lamp)); head.position.set(19, 12, 6); van.add(head);
   const head2 = head.clone(); head2.position.z = -6; van.add(head2);
-  van.scale.setScalar(0.55);
+  van.scale.setScalar(0.5);
   scene.add(van);
 
   // علامة الهدف: شعاع + حلقة
@@ -121,7 +121,7 @@ export function createStreet(container, world, opts) {
 
   let raf = 0, disposed = false, frames = 0, fpsAt = performance.now(), last = performance.now(), fps = 0;
   let camPos = new THREE.Vector3(0, 60, 0);
-  let shake = 0, targetKind = 'pickup', camReady = false;
+  let shake = 0, targetKind = 'pickup', camReady = false, dbgTick = 0;
 
   function update(car, target, info) {
     if (!car) return;
@@ -145,12 +145,9 @@ export function createStreet(container, world, opts) {
     if (disposed) return;
     const car = van.position;
     const a = van.rotation.y;
-    const back = 118, up = 66;
-    const desired = new THREE.Vector3(
-      car.x + Math.sin(a) * back,
-      up,
-      car.z + Math.cos(a) * back
-    );
+    const back = 80, up = 38;
+    const fx = Math.cos(a), fz = Math.sin(a);
+    const desired = new THREE.Vector3(car.x - fx * back, up, car.z - fz * back);
     if (!camReady) { camPos.copy(desired); camReady = true; }
     const k = reduce ? 1 : 0.18;
     camPos.lerp(desired, k);
@@ -160,7 +157,7 @@ export function createStreet(container, world, opts) {
       shake *= 0.9;
     }
     camera.position.copy(camPos);
-    camera.lookAt(car.x + Math.sin(a) * 52, 12, car.z + Math.cos(a) * 52);
+    camera.lookAt(car.x + fx * 115, 9, car.z + fz * 115);
 
     if (!reduce && marker.visible) {
       ring.rotation.z = now / 600;
@@ -168,6 +165,15 @@ export function createStreet(container, world, opts) {
       ring.scale.set(s, s, s);
     }
     renderer.render(scene, camera);
+    if (!dbgTick || now - dbgTick > 400) {
+      dbgTick = now;
+      try {
+        container.dataset.dbg = 'cam=' + camPos.toArray().map(Math.round).join(',') +
+          ' van=' + van.position.toArray().map(Math.round).join(',') +
+          ' sc=' + van.scale.x + ' back=' + back + ' up=' + up + ' asp=' + camera.aspect.toFixed(2) +
+          ' fov=' + camera.fov + ' n=' + scene.children.length;
+      } catch (e) {}
+    }
 
     frames++;
     if (now - fpsAt >= 500) {
@@ -194,7 +200,6 @@ export function createStreet(container, world, opts) {
   let ro = null;
   if (window.ResizeObserver) { ro = new ResizeObserver(resize); ro.observe(container); }
 
-  window.__d3 = { cam: camera, van, marker, scene, renderer };
   return {
     update,
     fps: () => fps,
