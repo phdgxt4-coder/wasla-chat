@@ -51,7 +51,8 @@ assert.deepEqual(queue.map(x => JSON.parse(x).cid), ['already-queued', 'lost-ack
 assert.equal((html.match(/id="attachBtn"/g) || []).length, 1, 'the chat composer has one attachment button');
 assert.doesNotMatch(html, /id="photoBtn"/, 'the old duplicate photo button is absent');
 // ممكن يبقى فيه سكربتات تانية بينهم (زي بوابة التحديث)، المهم الترتيب: الاسترجاع قبل التطبيق
-assert.match(html, /<script src="\/chat-recovery\.js" defer><\/script>[\s\S]*?<script src="\/app\.js" defer><\/script>/, 'the recovery helper loads before the chat app');
+// app.js بيتحمّل بـ?v=... لكسر الكاش، فالنسخة مش ثابتة: بنقبل أي نسخة بعد اسم الملف.
+assert.match(html, /<script src="\/chat-recovery\.js(?:\?[^"]*)?" defer><\/script>[\s\S]*?<script src="\/app\.js(?:\?[^"]*)?" defer><\/script>/, 'the recovery helper loads before the chat app');
 assert.ok(Number((sw.match(/const V = 'wasla-v(\d+)';/) || [])[1]) >= 62, 'the service worker cache version is v62 or newer');
 assert.match(sw, /'\/chat-recovery\.js'/, 'the recovery helper is included in the offline shell');
 
