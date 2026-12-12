@@ -63,7 +63,7 @@ html[data-theme] body #paneGames .game-card.has-cover > .game-cover {
 html[data-theme] body #paneGames .game-card.has-cover::after {
   content: '' !important;
   position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: linear-gradient(180deg, rgba(0,0,0,.04) 0%, rgba(0,0,0,.10) 36%, rgba(0,0,0,.62) 76%, rgba(0,0,0,.88) 100%) !important;
+  background: linear-gradient(180deg, rgba(0,0,0,.02) 0%, rgba(0,0,0,.12) 30%, rgba(0,0,0,.58) 58%, rgba(0,0,0,.92) 82%, rgba(0,0,0,.96) 100%) !important;
 }
 
 /* النص: أبيض تقيل، تقفيل حروف أضيق، وظل غامق هادي — من غير فقاعات ألوان */
