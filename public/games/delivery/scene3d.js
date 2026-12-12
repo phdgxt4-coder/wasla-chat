@@ -408,8 +408,10 @@ export function createStreet(container, world, opts) {
         world.roads.forEach((ry, i) => {
           const src = props[i % props.length];
           const m = src.m.clone(true);
-          // سقف للمقياس برضه: موديل صغير كان بيتضخّم لعملاق أبيض يغطي الكاميرا
-          const k = Math.min(2.2, 12 / Math.max(2, src.sz.y || 0));
+          // المقياس من أكبر بُعد أفقي مش من الارتفاع: محطة الباص عريضة وواطية،
+          // فالقسمة على الارتفاع كانت بتضخّمها لدرجة إنها تغطي الكاميرا
+          const widest = Math.max(src.sz.x || 0, src.sz.z || 0, 1);
+          const k = Math.min(1.4, 14 / widest);
           if (!isFinite(k) || k <= 0) return;
           m.scale.setScalar(k);
           m.position.set(world.roads[Math.min(i + 2, world.roads.length - 1)], 0, ry + roadW / 2 + 10);
