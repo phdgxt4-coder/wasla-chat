@@ -520,7 +520,7 @@
       if (!j || !j.ok || !j.top.length) { list.textContent = TXT.boardEmpty; return; }
       j.top.forEach((row) => {
         list.appendChild(h('div', { class: 'rlg-row' + (j.me && row.username === j.me.username ? ' me' : '') }, [
-          h('b', { text: row.rank + '. ' + (row.name || row.username) }),
+          h('b', { text: '\u2066' + row.rank + '.\u2069 ' + (row.name || row.username) }),
           h('span', { class: 'rlg-tag', text: row.gameCoins + ' عملة' }),
         ]));
       });

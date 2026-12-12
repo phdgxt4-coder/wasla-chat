@@ -576,7 +576,7 @@
       const rows = (j && (j.top || j.rows)) || [];
       if (!rows.length) { card.replaceChildren(el('p', { class: 'bt-sub', text: TXT.boardEmpty })); return; }
       card.replaceChildren(...rows.map((row, i) => el('div', { class: 'bt-item' }, [
-        el('span', { class: 'bt-grow' }, [el('div', { class: 'bt-name', text: (row.rank || i + 1) + '. ' + (row.name || row.username) })]),
+        el('span', { class: 'bt-grow' }, [el('div', { class: 'bt-name', text: '\u2066' + (row.rank || i + 1) + '.\u2069 ' + (row.name || row.username) })]),
         el('span', { class: 'bt-sub', text: (row.gameCoins != null ? row.gameCoins : row.coins) + ' عملة' }),
       ])));
       if (j && j.me) body.appendChild(el('div', { class: 'bt-card' }, [el('p', { class: 'bt-name', text: TXT.boardMe + ': ' + j.me.coins + ' عملة · ' + j.me.xp + ' نقطة' })]));

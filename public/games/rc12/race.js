@@ -785,7 +785,7 @@
       body.textContent = '';
       (order || []).forEach((o, i) => {
         const line = document.createElement('div');
-        line.textContent = (i + 1) + '. ' + String((o && o.name) || '') + ' — ' + fmt(o && o.time);
+        line.textContent = '\u2066' + (i + 1) + '.\u2069 ' + String((o && o.name) || '') + ' — ' + fmt(o && o.time);
         body.appendChild(line);
       });
     }
