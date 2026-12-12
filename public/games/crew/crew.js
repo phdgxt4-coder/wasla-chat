@@ -173,6 +173,7 @@
   #crRoot.cr-out.cr-pilot .cr-ctl{display:block}
   .cr-nav{position:absolute;top:96px;left:50%;transform:translateX(-50%);z-index:5;display:none;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;background:rgba(8,14,22,.66);border:1px solid rgba(255,255,255,.2);font-size:12px;font-weight:800;direction:rtl}
   #crRoot.cr-out .cr-nav{display:flex}
+  #crRoot.cr-out .cr-landhint{display:none}
   .cr-navarrow{display:inline-block;color:#ffd24f;font-size:16px;transition:transform .15s}
   .cr-pilotnote{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);z-index:5;font-size:12px;font-weight:800;padding:6px 14px;border-radius:999px;background:rgba(8,14,22,.66);border:1px solid rgba(255,255,255,.2);display:none}
   #crRoot.cr-out:not(.cr-pilot) .cr-pilotnote{display:block}
