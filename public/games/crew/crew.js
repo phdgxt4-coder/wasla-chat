@@ -216,7 +216,7 @@
   .cr-task .u{position:absolute;top:3px;left:5px;font-size:9px;color:#9fb0c4}
   .cr-task:disabled{opacity:.45}
   .cr-crew{display:flex;gap:6px;flex-wrap:wrap}
-  .cr-chip.bot{background:rgba(120,170,255,.16);border:1px solid rgba(120,170,255,.35);color:#9dc4ff;font-size:10.5px;padding:1px 6px}
+  .cr-chip.bot{background:rgba(120,170,255,.16);border:1px solid rgba(120,170,255,.35);color:#9dc4ff;font-size:10.5px;padding:1px 6px;margin-inline-start:5px}
   .cr-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#6b7c93;margin-inline-end:6px;vertical-align:middle}
   .cr-member{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.05);border-radius:12px;padding:6px 9px;font-size:12px;font-weight:800}
   .cr-member .dot{width:9px;height:9px;border-radius:99px;background:#4ee087;box-shadow:0 0 8px rgba(78,224,135,.8)}
