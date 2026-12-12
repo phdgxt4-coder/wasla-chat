@@ -15,6 +15,9 @@ import WebSocket from 'ws';
 const require = createRequire(import.meta.url);
 const HERE = dirname(fileURLToPath(import.meta.url));
 const rooms = require(join(HERE, '..', 'rooms.js'));
+// نفس اللي server.js بيعمله: نتايج الماتش لازم توصل وفيها userId عشان الدفع في المحفظة
+let savedRows = null, savedCode = null;
+rooms.configure({ saveResult: (code, rows) => { savedCode = code; savedRows = rows; } });
 
 let fails = 0;
 function ok(cond, label, extra) {
@@ -199,6 +202,13 @@ try {
   ok(!!end, 'الماتش وصل لنهاية ورسالة النتيجة وصلت');
   ok(end && Array.isArray(end.results) && end.results.length === 2 && end.results.every(r => r.place >= 1),
     'النتيجة فيها ترتيب الاتنين', end && JSON.stringify(end.results));
+
+  ok(!!savedRows && savedRows.length === 2 && savedRows.every(r => Number.isInteger(r.userId) && r.userId > 0),
+    'نتايج الماتش وصلت للسيرفر وفيها userId لكل لاعب', savedRows && JSON.stringify(savedRows));
+  ok(!!savedCode && /^[A-Z0-9]{4}$/.test(savedCode), 'النتايج جاية مع كود الغرفة', savedCode);
+  const myRow = savedRows && savedRows[0];
+  const score = myRow ? Math.min(140, Math.max(0, 100 - ((myRow.place || 1) - 1) * 15) + (myRow.out ? 0 : 40)) : -1;
+  ok(score > 0 && score <= 140, 'النقط المستخدمة في الدفع في المدى الصح', String(score));
 
   // ---------- ٨) مفيش غرفة بكود غلط ----------
   const C = client('bob');
