@@ -4502,7 +4502,7 @@ const GAMES = [
   {
     id: 'draw',
     name: 'ارسم وخمّن',
-    cover: '/games/card-covers/draw.jpg',
+    cover: '/games/card-covers/draw.webp',
     desc: 'ارسم كلمة وخلي أصحابك يخمنوها — لوحدك أو أونلاين مع أصحابك',
     icon: '<svg viewBox="0 0 24 24"><path d="M4 20l1-4.4 9.6-9.6 3.4 3.4L8.4 19 4 20z"/><path d="M13.6 7.1l3.4 3.4"/><path d="M15.9 4.8a1.9 1.9 0 0 1 2.7 0l.6.6a1.9 1.9 0 0 1 0 2.7l-1.1 1.1-3.4-3.4z"/></svg>',
     open: (inviteCode) => loadGameScript('/games/dg/sound.js').then(() => loadGameScript('/games/dg/draw.js')).then(() => { if (!window.WaslaDraw) throw new Error('draw missing'); return window.WaslaDraw.open(inviteCode); }),
@@ -4510,7 +4510,7 @@ const GAMES = [
   {
     id: 'rlg',
     name: 'kkcn',
-    cover: '/games/card-covers/kkcn.jpg',
+    cover: '/games/card-covers/kkcn.webp',
     desc: 'اجري والنور أخضر، واقف أول ما يبقى أحمر — لوحدك أو مع صحابك',
     icon: '<svg viewBox="0 0 24 24"><rect x="9" y="2.6" width="6" height="18.8" rx="3"/><circle cx="12" cy="7" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="17" r="1.7"/></svg>',
     // الملفات اللي اللعبة محتاجاها بتتحمّل قبل ما القائمة تظهر، عشان الضغط على «العب لوحدك» ما يبقاش في الفراغ
@@ -4521,7 +4521,7 @@ const GAMES = [
   {
     id: 'bustan',
     name: 'المزرعة السعيدة',
-    cover: '/games/card-covers/farm.jpg',
+    cover: '/games/card-covers/farm.webp',
     desc: 'مزرعتك: ازرع واسقي واحصد وبيع، وزور صاحبك، وتحدّاه في ٣ دقايق',
     icon: '<svg viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M6 20V9l6-5 6 5v11"/><path d="M10 20v-5h4v5"/></svg>',
     open: () => loadGameScript('/games/bustan/farm.js?v=farm-name1').then(() => { if (!window.WaslaBustan) throw new Error('bustan missing'); window.WaslaBustan.open(); }),
@@ -4529,6 +4529,7 @@ const GAMES = [
   {
     id: 'airlines',
     name: 'طيران وصلة',
+    cover: '/games/card-covers/airlines.webp',
     desc: 'طيّارة ورق وبوابات — عدّي واهبط على المدرج',
     icon: '<svg viewBox="0 0 24 24"><path d="M2 13l20-8-8 20-3-8z"/></svg>',
     open: () => loadGameScript('/games/airlines/air.js?v=hold1').then(() => { if (!window.WaslaAirlines) throw new Error('airlines missing'); window.WaslaAirlines.open(); }),
@@ -4536,7 +4537,7 @@ const GAMES = [
   {
     id: 'football',
     name: 'FC 1/2',
-    cover: '/games/card-covers/fc12.jpg',
+    cover: '/games/card-covers/fc12.webp',
     desc: 'ماتش كورة ١١ ضد ١١ — ٢٢ لاعب على الملعب',
     icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4"/><path d="M12 7.6l3.5 2.6-1.3 4.1h-4.4L8.5 10.2z"/><path d="M12 3.6v4M4.1 10.6l4.4-.4M19.9 10.6l-4.4-.4M7 19.1l3.2-4.8M17 19.1l-3.2-4.8"/></svg>',
     // محرّك الماتش الأول (نفس الملف اللي السيرفر بيشغّله) وبعدها ملف اللعبة
@@ -4545,6 +4546,7 @@ const GAMES = [
   {
     id: 'racing',
     name: 'RC 1/2',
+    cover: '/games/card-covers/racing.webp',
     desc: 'سباق عربيات بالعرض',
     icon: '<svg viewBox="0 0 24 24"><path d="M3.6 15.4h16.8M5.2 15.4l1.6-4.2c.3-.8 1-1.3 1.9-1.3h6.6c.9 0 1.6.5 1.9 1.3l1.6 4.2"/><circle cx="7.6" cy="16.6" r="1.9"/><circle cx="16.4" cy="16.6" r="1.9"/><path d="M9.6 9.9V7.4h4.8v2.5"/></svg>',
     open: () => loadGameScript('/games/rc12/race.js').then(() => { if (!window.WaslaRace) throw new Error('race missing'); window.WaslaRace.open(); }),
@@ -4552,7 +4554,7 @@ const GAMES = [
   {
     id: 'delivery',
     name: 'محاكي التوصيل',
-    cover: '/games/card-covers/delivery.jpg',
+    cover: '/games/card-covers/delivery.webp',
     desc: 'شيفت توصيل: استلم الطلب وسوق وسلّم قبل الوقت',
     icon: '<svg viewBox="0 0 24 24"><path d="M3 16h2l2-5h7l2 5h3"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/><path d="M14 11V7h4l2 4"/></svg>',
     open: () => loadGameScript('/games/delivery/drive.js?v=25').then(() => { if (!window.WaslaDelivery) throw new Error('delivery missing'); window.WaslaDelivery.open(); }),
@@ -4560,7 +4562,7 @@ const GAMES = [
   {
     id: 'crew',
     name: 'محاكي الطيران',
-    cover: '/games/card-covers/crew.jpg',
+    cover: '/games/card-covers/crew.webp',
     desc: 'من ٢ لـ٤ أصدقاء يطيروا طيارة واحدة: وقود وأعطال وركاب وطقس',
     icon: '<svg viewBox="0 0 24 24"><path d="M2 13l20-7-7 20-3-8-10-5z"/><path d="M12 18l-3-8"/></svg>',
     open: () => loadGameScript('/games/crew/crew.js?v=14').then(() => { if (!window.WaslaCrew) throw new Error('crew missing'); window.WaslaCrew.open(); }),
@@ -4568,13 +4570,14 @@ const GAMES = [
   {
     id: 'million',
     name: 'تحدي المليون',
-    cover: '/games/card-covers/million.jpg',
+    cover: '/games/card-covers/million.webp',
     icon: '<svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7l9-5z"/><path d="M8 16v-3m4 3V8m4 8v-5"/></svg>',
     open: () => loadGameScript('/games/million/million.js?v=1').then(() => window.WaslaMillion.open()),
   },
   {
     id: 'omtv',
     name: 'omtv',
+    cover: '/games/card-covers/omtv.webp',
     desc: 'كاميرا وميك — اتكلم مع شخص جديد عشوائي',
     icon: '<svg viewBox="0 0 24 24"><rect x="2.6" y="6" width="12.4" height="12" rx="3.2"/><path d="M15 11.2l6-3.1v7.8l-6-3.1z"/></svg>',
     // دوسة واحدة بتدخّلك المطابقة العشوائية على طول: مفيش غرف ولا أكواد ولا صفحة فاضلة
@@ -4671,6 +4674,8 @@ function renderGames() {
   try { for (const key of ['wasla.rush.best', 'wasla.rush.tut', 'wasla.rush.sound']) localStorage.removeItem(key); } catch (_) {}
   const grid = $('#gamesGrid'), empty = $('#gamesEmpty');
   if (!grid) return;
+  // التعليق الصوتي بيتحمّل مع فتح الشاشة، مش مع التطبيق كله
+  loadGameScript('/games/voice.js').catch(() => {});
   const cards = GAMES.map(g => {
     const ico = el('span', { class: 'game-ico', 'aria-hidden': 'true' });
     if (g.icon) ico.innerHTML = g.icon;
@@ -4695,6 +4700,8 @@ function renderGames() {
       card.dataset.busy = '1';
       card.disabled = true;
       card.setAttribute('aria-busy', 'true');
+      // تعليق صوتي قصير أول مرة بس، على نفس دوسة المستخدم عشان الصوت يشتغل
+      if (window.WaslaGameVoice) window.WaslaGameVoice.play(g.id);
       const was = tag ? tag.textContent : '';
       if (tag) tag.textContent = 'بتحمّل…';
       try {

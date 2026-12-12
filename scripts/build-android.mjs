@@ -69,15 +69,15 @@ for (const g of GAMES) {
     id: g.id, name: g.name, kind: g.kind, online: g.online, entry: 'index.html',
     size: statSync(zipPath).size, sha256,
     url: BASE + '/download/android/games/' + zipName,
-    cover: BASE + '/games/card-covers/delivery.jpg',
+    cover: BASE + '/games/card-covers/delivery.webp',
     icon: BASE + '/download/android/games/icons/' + g.id + '.png',
   });
   console.log(g.id, 'zip', zipName, buf.length, 'bytes', sha256.slice(0, 12));
 }
 
 games.unshift(
-  { id: 'rlg', name: 'kkcn', kind: '2d', online: true, cover: BASE + '/games/card-covers/kkcn.jpg' },
-  { id: 'bustan', name: 'المزرعة السعيدة', kind: '2d', online: true, cover: BASE + '/games/card-covers/farm.jpg' },
+  { id: 'rlg', name: 'kkcn', kind: '2d', online: true, cover: BASE + '/games/card-covers/kkcn.webp' },
+  { id: 'bustan', name: 'المزرعة السعيدة', kind: '2d', online: true, cover: BASE + '/games/card-covers/farm.webp' },
 );
 const manifest = { version, games };
 writeFileSync(join(OUT, 'games.json'), JSON.stringify(manifest, null, 2) + '\n');

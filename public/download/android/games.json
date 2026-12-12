@@ -6,14 +6,14 @@
       "name": "kkcn",
       "kind": "2d",
       "online": true,
-      "cover": "https://wasla-chat-production.up.railway.app/games/card-covers/kkcn.jpg"
+      "cover": "https://wasla-chat-production.up.railway.app/games/card-covers/kkcn.webp"
     },
     {
       "id": "bustan",
       "name": "المزرعة السعيدة",
       "kind": "2d",
       "online": true,
-      "cover": "https://wasla-chat-production.up.railway.app/games/card-covers/farm.jpg"
+      "cover": "https://wasla-chat-production.up.railway.app/games/card-covers/farm.webp"
     },
     {
       "id": "delivery",
@@ -24,7 +24,7 @@
       "size": 762559,
       "sha256": "6262cb03ed55815ebc7fede742381b558ed454c3bca321772bc1f226f068f1f4",
       "url": "https://wasla-chat-production.up.railway.app/download/android/games/delivery-4.zip",
-      "cover": "https://wasla-chat-production.up.railway.app/games/card-covers/delivery.jpg",
+      "cover": "https://wasla-chat-production.up.railway.app/games/card-covers/delivery.webp",
       "icon": "https://wasla-chat-production.up.railway.app/download/android/games/icons/delivery.png"
     }
   ]

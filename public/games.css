@@ -122,12 +122,12 @@ html[data-theme] body #paneGames .game-card > .game-cover {
   position:absolute; z-index:-1; inset:0; width:100%; height:100%; object-fit:contain; object-position:center 10%;
   background:#050505; opacity:0; pointer-events:none;
 }
-html[data-theme] body #paneGames .game-card.has-cover > .game-cover { opacity:1; height:78%; }
+html[data-theme] body #paneGames .game-card.has-cover > .game-cover { opacity:1; height:100%; object-fit:cover; object-position:center; }
 html[data-theme] body #paneGames .game-card.has-cover { --g1:#070707; --g2:#070707; --g-pill:#f6f6f6; --g-pill-ink:#161616; }
 html[data-theme] body #paneGames .game-card.has-cover::before { background:none; }
 html[data-theme] body #paneGames .game-card.has-cover::after {
   content:''; position:absolute; z-index:-1; inset:0; pointer-events:none;
-  background:linear-gradient(180deg,transparent 20%,rgba(5,5,5,.08) 38%,rgba(5,5,5,.86) 61%,#050505 79%);
+  background:linear-gradient(180deg,transparent 36%,rgba(5,5,5,.30) 54%,rgba(5,5,5,.80) 72%,#050505 100%);
 }
 html[data-theme] body #paneGames .game-card[data-game="million"] { --g1:#533678;--g2:#1d142e;--g-pill:#ffda91;--g-pill-ink:#2e173d; }
 html[data-theme] body #paneGames .game-card[data-game="delivery"] { --g1:#266149;--g2:#0f2927; }
@@ -155,15 +155,8 @@ html[data-theme] body #paneGames .games-grid .game-card .game-play {
 @media (min-width:1040px) { html[data-theme] body #paneGames .games-grid { grid-template-columns:repeat(4,minmax(0,1fr)) !important; } }
 
 html[data-theme] body #paneGames .game-card[hidden] { display:none !important; }
-html[data-theme] body #paneGames .game-card.has-cover[data-game="million"] > .game-cover { height:62%; width:100%; object-position:center top; }
-html[data-theme] body #paneGames .game-card.has-cover[data-game="million"]::after { background:none; }
 html[data-theme] body #paneGames .game-card.has-cover { justify-content:flex-end; }
 html[data-theme] body #paneGames .game-card.has-cover .game-ico { display:none; }
 
-html[data-theme] body #paneGames .game-card.has-cover[data-game="crew"] > .game-cover { object-fit:contain; object-position:center top; }
 
-html[data-theme] body #paneGames .game-card.has-cover:is([data-game="delivery"],[data-game="draw"],[data-game="crew"]) > .game-cover { height:67%; object-fit:cover; object-position:center top; }
 
-html[data-theme] body #paneGames .games-grid .game-card.has-cover:is([data-game="delivery"],[data-game="draw"],[data-game="crew"]) .game-name {
-  font-size:clamp(10px,2.9vw,14px) !important; color:#ddd !important; font-weight:700 !important;
-}
