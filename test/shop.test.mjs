@@ -50,7 +50,12 @@ await withDb((db) => {
 // الحساب لسه جديد: صفر عملة، ومفيش حاجة مشترية ولا ملبوسة.
 let s = await get('/api/shop');
 ok(s.status === 200 && s.body.ok === true, 'shop loads');
-ok(Array.isArray(s.body.items) && s.body.items.length === 3, 'three items in the catalog: ' + (s.body.items || []).length);
+ok(Array.isArray(s.body.items) && s.body.items.length === 8, 'eight items in the catalog (frames, background, badges, titles): ' + (s.body.items || []).length);
+// المستويات: غرض المستوى الأعلى بيتقفل على حساب جديد بدل ما يتشري.
+const crown = s.body.items.find((i) => i.id === 'badge-crown');
+ok(crown && crown.minLevel === 5 && crown.locked === true, 'the crown badge is locked below its level');
+const star = s.body.items.find((i) => i.id === 'badge-star');
+ok(star && star.minLevel === 1 && star.locked === false, 'the star badge is open from level 1');
 ok(s.body.coins === 0 && s.body.level === 1, 'new account starts at 0 coins');
 ok(s.body.items.every((i) => i.owned === false && i.equipped === false), 'nothing owned or equipped yet');
 const gold = s.body.items.find((i) => i.id === 'frame-gold');
@@ -61,6 +66,8 @@ ok(stars && stars.price === 600 && stars.kind === 'chatbg', 'stars background co
 // رصيد مش كفاية: رفض، ومفيش خصم ومفيش ملكية.
 let r = await post('/api/shop/buy', { id: 'frame-gold' });
 ok(r.status === 400 && r.body.error === 'insufficient', 'cannot buy without coins: ' + JSON.stringify(r.body));
+r = await post('/api/shop/buy', { id: 'badge-crown' });
+ok(r.status === 403 && r.body.error === 'level_locked', 'a level-locked item is refused even before the coin check: ' + JSON.stringify(r.body));
 s = await get('/api/shop');
 ok(s.body.coins === 0 && s.body.items.every((i) => !i.owned), 'failed purchase changed nothing');
 
@@ -111,6 +118,26 @@ server = await startServer();
 
 r = await post('/api/shop/equip', {});
 ok(r.body.equipped.frame === null && r.body.equipped.chatbg === null, 'equipping nothing removes both');
+
+// الشارة واللقب: بيشتغلوا من نفس المتجر، وبيظهروا في البروفايل، ولقب الإدارة بيكسب عليهم.
+await withDb((db) => { db.prepare('UPDATE wallet SET coins = coins + 2000, xp = 100000 WHERE user_id = ?').run(uid); });
+r = await post('/api/shop/buy', { id: 'badge-star' });
+ok(r.status === 200, 'buying a badge works at level 1');
+r = await post('/api/shop/equip', { id: 'badge-star' });
+ok(r.body.equipped.badge === 'badge-star' && r.body.equipped.frame === null, 'badge equips without touching the frame slot: ' + JSON.stringify(r.body.equipped));
+const badgeProfile = await get('/api/profile/shop1');
+ok(badgeProfile.body.profile && badgeProfile.body.profile.badge === '★', 'the badge shows on the profile: ' + JSON.stringify(badgeProfile.body.profile && badgeProfile.body.profile.badge));
+r = await post('/api/shop/buy', { id: 'title-nile' });
+ok(r.status === 200, 'buying a shop title works');
+r = await post('/api/shop/equip', { id: 'title-nile' });
+ok(r.body.equipped.title === 'title-nile', 'the shop title equips');
+const titled = await get('/api/profile/shop1');
+ok(titled.body.profile && titled.body.profile.title && titled.body.profile.title.label === 'ابن النيل', 'the shop title shows on the profile: ' + JSON.stringify(titled.body.profile && titled.body.profile.title));
+// لقب الإدارة بيكسب: بيتكتب في users.title وبيلغي ظهور لقب المتجر.
+await withDb((db) => { db.prepare("UPDATE users SET title = 'vip' WHERE id = ?").run(uid); });
+const adminTitled = await get('/api/profile/shop1');
+ok(adminTitled.body.profile && adminTitled.body.profile.title && adminTitled.body.profile.title.label === 'VIP', 'an admin title wins over the shop title: ' + JSON.stringify(adminTitled.body.profile && adminTitled.body.profile.title));
+await withDb((db) => { db.prepare('UPDATE users SET title = NULL WHERE id = ?').run(uid); });
 const anon = await fetch(BASE + '/api/shop');
 ok(anon.status === 401, 'shop needs a session');
 

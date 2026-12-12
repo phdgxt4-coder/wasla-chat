@@ -77,9 +77,32 @@ r = await get(a, '/api/games/leaderboard');
 const gamesA = (r.top.find((x) => x.username === 'boarda') || {}).games || [];
 ok(!gamesA.some((g) => g.game === 'shop'), 'shop purchases never show up as a game: ' + JSON.stringify(gamesA));
 
+// الترتيب الافتراضي جوه اللعبة الواحدة: قايمة الألعاب، ترتيب اللعبة، وإحصائيات اللاعب فيها.
+let g = await get(a, '/api/games/boards');
+ok(g.ok === true && Array.isArray(g.games), 'the per-game boards load');
+ok(g.games.length >= 3, 'the game chips list every game played: ' + JSON.stringify(g.games.map((x) => x.game)));
+ok(g.game && g.games.some((x) => x.game === g.game), 'a default game is picked from the list: ' + g.game);
+ok(Array.isArray(g.top) && g.top.length >= 1, 'the default game has rows: ' + g.top.length);
+ok(g.top.every((p) => p.rank >= 1 && p.coins > 0 && p.rounds >= 1), 'every per-game row has a rank, coins and rounds');
+ok(g.top[0].coins >= g.top[g.top.length - 1].coins, 'the per-game rows are sorted by coins');
+
+g = await get(a, '/api/games/boards?game=redlight');
+ok(g.game === 'redlight' && g.top.length === 1 && g.top[0].username === 'boarda', 'the redlight board only has the player who played it: ' + JSON.stringify(g.top.map((x) => x.username)));
+ok(g.mine && g.mine.rank === 1 && g.mine.rounds === 1 && g.mine.best > 0, 'my redlight stats: rank, rounds and best: ' + JSON.stringify(g.mine));
+
+// إحصائيات كل لعبة للاعب، اللي كروت مركز الألعاب بتعرضها.
+const gb = await get(b, '/api/games/boards?game=redlight');
+ok(gb.mine && gb.mine.rounds === 0 && gb.mine.rank === null, 'a player who never played the game has no rank: ' + JSON.stringify(gb.mine));
+ok(gb.me && gb.me.airlines && gb.me.airlines.rounds === 1 && gb.me.airlines.rank === 1, 'the per-game stats cover every game the player played: ' + JSON.stringify(gb.me.airlines));
+// لعبة مش موجودة: بنرجع للافتراضي بدل ما نكسر.
+const bad = await get(a, '/api/games/boards?game=nope');
+ok(bad.ok === true && bad.game !== 'nope' && Array.isArray(bad.top), 'an unknown game falls back to the default: ' + bad.game);
+
 // الجلسة مطلوبة.
 const anon = await fetch(BASE + '/api/games/leaderboard');
 ok(anon.status === 401, 'the board needs a session');
+const anon2 = await fetch(BASE + '/api/games/boards');
+ok(anon2.status === 401, 'the per-game boards need a session too');
 
 try { server.kill(); } catch (e) {}
 console.log(fails ? 'FAILURES: ' + fails : 'global-board.test: all passed');

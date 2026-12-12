@@ -4599,21 +4599,31 @@ const GAMES = [
   },
 ];
 let gamesWalletCache = 0;
-async function loadGamesWallet() {
-  if (gamesWalletCache && Date.now() - gamesWalletCache.time < 30000) return applyGamesWallet(gamesWalletCache.data);
+// الكارت بيعرض إحصائية اللعبة نفسها (أحسن نتيجة، عدد الجولات، ترتيبك فيها) بدل ما يكرر المحفظة
+// في كل كارت. الأرقام جاية من /api/games/boards اللي بيقراها السيرفر من سجل المحفظة.
+const GAME_ALIAS = { rlg: 'redlight', football: 'fc12', racing: 'rc12' };
+function gameStatFor(me, id) {
+  if (!me) return null;
+  return me[id] || me[GAME_ALIAS[id] || ''] || null;
+}
+async function loadGamesWallet(force) {
+  if (gamesWalletCache && !force && Date.now() - gamesWalletCache.time < 30000) return applyGamesWallet(gamesWalletCache.data);
   try {
-    const r = await fetch('/api/games/wallet', { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+    const r = await fetch('/api/games/boards', { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
     if (!r.ok) return;
     const w = await r.json();
     if (!w || !w.ok) return;
-    gamesWalletCache = { time: Date.now(), data: w };
-    applyGamesWallet(w);
-  } catch (e) { /* المحفظة مش حرجة: الكارت بيفتح عادي من غيرها */ }
+    gamesWalletCache = { time: Date.now(), data: w.me || {} };
+    applyGamesWallet(w.me || {});
+  } catch (e) { /* الإحصائيات مش حرجة: الكارت بيفتح عادي من غيرها */ }
 }
-function applyGamesWallet(w) {
+function applyGamesWallet(me) {
   document.querySelectorAll('.game-wallet').forEach(tag => {
-    const value = n => el('bdi', { dir:'ltr', text:String(n) });
-    tag.replaceChildren(value(w.coins), document.createTextNode(' عملة · ليفل '), value(w.level));
+    const s = gameStatFor(me, tag.getAttribute('data-for'));
+    if (!s || !s.rounds) { tag.textContent = 'لسه مفيش جولات'; tag.hidden = false; return; }
+    const parts = ['أحسن ' + s.best, s.rounds + ' جولة'];
+    if (s.rank) parts.push('ترتيبك ' + s.rank + (s.of > 1 ? ' من ' + s.of : ''));
+    tag.textContent = parts.join(' · ');
     tag.hidden = false;
   });
 }
@@ -4649,6 +4659,7 @@ function paintShop() {
   const cards = S.shop.items.map((it) => {
     const btn = el('button', { class: 'shop-buy', type: 'button' });
     if (it.equipped) { btn.textContent = 'لابسه'; btn.disabled = true; }
+    else if (it.locked) { btn.textContent = 'محتاج مستوى ' + it.minLevel; btn.disabled = true; }
     else if (it.owned) { btn.textContent = 'استخدم'; }
     else { btn.textContent = 'اشتري بـ' + it.price; btn.disabled = S.shop.coins < it.price; }
     btn.addEventListener('click', async () => {
@@ -4666,7 +4677,7 @@ function paintShop() {
           S.shopFlashTimer = setTimeout(() => { S.shopFlash = null; paintShop(); }, 2400);
           // كروت الألعاب بتعرض رصيد اللاعب، فلازم تتحدّث بعد أي شراء بدل ما تفضل على الرقم القديم.
           gamesWalletCache = 0;
-          loadGamesWallet();
+          loadGamesWallet(true);
         }
       } catch (e) {
         toast(e && e.body && e.body.error === 'insufficient' ? 'العملات مش كفاية' : 'مش عارف أكمل، جرّب تاني');
@@ -4675,7 +4686,7 @@ function paintShop() {
       }
     });
     const txt = el('div', { class: 'shop-item-txt' }, [
-      el('b', { text: it.name }),
+      el('b', { text: (it.glyph ? it.glyph + ' ' : '') + it.name }),
       el('small', { text: it.desc }),
     ]);
     if (S.shopFlash && S.shopFlash.id === it.id) txt.append(el('span', { class: 'shop-ok', text: S.shopFlash.text }));
@@ -4691,34 +4702,93 @@ function boardGamesText(games) {
   const names = (games || []).map(g => gameLabel(g.game)).filter(Boolean);
   return names.length ? names.join(' · ') : 'لسه مالعبتش';
 }
+// تبويبين: «جوه اللعبة» (الافتراضي) و«كل اللاعبين». الاتنين بيتجابوا من السيرفر،
+// والافتراضي هو اللي اللاعب بيدخل يشوفه، عشان المنافسة تبقى جوه اللعبة الواحدة.
+S.boardTab = S.boardTab || 'game';
+S.boardGame = S.boardGame || null;
 async function loadBoard(force) {
-  if (S.board && !force) return S.board;
+  if (S.boardTab === 'all') {
+    if (S.boardAll && !force) return S.boardAll;
+    try {
+      const r = await api('GET', '/api/games/leaderboard');
+      if (r && r.ok) S.boardAll = r;
+    } catch (e) { /* اللوحة مش حرجة */ }
+    return S.boardAll;
+  }
+  if (S.board && !force && (!S.boardGame || S.boardGame === S.board.game)) return S.board;
   try {
-    const r = await api('GET', '/api/games/leaderboard');
-    if (r && r.ok) S.board = r;
+    const q = S.boardGame ? '?game=' + encodeURIComponent(S.boardGame) : '';
+    const r = await api('GET', '/api/games/boards' + q);
+    if (r && r.ok) { S.board = r; if (r.game) S.boardGame = r.game; }
   } catch (e) { /* اللوحة مش حرجة */ }
   return S.board;
+}
+function boardTabs() {
+  const mk = (key, label) => el('button', {
+    type: 'button', class: 'board-tab' + (S.boardTab === key ? ' on' : ''), text: label,
+    'aria-pressed': S.boardTab === key ? 'true' : 'false',
+    onclick: async () => { if (S.boardTab === key) return; S.boardTab = key; paintBoard(); await loadBoard(); paintBoard(); },
+  });
+  return el('div', { class: 'board-tabs', role: 'tablist' }, [mk('game', 'جوه اللعبة'), mk('all', 'كل اللاعبين')]);
+}
+function boardChips(data) {
+  const chips = (data.games || []).map(g => el('button', {
+    type: 'button',
+    class: 'board-chip' + (g.game === data.game ? ' on' : ''),
+    text: gameLabel(g.game),
+    'aria-pressed': g.game === data.game ? 'true' : 'false',
+    onclick: async () => { if (g.game === S.boardGame) return; S.boardGame = g.game; await loadBoard(true); paintBoard(); },
+  }));
+  return chips.length ? el('div', { class: 'board-chips' }, chips) : null;
 }
 function paintBoard() {
   const box = $('#boardBox');
   if (!box) return;
-  if (!S.board) { box.replaceChildren(el('p', { class: 'shop-note', text: 'بنحمّل الترتيب…' })); return; }
-  const rows = (S.board.top || []).map(p => el('div', { class: 'board-row' + (p.username === S.me ? ' me' : '') }, [
+  const tabs = boardTabs();
+  if (S.boardTab === 'all') {
+    const data = S.boardAll;
+    if (!data) { box.replaceChildren(tabs, el('p', { class: 'shop-note', text: 'بنحمّل الترتيب…' })); return; }
+    const rows = (data.top || []).map(p => el('div', { class: 'board-row' + (p.username === S.me ? ' me' : '') }, [
+      el('span', { class: 'board-rank', text: String(p.rank) }),
+      el('span', { class: 'board-who' }, [
+        el('b', { text: p.name || p.username }),
+        el('small', { text: '@' + p.username + ' · ' + boardGamesText(p.games) }),
+      ]),
+      el('span', { class: 'board-num' }, [
+        el('b', { text: String(p.xp) }),
+        el('small', { text: 'ليفل ' + p.level }),
+      ]),
+    ]));
+    const me = data.me || null;
+    const foot = me && me.rank
+      ? 'مكانك: ' + me.rank + ' من كل اللاعبين · ' + me.xp + ' نقطة · ليفل ' + me.level
+      : 'العب أول جولة عشان تدخل الترتيب';
+    box.replaceChildren(tabs, ...(rows.length ? rows : [el('p', { class: 'shop-note', text: 'مفيش حد لعب لسه.' })]), el('p', { class: 'shop-note', text: foot }));
+    return;
+  }
+  const data = S.board;
+  if (!data) { box.replaceChildren(tabs, el('p', { class: 'shop-note', text: 'بنحمّل الترتيب…' })); return; }
+  const chips = boardChips(data);
+  if (!(data.games || []).length) {
+    box.replaceChildren(tabs, el('p', { class: 'shop-note', text: 'مفيش حد لعب لسه. العب أول جولة وتدخل ترتيب اللعبة.' }));
+    return;
+  }
+  const rows = (data.top || []).map(p => el('div', { class: 'board-row' + (p.username === S.me ? ' me' : '') }, [
     el('span', { class: 'board-rank', text: String(p.rank) }),
     el('span', { class: 'board-who' }, [
       el('b', { text: p.name || p.username }),
-      el('small', { text: '@' + p.username + ' · ' + boardGamesText(p.games) }),
+      el('small', { text: '@' + p.username + ' · ' + p.rounds + ' جولة' }),
     ]),
     el('span', { class: 'board-num' }, [
-      el('b', { text: String(p.xp) }),
-      el('small', { text: 'ليفل ' + p.level }),
+      el('b', { text: String(p.coins) }),
+      el('small', { text: 'عملة' }),
     ]),
   ]));
-  const me = S.board.me || null;
-  const foot = me && me.rank
-    ? 'مكانك: ' + me.rank + ' من كل اللاعبين · ' + me.xp + ' نقطة · ليفل ' + me.level
-    : 'العب أول جولة عشان تدخل الترتيب';
-  box.replaceChildren(...(rows.length ? rows : [el('p', { class: 'shop-note', text: 'مفيش حد لعب لسه.' })]), el('p', { class: 'shop-note', text: foot }));
+  const mine = data.mine || null;
+  const foot = mine && mine.rank
+    ? 'مكانك في ' + gameLabel(data.game) + ': ' + mine.rank + (mine.of > 1 ? ' من ' + mine.of : '') + ' · أحسن نتيجة ' + mine.best + ' · ' + mine.rounds + ' جولة'
+    : 'العب جولة في ' + gameLabel(data.game) + ' عشان تدخل ترتيبها';
+  box.replaceChildren(...[tabs, chips, ...(rows.length ? rows : [el('p', { class: 'shop-note', text: 'مفيش حد لعب اللعبة دي لسه.' })]), el('p', { class: 'shop-note', text: foot })].filter(Boolean));
 }
 
 function renderGames() {

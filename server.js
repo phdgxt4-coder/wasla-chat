@@ -1116,7 +1116,9 @@ function meView(id) {
     phone: r.phone || null,
     mailReady: mailUsable(),
     hasRecovery: !!r.recovery_key,
-    title: TITLE_OF(r.title),
+    // لقب الإدارة بيكسب لو موجود؛ وإلا لقب المتجر، والشارة من المتجر.
+    title: TITLE_OF(r.title) || shop.decor(db, id).title,
+    badge: shop.decor(db, id).badge,
     tiktokImport: canTiktokLink(r.username),
     keys: r.pub_key && r.wrapped_key ? { publicKey: JSON.parse(r.pub_key), wrapped: JSON.parse(r.wrapped_key) } : null,
   };
@@ -1247,15 +1249,19 @@ app.get('/api/contacts', requireUser, (req, res) => {
     `SELECT u.id, u.username, u.name, u.avatar, u.is_bot FROM contacts c JOIN users u ON u.id = c.contact_id WHERE c.user_id = ? ORDER BY u.is_bot DESC, u.username`,
     req.me.id
   );
+  const dec = shop.decorMap(db, rows.map(c => c.id));
+  const look = id => dec.get(Number(id)) || { badge: null, title: null };
   const out = rows.map(c => {
     // A blocked pair sees only the name: no unread count or last message.
     if (isBlockedEither(req.me.id, c.id)) {
-      return { username: c.username, name: c.name, avatar: photoUrl(c.avatar), isBot: !!c.is_bot, unread: 0, last: null };
+      return { username: c.username, name: c.name, avatar: photoUrl(c.avatar), isBot: !!c.is_bot, unread: 0, last: null, badge: null, shopTitle: null };
     }
     const last = db.get(`${MSG_SQL} WHERE ((m.from_id = ? AND m.to_id = ?) OR (m.from_id = ? AND m.to_id = ?)) AND NOT EXISTS (SELECT 1 FROM hidden_messages h WHERE h.user_id = ? AND h.kind = 'p' AND h.message_id = m.id) ORDER BY m.id DESC LIMIT 1`, req.me.id, c.id, c.id, req.me.id, req.me.id);
     const unread = unreadCount(req.me.id, c.id);
     return {
       username: c.username, name: c.name, avatar: photoUrl(c.avatar), isBot: !!c.is_bot, unread,
+      badge: look(c.id).badge,
+      shopTitle: look(c.id).title,
       last: last ? { text: last.text, ts: last.ts, mine: last.from_id === req.me.id, enc: !!last.enc, kind: last.kind || 'text' } : null,
     };
   });
@@ -1779,7 +1785,8 @@ app.get('/api/profile/:username', requireUser, (req, res) => {
   // A private account the viewer does not follow (locked) is hidden the same way: only the name shows.
   const hide = blockedMe || locked;
   res.json({ profile: { username: u.username, name: u.name, avatar: hide ? null : photoUrl(u.avatar), cover: hide ? null : photoUrl(u.cover),
-    name: u.name || u.username, bio: hide ? '' : (u.bio || ''), title: hide ? null : TITLE_OF(u.title),
+    name: u.name || u.username, bio: hide ? '' : (u.bio || ''), title: hide ? null : (TITLE_OF(u.title) || shop.decor(db, u.id).title),
+    badge: hide ? null : shop.decor(db, u.id).badge,
     posts: hide ? 0 : posts, isMe, joined: hide ? null : u.created_at,
     followers: hide ? 0 : followers, following: hide ? 0 : following, followed, blocked: blockedByMe, private: !!u.is_private, locked, requested }, items: visibleItems });
 });
