@@ -367,6 +367,26 @@
   .ci-fps2{position:absolute;left:9px;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 112px);font-size:9.5px;color:#c9dbea;background:rgba(6,12,20,.55);padding:1px 6px;border-radius:6px;pointer-events:none}
   .ci-smoke{position:absolute;inset:0;background:#05080c;opacity:0;transition:opacity .9s;pointer-events:none;z-index:2}
   .ci-fire{position:absolute;inset:0;background:radial-gradient(circle at 50% 62%,rgba(255,64,20,.3),transparent 72%);opacity:0;transition:opacity .5s;pointer-events:none;z-index:2}
+  .ci-rotate{position:fixed;inset:0;z-index:60;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#070d15f2;color:#eaf4ff;text-align:center;padding:20px}
+  .ci-rotate.on{display:flex}
+  .ci-rotate b{font-size:16px}
+  .ci-rotate span{font-size:12px;color:#9fb6cc}
+  .ci-rot-ico{color:#4ee087;animation:ciRot 2.2s ease-in-out infinite}
+  @keyframes ciRot{0%,40%{transform:rotate(0)}70%,100%{transform:rotate(-90deg)}}
+  @media (orientation:landscape) and (max-height:520px){
+    .ci-acts button{width:46px;height:46px}
+    .ci-joy{width:88px;height:88px}
+    .ci-bottom{bottom:max(6px,env(safe-area-inset-bottom));padding:0 10px}
+    .ci-slots{position:absolute;bottom:calc(100% + 5px);right:0}
+    .ci-actsbox{position:relative}
+    .ci-cards{width:132px;top:calc(max(6px,env(safe-area-inset-top)) + 96px)}
+    .ci-bar{height:104px}
+    .ci-side{right:7px}
+    .ci-path{width:46%;top:calc(max(6px,env(safe-area-inset-top)) + 62px)}
+    .ci-alert{top:calc(max(6px,env(safe-area-inset-top)) + 80px);height:22px}
+    .ci-hint{bottom:calc(max(6px,env(safe-area-inset-bottom)) + 58px)}
+    .ci-fps2{display:none}
+  }
   @media (max-height:640px){
     .ci-bar{height:104px}
     .ci-prog{height:132px}
@@ -950,11 +970,28 @@
       h('div', { class: 'ci-hold', id: 'ciHold', html: ringSvg }),
       h('div', { class: 'ci-bottom' }, [isoJoystick(), isoActs()]),
       h('div', { class: 'ci-fps2', id: 'ciFps2', text: '— fps' }),
+      h('div', { class: 'ci-rotate', id: 'ciRotate' }, [
+        h('div', { class: 'ci-rot-ico', html: '<svg viewBox="0 0 64 64" aria-hidden="true" style="width:64px;height:64px"><rect x="20" y="8" width="24" height="48" rx="5" fill="none" stroke="currentColor" stroke-width="3"/><path d="M40 40a14 14 0 1 0-4-9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M36 24l6 6 5-7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>' }),
+        h('b', { text: 'لف الموبايل بالعرض' }),
+        h('span', { text: 'اللعبة متصممة أفقي' }),
+      ]),
       h('div', { id: 'crErr' }),
     ]));
     updateFlight(S.view || {});
+    lockLandscape(S.code);
+    checkOrientation();
     if (!S.isoRaf) S.isoRaf = requestAnimationFrame(isoTick);
   }
+
+  function checkOrientation() {
+    if (!S.beta) return;
+    const el = document.getElementById('ciRotate');
+    if (!el) return;
+    const portrait = window.innerHeight > window.innerWidth * 1.02;
+    el.classList.toggle('on', portrait);
+  }
+  window.addEventListener('resize', checkOrientation);
+  window.addEventListener('orientationchange', () => setTimeout(checkOrientation, 250));
 
   function isoAct(act, t) {
     if (act === 'cabinet') { beep(780, 110); return; }
