@@ -45,7 +45,7 @@ class Http(private val prefs: SharedPreferences) : Transport {
         override fun loadForRequest(url: HttpUrl): List<Cookie> {
             val raw = prefs.getString("sid", null) ?: return emptyList()
             val c = Cookie.parse(url, raw) ?: return emptyList()
-            return if (c.expiresAt < System.currentTimeMillis()) emptyList() else listOf(c)
+            return if (c.expiresAt < System.currentTimeMillis() || !c.matches(url)) emptyList() else listOf(c)
         }
     }
 

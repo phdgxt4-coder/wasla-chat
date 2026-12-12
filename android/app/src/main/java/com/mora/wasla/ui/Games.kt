@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -55,6 +56,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import com.mora.wasla.data.GameInfo
 import com.mora.wasla.data.GamesDownloadWorker
 import com.mora.wasla.data.GamesManifest
@@ -74,7 +77,7 @@ import org.json.JSONObject
 private fun mb(bytes: Long): String {
     if (bytes <= 0) return ""
     val m = bytes / (1024.0 * 1024.0)
-    return String.format("%.0f ميجا", m)
+    return if (m < 1) "${(bytes + 1023) / 1024} كيلوبايت" else String.format("%.0f ميجا", m)
 }
 
 /** The games center: what the site publishes, what is already on the phone, and a way in. */
@@ -92,10 +95,10 @@ fun GamesTab() {
 
     LaunchedEffect(Unit) {
         val fresh = withContext(Dispatchers.IO) {
-            val raw = GamesManifestReader.fetchRaw(client)
+            store.purgeRetired()
+            val raw = GamesManifestReader.fetchRaw(artClient)
             if (raw != null) {
-                store.saveRaw(raw)
-                GamesManifestReader.parse(raw)
+                GamesManifestReader.parse(raw)?.also { store.saveRaw(raw) }
             } else null
         }
         if (fresh != null) manifest = fresh else offline = true
@@ -262,8 +265,12 @@ private fun GameCard(g: GameInfo, wallet: GamesWallet?, ready: Boolean, pct: Flo
             .clickable(enabled = !downloading, onClick = onOpen),
     ) {
         if (cover != null) {
-            Image(cover.asImageBitmap(), null, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop)
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xED050505)))))
+            Box(Modifier.fillMaxSize().background(Color(0xFF050505)))
+            Image(cover.asImageBitmap(), null, Modifier.fillMaxWidth().fillMaxHeight(.78f), alignment = Alignment.TopCenter, contentScale = ContentScale.Fit)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                0.20f to Color.Transparent, 0.38f to Color(0x14050505),
+                0.61f to Color(0xDB050505), 0.79f to Color(0xFF050505),
+            )))
         }
         Column(
             Modifier.fillMaxSize().padding(7.dp),
@@ -311,17 +318,22 @@ fun GameScreen(g: GameInfo, version: Int, store: GamesStore, onClose: () -> Unit
                     settings.mediaPlaybackRequiresUserGesture = false
                     settings.allowFileAccess = false
                     settings.allowContentAccess = false
+                    val appAssetOrigin = "https://appassets.androidplatform.net"
+                    val gameRoot = store.dir(g.id, version).canonicalFile
+                    settings.blockNetworkLoads = true
                     addJavascriptInterface(GameNet(c, this), "WaslaNet")
+                    val startScript = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+                    if (startScript) WebViewCompat.addDocumentStartJavaScript(this, GameNet.SHIM, setOf(appAssetOrigin))
                     val loader = WebViewAssetLoader.Builder()
-                        .addPathHandler("/games/", object : WebViewAssetLoader.PathHandler {
+                        .addPathHandler("/games/${g.id}-$version/", object : WebViewAssetLoader.PathHandler {
                             override fun handle(path: String): WebResourceResponse? {
                                 return try {
-                                    val root = store.root.canonicalPath
-                                    val f = File(store.root, path.removePrefix("/"))
-                                    if (!f.isFile || !f.canonicalPath.startsWith(root)) null
+                                    val f = File(gameRoot, path.removePrefix("/")).canonicalFile
+                                    if (!f.isFile || !f.toPath().startsWith(gameRoot.toPath())) null
                                     else WebResourceResponse(
                                         mimeFor(f.name), null, 200, "OK",
-                                        mapOf("Cache-Control" to "no-store"),
+                                        mapOf("Cache-Control" to "no-store", "Content-Security-Policy" to
+                                            "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; frame-src 'none'; form-action 'none'"),
                                         FileInputStream(f),
                                     )
                                 } catch (e: Exception) {
@@ -332,22 +344,23 @@ fun GameScreen(g: GameInfo, version: Int, store: GamesStore, onClose: () -> Unit
                         .build()
                     webViewClient = object : WebViewClient() {
                         override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
-                            view.evaluateJavascript(GameNet.SHIM, null)
+                            if (!startScript && url?.startsWith("$appAssetOrigin/games/${g.id}-$version/") == true) view.evaluateJavascript(GameNet.SHIM, null)
                         }
 
                         override fun onPageFinished(view: WebView, url: String?) {
-                            view.evaluateJavascript(GameNet.SHIM, null)
+                            if (!startScript && url?.startsWith("$appAssetOrigin/games/${g.id}-$version/") == true) view.evaluateJavascript(GameNet.SHIM, null)
                         }
+
+                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
 
                         override fun shouldInterceptRequest(
                             view: WebView,
                             request: WebResourceRequest,
                         ): WebResourceResponse? {
-                            val host = request.url.host
-                            if (host == "appassets.androidplatform.net") {
-                                return loader.shouldInterceptRequest(request.url)
+                            if (request.url.scheme == "https" && request.url.host == "appassets.androidplatform.net") {
+                                loader.shouldInterceptRequest(request.url)?.let { return it }
                             }
-                            return null
+                            return WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", emptyMap(), null)
                         }
                     }
                     loadUrl("https://appassets.androidplatform.net/games/${g.id}-$version/${g.entry}")
