@@ -286,3 +286,15 @@ html[data-theme] body #paneChat .contact .cmeta small {
     line-height: 1.2;
   }
 }
+
+/* شات لسه فاضي: حالة فاضية في النص بدل شاشة سودة */
+html[data-theme] body #msgs.is-empty::after {
+  content: "لسه مفيش رسائل هنا. اكتب أول رسالة 👋";
+  margin: auto;
+  padding: 24px 18px;
+  text-align: center;
+  color: var(--w-muted);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.7;
+}

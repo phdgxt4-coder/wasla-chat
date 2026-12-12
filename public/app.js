@@ -2300,6 +2300,8 @@ function renderMessages(scrollEnd) {
     if (idx >= 0) { const fresh = list.slice(idx + 1).filter(m => !m.mine).length; if (fresh) jump.notify(fresh); }
   }
   { const last = list[list.length - 1]; S.jumpLast = last ? { chat: S.chat, key: last.key || ('m' + last.id) } : null; }
+  // شات لسه فاضي: بنعلّم الصندوق عشان نعرض حالة فاضية واضحة بدل شاشة سودة.
+  box.classList.toggle('is-empty', list.length === 0 && S.loaded.has(S.chat));
   maybeWallpaper();
 }
 
