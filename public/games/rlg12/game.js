@@ -686,7 +686,8 @@
     if (!box) return;
     const seat = mySeat();
     const rows = (list || []).map(r => {
-      const medal = r.place === 1 ? '🥇' : r.place === 2 ? '🥈' : r.place === 3 ? '🥉' : '#' + r.place;
+      // أرقام بدل ميداليات الإيموجي: مفيش اعتماد على خط إيموجي
+      const medal = String(r.place);
       const mine = r.seat === seat;
       return h('div', { class: 'rlg-row' + (mine ? ' mine' : '') + (r.place === 1 ? ' first' : '') }, [
         h('span', { class: 'rlg-medal', text: medal }),
