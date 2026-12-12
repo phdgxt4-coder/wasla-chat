@@ -4622,8 +4622,9 @@ function applyGamesWallet(me) {
   document.querySelectorAll('.game-wallet').forEach(tag => {
     const s = gameStatFor(me, tag.getAttribute('data-for'));
     if (!s || !s.rounds) { tag.textContent = 'لسه مفيش جولات'; tag.hidden = false; return; }
+    // نص قصير عشان يبان كامل جوه كارت بعرض ٣٩٠ (الكارت في عمودين)، والترتيب على شكل #N.
     const parts = ['أحسن ' + s.best, s.rounds + ' جولة'];
-    if (s.rank) parts.push('ترتيبك ' + s.rank + (s.of > 1 ? ' من ' + s.of : ''));
+    if (s.rank) parts.push('#' + s.rank);
     tag.textContent = parts.join(' · ');
     tag.hidden = false;
   });
@@ -4810,7 +4811,7 @@ function renderGames() {
       kids.unshift(art);
     }
     // رصيد اللاعب وليفله على كل كارت — بيتحط بعد ما نوصل المحفظة
-    const walletTag = el('span', { class: 'game-wallet', 'data-for': g.id, hidden: '' });
+    const walletTag = el('span', { class: 'game-wallet', 'data-for': g.id, hidden: '', style: 'overflow:hidden;text-overflow:ellipsis' });
     kids.push(walletTag);
     kids.push(el('span', { class: 'game-play', 'aria-hidden': 'true', text: window.WaslaLang ? window.WaslaLang.t('games.play') : 'العب' }));
     const cardLabel = g.desc ? g.name + ' — ' + g.desc : g.name;
