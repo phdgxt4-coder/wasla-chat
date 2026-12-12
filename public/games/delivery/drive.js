@@ -43,6 +43,12 @@
     left: 'شمال',
     right: 'يمين',
     kmh: 'كم/س',
+    best: 'أفضل نتيجة',
+    rules: 'قواعد الشيفت',
+    r1: '٩٠ ثانية، وكل تسليم بيضيف ٨ ثواني',
+    r2: '٨ طلبات كحد أقصى — الطلب الأصفر استلام والأخضر تسليم',
+    r3: 'الخبطة بتنقص السلامة، والسلامة والوقت والدقة بيحددوا النجوم',
+    wallet: 'رصيدك',
     stop: 'خلّص الشيفت',
     short: 'الشيفت قصير أوي — النتيجة متحفظتش',
   };
@@ -88,6 +94,9 @@
   let world = null, car = null, keys = {}, steer = 0, gas = 0, brake = 0, crashAt = 0, shake = 0, flashT = 0, flashMsg = '', flashOk = true;
   const reduce = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const $ = (s) => (root ? root.querySelector(s) : null);
+
+  // أي رقم أو عدّاد بيتعرض في عزل LTR، عشان «0 / 8» متتقلبش في واجهة عربية
+  function num(v) { const s = document.createElement('span'); s.dir = 'ltr'; s.style.unicodeBidi = 'isolate'; s.textContent = String(v); return s; }
 
   function h(tag, props, kids) {
     const n = document.createElement(tag);
@@ -141,7 +150,8 @@
     '.dv-chip b{color:#8be08b}',
     '.dv-stage{position:relative;flex:1;min-height:0;margin:0 10px;border-radius:18px;overflow:hidden;border:1px solid rgba(255,255,255,.12);background:#151a24}',
     '.dv-cv{display:block;width:100%;height:100%;touch-action:none}',
-    '.dv-arrow{position:absolute;top:8px;left:50%;transform:translateX(-50%);background:rgba(8,12,18,.72);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:800;display:flex;align-items:center;gap:6px;pointer-events:none}',
+    '.dv-arrow{position:absolute;top:8px;left:50%;transform:translateX(-50%);background:rgba(8,12,18,.72);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:800;display:flex;align-items:center;gap:6px;pointer-events:none;white-space:nowrap;max-width:92%}',
+    '@media (max-width:340px){.dv-arrow{font-size:11.5px;padding:4px 9px}.dv-chip{font-size:12px;padding:5px 9px}}',
     '.dv-arrow-ico{display:inline-flex;transition:transform .12s linear}.dv-arrow-ico svg{width:22px;height:22px;display:block}',
     '.dv-flash{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);font-weight:900;font-size:19px;padding:8px 16px;border-radius:14px;opacity:0;transition:opacity .18s;pointer-events:none;white-space:nowrap}',
     '.dv-flash.on{opacity:1}',
@@ -355,7 +365,7 @@
       if (Date.now() - crashAt > 700) {
         crashAt = Date.now();
         S.crashes += 1;
-        S.safety = Math.max(0, S.safety - 4);
+        S.safety = Math.max(0, S.safety - 2);
         shake = 9; flash('خبطة!', false); beep(120, 160, 'square'); buzz(30);
         syncHud();
       }
@@ -399,9 +409,9 @@
     if (!t) return;
     const secs = Math.max(0, Math.ceil(S.left / 1000));
     const chips = t.querySelectorAll('.dv-chip b');
-    if (chips[0]) chips[0].textContent = secs + 'ث';
-    if (chips[1]) chips[1].textContent = S.orders + '/' + CFG.maxOrders;
-    if (chips[2]) chips[2].textContent = S.safety + '%';
+    if (chips[0]) chips[0].textContent = String(secs);
+    if (chips[1]) chips[1].textContent = S.orders + ' / ' + CFG.maxOrders;
+    if (chips[2]) chips[2].textContent = String(S.safety);
   }
 
   function updateArrow() {
@@ -429,15 +439,34 @@
         h('div', { class: 'dv-card' }, [
           h('p', { class: 'dv-sub', text: TXT.sub }),
           h('button', { class: 'dv-big', type: 'button', text: TXT.play, onclick: startRound }),
-          h('div', { style: 'display:flex;gap:8px' }, [
-            h('button', { class: 'dv-big ghost', type: 'button', text: TXT.how, style: 'flex:1', onclick: () => showTut(true) }),
-            h('button', { class: 'dv-big ghost', type: 'button', text: TXT.board, style: 'flex:1', onclick: openBoard }),
-          ]),
+          h('button', { class: 'dv-big ghost', type: 'button', text: TXT.how, onclick: () => showTut(true) }),
         ]),
-        h('div', { class: 'dv-card', id: 'dvBoardCard', hidden: '' }, []),
+        h('div', { class: 'dv-card' }, [
+          h('div', { class: 'dv-row' }, [h('span', { text: TXT.best }), h('i', {}, [num(S.best)])]),
+          h('div', { class: 'dv-row' }, [h('span', { text: TXT.wallet }), h('i', { id: 'dvWallet', text: '—' })]),
+        ]),
+        h('div', { class: 'dv-card' }, [
+          h('h3', { text: TXT.rules, style: 'margin:0;font-size:15px' }),
+          h('p', { class: 'dv-sub', text: TXT.r1 }),
+          h('p', { class: 'dv-sub', text: TXT.r2 }),
+          h('p', { class: 'dv-sub', text: TXT.r3 }),
+        ]),
+        h('div', { class: 'dv-card', id: 'dvBoardCard' }, []),
       ])
     );
+    openBoard();
+    loadWallet();
     if (!S.tut) showTut(false);
+  }
+
+  async function loadWallet() {
+    const tag = $('#dvWallet');
+    if (!tag) return;
+    try {
+      const r = await fetch('/api/games/wallet', { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+      const j = await r.json();
+      if (j && j.ok) tag.textContent = j.coins + ' عملة · ليفل ' + j.level;
+    } catch (e) { tag.textContent = '—'; }
   }
 
   function showTut(force) {
@@ -473,9 +502,9 @@
         h('button', { class: 'dv-ico-btn', type: 'button', 'aria-label': TXT.menu, text: '✕', onclick: () => { cancelAnimationFrame(S.raf); S.raf = 0; screenMenu(); } }),
       ]),
       h('div', { class: 'dv-hud' }, [
-        h('div', { class: 'dv-chip' }, [h('span', { text: TXT.time }), h('b', { text: '90ث' })]),
-        h('div', { class: 'dv-chip' }, [h('span', { text: TXT.orders }), h('b', { text: '0/' + CFG.maxOrders })]),
-        h('div', { class: 'dv-chip' }, [h('span', { text: TXT.safety }), h('b', { text: '100%' })]),
+        h('div', { class: 'dv-chip' }, [h('span', { text: TXT.time }), h('b', { dir: 'ltr' }, [num('90')]), h('span', { text: 'ث' })]),
+        h('div', { class: 'dv-chip' }, [h('span', { text: TXT.orders }), h('b', { dir: 'ltr', text: '0 / ' + CFG.maxOrders })]),
+        h('div', { class: 'dv-chip' }, [h('span', { text: TXT.safety }), h('b', { dir: 'ltr' }, [num('100')]), h('span', { text: '%' })]),
       ]),
       h('div', { class: 'dv-stage' }, [
         (cv = h('canvas', { class: 'dv-cv', 'aria-hidden': 'true' })),
@@ -503,11 +532,12 @@
     const ms = Date.now() - S.startedAt;
     const localScore = S.orders * 100 + S.safety * 2;
     if (localScore > S.best) { S.best = localScore; try { localStorage.setItem('wasla.delivery.best', String(S.best)); } catch (e) {} }
-    const timeRate = S.orders >= 6 ? 3 : S.orders >= 4 ? 2 : S.orders >= 2 ? 1 : 0;
-    const safeRate = S.safety >= 90 ? 3 : S.safety >= 70 ? 2 : S.safety >= 40 ? 1 : 0;
-    const accRate = S.crashes === 0 ? 3 : S.crashes <= 2 ? 2 : S.crashes <= 5 ? 1 : 0;
+    const timeRate = S.orders >= 5 ? 3 : S.orders >= 3 ? 2 : S.orders >= 1 ? 1 : 0;
+    const safeRate = S.safety >= 85 ? 3 : S.safety >= 65 ? 2 : S.safety >= 40 ? 1 : 0;
+    const accRate = S.crashes === 0 ? 3 : S.crashes <= 3 ? 2 : S.crashes <= 7 ? 1 : 0;
     const stars = (n) => '★★★★★'.slice(0, n) + '☆☆☆'.slice(0, 3 - n);
     const noteEl = h('p', { class: 'dv-note', text: '' });
+    const payLine = (coins, xp) => noteEl.replaceChildren(num('+' + coins), document.createTextNode(' عملة · '), num('+' + xp), document.createTextNode(' نقطة · ' + TXT.saved));
     root.replaceChildren(
       h('div', { class: 'dv-top' }, [
         h('div', { class: 'dv-title', text: TXT.over }),
@@ -516,7 +546,7 @@
       h('div', { class: 'dv-body' }, [
         h('div', { class: 'dv-card' }, [
           h('div', { class: 'dv-rows' }, [
-            h('div', { class: 'dv-row' }, [h('span', { text: TXT.orders }), h('i', { text: String(S.orders) + ' / ' + CFG.maxOrders })]),
+            h('div', { class: 'dv-row' }, [h('span', { text: TXT.orders }), h('i', {}, [num(S.orders + ' / ' + CFG.maxOrders)])]),
             h('div', { class: 'dv-row' }, [h('span', { text: TXT.rateTime }), h('span', { class: 'dv-stars', text: stars(timeRate) })]),
             h('div', { class: 'dv-row' }, [h('span', { text: TXT.rateSafe }), h('span', { class: 'dv-stars', text: stars(safeRate) })]),
             h('div', { class: 'dv-row' }, [h('span', { text: TXT.rateAcc }), h('span', { class: 'dv-stars', text: stars(accRate) })]),
@@ -525,15 +555,21 @@
           h('button', { class: 'dv-big', type: 'button', text: TXT.again, onclick: startRound }),
           h('button', { class: 'dv-big ghost', type: 'button', text: TXT.menu, onclick: screenMenu }),
         ]),
+        h('div', { class: 'dv-card' }, [
+          h('div', { class: 'dv-row' }, [h('span', { text: TXT.best }), h('i', {}, [num(S.best)])]),
+          h('div', { class: 'dv-row' }, [h('span', { text: TXT.wallet }), h('i', { id: 'dvWallet', text: '—' })]),
+        ]),
+        h('div', { class: 'dv-card', id: 'dvBoardCard' }, []),
       ])
     );
+    loadWallet(); openBoard();
     try {
       const r = await fetch('/api/games/delivery/round', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
         body: JSON.stringify({ roundId: S.roundId, orders: S.orders, safety: S.safety, crashes: Math.min(40, S.crashes), ms, finished: true }),
       });
       const j = await r.json();
-      if (j && j.ok && j.reward) noteEl.textContent = '+' + j.reward.coins + ' عملة · +' + j.reward.xp + ' نقطة · ' + TXT.saved;
+      if (j && j.ok && j.reward) { payLine(j.reward.coins, j.reward.xp); loadWallet(); }
       else if (j && j.error === 'daily_cap') noteEl.textContent = TXT.cap;
       else if (j && j.error === 'bad_duration') noteEl.textContent = TXT.short;
       else noteEl.textContent = TXT.offline;
@@ -543,7 +579,6 @@
   async function openBoard() {
     const card = $('#dvBoardCard');
     if (!card) return;
-    card.hidden = false;
     card.replaceChildren(h('p', { class: 'dv-sub', text: TXT.loading }));
     try {
       const r = await fetch('/api/games/delivery/leaderboard', { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
