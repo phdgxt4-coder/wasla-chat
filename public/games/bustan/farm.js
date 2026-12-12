@@ -71,21 +71,14 @@
     } catch (e) { /* ignore */ }
   }
   function buzz(ms) { try { if (navigator.vibrate && S.sound) navigator.vibrate(ms || 10); } catch (e) { /* ignore */ } }
-  // كل حركة ليها صوت قصير: زرع، سقي، حصاد، فلوس، شراء، وخطأ
-  function cue(kind) {
-    if (!S.sound) return;
-    if (kind === 'plant') { beep(620, 90); beep(840, 90); buzz(8); }
-    else if (kind === 'water') { beep(380, 120); buzz(6); }
-    else if (kind === 'coin') { beep(980, 90); beep(1240, 110); buzz(12); }
-    else if (kind === 'buy') { beep(720, 80); beep(560, 90); }
-    else if (kind === 'err') { beep(210, 170, 'square'); buzz(24); }
-  }
+  // قرار عمرو (٢١:٣٢): مفيش نغمة على زرع أو سقي أو شراء أو خطأ. المزرعة من غير beep على الحركات.
+  function cue() { /* مقصود إنها فاضية */ }
   function toggleSound() {
     S.sound = !S.sound;
     try { localStorage.setItem('wasla.farm.sound', S.sound ? 'on' : 'off'); } catch (e) { /* ignore */ }
     const b = document.getElementById('btSnd');
     if (b) b.innerHTML = SPK(S.sound);
-    if (S.sound) beep(660, 90);
+    /* مفيش نغمة على زرار الكتم */
   }
   const SPK = (on) => on
     ? '<svg viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;display:block"><path d="M4 9h3l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9c1 1 1 5 0 6M18.5 6.5c2.5 2.5 2.5 8.5 0 11" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>'

@@ -39,7 +39,7 @@
     correct: () => play(() => { tone(660, 0, 0.12, 'triangle'); tone(880, 0.1, 0.16, 'triangle'); tone(1180, 0.22, 0.2, 'triangle'); }),
     wrong: () => play(() => { tone(220, 0, 0.16, 'sawtooth', 0.1); tone(160, 0.12, 0.2, 'sawtooth', 0.1); }),
     close: () => play(() => { tone(520, 0, 0.1, 'square', 0.08); tone(620, 0.09, 0.12, 'square', 0.08); }),
-    tick: () => play(() => { tone(900, 0, 0.06, 'square', 0.07); }),
+    tick: () => {}, // اتشال بقرار عمرو: مفيش تكتكة كل ثانية
     end: () => play(() => { tone(520, 0, 0.14, 'sine'); tone(392, 0.14, 0.14, 'sine'); tone(523, 0.3, 0.22, 'sine'); }),
     isMuted: muted,
     toggle: () => { const m = !muted(); try { localStorage.setItem('wasla.dg.sound', m ? 'off' : 'on'); } catch (e) { /* ignore */ } return !m; },

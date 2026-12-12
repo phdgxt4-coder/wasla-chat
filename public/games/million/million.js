@@ -47,13 +47,14 @@
   function adopt(next) {
     if (!root) return;
     const changed = sig(next) !== sig(room);
-    const reveal = room?.phase !== 'reveal' && next?.phase === 'reveal';
+    const finished = room?.phase !== 'done' && next?.phase === 'done';
     room = next; stamp = performance.now();
     if (changed) {
       const prevFocus = document.activeElement?.dataset?.choice;
       render();
       if (prevFocus !== undefined) content.querySelector(`[data-choice="${prevFocus}"]:not(:disabled)`)?.focus();
-      if (reveal) tone(room.answer === room.correct);
+      // قرار عمرو: مفيش نغمة عند كشف كل سؤال. صوت واحد بس عند نهاية الجولة.
+      if (finished) tone();
     }
     syncClock();
   }
@@ -73,7 +74,6 @@
   }
   async function request(path, payload) {
     if (busy) return;
-    tone();
     busy = true; actionSeq++;
     const current = root;
     content.setAttribute('aria-busy', 'true');
@@ -239,7 +239,7 @@
     root = make('div', 'qm-root', null, { id:'qmRoot', dir:'rtl', role:'dialog','aria-modal':'true','aria-label':'تحدي المليون' });
     const header = make('header','qm-top');
     const sound = () => { soundButton.textContent = muted ? 'الصوت مقفول' : 'الصوت شغّال'; soundButton.setAttribute('aria-pressed',String(!muted)); };
-    soundButton = button('',()=>{muted=!muted; try{localStorage.setItem('wasla.million.mute',muted?'1':'0');}catch(_){} sound(); tone();},'qm-icon'); sound();
+    soundButton = button('',()=>{muted=!muted; try{localStorage.setItem('wasla.million.mute',muted?'1':'0');}catch(_){} sound();},'qm-icon'); sound();
     const back = button('رجوع',close,'qm-icon');
     header.append(back, make('strong',null,'تحدي المليون'), soundButton);
     status = make('div','qm-status','',{role:'status'});

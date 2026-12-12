@@ -237,7 +237,7 @@
   // نداء الحَكَم: نغمتين صاعدين زي حد بينادي قبل ما يلف
   function cue(kind) {
     if (!AU.on) return;
-    if (kind === 'warn') { tone(392, 0.16, 'sine', 0.10, 0); tone(494, 0.16, 'sine', 0.10, 0.18); tone(587, 0.22, 'sine', 0.10, 0.36); }
+    if (kind === 'warn') { /* اتشال بقرار عمرو: التحذير انتقال مش لحظة */ }
     else if (kind === 'red') { tone(196, 0.22, 'square', 0.07, 0); tone(131, 0.42, 'sawtooth', 0.06, 0.02, 90); }
     else if (kind === 'green') { tone(523, 0.10, 'triangle', 0.10, 0); tone(784, 0.14, 'triangle', 0.09, 0.10); }
     else if (kind === 'out') { tone(330, 0.16, 'sine', 0.10, 0, 180); tone(196, 0.28, 'sine', 0.09, 0.14, 120); }

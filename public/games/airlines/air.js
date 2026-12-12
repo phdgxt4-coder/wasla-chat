@@ -142,7 +142,7 @@
     return h('div', { class: 'ar-top' }, [
       h('button', { class: 'ar-x', type: 'button', 'aria-label': TXT.back, text: '‹', onclick: onBack || close }),
       h('div', { class: 'ar-title', text: title }),
-      h('button', { class: 'ar-x', type: 'button', 'aria-label': TXT.sound, html: SPK(S.sound), onclick: (e) => { S.sound = !S.sound; try { localStorage.setItem('wasla.air.sound', S.sound ? 'on' : 'off'); } catch (err) {} e.currentTarget.innerHTML = SPK(S.sound); if (S.sound) beep(660, 90); } }),
+      h('button', { class: 'ar-x', type: 'button', 'aria-label': TXT.sound, html: SPK(S.sound), onclick: (e) => { S.sound = !S.sound; try { localStorage.setItem('wasla.air.sound', S.sound ? 'on' : 'off'); } catch (err) {} e.currentTarget.innerHTML = SPK(S.sound); } }),
     ]);
   }
   function hud() {
