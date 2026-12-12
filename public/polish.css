@@ -252,3 +252,37 @@ html[data-theme] body #paneExplore .post-head small {
    المنشور اللي بيبدأ برقم. الأرقام معزولة من الـDOM بـU+2066/U+2069 ومن الستايل. */
 html[data-theme] body #feed .post-head .handle,
 html[data-theme] body #paneExplore .post-head .handle { unicode-bidi: isolate; }
+
+/* ===== دفعة ٣: قايمة المحادثات + سطر القصص ===== */
+
+/* قايمة المحادثات: الصف كان بيخرج ٦ بكسل بره الشاشة والتوقيت بيتقص من الشمال */
+html[data-theme] body #paneChat .contacts > .contact {
+  width: calc(100% - 20px) !important;
+  margin-inline: 10px !important;
+}
+html[data-theme] body #paneChat .contact .cmeta {
+  flex: 0 0 auto;
+  padding-inline-start: 8px;
+}
+html[data-theme] body #paneChat .contact .cmeta small {
+  white-space: nowrap;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+/* سطر القصص: كارت «إنشاء قصة» — الزرار + والكلمة كانوا فوق بعض ومزنوقين على الحلقة */
+@media (max-width: 430px) {
+  html[data-theme] body .stories-shell .ws-add i {
+    height: 64px;
+    line-height: 1;
+    display: grid;
+    place-items: center;
+  }
+  html[data-theme] body .stories-shell .ws-add u { top: 52px; }
+  html[data-theme] body .stories-shell .ws-add b {
+    bottom: 7px;
+    inset-inline: 5px;
+    font-size: .72rem;
+    line-height: 1.2;
+  }
+}

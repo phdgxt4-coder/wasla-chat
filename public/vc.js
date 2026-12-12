@@ -41,6 +41,7 @@
     $('#stateBox').classList.toggle('hidden', call);
     $('#barCall').style.display = call ? 'flex' : 'none';
     $('#barIdle').classList.toggle('hidden', name !== 'idle');
+    var nb = $('#newBtn'); if (nb) nb.classList.toggle('hidden', name !== 'idle');
     $('#barQueue').classList.toggle('hidden', name !== 'queue');
     $('#reactions').classList.toggle('hidden', !call);
     $('#chatBtn').classList.toggle('hidden', !call);
