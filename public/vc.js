@@ -60,7 +60,7 @@
       setTop('بندور على حد…', '');
       setName('');
     } else if (name === 'idle') {
-      $('#stateTitle').textContent = 'فيديو مباشر';
+      $('#stateTitle').textContent = 'ابدأ مكالمة فيديو';
       $('#stateText').textContent = 'دوس «شخص جديد» وهنسألك عن إذن الكاميرا والميك، وبعدها هنوصّلك بواحد عشوائي. الصورة والصوت بينك وبينه على طول، ومش بيتسجلوا في أي مكان.';
       hdr('');
       stopTimer();
