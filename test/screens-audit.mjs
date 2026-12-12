@@ -243,7 +243,7 @@ async function main() {
     { name: 'chat', tab: 'chat', expect: "(() => { const b = document.querySelector('#chatStart'); if (!b) return false; const r = b.getBoundingClientRect(); return r.height >= 44 && getComputedStyle(b).display !== 'none'; })()" },
     { name: 'groups', tab: 'chat', js: "document.querySelector('[data-pane=\"groups\"], #segGroups, .seg button:nth-child(2)') && document.querySelector('[data-pane=\"groups\"], #segGroups, .seg button:nth-child(2)').click()" },
     { name: 'explore', tab: 'explore' },
-    { name: 'games', tab: 'games', expect: "document.querySelectorAll('#gamesGrid .game-card').length >= 3 && [...document.querySelectorAll('#gamesGrid .game-card')].every(c => c.querySelector('.game-desc') && c.querySelector('.game-desc').textContent.trim() && c.getBoundingClientRect().height >= 44)" },
+    { name: 'games', tab: 'games', expect: "document.querySelectorAll('#gamesGrid .game-card').length >= 3 && [...document.querySelectorAll('#gamesGrid .game-card')].every(c => { const nm = ((c.querySelector('.game-name') || {}).textContent || '').trim(); const al = (c.getAttribute('aria-label') || '').trim(); const sk = c.dataset.game === 'million' && c.hidden; return al.length > nm.length + 2 && al.startsWith(nm) && (c.getAttribute('title') || '').trim() && (sk || c.getBoundingClientRect().height >= 44); })" },
     { name: 'me', tab: 'me' },
     { name: 'settings', tab: 'settings', expect: "document.querySelector('#acctName').textContent.trim().length > 0 && document.querySelector('#setAv').textContent.trim().length > 0 && document.querySelectorAll('#paneSettings .set-group-t').length === 4 && document.querySelectorAll('#paneSettings .set-list').length === 4" },
     { name: 'reels', tab: 'reels' },
@@ -271,6 +271,7 @@ async function main() {
         }
         await sleep(700);
         if (sc.expect) ok(await waitFor(tab, sc.expect, 4000), sc.name + ' ' + th + ' ' + z.tag + ': المحتوى الأساسي ظاهر');
+        if (sc.name === 'games' && await tab.evaluate("!!document.querySelector('#gamesGrid [data-game=million]') && document.querySelector('#gamesGrid [data-game=million]').hidden").catch(() => false)) console.log('SKIP ' + th + ' ' + z.tag + ': ارتفاع كارت المليون (مخفي لأن البنك مش جاهز في السيرفر ده)');
         const r = await tab.evaluate(PROBE).catch((e) => ({ error: String(e) }));
         if (SHOTS && (w === 390 || w === 1280 || z.land)) await tab.shot(sc.name + '-' + th + '-' + z.tag);
         report.push({ screen: sc.name, theme: th, width: z.tag, ...r });

@@ -4584,6 +4584,7 @@ const GAMES = [
   {
     id: 'million',
     name: 'تحدي المليون',
+    desc: 'جاوب صح وطلّع لحد المليون — لوحدك أو ضد صاحبك',
     cover: '/games/card-covers/million.webp',
     icon: '<svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7l9-5z"/><path d="M8 16v-3m4 3V8m4 8v-5"/></svg>',
     open: () => loadGameScript('/games/million/million.js?v=1').then(() => window.WaslaMillion.open()),
@@ -4812,9 +4813,10 @@ function renderGames() {
     const walletTag = el('span', { class: 'game-wallet', 'data-for': g.id, hidden: '' });
     kids.push(walletTag);
     kids.push(el('span', { class: 'game-play', 'aria-hidden': 'true', text: window.WaslaLang ? window.WaslaLang.t('games.play') : 'العب' }));
-    if (g.href) return el('a', { class: 'game-card', href: g.href, target: '_blank', rel: 'noopener noreferrer', 'aria-label': g.name }, kids);
+    const cardLabel = g.desc ? g.name + ' — ' + g.desc : g.name;
+    if (g.href) return el('a', { class: 'game-card', href: g.href, target: '_blank', rel: 'noopener noreferrer', 'aria-label': cardLabel, title: g.desc || g.name }, kids);
     // الكارت بيتقفل وهو بيحمّل، ولو التحميل فشل بيقول، مش بيسيب الدوسة في الفراغ.
-    const card = el('button', { class: 'game-card', type: 'button', 'data-game': g.id, 'aria-label': g.name }, kids);
+    const card = el('button', { class: 'game-card', type: 'button', 'data-game': g.id, 'aria-label': cardLabel, title: g.desc || g.name }, kids);
     const tag = kids[kids.length - 1];
     card.addEventListener('click', async () => {
       if (typeof g.open !== 'function' || card.dataset.busy === '1') return;
