@@ -4461,6 +4461,13 @@ const GAMES = [
     open: () => loadGameScript('/games/rc12/race.js').then(() => { if (!window.WaslaRace) throw new Error('race missing'); window.WaslaRace.open(); }),
   },
   {
+    id: 'delivery',
+    name: 'توصيلية',
+    desc: 'شيفت توصيل: استلم الطلب وسوق وسلّم قبل الوقت',
+    icon: '<svg viewBox="0 0 24 24"><path d="M3 16h2l2-5h7l2 5h3"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/><path d="M14 11V7h4l2 4"/></svg>',
+    open: () => loadGameScript('/games/delivery/drive.js').then(() => { if (!window.WaslaDelivery) throw new Error('delivery missing'); window.WaslaDelivery.open(); }),
+  },
+  {
     id: 'omtv',
     name: 'omtv',
     desc: 'كاميرا وميك — اتكلم مع شخص جديد عشوائي',

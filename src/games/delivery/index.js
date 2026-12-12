@@ -1,0 +1,100 @@
+'use strict';
+// «توصيلية» — محاكي التوصيل على السيرفر: العميل بيسوق، والسيرفر هو اللي بيحسب النقط والمكافأة.
+// السيرفر بيرفض الأرقام المستحيلة، وبيدفع جولة واحدة مرة واحدة بمعرّف فريد، وبسقف يومي.
+const wallet = require('../../wallet');
+
+const RULES = {
+  maxOrders: 8,          // أقصى عدد طلبات في الجولة
+  minMs: 30000,          // الجولة لازم تكون قعدت وقتها تقريبًا
+  maxMs: 15 * 60 * 1000,
+  maxCrashes: 40,
+  dailyPaid: 12,         // أقصى جولات مدفوعة في اليوم
+  maxScore: 1000,
+};
+
+// اسم اللاعب بيتعرض لو حروفه سليمة؛ أي رموز غريبة أو ترميز مكسور بيرجع لاسم المستخدم
+function safeName(name, username) {
+  const n = String(name == null ? '' : name).normalize('NFC').trim();
+  if (!n) return username;
+  if (!/^[\p{L}\p{M}\p{N} _.-]{1,24}$/u.test(n)) return username;
+  return n;
+}
+
+// النقط بتتحسب على السيرفر من وقائع الجولة، مش من رقم بيجي من العميل
+function scoreFor(orders, safety, crashes) {
+  const o = Math.max(0, Math.min(RULES.maxOrders, Math.round(Number(orders) || 0)));
+  const s = Math.max(0, Math.min(100, Math.round(Number(safety) || 0)));
+  const c = Math.max(0, Math.min(RULES.maxCrashes, Math.round(Number(crashes) || 0)));
+  const clean = Math.max(0, 100 - c * 3);        // السلامة الحقيقية = اللي حصل فعلاً مش اللي العميل قاله
+  const safe = Math.min(s, clean);
+  return Math.max(0, Math.min(RULES.maxScore, o * 100 + safe * 2));
+}
+
+function rewardFor(score) {
+  const s = Math.max(0, Math.min(RULES.maxScore, Math.round(Number(score) || 0)));
+  return {
+    coins: Math.max(1, Math.min(60, Math.round((60 * s) / RULES.maxScore))),
+    xp: Math.max(1, Math.min(40, Math.round((40 * s) / RULES.maxScore))),
+  };
+}
+
+function mount(app, ctx) {
+  const { db, requireUser } = ctx;
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  function paidToday(userId) {
+    const row = db.get(
+      "SELECT COUNT(*) AS n FROM wallet_ledger WHERE user_id = ? AND game = 'delivery' AND reason = 'round' AND created_at >= ?",
+      userId, Date.now() - DAY_MS
+    );
+    return (row && row.n) || 0;
+  }
+
+  app.post('/api/games/delivery/round', requireUser, (req, res) => {
+    const b = req.body || {};
+    const roundId = String(b.roundId || '').slice(0, 40);
+    if (!/^[a-z0-9]{6,40}$/i.test(roundId)) return res.status(400).json({ ok: false, error: 'bad_round' });
+    const orders = Number(b.orders), safety = Number(b.safety), crashes = Number(b.crashes), ms = Number(b.ms);
+    if (![orders, safety, crashes, ms].every(Number.isFinite)) return res.status(400).json({ ok: false, error: 'bad_numbers' });
+    if (orders < 0 || orders > RULES.maxOrders) return res.status(400).json({ ok: false, error: 'orders_out_of_range' });
+    if (safety < 0 || safety > 100) return res.status(400).json({ ok: false, error: 'safety_out_of_range' });
+    if (crashes < 0 || crashes > RULES.maxCrashes) return res.status(400).json({ ok: false, error: 'crashes_out_of_range' });
+    if (ms < RULES.minMs || ms > RULES.maxMs) return res.status(400).json({ ok: false, error: 'bad_duration' });
+    if (b.finished === false) return res.status(400).json({ ok: false, error: 'round_unfinished' });
+    if (paidToday(req.me.id) >= RULES.dailyPaid) return res.status(429).json({ ok: false, error: 'daily_cap' });
+
+    const score = scoreFor(orders, safety, crashes);
+    const r = rewardFor(score);
+    const out = wallet.credit(db, req.me.id, { game: 'delivery', reason: 'round', opId: 'delivery:' + roundId, coins: r.coins, xp: r.xp });
+    return res.json({
+      ok: true,
+      paid: !!(out && out.paid),
+      score,
+      coins: out ? out.coins : 0,
+      xp: out ? out.xp : 0,
+      level: out ? out.level : 1,
+      reward: r,
+      leftToday: Math.max(0, RULES.dailyPaid - paidToday(req.me.id)),
+    });
+  });
+
+  app.get('/api/games/delivery/leaderboard', requireUser, (req, res) => {
+    const rows = db.all(
+      `SELECT u.username, u.name, w.xp, w.coins,
+              COALESCE((SELECT SUM(l.d_coins) FROM wallet_ledger l WHERE l.user_id = w.user_id AND l.game = 'delivery'), 0) AS gameCoins
+         FROM wallet w JOIN users u ON u.id = w.user_id
+        WHERE u.is_bot = 0
+        ORDER BY gameCoins DESC, w.xp DESC LIMIT 10`
+    );
+    const mine = db.get('SELECT u.username, COALESCE(w.xp,0) AS xp, COALESCE(w.coins,0) AS coins FROM users u LEFT JOIN wallet w ON w.user_id = u.id WHERE u.id = ?', req.me.id) || { username: '', xp: 0, coins: 0 };
+    res.json({
+      ok: true, game: 'delivery',
+      top: rows.map((r, i) => ({ rank: i + 1, username: r.username, name: safeName(r.name, r.username), coins: r.coins, xp: r.xp, gameCoins: r.gameCoins })),
+      me: { username: mine.username, coins: mine.coins, xp: mine.xp },
+    });
+  });
+
+  return { mounted: true, RULES, scoreFor, rewardFor, safeName };
+}
+
+module.exports = { mount, RULES, scoreFor, rewardFor, safeName };

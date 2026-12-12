@@ -19,6 +19,7 @@ const redLight = require('./public/games/rlg12/rooms.js');
 const bustan = require('./src/games/bustan');
 const foodRush = require('./src/games/foodrush');
 const airlines = require('./src/games/airlines');
+const delivery = require('./src/games/delivery');
 const gamesWallet = require('./src/games/wallet-api');
 const casualGames = require('./src/games/casual');
 const { openDatabase } = require('./src/db');
@@ -3278,6 +3279,7 @@ require('./src/routes/notifications').mount(app, { db, requireUser, userBrief })
 const bustanGame = bustan.mount(app, { db, requireUser, log });
 const foodRushGame = foodRush.mount(app, { db, requireUser, log });
 const airlinesGame = airlines.mount(app, { db, requireUser, log });
+const deliveryGame = delivery.mount(app, { db, requireUser, log });
 const gamesWalletApi = gamesWallet.mount(app, { db, requireUser, log });
 const casualGamesApi = casualGames.mount(app, { db, requireUser, log });
 
