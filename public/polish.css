@@ -193,3 +193,14 @@ html[data-theme] body #sendBtn {
 
 /* الفقاعات: نفس الألوان والتباين، حواف أنعم بس */
 html[data-theme] body .msgs .bubble { border-radius: 18px; }
+
+/* عنوان اللعبة على كارت ليه صورة: بلاطة نص شفافة تحت الاسم، عشان التباين يبقى مضمون
+   على أي صورة فاتحة، والاسم يقعد في أغمق منطقة من التدرّج. */
+html[data-theme] body #paneGames .game-card.has-cover { padding-bottom: 9px !important; }
+html[data-theme] body #paneGames .game-card.has-cover .game-name {
+  background: linear-gradient(180deg, rgba(0,0,0,.10), rgba(0,0,0,.42));
+  border-radius: 9px;
+  padding: 2px 8px !important;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
