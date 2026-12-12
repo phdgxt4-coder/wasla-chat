@@ -1,4 +1,4 @@
-// «طيران وصلة» — محاكي طيران v2: جويستيك، حلقات، مهام (شحن/مسافرين/نجدة)، سماء واقعية بمدينة وجزر، وهبوط على المدرج.
+// «طيران وصلة» — محاكي طيران v2: دوس تطلع وسيب تنزل، حلقات، مهام (شحن/مسافرين/نجدة)، سماء واقعية بمدينة وجزر، وهبوط على المدرج.
 (function () {
   'use strict';
   if (window.WaslaAirlines) return;
@@ -9,7 +9,7 @@
     score: 'النقط', height: 'الارتفاع', gates: 'حلقات', board: 'أحسن الطيارين',
     over: 'انتهت الرحلة', landed: 'هبوط ناعم!', perfect: 'هبوط مثالي!', crashed: 'خبطة!',
     coins: 'عملة', xp: 'نقطة', best: 'أحسن نتيجة', sound: 'الصوت', plane: 'اختار الطيارة',
-    howto: 'استخدم الجويستيك (أو أسهم الكيبورد) تطلع وتنزل. عدّي الحلقات، لمس حاجات المهمة في السكة، وفي الآخر نزّل الطيارة على المدرج بهدوء.',
+    howto: 'دوس على الشاشة تطلع، وسيب إيدك تنزل. عدّي الحلقات، لمس حاجات المهمة في السكة، وفي الآخر نزّل الطيارة على المدرج بهدوء.',
     ok: 'فهمت', saved: 'النتيجة اتحفظت', offline: 'مش قادر أحفظ النتيجة دلوقتي',
     online: 'العب مع صاحبك', room: 'غرفة', openRoom: 'افتح غرفة', joinRoom: 'ادخل بالكود', codePh: 'كود الغرفة', waiting: 'مستنيين صاحبك يدخل…', ready: 'يلا نطير', winner: 'كسبان', draw: 'تعادل', youWon: 'كسبت!', youLost: 'خسرت', raceDone: 'خلصتوا الاتنين',
     loading: 'بجيب الترتيب…', noplayers: 'مفيش طيار لعب لسه — كن الأول', you: 'رصيدك',
@@ -18,14 +18,15 @@
 
   const W = 390, H = 620;
   const GATE_W = 46, GATE_GAP = 214, GATES = 6;
+  const GRAV = 150, LIFT = 300, MAX_V = 155;
   const RUNWAY_W = 210;
   const GROUND = H - 46;
   const PX = 64; // مكان الطيارة الأفقي على الشاشة
 
   const PLANES = [
-    { id: 'zip', name: 'زقزوق', desc: 'خفيفة وسريعة التحكم', speed: 100, maxV: 165, ctl: 7 },
-    { id: 'jet', name: 'جامبو', desc: 'تغطي أسرع بس تقيلة', speed: 120, maxV: 190, ctl: 5.5 },
-    { id: 'cargo', name: 'الشحن', desc: 'هادية ومناسبة للمبتدئين', speed: 92, maxV: 150, ctl: 8.5 },
+    { id: 'zip', name: 'زقزوق', desc: 'طيارة خفيفة ومتوازنة', speed: 100 },
+    { id: 'jet', name: 'جامبو', desc: 'أسرع في الطيران', speed: 120 },
+    { id: 'cargo', name: 'الشحن', desc: 'أبطأ ومناسبة للمبتدئين', speed: 92 },
   ];
   const SKINS = {
     zip: { a: '#ffe8e2', b: '#e2694f', wing: '#b64f3c' },
@@ -38,7 +39,7 @@
     { name: 'نجدة', hint: 'لمس العوامات ونجدة الغرقى', color: '#f2a54a' },
   ];
 
-  const S = { screen: 'menu', t: 0, x: 0, y: 0, vy: 0, hold: false, stick: false, joy: 0, kUp: false, kDown: false, gates: [], items: [], fx: [], passed: 0, score: 0, ended: '', raf: 0, last: 0, roundId: '', sound: true, tut: false, board: undefined, landBonus: 0, best: 0, room: null, poll: 0, planeId: 'zip', progress: 0, cloudsA: [], cloudsB: [], collected: 0, mission: 0, missionDone: false, seed: 0, maxV: 165, speed: 100, ctl: 7, partsScore: null };
+  const S = { screen: 'menu', t: 0, x: 0, y: 0, vy: 0, hold: false, gates: [], items: [], fx: [], passed: 0, score: 0, ended: '', raf: 0, last: 0, roundId: '', sound: true, tut: false, board: undefined, landBonus: 0, best: 0, room: null, poll: 0, planeId: 'zip', progress: 0, cloudsA: [], cloudsB: [], collected: 0, mission: 0, missionDone: false, seed: 0, speed: 100, partsScore: null };
   try { S.sound = localStorage.getItem('wasla.air.sound') !== 'off'; } catch (e) {}
   try { S.tut = localStorage.getItem('wasla.air.tut') === '1'; } catch (e) {}
   try { S.best = Number(localStorage.getItem('wasla.air.best') || 0) || 0; } catch (e) {}
@@ -128,8 +129,6 @@
     '.ar-flash.on{opacity:1}',
     '.ar-flash.ok{background:rgba(67,224,138,.92);color:#08210f}',
     '.ar-flash.bad{background:rgba(255,120,120,.94);color:#2a0808}',
-    '.ar-stick{position:absolute;left:16px;bottom:16px;width:112px;height:112px;border-radius:50%;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);z-index:4;touch-action:none}',
-    '.ar-knob{position:absolute;left:50%;top:50%;width:52px;height:52px;border-radius:50%;transform:translate(-50%,-50%);background:linear-gradient(160deg,#bfe0ff,#7fb6f0);box-shadow:0 4px 14px rgba(0,0,0,.35);pointer-events:none}',
     '.ar-tut{position:absolute;inset:0;background:rgba(6,8,16,.86);display:grid;place-items:center;padding:22px;z-index:5;text-align:center}',
   ].join('');
 
@@ -158,7 +157,6 @@
     if (!el) return;
     if (S.raf) cancelAnimationFrame(S.raf);
     S.raf = 0;
-    detachKeys();
     el.replaceChildren();
     if (S.screen === 'menu') return renderMenu();
     if (S.screen === 'over') return renderOver();
@@ -196,10 +194,6 @@
     el.appendChild(hud());
     const stage = h('div', { class: 'ar-stage' }, [h('canvas', { id: 'arCv' }), h('div', { class: 'ar-flash', id: 'arFlash' })]);
     el.appendChild(stage);
-    // الجويستيك
-    const knob = h('div', { class: 'ar-knob', id: 'arKnob' });
-    const stick = h('div', { class: 'ar-stick', id: 'arStick' }, [knob]);
-    stage.appendChild(stick);
     cv = $('#arCv'); ctx = cv.getContext('2d');
     const dpr = Math.min(3, window.devicePixelRatio || 1);
     const fit = () => {
@@ -212,47 +206,12 @@
     if (ro) ro.disconnect();
     ro = new ResizeObserver(fit); ro.observe(stage);
     fit();
-    // الجويستيك: سحب لفوق/لتحت
-    let stickPid = null;
-    const moveStick = (e) => {
-      const rect = stick.getBoundingClientRect();
-      const R = rect.height * 0.32;
-      let dy = e.clientY - (rect.top + rect.height / 2);
-      dy = Math.max(-R, Math.min(R, dy));
-      S.joy = -dy / R; // فوق = +1
-      knob.style.transform = 'translate(-50%, calc(-50% + ' + Math.round(dy) + 'px))';
-    };
-    stick.addEventListener('pointerdown', (e) => {
-      e.preventDefault(); e.stopPropagation();
-      try { stick.setPointerCapture(e.pointerId); } catch (err) {}
-      stickPid = e.pointerId; S.stick = true; moveStick(e);
-    });
-    stick.addEventListener('pointermove', (e) => { if (stickPid === e.pointerId) moveStick(e); });
-    const endStick = (e) => {
-      if (stickPid !== e.pointerId) return;
-      stickPid = null; S.stick = false; S.joy = 0;
-      knob.style.transform = 'translate(-50%,-50%)';
-    };
-    stick.addEventListener('pointerup', endStick);
-    stick.addEventListener('pointercancel', endStick);
-    // دوس في أي حتة تانية = شد لفوق
     const down = (e) => { e.preventDefault(); S.hold = true; };
     const up = (e) => { if (e) e.preventDefault(); S.hold = false; };
     stage.addEventListener('pointerdown', down);
     stage.addEventListener('pointerup', up);
     stage.addEventListener('pointercancel', up);
     stage.addEventListener('pointerleave', up);
-    // كيبورد
-    S.kd = (e) => {
-      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { S.kUp = true; e.preventDefault(); }
-      if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') { S.kDown = true; e.preventDefault(); }
-    };
-    S.ku = (e) => {
-      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') S.kUp = false;
-      if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') S.kDown = false;
-    };
-    window.addEventListener('keydown', S.kd);
-    window.addEventListener('keyup', S.ku);
     if (!S.tut) {
       stage.appendChild(h('div', { class: 'ar-tut' }, [h('div', { class: 'ar-card' }, [
         h('h3', { text: TXT.sub, style: 'margin:0;font-size:17px' }),
@@ -267,9 +226,6 @@
     }
     S.last = 0;
     S.raf = requestAnimationFrame(step);
-  }
-  function detachKeys() {
-    if (S.kd) { window.removeEventListener('keydown', S.kd); window.removeEventListener('keyup', S.ku); S.kd = 0; S.ku = 0; }
   }
   function raceLine() {
     if (!S.room || !S.room.code) return S.raceText || '';
@@ -420,7 +376,7 @@
   }
   function startFlight() {
     const pl = plane();
-    S.maxV = pl.maxV; S.speed = pl.speed; S.ctl = pl.ctl;
+    S.speed = pl.speed;
     S.gates = (S.room && Array.isArray(S.room.gates) && S.room.gates.length) ? S.room.gates.map((g) => ({ x: g.x, cy: g.cy, gap: g.gap, hit: false, runway: !!g.runway })) : makeGates();
     S.seed = (S.room && S.room.seed) ? (S.room.seed >>> 0) : (Math.floor(Math.random() * 0xFFFFFFFF) >>> 0);
     S.items = makeItems(S.seed, S.gates);
@@ -428,7 +384,7 @@
     S.missionDone = false; S.collected = 0;
     S.fx = [];
     S.cloudsA = makeClouds(12, 2600); S.cloudsB = makeClouds(7, 2000);
-    S.screen = 'fly'; S.t = 0; S.x = 0; S.y = (S.gates[0] && S.gates[0].cy) || H / 2; S.vy = 0; S.hold = false; S.joy = 0; S.stick = false; S.kUp = false; S.kDown = false;
+    S.screen = 'fly'; S.t = 0; S.x = 0; S.y = (S.gates[0] && S.gates[0].cy) || H / 2; S.vy = 0; S.hold = false;
     S.passed = 0; S.score = 0; S.ended = ''; S.landBonus = 0; S.saved = false; S.rewardText = ''; S.raceText = ''; S.progress = 0;
     S.partsScore = { gates: 0, items: 0, mission: 0, land: 0 };
     S.roundId = 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -771,13 +727,8 @@
     if (!S.last) S.last = ts;
     const dt = Math.min(0.05, (ts - S.last) / 1000); S.last = ts;
     S.t += dt;
-    let iy = 0;
-    if (S.stick) iy = S.joy;
-    else if (S.hold) iy = 0.85;
-    else if (S.kUp) iy = 1;
-    else if (S.kDown) iy = -1;
-    const target = -iy * S.maxV;
-    S.vy += (target - S.vy) * Math.min(1, dt * S.ctl);
+    S.vy += (S.hold ? -LIFT : GRAV) * dt;
+    S.vy = Math.max(-MAX_V, Math.min(MAX_V, S.vy));
     S.y += S.vy * dt;
     S.x += S.speed * dt;
     if (S.y < 16) { S.y = 16; if (S.vy < 0) S.vy = 0; }
@@ -829,7 +780,7 @@
     const sc = $('#arScore'); if (sc) sc.textContent = String(S.score);
     const gg = $('#arGates'); if (gg) gg.textContent = S.passed + '/' + GATES;
     const ms = $('#arMiss'); if (ms) ms.textContent = S.collected + '/' + S.items.length;
-    engineUpdate(iy);
+    engineUpdate(S.hold ? 1 : 0);
     draw();
     S.raf = requestAnimationFrame(step);
   }
@@ -883,7 +834,6 @@
     if (S.raf) cancelAnimationFrame(S.raf);
     S.raf = 0; S.screen = 'menu';
     engineStop();
-    detachKeys();
     if (ro) { ro.disconnect(); ro = null; }
     if (el) { el.remove(); el = null; }
     cv = null; ctx = null;

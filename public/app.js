@@ -4528,7 +4528,7 @@ const GAMES = [
     name: 'طيران وصلة',
     desc: 'طيّارة ورق وبوابات — عدّي واهبط على المدرج',
     icon: '<svg viewBox="0 0 24 24"><path d="M2 13l20-8-8 20-3-8z"/></svg>',
-    open: () => loadGameScript('/games/airlines/air.js').then(() => { if (!window.WaslaAirlines) throw new Error('airlines missing'); window.WaslaAirlines.open(); }),
+    open: () => loadGameScript('/games/airlines/air.js?v=hold1').then(() => { if (!window.WaslaAirlines) throw new Error('airlines missing'); window.WaslaAirlines.open(); }),
   },
   {
     id: 'football',

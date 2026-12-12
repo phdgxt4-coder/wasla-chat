@@ -26,7 +26,7 @@ ok(x.status === 200 && x.body.paid === true && x.body.reward.coins > 0, 'full la
 const first = x.body.reward.coins;
 x = await post({ roundId: 'a1aaaaaa', score: 640, gates: 6, landed: true, ms: 22000 });
 ok(x.status === 200 && x.body.paid === false && x.body.reward.coins === first, 'same round paid once: ' + JSON.stringify(x.body));
-x = await post({ roundId: 'a2aaaaaa', score: 700, gates: 1, landed: true, ms: 22000 });
+x = await post({ roundId: 'a2aaaaaa', score: 921, gates: 1, landed: true, ms: 22000 });
 ok(x.status === 400 && x.body.error === 'score_over_gates', 'score above gates refused: ' + JSON.stringify(x.body));
 x = await post({ roundId: 'a3aaaaaa', score: 200, gates: 9, landed: false, ms: 22000 });
 ok(x.status === 400 && x.body.error === 'bad_gates', 'gates above 6 refused: ' + JSON.stringify(x.body));
