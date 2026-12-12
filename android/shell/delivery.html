@@ -13,24 +13,19 @@
 <div id="boot">بتحميل توصيلية…</div>
 <script>
 (function () {
-  // التطبيق بيشغّل اللعبة من أصل محلي (appassets) — كل نداءات الـAPI بتروح للسيرفر بالعنوان الكامل.
+  // جوه تطبيق وصلة: كل نداءات الـAPI نسبية (/api/…) على نفس أصل appassets،
+  // والتطبيق بيعترضها في shouldInterceptRequest ويمررها بكوكي الجلسة.
+  // ?api= موجود للتجربة في متصفح عادي بس — مش مستخدم في النسخة اللي جوه التطبيق.
   var q = new URLSearchParams(location.search);
-  var API = q.get('api') || 'https://wasla-chat-production.up.railway.app';
-  var TOKEN = q.get('token') || '';
-  var orig = window.fetch;
-  window.fetch = function (input, init) {
-    var url = typeof input === 'string' ? input : (input && input.url) || '';
-    var opts = Object.assign({}, init || {});
-    if (url.charAt(0) === '/') {
-      url = API + url;
-      opts.mode = 'cors';
-      opts.credentials = 'omit';
-    }
-    if (TOKEN && url.indexOf(API) === 0) {
-      opts.headers = Object.assign({}, opts.headers || {}, { Authorization: 'Bearer ' + TOKEN });
-    }
-    return orig.call(window, url, opts);
-  };
+  var API = q.get('api') || '';
+  if (API) {
+    var orig = window.fetch;
+    window.fetch = function (input, init) {
+      var url = typeof input === 'string' ? input : (input && input.url) || '';
+      if (url.charAt(0) === '/') return orig.call(window, API + url, init);
+      return orig.call(window, input, init);
+    };
+  }
   var s = document.createElement('script');
   s.src = 'drive.js';
   s.onload = function () {
