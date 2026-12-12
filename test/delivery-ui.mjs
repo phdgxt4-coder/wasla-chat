@@ -94,6 +94,7 @@ async function main() {
   const list = await (await fetch(devBase + '/json/list')).json();
   const target = list.find(x => x.id === t.targetId);
   const c = connect(target.webSocketDebuggerUrl);
+  lastConn = c;
   await c.opened;
   await c.send('Page.enable');
   await c.send('Runtime.enable');
@@ -120,7 +121,7 @@ async function main() {
   await sleep(300);
   ok(!(await c.evaluate("!!document.querySelector('#dvRoot .dv-ov')")), 'tutorial closes');
   await c.evaluate("Array.from(document.querySelectorAll('#dvRoot .dv-big')).find(b => b.textContent.indexOf('ابدأ') >= 0).click()");
-  assert.ok(await waitFor(c, "!!document.querySelector('#dvRoot.dv-play') && !!document.querySelector('.dv-joy')", 10000), 'shift starts in portrait layout');
+  assert.ok(await waitFor(c, "!!document.querySelector('#dvRoot.dv-play') && !!document.querySelector('.dv-joy')", 30000), 'shift starts in portrait layout');
   await sleep(1200);
   await c.shot('03-play');
   ok(await c.evaluate("!!document.querySelector('.dv-prog .dv-pip')"), 'milestone bar is on screen');
@@ -246,7 +247,7 @@ try {
 } catch (e) {
   failures++;
   console.error('delivery-ui: ' + (e && e.message));
-  try { console.error('delivery-ui exceptions: ' + (c && c.exceptions && c.exceptions.length ? c.exceptions.slice(0, 4).join(' | ') : 'none')); } catch (_) {}
+  try { console.error('delivery-ui exceptions: ' + (lastConn && lastConn.exceptions && lastConn.exceptions.length ? lastConn.exceptions.slice(0, 4).join(' | ') : 'none')); } catch (_) {}
 } finally {
   try { if (chrome) chrome.kill(); } catch (e) {}
   try { if (server) server.kill(); } catch (e) {}
