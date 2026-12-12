@@ -4,6 +4,13 @@
 // (shared with the server), drawing in view.js, online in net.js. Arabic-first, RTL, one-hand controls.
 (function () {
   'use strict';
+  // سطر المكافأة: الرقم وعلامة + جوه عزل LTR مضمون، مش معتمدين على اتجاه الفقرة
+  function setPayNote(note, r) {
+    if (!note || !r) return;
+    const num = (v) => { const s = document.createElement('span'); s.dir = 'ltr'; s.textContent = '+' + v; return s; };
+    note.replaceChildren(num(r.coins), document.createTextNode(' عملة · '), num(r.xp), document.createTextNode(' نقطة · النتيجة اتحفظت'));
+  }
+
   if (window.WaslaRlg) return;
 
   const R = () => window.WaslaRlgRules;
@@ -501,7 +508,7 @@
         body: JSON.stringify({ roundId: S.roundId, score, ms: Date.now() - (S.startedAt || Date.now()), finished: true }),
       });
       const j = await r.json();
-      if (note && j && j.ok && j.reward) note.textContent = '\u2066+' + j.reward.coins + '\u2069 عملة · \u2066+' + j.reward.xp + '\u2069 نقطة · النتيجة اتحفظت';
+      if (note && j && j.ok && j.reward) setPayNote(note, j.reward);
       else if (note && j && j.error === 'daily_cap') note.textContent = 'وصلت سقف جولات النهاردة — كمّل بكرة';
     } catch (e) { /* الصوت واللعب مش متأثرين */ }
   }
