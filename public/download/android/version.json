@@ -1,9 +1,9 @@
 {
-  "versionCode": 14,
-  "versionName": "2.2",
+  "versionCode": 15,
+  "versionName": "2.3",
   "publishedAt": "2026-12-12",
   "size": 25803727,
-  "sha256": "6e7ba9870abd28b5178f356cfaf9da6c45c209557149856fbeee793e51a6b215",
+  "sha256": "3e34955e4cb6c9eb6cee0ac3f97c37e19a464e91702dd5a6962582a194bc844f",
   "apkUrl": "https://wasla-chat-production.up.railway.app/download/android/wasla-native.apk",
-  "changelog": "المركز بيعرض الألعاب اللي شغالة على التليفون بس، وأي لعبة محتاجة سوكيت بتاخد خطأ واضح بدل ما تعلّق."
+  "changelog": "جسر السوكيت جاهز في التطبيق: اللعبة تفتح اتصالها من خلال التطبيق نفسه من غير ما الصفحة تشوف الجلسة. ألعاب الأونلاين لسه مخفية لحد ما تتأكد على تليفون."
 }
