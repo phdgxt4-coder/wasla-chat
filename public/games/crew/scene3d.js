@@ -226,8 +226,8 @@ export function createCabin(container, opts) {
             place(pp.position.x, 0, pp.position.z + 0.06, Math.PI, true);
           });
           [captain, engineer, attendant].forEach((c3) => { c3.visible = false; });
-          place(-0.62, 0, -2.3, Math.PI * 0.92, true);
-          place(0.92, 0, -1.55, Math.PI * 1.2, false);
+          place(-0.78, 0, -1.95, Math.PI * 0.94, true);
+          place(0.86, 0, -1.75, Math.PI * 1.22, false);
           place(0.44, 0, 0.6, Math.PI * 1.05, false);
           const badge = container.querySelector('.cr-fps');
           if (badge) badge.dataset.glb = 'ok:' + (g.animations || []).length;
@@ -298,9 +298,16 @@ export function createCabin(container, opts) {
     lamps.push(lamp);
   }
   // شريط الخطر الأحمر
-  const hazard = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.14, 0.04), basic(0x3a1620));
-  hazard.position.set(0, -0.66, 0.14);
+  const hazard = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.22, 0.05),
+    new THREE.MeshPhongMaterial({ color: 0x3a1620, emissive: 0x000000, shininess: 60 }));
+  hazard.position.set(0, -0.62, 0.14);
   panel.add(hazard);
+  const hazardLeds = [];
+  for (let i = 0; i < 7; i++) {
+    const led = new THREE.Mesh(new THREE.CircleGeometry(0.035, 10), basic(0x2a0d12));
+    led.position.set(-1.05 + i * 0.35, -0.62, 0.17);
+    panel.add(led); hazardLeds.push(led);
+  }
 
   // شرارات
   const sparks = new THREE.Group();
@@ -310,6 +317,19 @@ export function createCabin(container, opts) {
   for (let i = 0; i < 10; i++) {
     const s = sph(0.05, 0xff8a3d, 6); s.visible = false; sparks.add(s); sparkMeshes.push(s);
   }
+
+  // ---- بروبس: باب، شاشات، حاجز ----
+  const door = box(0.9, 1.9, 0.1, C.panelEdge); door.position.set(0.98, 1.3, -3.05); cabin.add(door);
+  const doorWin = box(0.34, 0.5, 0.04, 0x1b2c3f); doorWin.position.set(0.98, 1.72, -3.12); cabin.add(doorWin);
+  const handle = box(0.06, 0.22, 0.06, 0xc9d4e2); handle.position.set(0.6, 1.2, -3.12); cabin.add(handle);
+  for (let side = -1; side <= 1; side += 2) {
+    const scr = box(0.5, 0.34, 0.05, 0x101a26);
+    scr.position.set(side * 1.12, 2.0, -2.2); scr.rotation.y = side * -0.5; cabin.add(scr);
+    const scrGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.28),
+      new THREE.MeshBasicMaterial({ color: side > 0 ? 0x2f8fd8 : 0x36b37e, transparent: true, opacity: 0.85 }));
+    scrGlow.position.set(side * 1.12, 2.0, -2.17); scrGlow.rotation.y = side * -0.5; cabin.add(scrGlow);
+  }
+  const rail = box(0.08, 0.08, 6.2, C.binEdge); rail.position.set(0.62, 1.62, -0.6); cabin.add(rail);
 
   // ---- الحالة ----
   let raf = 0, frames = 0, fpsAt = performance.now(), last = performance.now(), disposed = false;
@@ -338,6 +358,7 @@ export function createCabin(container, opts) {
     for (let i = 0; i < 4; i++) lamps[i].material.color.setHex(on[i] ? C.bad : 0x24303d);
     danger = evs.some((e) => e.leftMs < 6000) || (v.integrity || 100) < 30;
     hazard.material.color.setHex(danger ? C.bad : 0x3a1620);
+    if (hazardLeds.length) hazardLeds.forEach((l, i) => l.material.color.setHex(danger ? (i % 2 ? 0xff5a4a : 0xffd24f) : 0x2a0d12));
     shake = turb ? 1 : 0;
     const fire = has('engine_fire');
     sparkMeshes.forEach((s) => { s.visible = fire && !reduce; });
