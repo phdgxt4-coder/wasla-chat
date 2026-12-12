@@ -314,14 +314,17 @@ html[data-theme] body #msgs.is-empty::after {
       وآخر زرار في الشاشة كان بيتغطى بشريط التاب الشفاف. الاتنين على لغة وصلة.
    ===================================================================== */
 
-html[data-theme] body #paneSettings .priv-box .mini {
+html[data-theme] body #paneSettings .priv-box .mini,
+html[data-theme] body #paneSettings #privBtn.mini,
+html[data-theme] body #paneSettings #privBtn {
   background: linear-gradient(180deg, #f0d789, #b8942f) !important;
   color: #20180a !important;
   border: 1px solid rgba(231,199,102,.55) !important;
   font-weight: 800 !important;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 8px 18px -14px rgba(0,0,0,.9) !important;
 }
-html[data-theme] body #paneSettings .priv-box .mini[data-on="1"] {
+html[data-theme] body #paneSettings .priv-box .mini[data-on="1"],
+html[data-theme] body #paneSettings #privBtn[data-on="1"] {
   background: rgba(231,199,102,.14) !important;
   color: var(--gold, #f0cb72) !important;
   border-color: rgba(231,199,102,.42) !important;
