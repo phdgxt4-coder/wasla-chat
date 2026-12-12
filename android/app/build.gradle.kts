@@ -28,8 +28,8 @@ android {
         applicationId = "com.mora.wasla"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "1.9"
+        versionCode = 12
+        versionName = "2.0"
         resourceConfigurations += listOf("ar", "en")
         // WebRTC ships big native libraries; keep the two phone ABIs that matter (no x86 emulator builds).
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
@@ -89,6 +89,8 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("androidx.webkit:webkit:1.11.0")
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     // Calls are WebRTC; the server only relays SDP and ICE, exactly like the website's vc.js.
     implementation("io.github.webrtc-sdk:android:125.6422.07")

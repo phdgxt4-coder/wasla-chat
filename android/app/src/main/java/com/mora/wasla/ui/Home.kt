@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -271,7 +272,7 @@ fun HomeScreen(ui: com.mora.wasla.Ui, a: HomeActions = HomeActions()) {
                     } else {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                when (tab) { 1 -> "الجروبات"; 2 -> "حسابي"; else -> "وصلة" },
+                                when (tab) { 1 -> "الجروبات"; 2 -> "حسابي"; 3 -> "الألعاب"; else -> "وصلة" },
                                 color = WaslaText, fontSize = 22.sp, fontWeight = FontWeight.Bold,
                             )
                             if (tab != 2) {
@@ -349,6 +350,13 @@ fun HomeScreen(ui: com.mora.wasla.Ui, a: HomeActions = HomeActions()) {
                     icon = { PersonGlyph(if (tab == 2) WaslaAccent else WaslaMuted) },
                     label = { Text("حسابي") },
                 )
+                NavigationBarItem(
+                    selected = tab == 3,
+                    onClick = { tab = 3 },
+                    colors = navColors(),
+                    icon = { Icon(Icons.Filled.Star, "الألعاب", tint = if (tab == 3) WaslaAccent else WaslaMuted) },
+                    label = { Text("الألعاب") },
+                )
             }
         },
         floatingActionButton = {
@@ -363,6 +371,7 @@ fun HomeScreen(ui: com.mora.wasla.Ui, a: HomeActions = HomeActions()) {
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad)) {
             when (tab) {
+                3 -> GamesTab()
                 0 -> LazyColumn(Modifier.fillMaxSize()) {
                     if (contacts.isEmpty()) {
                         item { EmptyState("مفيش شاتات لسه", "ابدأ محادثة من الزرار اللي تحت") }
