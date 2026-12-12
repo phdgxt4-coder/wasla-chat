@@ -1,0 +1,279 @@
+/* weplay-look.css — طبقة الشكل الجديدة (مرجع WePlay).
+   بتتحمّل بعد games.css وباقي الملفات، وبتشتغل على ٣ شاشات بس: مركز الألعاب، الرئيسية، الشات.
+   مفيش جافاسكريبت هنا، ومفيش فلتر ثقيل على القوايم — الحركة والظل على transform/opacity بس.
+
+   نسختين ورا فلاج:
+   - الافتراضي (ومع ?look=a): غامق بهوية وصلة + لغة كروت WePlay.
+   - ?look=b: فاتح زي WePlay حرفيًا (خلفية بيضا وألوان كروت مشبعة). */
+
+:root {
+  --wp-spring: cubic-bezier(.34, 1.42, .52, 1);
+  --wp-ease: cubic-bezier(.22, .61, .36, 1);
+}
+
+/* =====================================================================
+   1) مركز الألعاب — كروت WePlay
+   ===================================================================== */
+
+html[data-theme] body #paneGames .games-grid { gap: 10px !important; padding: 0 !important; }
+
+/* أول لعبتين بانر بعرض الشاشة زي صف WePlay العلوي */
+html[data-theme] body #paneGames .games-grid > .game-card:nth-child(1),
+html[data-theme] body #paneGames .games-grid > .game-card:nth-child(2) {
+  grid-column: 1 / -1 !important;
+  aspect-ratio: 3.05 / 1 !important;
+  min-block-size: 0 !important;
+}
+
+html[data-theme] body #paneGames .games-grid .game-card {
+  position: relative;
+  border-radius: 20px !important;
+  border: 0 !important;
+  background-image:
+    linear-gradient(180deg, rgba(255,255,255,.26) 0%, rgba(255,255,255,.06) 26%, rgba(255,255,255,0) 52%),
+    linear-gradient(172deg, var(--g1), var(--g2)) !important;
+  background-color: var(--g2);
+  box-shadow:
+    inset 0 0 0 2px rgba(255,255,255,.17),
+    inset 0 1px 0 rgba(255,255,255,.5),
+    inset 0 -16px 22px -14px rgba(0,0,0,.55),
+    0 1px 0 rgba(0,0,0,.4),
+    0 16px 26px -18px rgba(0,0,0,.85) !important;
+  transition: transform .13s var(--wp-ease), box-shadow .18s var(--wp-ease);
+}
+html[data-theme] body #paneGames .games-grid .game-card:active {
+  transform: scale(.965) !important;
+  box-shadow:
+    inset 0 0 0 2px rgba(255,255,255,.12),
+    inset 0 1px 0 rgba(255,255,255,.35),
+    inset 0 -10px 16px -12px rgba(0,0,0,.5),
+    0 6px 12px -10px rgba(0,0,0,.9) !important;
+}
+
+/* ألوان كل لعبة: متشبعة زي WePlay وغامقة كفاية للنص الأبيض */
+html[data-theme] body #paneGames .game-card[data-game="draw"]     { --g1: #7C5CE0; --g2: #372580; }
+html[data-theme] body #paneGames .game-card[data-game="rlg"]      { --g1: #E4594E; --g2: #6E1C25; }
+html[data-theme] body #paneGames .game-card[data-game="bustan"]   { --g1: #74C25A; --g2: #1D5A31; }
+html[data-theme] body #paneGames .game-card[data-game="airlines"] { --g1: #4E8BE6; --g2: #14305F; }
+html[data-theme] body #paneGames .game-card[data-game="football"] { --g1: #43A85F; --g2: #10492A; }
+html[data-theme] body #paneGames .game-card[data-game="racing"]   { --g1: #59606B; --g2: #131519; }
+html[data-theme] body #paneGames .game-card[data-game="delivery"] { --g1: #2FA37B; --g2: #0B3A31; }
+html[data-theme] body #paneGames .game-card[data-game="crew"]     { --g1: #6383BC; --g2: #17233D; }
+html[data-theme] body #paneGames .game-card[data-game="million"]  { --g1: #7E5CC4; --g2: #291A45; }
+
+/* الصورة بتغطي الكارت كله بدل ما تكون على خلفية سودة */
+html[data-theme] body #paneGames .game-card.has-cover { --g1: #1b1b1f; --g2: #0b0b0d; }
+html[data-theme] body #paneGames .game-card.has-cover > .game-cover {
+  inset: 0 !important;
+  inline-size: 100% !important;
+  block-size: 100% !important;
+  object-fit: cover !important;
+  object-position: center 38% !important;
+  opacity: 1 !important;
+  background: transparent !important;
+}
+html[data-theme] body #paneGames .game-card.has-cover::before { background: none !important; }
+html[data-theme] body #paneGames .game-card.has-cover::after {
+  content: '' !important;
+  position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(180deg, rgba(0,0,0,.06) 0%, rgba(0,0,0,.12) 34%, rgba(0,0,0,.66) 74%, rgba(0,0,0,.9) 100%) !important;
+}
+html[data-theme] body #paneGames .game-card.has-cover {
+  background-image:
+    linear-gradient(180deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,0) 40%),
+    linear-gradient(172deg, var(--g1), var(--g2)) !important;
+}
+
+html[data-theme] body #paneGames .games-grid .game-card .game-name {
+  font-size: 15px !important;
+  font-weight: 800 !important;
+  line-height: 1.15 !important;
+  color: #fff !important;
+  text-shadow: 0 2px 8px rgba(0,0,0,.72), 0 1px 1px rgba(0,0,0,.5) !important;
+  padding-inline: 2px;
+}
+html[data-theme] body #paneGames .games-grid > .game-card:nth-child(1) .game-name,
+html[data-theme] body #paneGames .games-grid > .game-card:nth-child(2) .game-name {
+  font-size: 20px !important;
+  letter-spacing: -.2px;
+}
+html[data-theme] body #paneGames .games-grid .game-card .game-wallet {
+  background: rgba(0,0,0,.34) !important;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.22);
+  color: #fff !important;
+  font-weight: 800;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html[data-theme] body #paneGames .games-grid .game-card .game-play {
+  min-height: 28px !important;
+  padding: 0 14px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, #FFFFFF, #E8EEF6) !important;
+  color: #0B1220 !important;
+  font-size: 12.5px !important;
+  font-weight: 900 !important;
+  box-shadow: 0 6px 12px -6px rgba(0,0,0,.85), inset 0 -2px 0 rgba(0,0,0,.14);
+  transition: transform .12s var(--wp-spring);
+}
+html[data-theme] body #paneGames .games-grid .game-card:active .game-play { transform: scale(.94); }
+html[data-theme] body #paneGames .games-grid .game-card .game-ico {
+  background: rgba(0,0,0,.28) !important;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.3), 0 6px 14px -8px rgba(0,0,0,.9) !important;
+  color: #fff !important;
+}
+
+/* شريط «جديد» دهبي زي WePlay جنب اسم اللعبة */
+html[data-theme] body #paneGames .game-card[data-game="million"] .game-name::after {
+  content: "جديد";
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 1px 7px 2px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #FFE9A8, #F2C24E);
+  color: #4A2C06;
+  font-size: 10px;
+  font-weight: 900;
+  vertical-align: middle;
+  box-shadow: 0 3px 6px -3px rgba(0,0,0,.8);
+  text-shadow: none;
+}
+
+/* دخول الكروت: نطة صغيرة بالترتيب */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-theme] body #paneGames .games-grid .game-card { animation: wp-card-in .34s var(--wp-spring) backwards; }
+  html[data-theme] body #paneGames .games-grid .game-card:nth-child(2) { animation-delay: .03s; }
+  html[data-theme] body #paneGames .games-grid .game-card:nth-child(3) { animation-delay: .06s; }
+  html[data-theme] body #paneGames .games-grid .game-card:nth-child(4) { animation-delay: .09s; }
+  html[data-theme] body #paneGames .games-grid .game-card:nth-child(5) { animation-delay: .12s; }
+  html[data-theme] body #paneGames .games-grid .game-card:nth-child(6) { animation-delay: .15s; }
+  html[data-theme] body #paneGames .games-grid .game-card:nth-child(7) { animation-delay: .18s; }
+  html[data-theme] body #paneGames .games-grid .game-card:nth-child(8) { animation-delay: .21s; }
+  html[data-theme] body #paneGames .games-grid .game-card:nth-child(9) { animation-delay: .24s; }
+  html[data-theme] body #paneGames .games-grid .game-card:nth-child(n+10) { animation-delay: .26s; }
+}
+@keyframes wp-card-in {
+  from { opacity: 0; transform: translateY(12px) scale(.94); }
+  to   { opacity: 1; transform: none; }
+}
+
+html[data-theme] body #paneGames .ex-title { letter-spacing: -.8px; }
+
+@media (min-width: 700px) {
+  html[data-theme] body #paneGames .games-grid { grid-template-columns: repeat(3, minmax(0,1fr)) !important; }
+  html[data-theme] body #paneGames .games-grid > .game-card:nth-child(1),
+  html[data-theme] body #paneGames .games-grid > .game-card:nth-child(2) { grid-column: auto !important; aspect-ratio: 1/1 !important; }
+}
+
+/* =====================================================================
+   2) الرئيسية — كروت نضيفة، حواف أهدى، وضغطة محسوسة
+   ===================================================================== */
+
+html[data-theme] body #paneExplore .post,
+html[data-theme] body #feed .post {
+  border-radius: 22px !important;
+  border: 1px solid rgba(255,255,255,.07) !important;
+  background-image: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,0) 42%) !important;
+  box-shadow: 0 14px 26px -22px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.06) !important;
+  overflow: hidden;
+}
+html[data-theme] body #paneExplore .post .post-body { line-height: 1.72; }
+
+/* شرائح الفلتر والتابس: ضغطة سريعة بدل ما تبقى جامدة */
+html[data-theme] body .seg button,
+html[data-theme] body .ex-filters button,
+html[data-theme] body .feed-tabs button {
+  transition: transform .12s var(--wp-ease), background-color .16s var(--wp-ease), color .16s var(--wp-ease);
+}
+html[data-theme] body .seg button:active,
+html[data-theme] body .ex-filters button:active,
+html[data-theme] body .feed-tabs button:active { transform: scale(.95); }
+
+/* القصص: حلقة أوضح وضغطة بتصغّر */
+html[data-theme] body .stories-shell button,
+html[data-theme] body .stories-shell .story {
+  transition: transform .14s var(--wp-spring);
+}
+html[data-theme] body .stories-shell button:active,
+html[data-theme] body .stories-shell .story:active { transform: scale(.94); }
+
+/* =====================================================================
+   3) الشات — خفيف ونضيف: صفوف ليها رد فعل، وحواف أنعم
+   ===================================================================== */
+
+html[data-theme] body #contacts .contact {
+  border-radius: 16px !important;
+  transition: background-color .14s var(--wp-ease), transform .1s var(--wp-ease);
+}
+html[data-theme] body #contacts .contact:active {
+  transform: scale(.985);
+  background-color: rgba(255,255,255,.06) !important;
+}
+html[data-theme] body #contacts .contact .avatar {
+  box-shadow: 0 0 0 1px rgba(255,255,255,.09), 0 6px 14px -10px rgba(0,0,0,.9);
+}
+html[data-theme] body #contacts .contact .cmeta small { font-variant-numeric: tabular-nums; }
+
+/* زرار الإرسال: ضغطة محسوسة */
+html[data-theme] body .composer button { transition: transform .12s var(--wp-spring), filter .16s var(--wp-ease); }
+html[data-theme] body .composer button:active { transform: scale(.92); }
+html[data-theme] body #sendBtn {
+  box-shadow: 0 8px 18px -12px var(--t-accent, #2DD4BF), inset 0 1px 0 rgba(255,255,255,.35);
+}
+
+/* الفقاعات: حواف أنعم، ونفس الألوان — مفيش تغيير في التباين */
+html[data-theme] body .msgs .bubble { border-radius: 18px; }
+
+/* =====================================================================
+   4) ?look=b — النسخة الفاتحة زي WePlay حرفيًا (للمقارنة بس)
+   ===================================================================== */
+
+html[data-look="b"] body {
+  background: #FFFFFF !important;
+  color: #1F2937 !important;
+}
+html[data-look="b"] .topbar {
+  background: #FFFFFF !important;
+  border-bottom: 1px solid #EDEFF3 !important;
+  box-shadow: none !important;
+}
+html[data-look="b"] .topbar .brand { color: #1F2937 !important; }
+html[data-look="b"] .topbar .icon-btn {
+  background: #F4F6F9 !important;
+  color: #4B5563 !important;
+  border: 1px solid #E8EBF0 !important;
+}
+html[data-look="b"] .tabbar {
+  background: #FFFFFF !important;
+  border-top: 1px solid #EDEFF3 !important;
+  box-shadow: 0 -10px 24px -20px rgba(0,0,0,.5) !important;
+}
+html[data-look="b"] .tabbar button { color: #8A94A6 !important; }
+html[data-look="b"] .tabbar button.on { color: #0F9D8C !important; }
+
+html[data-look="b"] #paneGames { background: #FFFFFF !important; }
+html[data-look="b"] #paneGames .ex-title { color: #1F2937 !important; }
+html[data-look="b"] #paneGames .sec-sub { color: #6B7280 !important; }
+
+/* كروت أفتح وأكثر إشراقًا، بنفس الحافة الداخلية اللامعة */
+html[data-look="b"] body #paneGames .games-grid .game-card {
+  box-shadow:
+    inset 0 0 0 2px rgba(255,255,255,.5),
+    inset 0 1px 0 rgba(255,255,255,.85),
+    inset 0 -14px 20px -14px rgba(0,0,0,.28),
+    0 10px 18px -14px rgba(31,41,55,.5) !important;
+}
+html[data-look="b"] body #paneGames .game-card[data-game="draw"]     { --g1: #9B7BF0; --g2: #6B4FD0; }
+html[data-look="b"] body #paneGames .game-card[data-game="rlg"]      { --g1: #F07A6D; --g2: #C9524A; }
+html[data-look="b"] body #paneGames .game-card[data-game="bustan"]   { --g1: #A3C75C; --g2: #5FA83F; }
+html[data-look="b"] body #paneGames .game-card[data-game="airlines"] { --g1: #6FB4EE; --g2: #3D8BD4; }
+html[data-look="b"] body #paneGames .game-card[data-game="football"] { --g1: #7CC46B; --g2: #3E9A45; }
+html[data-look="b"] body #paneGames .game-card[data-game="racing"]   { --g1: #8A9099; --g2: #4B5158; }
+html[data-look="b"] body #paneGames .game-card[data-game="delivery"] { --g1: #55C79E; --g2: #1E8A6C; }
+html[data-look="b"] body #paneGames .game-card[data-game="crew"]     { --g1: #86A6D8; --g2: #4E6FA8; }
+html[data-look="b"] body #paneGames .game-card[data-game="million"]  { --g1: #A487D8; --g2: #6E4FB0; }
+html[data-look="b"] body #paneGames .games-grid .game-card .game-name { text-shadow: 0 2px 6px rgba(0,0,0,.45) !important; }
+html[data-look="b"] body #paneGames .games-grid .game-card .game-play {
+  background: #FFFFFF !important;
+  color: #1F2937 !important;
+  box-shadow: 0 4px 10px -6px rgba(31,41,55,.55), inset 0 -2px 0 rgba(0,0,0,.06);
+}
