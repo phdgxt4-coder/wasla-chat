@@ -58,7 +58,10 @@ for (const f of clientFiles) {
 assert.doesNotMatch(app, /renderChatHead[\s\S]*?online/, 'the chat head does not compute an online state');
 
 // 4. No last-seen text or field in the front end (the admin panel too).
-for (const f of clientFiles) {
+// صفحة الخصوصية مستثناة بقصد: لعبة «بستان» فعلاً بتحفظ last_seen_at لكل حساب
+// (src/games/bustan/schema.js)، فالسياسة لازم تقول كده. اللي ممنوع هو إن الواجهة
+// تعرض «آخر ظهور» لحد تاني، مش إن السياسة تذكر إننا بنحفظه.
+for (const f of clientFiles.filter((x) => !/(privacy|terms)\.html$/.test(x))) {
   const src = readFileSync(f, 'utf8');
   assert.doesNotMatch(src, /last_seen|lastSeen|آخر ظهور/, `${rel(f)} must not show last seen`);
 }
