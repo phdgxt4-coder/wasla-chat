@@ -60,6 +60,33 @@ function wallTex() {
   return t;
 }
 
+function signsTex() {
+  const [c, g] = canvas2d(512, 128);
+  g.fillStyle = '#d3e2f0'; g.fillRect(0, 0, 512, 128);
+  // لوحات إعلانات + أرقام صفوف على طول الحيطة
+  const posters = [
+    ['#2f6fb0', '#ffffff', 'WASLA'],
+    ['#e8c34a', '#1b2a3a', 'SKY'],
+    ['#2f9e6b', '#ffffff', 'TRIP'],
+    ['#c62828', '#ffffff', 'SAFE'],
+  ];
+  for (let i = 0; i < 4; i++) {
+    const x = 18 + i * 128;
+    g.fillStyle = posters[i][0];
+    g.fillRect(x, 26, 92, 62);
+    g.fillStyle = posters[i][1];
+    g.font = 'bold 20px system-ui, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(posters[i][2], x + 46, 57);
+    g.fillStyle = '#5b7794';
+    g.font = 'bold 15px system-ui, sans-serif';
+    g.fillText(String(3 + i * 2) + ' · ' + String(4 + i * 2), x + 46, 104);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
 function skyTex() {
   const [c, g] = canvas2d(256, 128);
   const grad = g.createLinearGradient(0, 0, 0, 128);
@@ -278,6 +305,20 @@ export function createIso(container, opts) {
   const cabDoor = box(0.04, 1.16, 0.52, lamp(0x8a2b2b));
   cabDoor.position.set(CABINET.x + 0.18, 1.15, CABINET.z); world.add(cabDoor);
 
+  // ---- لوحات وأرقام صفوف فوق الشبابيك ----
+  (function signs() {
+    const t = signsTex();
+    t.repeat.set(3, 1);
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(LEN - 0.6, 0.26), new THREE.MeshLambertMaterial({ map: t }));
+    p.rotation.y = Math.PI / 2;
+    p.position.set(-CAB.hw + 0.40, 1.70, CZ);
+    world.add(p);
+    // شريط إضاءة تحت الرفوف
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, LEN - 0.8), new THREE.MeshBasicMaterial({ color: 0xfff3d0 }));
+    strip.position.set(-CAB.hw + 0.10, 1.56, CZ);
+    world.add(strip);
+  })();
+
   // ---- لافتة «منطقة الألعاب» + سهم توجيه ----
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.24), lamp(0x2f6fb0));
   sign.rotation.y = Math.PI / 2; sign.position.set(-CAB.hw + 0.05, 2.06, 1.6); world.add(sign);
@@ -381,12 +422,14 @@ export function createIso(container, opts) {
       [0.44, 0.10, 0.50, 0, 0.34, 0.00],        // قاعدة
       [0.42, 0.09, 0.44, 0, 0.42, 0.00],        // وسادة
       [0.42, 0.44, 0.09, 0, 0.66, -0.21],       // مسند
-      [0.30, 0.14, 0.09, 0, 0.94, -0.22],       // مسند رأس
-      [0.05, 0.10, 0.34, -0.21, 0.52, 0.02],    // دراع شمال
-      [0.05, 0.10, 0.34, 0.21, 0.52, 0.02],     // دراع يمين
+      [0.34, 0.16, 0.11, 0, 0.94, -0.22],       // مسند رأس
+      [0.07, 0.09, 0.40, -0.22, 0.54, 0.02],    // دراع شمال
+      [0.07, 0.09, 0.40, 0.22, 0.54, 0.02],     // دراع يمين
       [0.06, 0.32, 0.06, -0.16, 0.16, -0.16],   // رجل
       [0.06, 0.32, 0.06, 0.16, 0.16, -0.16],
-      [0.34, 0.03, 0.07, 0, 0.50, 0.09],        // حزام
+      [0.36, 0.035, 0.24, 0, 0.52, 0.02],       // حزام على الحضن
+      [0.32, 0.02, 0.02, 0, 0.60, -0.27],       // طاولة مطوية على ضهر الكرسي
+      [0.28, 0.13, 0.02, 0, 0.48, -0.27],       // جيب المجلة
       [0.05, 0.13, 0.10, -0.18, 0.93, -0.16],   // جناح مسند الراس
       [0.05, 0.13, 0.10, 0.18, 0.93, -0.16],
     ];
