@@ -1275,6 +1275,10 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 .email-sheet-card h2{margin:0 0 10px;font-size:1.05rem}
 .email-sheet-card .btn{margin-top:10px}
 @media (max-width:420px){.email-bar{font-size:.8rem;padding:9px 12px}.email-bar .mini{min-height:38px;padding-inline:12px}}
+/* إشعار "رقم الهاتف اختياري": نفس لوحة الإيميل، زرارين واضحين: ضيف الرقم أو سيبه زي ما هو. */
+.phone-sheet .soft{display:block;width:100%;min-height:48px;margin-top:8px;border:1px solid var(--line);border-radius:14px;background:transparent;color:var(--ink);font:inherit;font-weight:700}
+.phone-sheet .soft:active{background:rgba(255,255,255,.06)}
+.phone-sheet .hint-txt{line-height:1.75}
 </style>
   <header class="grp-bar">
     <button id="grpBack" class="back" type="button" aria-label="رجوع"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
@@ -1444,6 +1448,26 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
       <div class="link-row"><button id="emailSheetResend" class="link" type="button">ابعت الكود تاني</button></div>
     </div>
     <div class="link-row"><button id="emailSheetClose" class="link" type="button">إلغاء</button></div>
+  </div>
+</section>
+
+<section id="phoneSheet" class="email-sheet phone-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="phoneSheetTitle">
+  <div class="email-sheet-card">
+    <h2 id="phoneSheetTitle">رقم الهاتف اختياري</h2>
+    <p class="hint-txt">مش لازم تضيف رقم هاتف على حسابك. لو حابب اكتبه دلوقتي وهيتحفظ على حسابك، ولو مش عايز سيبه زي ما هو — كل حاجة في وصلة شغالة من غيره.</p>
+    <div id="phoneSheetAsk">
+      <button id="phoneSheetAdd" class="btn" type="button">ضيف رقمي دلوقتي</button>
+      <button id="phoneSheetSkip" class="soft" type="button">سيبه زي ما هو</button>
+    </div>
+    <div id="phoneSheetForm" class="hidden">
+      <div class="field">
+        <label for="phoneSheetIn">رقم الهاتف</label>
+        <div class="input"><input id="phoneSheetIn" class="ltr" type="tel" inputmode="tel" autocomplete="tel" maxlength="24" placeholder="+20 101 390 5431"></div>
+      </div>
+      <p id="phoneSheetErr" class="err" aria-live="polite"></p>
+      <button id="phoneSheetSave" class="btn" type="button">احفظ الرقم</button>
+      <button id="phoneSheetBack" class="soft" type="button">رجوع</button>
+    </div>
   </div>
 </section>
 

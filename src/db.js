@@ -358,6 +358,13 @@ function openDatabase(file) {
     note TEXT
   )`);
   db.exec('CREATE INDEX IF NOT EXISTS email_sweep_log_ran ON email_sweep_log(ran_at)');
+  // إشعار "رقم الهاتف اختياري": صف واحد لكل حساب جاوب، ووجود الصف معناه الإشعار مايتعرضش تاني.
+  // الحذف مع الحساب: صاحب الحساب لما يتمسح مفيش حاجة بتفضل باسمه.
+  db.exec(`CREATE TABLE IF NOT EXISTS phone_notices (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    answered_at INTEGER NOT NULL,
+    choice TEXT NOT NULL
+  )`);
   // طابور رسايل مؤجلة: مفتاح الاسترجاع بيتبعت بعد كود التأكيد بفترة، والطابور في القاعدة
   // عشان ما يضيعش لو العملية اتقفلت واشتغلت تاني. الصف بيتمسح بعد الإرسال.
   db.exec(`CREATE TABLE IF NOT EXISTS mail_queue (

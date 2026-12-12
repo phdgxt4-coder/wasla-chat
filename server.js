@@ -88,6 +88,16 @@ db.run('DELETE FROM sessions WHERE expires_at < ?', Date.now());
 // cleanup must never be the reason a boot fails. If it is skipped, the next boot runs it again.
 try { db.run('DELETE FROM greetings WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.id = greetings.user_id)'); } catch (e) { log('greetings sweep: ' + e.message); }
 
+// إشعار "رقم الهاتف اختياري": بيتعرض مرة واحدة للحسابات اللي كانت موجودة قبل النسخة دي.
+// اللحظة اللي بتتسجل هنا أول تشغيل هي الحد الفاصل، ومحفوظة في القاعدة عشان ما تتغيرش مع كل نشر:
+// أي حساب اتفتح بعديها (تسجيل جديد) مش بيشوف الإشعار، لأن فورم التسجيل نفسه فيه خانة الهاتف.
+// الحفظ في try: نفس سبب التنضيف اللي فوق، إعداد مش المفروض يوقف البوت.
+try {
+  db.run("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT)");
+  const phoneCut = db.get("SELECT value FROM app_settings WHERE key = 'phone_notice_cutoff'");
+  if (!phoneCut) db.run("INSERT OR IGNORE INTO app_settings (key, value) VALUES ('phone_notice_cutoff', ?)", String(Date.now()));
+} catch (e) { log('phone notice cutoff: ' + ((e && e.message) || 'unknown')); }
+
 // الوسوم: المنشورات القديمة اللي فيها # بتتسجل في جدول الوسوم مرة واحدة بعد التحديث.
 const tagsBackfilled = postTags.backfillTags(db);
 if (tagsBackfilled) log('tags: backfilled ' + tagsBackfilled + ' hashtags from older posts');
@@ -1436,6 +1446,43 @@ app.get('/api/account', requireUser, (req, res) => {
     now: Date.now(),
     mailReady: mailUsable(),
   });
+});
+
+// ---------- رقم الهاتف اختياري: إشعار مرة واحدة للحسابات القديمة ----------
+// الحسابات اللي اتفتحت قبل النسخة دي بتشوف الإشعار مرة واحدة، وبعد ما تجاوب (ضافت رقم أو سابته)
+// بيتسجل الجواب في phone_notices وما بيرجعش تاني على أي جهاز. حسابات التسجيل الجديد مش بتشوفه
+// لأن فورم التسجيل فيه خانة الهاتف. الإيميل ومحو الحسابات مالهمش علاقة بالكلام ده.
+function phoneNoticeCutoff() {
+  try {
+    const row = db.get("SELECT value FROM app_settings WHERE key = 'phone_notice_cutoff'");
+    return row ? Number(row.value) || 0 : 0;
+  } catch (e) { return 0; }
+}
+app.get('/api/phone-notice', requireUser, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const u = db.get('SELECT phone, created_at, is_bot FROM users WHERE id = ?', req.me.id);
+  let show = false;
+  if (u && !u.is_bot && !u.phone) {
+    const cutoff = phoneNoticeCutoff();
+    if (!cutoff || Number(u.created_at) < cutoff) show = !db.get('SELECT 1 AS x FROM phone_notices WHERE user_id = ?', req.me.id);
+  }
+  res.json({ show });
+});
+// الجواب: {choice:'add', phone} أو {choice:'skip'}. الرقم بيتحفظ على الحساب قبل تسجيل الجواب،
+// فمفيش حالة يختفي فيها الإشعار والرقم مش متحفظ.
+app.post('/api/phone-notice', requireUser, (req, res) => {
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const choice = body.choice === 'add' ? 'add' : body.choice === 'skip' ? 'skip' : null;
+  if (!choice) return res.status(400).json({ error: 'bad_request' });
+  let phone = null;
+  if (choice === 'add') {
+    phone = cleanPhone(body.phone);
+    if (!phone) return res.status(400).json({ error: 'bad_phone' });
+    db.run('UPDATE users SET phone = ? WHERE id = ?', phone, req.me.id);
+  }
+  db.run('INSERT INTO phone_notices (user_id, answered_at, choice) VALUES (?, ?, ?) ON CONFLICT(user_id) DO NOTHING',
+    req.me.id, Date.now(), choice === 'add' ? 'added' : 'skipped');
+  res.json({ ok: true, phone });
 });
 
 app.post('/api/account/email/start', requireUser, async (req, res) => {

@@ -787,6 +787,7 @@ function enterApp() {
     if (!S.feed.length) loadFeed(true);
     paintMailNudge();
     paintEmailBar();
+    checkPhoneNotice();
   };
   if (window.WaslaGate) {
     gateUp = true;
@@ -1456,6 +1457,55 @@ async function emailSheetConfirm() {
     toast('الإيميل اتأكد');
   } catch (e) {
     err.textContent = mailErrText(e);
+  } finally { btn.disabled = false; }
+}
+
+/* ---------- إشعار "رقم الهاتف اختياري": مرة واحدة لكل حساب قديم ---------- */
+// السيرفر هو اللي بيقول تعرض ولا لأ (حساب قديم، من غير رقم، ولسه ما جاوبش)، والجواب بيتسجل هناك،
+// فالإشعار مش بيرجع تاني على أي جهاز. حسابات التسجيل الجديد مش بتشوفه خالص.
+let phoneNoticeAsked = false;
+async function checkPhoneNotice() {
+  if (phoneNoticeAsked || !S.me) return;
+  phoneNoticeAsked = true;
+  let r;
+  try { r = await api('GET', '/api/phone-notice'); } catch (e) { phoneNoticeAsked = false; return; }
+  if (r && r.show) openPhoneSheet();
+}
+function openPhoneSheet() {
+  const sheet = $('#phoneSheet');
+  if (!sheet) return;
+  $('#phoneSheetAsk').classList.remove('hidden');
+  $('#phoneSheetForm').classList.add('hidden');
+  $('#phoneSheetErr').textContent = '';
+  $('#phoneSheetIn').value = '';
+  sheet.classList.remove('hidden');
+}
+function closePhoneSheet() { const s = $('#phoneSheet'); if (s) s.classList.add('hidden'); }
+function phoneSheetAddOpen() {
+  $('#phoneSheetAsk').classList.add('hidden');
+  $('#phoneSheetForm').classList.remove('hidden');
+  $('#phoneSheetErr').textContent = '';
+  setTimeout(() => $('#phoneSheetIn').focus(), 50);
+}
+// choice: 'add' بتحفظ الرقم على الحساب فعلًا، 'skip' بتقفل الإشعار من غير أي تغيير على الحساب.
+// الاتنين بيتسجلوا على السيرفر، فالإشعار مش بيرجع.
+async function phoneNoticeAnswer(choice) {
+  const err = $('#phoneSheetErr');
+  err.textContent = '';
+  const body = { choice };
+  if (choice === 'add') {
+    const phone = $('#phoneSheetIn').value.trim();
+    if (!phone) return (err.textContent = 'اكتب رقم الهاتف، أو اختار «سيبه زي ما هو».');
+    body.phone = phone;
+  }
+  const btn = choice === 'add' ? $('#phoneSheetSave') : $('#phoneSheetSkip');
+  btn.disabled = true;
+  try {
+    const r = await api('POST', '/api/phone-notice', body);
+    closePhoneSheet();
+    if (r && r.phone) toast('الرقم اتحفظ على حسابك');
+  } catch (e) {
+    if (choice === 'add') err.textContent = errText(e);
   } finally { btn.disabled = false; }
 }
 
@@ -5090,6 +5140,11 @@ function wire() {
   $('#emailSheetConfirm').onclick = emailSheetConfirm;
   $('#emailSheetCodeIn').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); emailSheetConfirm(); } });
   $('#emailSheetIn').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); emailSheetSend(); } });
+  $('#phoneSheetAdd').onclick = phoneSheetAddOpen;
+  $('#phoneSheetSkip').onclick = () => phoneNoticeAnswer('skip');
+  $('#phoneSheetSave').onclick = () => phoneNoticeAnswer('add');
+  $('#phoneSheetBack').onclick = () => { $('#phoneSheetForm').classList.add('hidden'); $('#phoneSheetAsk').classList.remove('hidden'); };
+  $('#phoneSheetIn').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); phoneNoticeAnswer('add'); } });
   $('#acctBtn').onclick = openSettings;
   $('#settingsBack').onclick = () => showTab(S.tab || 'chat');
   for (const button of $$('[data-theme-choice]')) {
