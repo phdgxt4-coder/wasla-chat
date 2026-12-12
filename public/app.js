@@ -4684,6 +4684,43 @@ function paintShop() {
   box.replaceChildren(...cards, el('p', { class: 'shop-note', text: 'العملات بتتكسب من الألعاب بس، ومفيش حاجة بفلوس.' }));
 }
 
+// ---------- لوحة الصدارة العامة: ترتيب واحد على كل الألعاب ----------
+const GAME_LABELS = { draw: 'ارسم وخمّن', redlight: 'kkcn', rlg: 'kkcn', bustan: 'المزرعة السعيدة', airlines: 'طيران وصلة', football: 'FC 1/2', fc12: 'FC 1/2', racing: 'RC 1/2', rc12: 'RC 1/2', delivery: 'محاكي التوصيل', crew: 'محاكي الطيران', million: 'تحدي المليون', casual: 'ألعاب خفيفة' };
+function gameLabel(id) { return GAME_LABELS[id] || String(id || ''); }
+function boardGamesText(games) {
+  const names = (games || []).map(g => gameLabel(g.game)).filter(Boolean);
+  return names.length ? names.join(' · ') : 'لسه مالعبتش';
+}
+async function loadBoard(force) {
+  if (S.board && !force) return S.board;
+  try {
+    const r = await api('GET', '/api/games/leaderboard');
+    if (r && r.ok) S.board = r;
+  } catch (e) { /* اللوحة مش حرجة */ }
+  return S.board;
+}
+function paintBoard() {
+  const box = $('#boardBox');
+  if (!box) return;
+  if (!S.board) { box.replaceChildren(el('p', { class: 'shop-note', text: 'بنحمّل الترتيب…' })); return; }
+  const rows = (S.board.top || []).map(p => el('div', { class: 'board-row' + (p.username === S.me ? ' me' : '') }, [
+    el('span', { class: 'board-rank', text: String(p.rank) }),
+    el('span', { class: 'board-who' }, [
+      el('b', { text: p.name || p.username }),
+      el('small', { text: '@' + p.username + ' · ' + boardGamesText(p.games) }),
+    ]),
+    el('span', { class: 'board-num' }, [
+      el('b', { text: String(p.xp) }),
+      el('small', { text: 'ليفل ' + p.level }),
+    ]),
+  ]));
+  const me = S.board.me || null;
+  const foot = me && me.rank
+    ? 'مكانك: ' + me.rank + ' من كل اللاعبين · ' + me.xp + ' نقطة · ليفل ' + me.level
+    : 'العب أول جولة عشان تدخل الترتيب';
+  box.replaceChildren(...(rows.length ? rows : [el('p', { class: 'shop-note', text: 'مفيش حد لعب لسه.' })]), el('p', { class: 'shop-note', text: foot }));
+}
+
 function renderGames() {
   try { for (const key of ['wasla.rush.best', 'wasla.rush.tut', 'wasla.rush.sound']) localStorage.removeItem(key); } catch (_) {}
   const grid = $('#gamesGrid'), empty = $('#gamesEmpty');
@@ -4773,7 +4810,7 @@ function showTab(name) {
   const nextSc = paneScroller(name);
   if (nextSc && scrollMem[name] != null) requestAnimationFrame(() => { try { nextSc.scrollTop = scrollMem[name]; } catch (e) {} });
   if (name === 'explore') { renderFeed(); if (!S.feed.length) loadFeed(true); if (window.WaslaExplore) window.WaslaExplore.start(); }
-  if (name === 'games') { renderGames(); loadShop(); }
+  if (name === 'games') { renderGames(); loadShop(); loadBoard(); }
   if (name === 'me' && !S.profileUser) openProfile(S.me);
   if (name === 'chat' && S.chat) requestAnimationFrame(() => markChatViewed(S.chat));
 }
@@ -5206,6 +5243,13 @@ function openWallpaperSheet() {
 
 // ---------- wire up ----------
 function wire() {
+  const boardBtn = $('#boardBtn');
+  if (boardBtn) boardBtn.addEventListener('click', async () => {
+    const box = $('#boardBox');
+    const open = box && box.classList.toggle('hidden') === false;
+    boardBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) { await loadBoard(true); paintBoard(); }
+  });
   const shopBtn = $('#shopBtn');
   if (shopBtn) shopBtn.addEventListener('click', async () => {
     const box = $('#shopBox');

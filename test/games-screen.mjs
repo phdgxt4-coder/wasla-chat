@@ -63,7 +63,8 @@ ok(/for \(const k of \['kick', 'whistle-kickoff', 'whistle-fulltime', 'cheer'\]\
 ok(/\.catch\(\(\) => \{ \/\* /.test(game), 'لو أي أصل فشل تحميله اللعبة بتكمل');
 ok(/function renderGames\(\)/.test(app), 'فيه رسم للشاشة من القايمة');
 ok(/\$\('#gamesBtn'\)\.onclick = \(\) => showTab\('games'\)/.test(app), 'دوس الأيقونة بيفتح شاشة الألعاب');
-ok(/if \(name === 'games'\) \{ renderGames\(\); loadShop\(\); \}/.test(app), 'فتح التاب بيرسم الشاشة وبينادي المتجر');
+ok(/if \(name === 'games'\) \{ renderGames\(\); loadShop\(\); loadBoard\(\); \}/.test(app), 'فتح التاب بيرسم الشاشة وبينادي المتجر والصدارة');
+ok(/id="boardBtn"/.test(html) && /أحسن اللاعبين/.test(html), 'زرار لوحة الصدارة العامة موجود');
 ok(/\^\(explore\|games\|chat\|me\|settings\)\$/.test(app) && /\^\(explore\|games\|reels\|chat\|me\|settings\)\$/.test(app), 'الرجوع لنفس الشاشة ولينك ?tab=games الاتنين بيعرفوا games');
 
 ok(/'games\.title': 'ألعاب'/.test(lang) && /'games\.title': 'Games'/.test(lang), 'الاسم مترجم عربي وإنجليزي');
