@@ -1,9 +1,9 @@
 {
-  "versionCode": 13,
-  "versionName": "2.1",
+  "versionCode": 14,
+  "versionName": "2.2",
   "publishedAt": "2026-12-12",
   "size": 25803727,
-  "sha256": "83ccfb4d5c5eaf0ee921d6467b83562e4f0b3ca099ec73f72fd88f285b74d566",
+  "sha256": "6e7ba9870abd28b5178f356cfaf9da6c45c209557149856fbeee793e51a6b215",
   "apkUrl": "https://wasla-chat-production.up.railway.app/download/android/wasla-native.apk",
-  "changelog": "قسم الألعاب بقى متوصل بالسيرفر: اللعبة جوه التطبيق بتقرا بيانات حسابك وتسجّل نتيجتها، من غير ما الـWebView يشوف الجلسة."
+  "changelog": "المركز بيعرض الألعاب اللي شغالة على التليفون بس، وأي لعبة محتاجة سوكيت بتاخد خطأ واضح بدل ما تعلّق."
 }

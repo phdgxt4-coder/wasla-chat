@@ -147,7 +147,7 @@ fun GamesTab() {
                         )
                     }
                 }
-                items(manifest!!.games, key = { it.id }) { g ->
+                items(manifest!!.games.filter { !it.online }, key = { it.id }) { g ->
                     GameRow(
                         g = g,
                         ready = store.ready(g.id, manifest!!.version),
@@ -179,6 +179,15 @@ fun GamesTab() {
                             }
                         },
                     )
+                }
+                if (manifest!!.games.any { it.online }) {
+                    item {
+                        Text(
+                            "ألعاب الأونلاين هتظهر هنا لما الجسر يغطي السوكيت.",
+                            color = WaslaMuted, fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
                 }
                 item { Box(Modifier.size(24.dp)) }
             }

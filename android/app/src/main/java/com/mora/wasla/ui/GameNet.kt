@@ -63,6 +63,29 @@ class GameNet(ctx: Context, private val web: WebView) {
                 var p = pending[id]; if (!p) return; delete pending[id];
                 p(status, body);
               };
+              var RealWS = window.WebSocket;
+              function OfflineWS(url){
+                var self = this;
+                this.url = String(url); this.readyState = 3; this.bufferedAmount = 0;
+                this.onopen = null; this.onmessage = null; this.onerror = null; this.onclose = null;
+                setTimeout(function(){
+                  try { if (self.onerror) self.onerror({ type:'error', message:'offline' }); } catch(e){}
+                  try { if (self.onclose) self.onclose({ type:'close', code:1006, reason:'offline', wasClean:false }); } catch(e){}
+                }, 0);
+              }
+              OfflineWS.prototype.addEventListener = function(t, fn){
+                if (t === 'error') this.onerror = fn;
+                else if (t === 'close') this.onclose = fn;
+                else if (t === 'message') this.onmessage = fn;
+                else if (t === 'open') this.onopen = fn;
+              };
+              OfflineWS.prototype.removeEventListener = function(){};
+              OfflineWS.prototype.send = function(){};
+              OfflineWS.prototype.close = function(){};
+              OfflineWS.CONNECTING = 0; OfflineWS.OPEN = 1; OfflineWS.CLOSING = 2; OfflineWS.CLOSED = 3;
+              OfflineWS.prototype.CONNECTING = 0; OfflineWS.prototype.OPEN = 1;
+              OfflineWS.prototype.CLOSING = 2; OfflineWS.prototype.CLOSED = 3;
+              if (RealWS) window.WebSocket = OfflineWS;
               var orig = window.fetch ? window.fetch.bind(window) : null;
               window.fetch = function(input, init){
                 try {
