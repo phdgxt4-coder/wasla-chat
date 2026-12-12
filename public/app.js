@@ -5376,6 +5376,21 @@ function wire() {
     $('#sideBox').dataset.view = b.dataset.view;
     document.querySelectorAll('.side-tabs button').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', String(on)); });
   });
+  // زرار «اقفل الحساب» في الخصوصية: قاعدة .mini العامة في modern.css بتغلب أي قاعدة في
+  // polish.css (مهما كانت specificity)، فبنثبّت لون وصلة هنا على العنصر نفسه.
+  (() => {
+    const pb = document.getElementById('privBtn');
+    if (!pb) return;
+    const paint = () => {
+      const on = pb.getAttribute('data-on') === '1';
+      pb.style.setProperty('background', on ? 'rgba(231,199,102,.14)' : 'linear-gradient(180deg,#f0d789,#b8942f)', 'important');
+      pb.style.setProperty('color', on ? '#f0cb72' : '#20180a', 'important');
+      pb.style.setProperty('border', on ? '1px solid rgba(231,199,102,.42)' : '1px solid rgba(231,199,102,.55)', 'important');
+      pb.style.setProperty('font-weight', '800', 'important');
+    };
+    paint();
+    new MutationObserver(paint).observe(pb, { attributes: true, attributeFilter: ['data-on'] });
+  })();
   // الريلز: الإطار بياخد ثانية يحمّل، فبنعرض سبينر بدل شاشة سودة فاضية.
   (() => {
     const rf = document.getElementById('reelsFrame');
