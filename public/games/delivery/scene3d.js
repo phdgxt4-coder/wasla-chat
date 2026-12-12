@@ -406,6 +406,43 @@ export function createStreet(container, world, opts) {
   scene.add(shadow);
 
   // علامة الهدف
+  // إشارات المرور: عمود + ٣ لمبات، ولونها بيتغير من حالة اللعبة كل فريم
+  const lights = [];
+  (world && world.lights ? world.lights : []).forEach((l) => {
+    const g = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 26, 6), pho(0x39424f, { shininess: 20 }));
+    pole.position.y = 13;
+    g.add(pole);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(5.6, 13, 4.2), pho(0x1b2028, { shininess: 8 }));
+    head.position.y = 30;
+    g.add(head);
+    const lamps = [0xff5a5a, 0xffcf5a, 0x63e07a].map((c, i) => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(1.7, 10, 8), bas(c, 0.25));
+      m.position.set(0, 35 - i * 4.6, 2.3);
+      m.material.transparent = true;
+      m.material.opacity = 0.28;
+      g.add(m);
+      return m;
+    });
+    // الإشارة بتتحط على ركن التقاطع وبمقاس صغير عشان ما تسدّش الكاميرا
+    g.scale.setScalar(0.4);
+    g.position.set(l.x + 26, 0, l.y + 26);
+    scene.add(g);
+    lights.push({ g: g, lamps: lamps, x: l.x, y: l.y });
+  });
+
+  // الماشي وقت استلام الطلب
+  const ped = new THREE.Group();
+  const pedBody = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.0, 11, 10), bas(0xf2f5f7));
+  pedBody.position.y = 8;
+  ped.add(pedBody);
+  const pedHead = new THREE.Mesh(new THREE.SphereGeometry(3.2, 10, 8), bas(0xffd7b0));
+  pedHead.position.y = 15;
+  ped.add(pedHead);
+  ped.scale.setScalar(0.55);
+  ped.visible = false;
+  scene.add(ped);
+
   const marker = new THREE.Group();
   const beam = new THREE.Mesh(
     new THREE.CylinderGeometry(13, 21, 110, 14, 1, true),
@@ -443,6 +480,19 @@ export function createStreet(container, world, opts) {
       }
     } else marker.visible = false;
     if (info && info.crash && !reduce) shake = 1;
+    if (info && info.lights) {
+      for (let i = 0; i < lights.length && i < info.lights.length; i++) {
+        const st = info.lights[i];          // 0 = أحمر للاتجاه ده، 1 = أخضر
+        const L = lights[i];
+        if (L.lamps[0]) { L.lamps[0].material.opacity = st ? 0.16 : 0.95; }
+        if (L.lamps[2]) { L.lamps[2].material.opacity = st ? 0.95 : 0.16; }
+      }
+    }
+    if (info && info.ped) {
+      ped.visible = true;
+      ped.position.set(info.ped.x, 0, info.ped.y);
+      if (!reduce) ped.rotation.y = (now / 600) % (Math.PI * 2);
+    } else ped.visible = false;
     frame(now);
   }
 

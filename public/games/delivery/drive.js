@@ -650,7 +650,15 @@
       parts = parts.filter((p) => p.life > 0);
     }
     if (S.screen !== 'play') return;
-    if (st3d) st3d.update(S.car, S.target, { crash: Date.now() - (S.crashAt || 0) < 250 }, ts);
+    if (st3d) {
+      const states = [];
+      for (const l of world.lights) states.push(lightState(l, ts) === myAxis(S.car) ? 1 : 0);
+      st3d.update(S.car, S.target, {
+        crash: Date.now() - (S.crashAt || 0) < 250,
+        lights: states,
+        ped: S.phase === 'walk' ? S.walk : null,
+      }, ts);
+    }
     else draw(ts);
     updateArrow(); syncHud();
     engineSet(S.speed, !S.paused && Math.abs(S.car.v) > 4);
