@@ -168,10 +168,10 @@
   .cr3d{position:absolute;inset:0;z-index:0;background:#0b1220}
   #crRoot.cr-flight .cr-body{position:fixed;inset:0;padding:0;overflow:hidden}
   #crRoot.cr-flight .cr-top{position:absolute;top:0;left:0;right:0;z-index:4;background:linear-gradient(180deg,rgba(6,10,16,.62),rgba(6,10,16,0))}
-  .cr-hud{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;justify-content:space-between;padding:52px 10px 10px;pointer-events:none}
+  .cr-hud{position:absolute;inset:0;z-index:2;pointer-events:none}
   .cr-hud > *{pointer-events:auto}
-  .cr-hud-top{display:flex;flex-direction:column;gap:6px}
-  .cr-hud-bot{display:flex;flex-direction:column;gap:5px;max-height:40vh;overflow-y:auto;padding-top:14px;background:linear-gradient(180deg,rgba(7,12,19,0),rgba(7,12,19,.62) 16%,rgba(7,12,19,.86))}
+  .cr-hud-top{position:absolute;top:50px;left:10px;right:10px;display:flex;flex-direction:column;gap:5px;align-items:flex-start}
+  .cr-hud-bot{position:absolute;left:10px;right:10px;bottom:10px;max-height:42vh;overflow-y:auto;display:flex;flex-direction:column;gap:5px;padding-top:14px;background:linear-gradient(180deg,rgba(7,12,19,0),rgba(7,12,19,.6) 14%,rgba(7,12,19,.86))}
   .cr-hud-bot .cr-card{padding:8px}
   .cr-glass{background:rgba(11,18,27,.52);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);box-shadow:0 10px 24px rgba(0,0,0,.35)}
   .cr-pill.glass,.cr-g.glass{background:rgba(11,18,27,.6);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(7px)}
@@ -181,7 +181,12 @@
   .cr-hud .cr-g .vv{order:3;font-size:11px}
   .cr-hud .cr-g>div:first-child{order:1}
   .cr-hud .cr-g .lb{font-size:9.5px}
-  .cr-hud .cr-gauges{gap:5px}
+  .cr-mini{display:flex;align-items:center;gap:7px;align-self:flex-start;background:rgba(8,14,22,.46);border:1px solid rgba(255,255,255,.13);border-radius:10px;padding:3px 9px;font-size:11px;font-weight:800;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+  .cr-mini .k{color:#a9bacd;font-weight:700;font-size:10px}
+  .cr-mini b{font-weight:900;color:#eaf2fb}
+  .cr-mini .sep{width:1px;height:10px;background:rgba(255,255,255,.18)}
+  .cr-mini.dim{opacity:.92}
+  .cr-mini .hot b{color:#ff9b86}
   .cr-hud .cr-lamp{font-size:9px}
   .cr-hud .cr-lamp i{height:7px}
   .cr-fps{position:absolute;bottom:6px;left:8px;font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:999px;background:rgba(8,14,22,.72);border:1px solid rgba(255,255,255,.16);color:#9df3bd;direction:ltr}
@@ -457,9 +462,8 @@
     body.appendChild(h('div', { class: 'cr3d', id: 'cr3d' }));
     const hud = h('div', { class: 'cr-hud' }, [
       h('div', { class: 'cr-hud-top' }, [
-        h('div', { class: 'cr-strip', id: 'crStrip' }),
-        h('div', { class: 'cr-gauges', id: 'crGauges' }),
-        h('div', { class: 'cr-lamps', id: 'crLamps' }),
+        h('div', { class: 'cr-mini', id: 'crStrip' }),
+        h('div', { class: 'cr-mini dim', id: 'crRes' }),
       ]),
       h('div', { class: 'cr-hud-bot' }, [
         h('div', { class: 'cr-card cr-glass' }, [
@@ -491,30 +495,34 @@
     v = v || {};
     const left = Math.max(0, Math.round(((v.durationMs || 0) - (v.t || 0)) / 1000));
     const strip = document.getElementById('crStrip');
+    const mmss = (sec) => { const m = Math.floor(sec / 60), r = sec % 60; return m + ':' + (r < 10 ? '0' : '') + r; };
     if (strip) {
       strip.replaceChildren(
-        h('div', { class: 'cr-pill glass' }, [h('span', { class: 'k', text: TXT.time }), h('span', { class: 'v' }, [num(left), ' ', h('span', { class: 'k', text: TXT.sec })])]),
-        h('div', { class: 'cr-pill glass' }, [h('span', { class: 'k', text: TXT.passengers }), h('span', { class: 'v' }, [num(v.passengers || 0)])]),
-        h('div', { class: 'cr-pill glass' }, [h('span', { class: 'k', text: TXT.handled }), h('span', { class: 'v' }, [num(v.resolved || 0)])]),
-        h('div', { class: 'cr-pill glass' }, [h('span', { class: 'k', text: TXT.route }), h('span', { class: 'v' }, [num(Math.round((v.progress || 0) * 100) + '%')])])
+        h('span', {}, [h('span', { class: 'k', text: TXT.time }), ' ', h('b', { dir: 'ltr', text: mmss(left) })]),
+        h('i', { class: 'sep' }),
+        h('span', {}, [h('span', { class: 'k', text: TXT.passengers }), ' ', h('b', { dir: 'ltr', text: String(v.passengers || 0) })]),
+        h('i', { class: 'sep' }),
+        h('span', {}, [h('span', { class: 'k', text: TXT.handled }), ' ', h('b', { dir: 'ltr', text: String(v.resolved || 0) })]),
+        h('i', { class: 'sep' }),
+        h('span', {}, [h('span', { class: 'k', text: TXT.route }), ' ', h('b', { dir: 'ltr', text: Math.round((v.progress || 0) * 100) + '%' })])
       );
     }
-    const g = document.getElementById('crGauges');
-    if (g) {
-      g.replaceChildren(
-        gauge(TXT.fuel, v.fuel, '#4ee087', 'fuel', 34),
-        gauge(TXT.hull, v.integrity, '#5aa9ff', 'hull', 34),
-        gauge(TXT.cabin, v.cabin, '#ffc857', 'cabin', 34)
+    const resEl = document.getElementById('crRes');
+    const evs0 = v.events || [];
+    if (resEl) {
+      const lamp = (k) => evs0.some((e) => e.kind === k);
+      const fuelHot = lamp('fuel_leak');
+      const hullHot = lamp('engine_fire') || lamp('bird');
+      const cabinHot = lamp('hungry') || lamp('unruly');
+      resEl.replaceChildren(
+        h('span', { class: fuelHot ? 'hot' : '' }, [h('span', { class: 'k', text: TXT.fuel }), ' ', h('b', { dir: 'ltr', text: Math.round(v.fuel || 0) + '%' })]),
+        h('i', { class: 'sep' }),
+        h('span', { class: hullHot ? 'hot' : '' }, [h('span', { class: 'k', text: TXT.hull }), ' ', h('b', { dir: 'ltr', text: Math.round(v.integrity || 0) + '%' })]),
+        h('i', { class: 'sep' }),
+        h('span', { class: cabinHot ? 'hot' : '' }, [h('span', { class: 'k', text: TXT.cabin }), ' ', h('b', { dir: 'ltr', text: Math.round(v.cabin || 0) + '%' })])
       );
     }
-    const lampsEl = document.getElementById('crLamps');
-    const evs = v.events || [];
-    const has = (k) => evs.some((e) => e.kind === k);
-    if (lampsEl) {
-      const on = { lampEngine: has('engine_fire') || has('bird'), lampFuel: has('fuel_leak'), lampCabin: has('hungry') || has('unruly'), lampWeather: has('weather') || has('turbulence') };
-      lampsEl.replaceChildren(...[['lampEngine', TXT.lampEngine], ['lampFuel', TXT.lampFuel], ['lampCabin', TXT.lampCabin], ['lampWeather', TXT.lampWeather]].map(([k, label]) =>
-        h('div', { class: 'cr-lamp' + (on[k] ? ' on' : '') }, [h('i'), h('span', { text: label })])));
-    }
+    const evs = evs0;
     const evBox = document.getElementById('crEvents');
     if (evBox) {
       if (!evs.length) evBox.replaceChildren(h('p', { class: 'cr-sub', text: TXT.noEvents }));
