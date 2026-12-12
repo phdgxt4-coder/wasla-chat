@@ -5311,17 +5311,22 @@ function wire() {
     if (!rf || !rl) return;
     const show = () => rl.classList.remove('hidden');
     const hide = () => rl.classList.add('hidden');
-    // الإطار بيحمّل الـHTML بسرعة، بس الفيد الأول بياخد وقت. فبنستنى لحد ما الفيد يترسم.
+    // الإطار بيحمّل الـHTML بسرعة، بس أول فيديو بياخد وقت لحد ما يبقى جاهز يرسم.
+    // فبنستنى لحد ما أول فيديو يجهز (readyState>=2) مش مجرد ما الـHTML يوصل.
     const waitForFeed = () => {
       let tries = 0;
       const tick = () => {
         tries += 1;
         let ready = false;
-        try { const d = rf.contentDocument; ready = !!(d && d.querySelector('#feed > *')); } catch (e) { ready = true; }
-        if (ready || tries > 32) { hide(); return; }
-        setTimeout(tick, 250);
+        try {
+          const d = rf.contentDocument;
+          const v = d && d.querySelector('video');
+          ready = !!(v && v.readyState >= 2);
+        } catch (e) { ready = true; }
+        if (ready || tries > 40) { hide(); return; }
+        setTimeout(tick, 200);
       };
-      setTimeout(tick, 150);
+      setTimeout(tick, 200);
     };
     rf.addEventListener('load', waitForFeed);
     new MutationObserver(show).observe(rf, { attributes: true, attributeFilter: ['src'] });
