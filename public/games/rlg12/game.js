@@ -29,7 +29,7 @@
     accuse: 'اتهم', accused: 'اتهمت', boost: 'تمام!',
     outMoved: 'خرجت — اتحركت والنور أحمر', outAccused: 'خرجت — حد اتهمك',
     finish: 'خلصت!', first: 'الأول', place: 'المركز',
-    results: 'النتيجة', again: 'العب تاني', menu: 'القائمة',
+    results: 'النتيجة', again: 'العب تاني', menu: 'القائمة', board: 'أحسن اللاعبين', boardMe: 'رصيدك', back2: 'رجوع', boardEmpty: 'مفيش حد لعب لسه — كن الأول',
     countdown: 'استعد', go: 'اجري!',
     tut1: 'دوس وامسك في أي مكان تحت عشان تجري',
     tut2: 'سيب صباعك أول ما النور يبقى أحمر',
@@ -277,6 +277,7 @@
         h('div', { class: 'rlg-chips', id: 'rlgLevels' }, ['easy', 'normal', 'hard'].map(k =>
           h('button', { class: 'rlg-chip' + (S.level === k ? ' on' : ''), type: 'button', text: TXT[k], 'data-lv': k, onclick: () => setLevel(k) }))),
         h('button', { class: 'rlg-btn ghost', type: 'button', text: TXT.online, onclick: () => openOnline() }),
+        h('button', { class: 'rlg-btn ghost', type: 'button', text: TXT.board, onclick: () => openBoard() }),
         h('p', { class: 'rlg-note', text: TXT.rules }),
         h('p', { class: 'rlg-note', text: TXT.soloNote }),
       ]),
@@ -331,8 +332,18 @@
         h('h1', { class: 'rlg-h1', text: TXT.results }),
         h('p', { class: 'rlg-headline', id: 'rlgResHead' }),
         h('div', { class: 'rlg-res', id: 'rlgResList' }),
+        h('p', { class: 'rlg-note', id: 'rlgPayNote' }),
         h('button', { class: 'rlg-btn', type: 'button', id: 'rlgAgain', text: TXT.again, onclick: again }),
         h('button', { class: 'rlg-btn ghost', type: 'button', text: TXT.menu, onclick: back }),
+      ]),
+    ]);
+
+    const board = h('section', { class: 'rlg-scr', id: 'rlgBoard' }, [
+      h('div', { class: 'rlg-pad' }, [
+        h('h1', { class: 'rlg-h1', text: TXT.board }),
+        h('div', { class: 'rlg-res', id: 'rlgBoardList' }),
+        h('p', { class: 'rlg-note', id: 'rlgBoardMe' }),
+        h('button', { class: 'rlg-btn ghost', type: 'button', text: TXT.back2, onclick: () => show('menu') }),
       ]),
     ]);
 
@@ -340,7 +351,7 @@
       h('div', { class: 'rlg-card' }, [h('p', { id: 'rlgTutTxt' }), h('button', { class: 'rlg-btn', type: 'button', id: 'rlgTutBtn', text: TXT.tutSkip, onclick: tutNext })]),
     ]);
 
-    ov.appendChild(menu); ov.appendChild(lobby); ov.appendChild(play); ov.appendChild(result); ov.appendChild(tut);
+    ov.appendChild(menu); ov.appendChild(lobby); ov.appendChild(play); ov.appendChild(result); ov.appendChild(board); ov.appendChild(tut);
     document.body.appendChild(ov);
 
     const cv = $('#rlgCv');
@@ -415,6 +426,8 @@
     const seed = (Math.random() * 0xffffffff) >>> 0;
     S.match = R().newMatch({ seed: seed, players: players });
     S.countdownTo = Date.now() + R().COUNTDOWN_MS;
+    S.startedAt = Date.now();
+    S.roundId = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
     S.scene = null;
     S.res = null;
     show('play');
@@ -470,9 +483,48 @@
     paintResult(S.res);
     show('result');
     stopLoop();
+    if (S.mode === 'solo') paySolo();
+  }
+
+  // الجولة الفردية بتتدفع من المحفظة المشتركة: المركز الأول والوصول للنهاية بيدفعوا أكتر
+  async function paySolo() {
+    const note = document.getElementById('rlgPayNote');
+    const me = (S.res || []).find((r) => r.name === TXT.you) || (S.res || [])[0];
+    if (!me) return;
+    const score = Math.min(140, Math.max(0, 100 - ((me.place || 1) - 1) * 15) + (me.out ? 0 : 40));
+    try {
+      const r = await fetch('/api/games/redlight/round', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ roundId: S.roundId, score, ms: Date.now() - (S.startedAt || Date.now()), finished: true }),
+      });
+      const j = await r.json();
+      if (note && j && j.ok && j.reward) note.textContent = '+' + j.reward.coins + ' عملة · +' + j.reward.xp + ' نقطة · النتيجة اتحفظت';
+      else if (note && j && j.error === 'daily_cap') note.textContent = 'وصلت سقف جولات النهاردة — كمّل بكرة';
+    } catch (e) { /* الصوت واللعب مش متأثرين */ }
   }
 
   // ---------- الأونلاين ----------
+  async function openBoard() {
+    show('board');
+    const list = document.getElementById('rlgBoardList');
+    const meLine = document.getElementById('rlgBoardMe');
+    if (list) list.textContent = '…';
+    try {
+      const r = await fetch('/api/games/redlight/leaderboard', { headers: { Accept: 'application/json' } });
+      const j = await r.json();
+      if (!list) return;
+      list.replaceChildren();
+      if (!j || !j.ok || !j.top.length) { list.textContent = TXT.boardEmpty; return; }
+      j.top.forEach((row) => {
+        list.appendChild(h('div', { class: 'rlg-row' + (j.me && row.username === j.me.username ? ' me' : '') }, [
+          h('b', { text: row.rank + '. ' + (row.name || row.username) }),
+          h('span', { class: 'rlg-tag', text: row.gameCoins + ' عملة' }),
+        ]));
+      });
+      if (meLine && j.me) meLine.textContent = TXT.boardMe + ': ' + j.me.coins + ' عملة · ' + j.me.xp + ' نقطة';
+    } catch (e) { if (list) list.textContent = TXT.boardEmpty; }
+  }
+
   function openOnline() {
     S.mode = 'online';
     show('lobby');

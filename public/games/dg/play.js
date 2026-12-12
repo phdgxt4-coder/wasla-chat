@@ -49,6 +49,7 @@
     if (level) SOLO.level = level;
     clearTimers();
     SOLO.active = true; SOLO.round = 0; SOLO.rounds = 4; SOLO.done = false;
+    SOLO.startedAt = Date.now(); SOLO.roundId = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
     SOLO.score = { you: 0, ai: 0 }; SOLO.word = ''; SOLO.revealed = [];
     const C0 = C(), S = C0.S, ui = C0.ui();
     S.mode = 'solo'; S.level = SOLO.level; S.code = '';
@@ -303,6 +304,23 @@
     if (ui.resNote) ui.resNote.textContent = t.offlineSolo;
     C0.saveBest(SOLO.score.you);
     C0.showBest();
+    paySolo();
+  }
+
+  // الجولة الفردية بتتدفع من المحفظة المشتركة على السيرفر، مرة واحدة لكل جولة
+  async function paySolo() {
+    if (!SOLO.roundId) return;
+    const note = ui.resNote;
+    try {
+      const r = await fetch('/api/games/draw/round', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ roundId: SOLO.roundId, score: SOLO.score.you, ms: Date.now() - (SOLO.startedAt || Date.now()), finished: SOLO.round >= SOLO.rounds }),
+      });
+      const j = await r.json();
+      if (note && j && j.ok && j.reward) note.textContent = '+' + j.reward.coins + ' عملة · +' + j.reward.xp + ' نقطة · النتيجة اتحفظت';
+      else if (note && j && j.error === 'daily_cap') note.textContent = 'وصلت سقف جولات النهاردة — كمّل بكرة';
+      else if (note) note.textContent = t.offlineSolo;
+    } catch (e) { if (note) note.textContent = t.offlineSolo; }
   }
 
   function stop() {

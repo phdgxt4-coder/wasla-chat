@@ -399,6 +399,14 @@
       h('span', { class: 'dg-cat', id: 'dgCat' }),
       h('span', { class: 'dg-mask', id: 'dgMask', text: '' }),
     ]);
+    const board = h('div', { class: 'dg-modal hidden', id: 'dgBoard' }, [
+      h('div', { class: 'dg-card' }, [
+        h('h3', { text: 'أحسن اللاعبين' }),
+        h('div', { id: 'dgBoardList' }),
+        h('p', { class: 'dg-note', id: 'dgBoardMe' }),
+        h('button', { class: 'dg-big-btn ghost', id: 'dgBoardBack', type: 'button', text: 'رجوع' }),
+      ]),
+    ]);
     const veil = h('div', { class: 'dg-veil hidden', id: 'dgVeil' });
     const wrap = h('div', { class: 'dg-canvaswrap', id: 'dgWrap' }, [canvas, wordbar, veil]);
     const players = h('div', { class: 'dg-players', id: 'dgPlayers' });
@@ -420,6 +428,7 @@
         h('div', { class: 'dg-seg', id: 'dgLevel' }, ['easy', 'normal', 'hard'].map(k =>
           h('button', { type: 'button', 'data-level': k, text: T[k] }))),
         h('button', { class: 'dg-big-btn ghost', id: 'dgOnline', type: 'button', text: T.online }),
+        h('button', { class: 'dg-big-btn ghost', id: 'dgBoardBtn', type: 'button', text: 'أحسن اللاعبين' }),
         h('div', { id: 'dgNetBox', class: 'hidden' }, [
           h('button', { class: 'dg-big-btn', id: 'dgCreate', type: 'button', text: T.create }),
           h('div', { class: 'dg-joinrow' }, [
@@ -464,8 +473,37 @@
       ]),
     ]);
 
-    root.appendChild(menu); root.appendChild(lobby); root.appendChild(choose); root.appendChild(result);
+    root.appendChild(menu); root.appendChild(lobby); root.appendChild(choose); root.appendChild(result); root.appendChild(board);
     return root;
+  }
+
+  async function openBoard() {
+    showModal('board');
+    const list = $('dgBoardList'), meLine = $('dgBoardMe');
+    if (list) list.textContent = '…';
+    try {
+      const r = await fetch('/api/games/draw/leaderboard', { headers: { Accept: 'application/json' } });
+      const j = await r.json();
+      if (!list) return;
+      list.replaceChildren();
+      if (!j || !j.ok || !j.top.length) { list.textContent = 'مفيش حد لعب لسه — كن الأول'; return; }
+      j.top.forEach((row) => {
+        const line = document.createElement('div');
+        line.className = 'dg-result-row' + (j.me && row.username === j.me.username ? ' win' : '');
+        const place = document.createElement('span'); place.className = 'dg-place'; place.textContent = String(row.rank);
+        const name = document.createElement('span'); name.textContent = row.name || row.username;
+        const pts = document.createElement('span'); pts.className = 'dg-pts'; pts.textContent = row.gameCoins + ' عملة';
+        line.appendChild(place); line.appendChild(name); line.appendChild(pts);
+        list.appendChild(line);
+      });
+      if (meLine && j.me) meLine.textContent = 'رصيدك: ' + j.me.coins + ' عملة · ' + j.me.xp + ' نقطة';
+    } catch (e) { if (list) list.textContent = 'مش قادر أجيب الترتيب دلوقتي'; }
+  }
+
+  function bindBoard() {
+    const open = $('dgBoardBtn'), back = $('dgBoardBack');
+    if (open) open.addEventListener('click', openBoard);
+    if (back) back.addEventListener('click', () => showModal('menu'));
   }
 
   function cache() {
@@ -473,7 +511,7 @@
       overlay: $('dgOverlay'), back: $('dgBack'), round: $('dgRound'), timer: $('dgTimer'),
       players: $('dgPlayers'), wrap: $('dgWrap'), veil: $('dgVeil'), mask: $('dgMask'), cat: $('dgCat'),
       tools: $('dgTools'), chat: $('dgChat'), guess: $('dgGuess'), guessForm: $('dgGuessForm'),
-      menu: $('dgMenu'), lobby: $('dgLobby'), choose: $('dgChoose'), result: $('dgResult'),
+      menu: $('dgMenu'), lobby: $('dgLobby'), choose: $('dgChoose'), result: $('dgResult'), board: $('dgBoard'),
       lobbyList: $('dgLobbyList'), code: $('dgCode'), ready: $('dgReady'), start: $('dgStart'), leave: $('dgLeave'),
       words: $('dgWords'), resRows: $('dgResRows'), resTitle: $('dgResTitle'), again: $('dgAgain'),
       level: $('dgLevel'), best: $('dgBest'), netBox: $('dgNetBox'), netNote: $('dgNetNote'),
@@ -485,7 +523,7 @@
   }
 
   function showModal(which) {
-    for (const k of ['menu', 'lobby', 'choose', 'result']) {
+    for (const k of ['menu', 'lobby', 'choose', 'result', 'board']) {
       const node = ui[k];
       if (!node) continue;
       node.classList.toggle('hidden', k !== which);
@@ -899,7 +937,7 @@
       el = markup();
       document.body.appendChild(el);
       cache();
-      bindUi(); bindCanvas();
+      bindUi(); bindCanvas(); bindBoard();
       if (window.ResizeObserver && ui.wrap) { ro = new ResizeObserver(() => resize()); ro.observe(ui.wrap); }
       window.addEventListener('resize', resize);
       window.addEventListener('orientationchange', resize);
