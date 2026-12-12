@@ -4641,11 +4641,15 @@ function paintShop() {
       try {
         const r = await api('POST', it.owned ? '/api/shop/equip' : '/api/shop/buy', { id: it.id });
         if (r && r.ok) {
-          S.shop = r; applyShopLook(); paintShop();
+          S.shop = r; applyShopLook();
+          // تأكيد جوه كارت الغرض نفسه، مش توست طاير فوق كروت الألعاب.
+          S.shopFlash = { id: it.id, text: it.owned ? 'اتلبس ✓' : 'اتشرى ✓' };
+          paintShop();
+          clearTimeout(S.shopFlashTimer);
+          S.shopFlashTimer = setTimeout(() => { S.shopFlash = null; paintShop(); }, 2400);
           // كروت الألعاب بتعرض رصيد اللاعب، فلازم تتحدّث بعد أي شراء بدل ما تفضل على الرقم القديم.
           gamesWalletCache = 0;
           loadGamesWallet();
-          toast(it.owned ? 'اتلبس' : 'اتشرى، استخدمه دلوقتي');
         }
       } catch (e) {
         toast(e && e.body && e.body.error === 'insufficient' ? 'العملات مش كفاية' : 'مش عارف أكمل، جرّب تاني');
@@ -4653,13 +4657,12 @@ function paintShop() {
         btn.disabled = false;
       }
     });
-    return el('div', { class: 'shop-item' + (it.equipped ? ' on' : '') }, [
-      el('div', { class: 'shop-item-txt' }, [
-        el('b', { text: it.name }),
-        el('small', { text: it.desc }),
-      ]),
-      btn,
+    const txt = el('div', { class: 'shop-item-txt' }, [
+      el('b', { text: it.name }),
+      el('small', { text: it.desc }),
     ]);
+    if (S.shopFlash && S.shopFlash.id === it.id) txt.append(el('span', { class: 'shop-ok', text: S.shopFlash.text }));
+    return el('div', { class: 'shop-item' + (it.equipped ? ' on' : '') }, [txt, btn]);
   });
   box.replaceChildren(...cards, el('p', { class: 'shop-note', text: 'العملات بتتكسب من الألعاب بس، ومفيش حاجة بفلوس.' }));
 }
