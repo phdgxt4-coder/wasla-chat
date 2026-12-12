@@ -4312,7 +4312,45 @@ async function loadProfEdit() {
   } catch (e) { /* keep empty */ }
 }
 
+/* ---------- بيانات الحساب في الإعدادات: الإيميل (مقنّع وزرار إظهار)، التليفون، تاريخ التسجيل ---------- */
+// الإيميل بيظهر مقنّع افتراضيًا وبيتفتح بزرار «إظهار» لحد ما تقفل الإعدادات. البيانات من /api/me.
+let acctMailFull = '';
+let acctMailShown = false;
+function maskMailText(e) {
+  const s = String(e || '');
+  const at = s.indexOf('@');
+  if (at < 1) return s;
+  return s.slice(0, Math.min(2, at)) + '•••' + s.slice(at);
+}
+function paintAcctEmail() {
+  const v = $('#acctEmailVal'), b = $('#acctEmailEye');
+  if (!v || !b) return;
+  if (!acctMailFull) { v.textContent = 'مش مضاف'; b.classList.add('hidden'); return; }
+  b.classList.remove('hidden');
+  v.textContent = acctMailShown ? acctMailFull : maskMailText(acctMailFull);
+  b.textContent = acctMailShown ? 'إخفاء' : 'إظهار';
+  b.setAttribute('aria-pressed', acctMailShown ? 'true' : 'false');
+}
+function toggleAcctEmail() { acctMailShown = !acctMailShown; paintAcctEmail(); }
+async function loadAccountInfo() {
+  try {
+    const r = await api('GET', '/api/me');
+    const u = (r && r.user) || {};
+    acctMailFull = u.email || '';
+    acctMailShown = false;
+    paintAcctEmail();
+    const ph = $('#acctPhoneVal');
+    if (ph) ph.textContent = u.phone || 'مش مضاف';
+    const since = $('#acctSince');
+    if (since) {
+      const ts = Number(u.createdAt) || 0;
+      since.textContent = ts ? new Date(ts).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'long', year: 'numeric' }) : '—';
+    }
+  } catch (e) { /* الإعدادات بتشتغل بالبيانات اللي عندها */ }
+}
+
 async function openSettings() {
+  loadAccountInfo();
   loadPrivacy();
   loadRequests();
   loadBlocked();
@@ -4347,7 +4385,8 @@ async function openSettings() {
     $('#logoutHint').textContent = a.emailLinked
       ? 'تسجيل الخروج ينهي الجلسة ويحفظ الحساب وبياناته.'
       : 'تسجيل الخروج ينهي الجلسة فقط، والحساب وبياناته تفضل. من غير إيميل مربوط لازم تفتكر كلمة السر عشان ترجع.';
-    $('#acctMail').textContent = a.emailLinked ? 'متربط بإيميل: ' + a.email : 'مش متربط بإيميل';
+    // العنوان نفسه بقى في سطر «الإيميل» جوه قسم الحساب (مقنّع وزرار إظهار)، فمش بنكرره هنا مقنّع بشكل تاني.
+    $('#acctMail').textContent = a.emailLinked ? 'متربط بإيميل' : 'مش متربط بإيميل';
     $('#linkBox').classList.toggle('hidden', a.emailLinked);
     // تغيير الإيميل بيبان بس لما يكون فيه إيميل مربوط فعلاً.
     const chRow = $('#changeRow');
@@ -5154,6 +5193,7 @@ function wire() {
   $('#emailSheetConfirm').onclick = emailSheetConfirm;
   $('#emailSheetCodeIn').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); emailSheetConfirm(); } });
   $('#emailSheetIn').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); emailSheetSend(); } });
+  $('#acctEmailEye').onclick = toggleAcctEmail;
   $('#phoneSheetAdd').onclick = phoneSheetAddOpen;
   $('#phoneSheetSkip').onclick = () => phoneNoticeAnswer('skip');
   $('#phoneSheetSave').onclick = () => phoneNoticeAnswer('add');

@@ -1099,9 +1099,13 @@ function emailDeadlineFor(r) {
 
 // What the browser needs after sign-in: name, Gmail state and the end-to-end key blobs (still locked by the password).
 function meView(id) {
-  const r = db.get('SELECT username, name, named, email, pending_email, must_verify, phone, is_bot, pub_key, wrapped_key, recovery_key, title FROM users WHERE id = ?', id);
+  const r = db.get('SELECT username, name, named, email, pending_email, must_verify, phone, is_bot, pub_key, wrapped_key, recovery_key, title, created_at FROM users WHERE id = ?', id);
   return {
     id, username: r.username, name: r.name, named: !!r.named, emailLinked: !!r.email,
+    // بيانات الحساب في الإعدادات: الإيميل الكامل بيتقرا في الواجهة مقنّع وبيتفتح بزرار «إظهار»،
+    // وتاريخ التسجيل بيتعرض «مسجل من …». دي بيانات صاحب الجلسة نفسه، ومالهاش أي علاقة بمنطق الإيميل أو الحذف.
+    email: r.email || null,
+    createdAt: r.created_at || null,
     // الحساب اللي لسه ما أكدش إيميله: الواجهة بتعرض خطوة الكود بدل التطبيق.
     verifyRequired: !!(r.must_verify && !r.email),
     pendingEmail: r.pending_email ? maskEmail(r.pending_email) : null,

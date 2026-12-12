@@ -987,6 +987,20 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
         <details class="set-row">
           <summary class="set-sum"><span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span><span class="set-t">الحساب</span><svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></summary>
           <div class="set-body">
+            <div class="acct-info" aria-label="بيانات الحساب">
+              <div class="acct-info-row">
+                <span class="acct-info-k">الإيميل</span>
+                <span class="acct-info-v"><bdi id="acctEmailVal" dir="ltr">—</bdi><button id="acctEmailEye" class="acct-eye" type="button" aria-pressed="false">إظهار</button></span>
+              </div>
+              <div class="acct-info-row">
+                <span class="acct-info-k">رقم التليفون</span>
+                <span class="acct-info-v"><bdi id="acctPhoneVal" dir="ltr">—</bdi></span>
+              </div>
+              <div class="acct-info-row">
+                <span class="acct-info-k">مسجل من</span>
+                <span class="acct-info-v"><span id="acctSince">—</span></span>
+              </div>
+            </div>
             <div id="linkBox" class="linkbox">
               <p class="muted" style="margin:0">اربط إيميلك عشان حسابك يفضل محفوظ.</p>
               <label class="sr" for="linkMail">الإيميل</label>
@@ -1279,6 +1293,14 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
 .phone-sheet .soft{display:block;width:100%;min-height:48px;margin-top:8px;border:1px solid var(--line);border-radius:14px;background:transparent;color:var(--ink);font:inherit;font-weight:700}
 .phone-sheet .soft:active{background:rgba(255,255,255,.06)}
 .phone-sheet .hint-txt{line-height:1.75}
+/* بيانات الحساب في الإعدادات: الإيميل (مقنّع وزرار إظهار)، التليفون، وتاريخ التسجيل. */
+.acct-info{display:grid;gap:0;margin:0 0 12px;padding:2px 12px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.03)}
+.acct-info-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:6px 0}
+.acct-info-row + .acct-info-row{border-top:1px solid var(--line)}
+.acct-info-k{color:var(--muted);font-size:.82rem;flex:0 0 auto}
+.acct-info-v{display:flex;align-items:center;gap:8px;min-width:0;font-size:.88rem;text-align:end;overflow-wrap:anywhere}
+.acct-info-v bdi{overflow-wrap:anywhere}
+.acct-eye{min-height:34px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:.76rem;flex:0 0 auto}
 </style>
   <header class="grp-bar">
     <button id="grpBack" class="back" type="button" aria-label="رجوع"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
