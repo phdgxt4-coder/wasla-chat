@@ -359,7 +359,9 @@ export function createStreet(container, world, opts) {
             if (signs.length && k % 3 === 0) {
               const sg = signs[k % signs.length];
               const m3 = sg.m.clone(true);
-              m3.scale.setScalar(10 / Math.max(0.05, sg.sz.y));
+              const k3 = Math.min(2.5, 10 / Math.max(2, sg.sz.y || 0));
+            if (!isFinite(k3) || k3 <= 0) return;
+            m3.scale.setScalar(k3);
               m3.position.set(rx + roadW * 0.5, 0, ry - roadW * 0.6);
               cityGroup.add(m3);
             }
@@ -406,7 +408,9 @@ export function createStreet(container, world, opts) {
         world.roads.forEach((ry, i) => {
           const src = props[i % props.length];
           const m = src.m.clone(true);
-          const k = 12 / Math.max(0.05, src.sz.y);
+          // سقف للمقياس برضه: موديل صغير كان بيتضخّم لعملاق أبيض يغطي الكاميرا
+          const k = Math.min(2.2, 12 / Math.max(2, src.sz.y || 0));
+          if (!isFinite(k) || k <= 0) return;
           m.scale.setScalar(k);
           m.position.set(world.roads[Math.min(i + 2, world.roads.length - 1)], 0, ry + roadW / 2 + 10);
           cityGroup.add(m);
