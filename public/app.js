@@ -4465,14 +4465,14 @@ const GAMES = [
     name: 'توصيلية',
     desc: 'شيفت توصيل: استلم الطلب وسوق وسلّم قبل الوقت',
     icon: '<svg viewBox="0 0 24 24"><path d="M3 16h2l2-5h7l2 5h3"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/><path d="M14 11V7h4l2 4"/></svg>',
-    open: () => loadGameScript('/games/delivery/drive.js?v=21').then(() => { if (!window.WaslaDelivery) throw new Error('delivery missing'); window.WaslaDelivery.open(); }),
+    open: () => loadGameScript('/games/delivery/drive.js?v=22').then(() => { if (!window.WaslaDelivery) throw new Error('delivery missing'); window.WaslaDelivery.open(); }),
   },
   {
     id: 'crew',
     name: 'محاكي الطيران',
     desc: 'من ٢ لـ٤ أصدقاء يطيروا طيارة واحدة: وقود وأعطال وركاب وطقس',
     icon: '<svg viewBox="0 0 24 24"><path d="M2 13l20-7-7 20-3-8-10-5z"/><path d="M12 18l-3-8"/></svg>',
-    open: () => loadGameScript('/games/crew/crew.js?v=7').then(() => { if (!window.WaslaCrew) throw new Error('crew missing'); window.WaslaCrew.open(); }),
+    open: () => loadGameScript('/games/crew/crew.js?v=8').then(() => { if (!window.WaslaCrew) throw new Error('crew missing'); window.WaslaCrew.open(); }),
   },
   {
     id: 'omtv',

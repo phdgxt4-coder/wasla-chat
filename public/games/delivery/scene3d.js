@@ -331,7 +331,7 @@ export function createStreet(container, world, opts) {
           for (let t = 30; t < SPAN - 30; t += 95) {
             const src = trees[n % trees.length];
             const m = src.m.clone(true);
-            const k = 14 / Math.max(0.05, src.sz.y);
+            const k = 30 / Math.max(0.05, src.sz.y);
             m.scale.setScalar(k);
             m.position.set(t, 0, ry + roadW / 2 + 11);
             cityGroup.add(m);

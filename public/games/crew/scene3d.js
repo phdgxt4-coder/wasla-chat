@@ -256,10 +256,25 @@ export function createCabin(container, opts) {
   const DIALC = [C.ok, C.info, C.warn];
   for (let i = 0; i < 3; i++) {
     const x = -0.95 + i * 0.95;
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.05, 6, 24), lam(DIALC[i]));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.05, 8, 26),
+      new THREE.MeshPhongMaterial({ color: DIALC[i], shininess: 90, specular: 0xffffff, emissive: DIALC[i], emissiveIntensity: 0.25 }));
     ring.position.set(x, 0.24, 0.12); panel.add(ring);
-    const face = new THREE.Mesh(new THREE.CircleGeometry(0.33, 20), lam(C.dial));
+    const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.375, 0.02, 6, 26),
+      new THREE.MeshPhongMaterial({ color: 0xb9c6d6, shininess: 120, specular: 0xffffff }));
+    bezel.position.set(x, 0.24, 0.125); panel.add(bezel);
+    const face = new THREE.Mesh(new THREE.CircleGeometry(0.33, 24),
+      new THREE.MeshPhongMaterial({ color: C.dial, shininess: 60, specular: 0x557799 }));
     face.position.set(x, 0.24, 0.11); panel.add(face);
+    // منطقة الخطر (قوس أحمر آخر المؤشر)
+    const danger = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.022, 4, 14, Math.PI * 0.42),
+      new THREE.MeshBasicMaterial({ color: 0xff3b30 }));
+    danger.position.set(x, 0.24, 0.118);
+    danger.rotation.z = Math.PI * 0.75 - Math.PI * 0.42;
+    panel.add(danger);
+    // زجاج فوق العدّاد
+    const glass = new THREE.Mesh(new THREE.CircleGeometry(0.34, 24),
+      new THREE.MeshPhongMaterial({ color: 0xdff0ff, transparent: true, opacity: 0.12, shininess: 140, specular: 0xffffff }));
+    glass.position.set(x, 0.24, 0.135); panel.add(glass);
     // علامات
     for (let k = 0; k < 9; k++) {
       const tick = box(0.02, 0.07, 0.01, 0x9fb6cc);
