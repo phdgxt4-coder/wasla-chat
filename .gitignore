@@ -29,3 +29,6 @@ backups/
 *.temp
 # The android app's own data package is source code, not runtime data; the rule above was eating it.
 !/android/app/src/main/java/com/mora/wasla/data/
+
+# باكدجات الألعاب لتطبيق أندرويد (زيب لكل لعبة، بتتبني بـ scripts/build-android.mjs)
+!public/download/android/games/*.zip
