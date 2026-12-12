@@ -34,7 +34,10 @@
     open: false, screen: 'menu', farm: null, catalog: null, visits: [], meta: null,
     sel: [], crop: '', busy: false, toastT: 0, offset: 0, tut: 0, lastState: 0,
     visit: null, ch: null, ws: null, match: null, tick: 0, pending: {},
+    sound: true,
   };
+  try { S.sound = localStorage.getItem('wasla.farm.sound') !== 'off'; } catch (e) { S.sound = true; }
+  let ac = null;
 
   function el(tag, attrs, kids) {
     const e = document.createElement(tag);
@@ -54,6 +57,38 @@
   function bdi(text, cls) { return el('bdi', { dir: 'auto', class: cls || 'bt-iso', text: String(text == null ? '' : text) }); }
   function ltr(text, cls) { return el('bdi', { dir: 'ltr', class: (cls || '') + ' bt-ltr', text: String(text == null ? '' : text) }); }
   function num(n) { return ltr(n, 'bt-num'); }
+
+  function beep(freq, ms, type) {
+    if (!S.sound) return;
+    try {
+      if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = type || 'sine'; o.frequency.value = freq;
+      g.gain.value = 0.05; o.connect(g); g.connect(ac.destination);
+      o.start(); g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + (ms || 110) / 1000);
+      o.stop(ac.currentTime + (ms || 110) / 1000 + 0.02);
+    } catch (e) { /* ignore */ }
+  }
+  function buzz(ms) { try { if (navigator.vibrate && S.sound) navigator.vibrate(ms || 10); } catch (e) { /* ignore */ } }
+  // كل حركة ليها صوت قصير: زرع، سقي، حصاد، فلوس، شراء، وخطأ
+  function cue(kind) {
+    if (!S.sound) return;
+    if (kind === 'plant') { beep(620, 90); beep(840, 90); buzz(8); }
+    else if (kind === 'water') { beep(380, 120); buzz(6); }
+    else if (kind === 'coin') { beep(980, 90); beep(1240, 110); buzz(12); }
+    else if (kind === 'buy') { beep(720, 80); beep(560, 90); }
+    else if (kind === 'err') { beep(210, 170, 'square'); buzz(24); }
+  }
+  function toggleSound() {
+    S.sound = !S.sound;
+    try { localStorage.setItem('wasla.farm.sound', S.sound ? 'on' : 'off'); } catch (e) { /* ignore */ }
+    const b = document.getElementById('btSnd');
+    if (b) b.innerHTML = SPK(S.sound);
+    if (S.sound) beep(660, 90);
+  }
+  const SPK = (on) => on
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;display:block"><path d="M4 9h3l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9c1 1 1 5 0 6M18.5 6.5c2.5 2.5 2.5 8.5 0 11" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;display:block"><path d="M4 9h3l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>';
 
   function toast(msg) {
     let t = document.getElementById('btToast');
@@ -210,6 +245,7 @@
     const bar = el('div', { class: 'bt-top' }, [
       o.back ? el('button', { class: 'bt-x', type: 'button', 'aria-label': TXT.back, text: '‹', onclick: o.back }) : null,
       el('div', { class: 'bt-title', text: title }),
+      el('button', { class: 'bt-x', type: 'button', id: 'btSnd', 'aria-label': 'الصوت', html: SPK(S.sound), onclick: toggleSound }),
       el('button', { class: 'bt-x', type: 'button', 'aria-label': TXT.close, text: '✕', onclick: close }),
     ]);
     root.appendChild(bar);
@@ -398,11 +434,13 @@
   async function water(tiles) {
     const out = await act('water', '/water', { tiles: tiles.map((t) => t.i), revision: S.farm.revision });
     S.farm = out.farm;
+    cue('water');
     toast('اتسقت ' + out.watered + ' بلاطة');
   }
   async function harvest(tiles) {
     const out = await act('harvest', '/harvest', { tiles: tiles.map((t) => t.i), revision: S.farm.revision });
     S.farm = out.farm;
+    cue('coin');
     toast('+' + out.coins + ' ' + TXT.coins);
   }
 
@@ -415,7 +453,7 @@
       box.appendChild(el('button', { class: 'bt-btn' + (seeds ? '' : ''), type: 'button', disabled: seeds ? null : 'disabled', onclick: async () => {
         try {
           const out = await act('plant', '/plant', { tiles: tiles.map((t) => t.i), crop: c.id, revision: S.farm.revision });
-          S.farm = out.farm; toast('زرعت ' + out.planted + ' ' + c.ar);
+          S.farm = out.farm; cue('plant'); toast('زرعت ' + out.planted + ' ' + c.ar);
         } catch (e) { toast(say(errCode(e))); }
         S.sel = []; render();
       } }, [el('span', { text: c.ar }), el('span', { class: 'bt-sub' }, [num(seeds), el('span', { text: ' بذرة' })])]));
@@ -439,7 +477,7 @@
       const locked = f.level < c.level;
       list.appendChild(el('div', { class: 'bt-item' }, [
         el('div', { class: 'bt-grow' }, [el('div', { class: 'bt-name', text: c.ar }), el('div', { class: 'bt-sub' }, [num(c.seedPrice), el('span', { text: ' ' + TXT.coins + ' · بينضج في ' + Math.round(c.growMs / 1000) + ' ث' }), locked ? el('span', { text: ' · مستوى ' + c.level }) : null])]),
-        el('button', { class: 'bt-btn', type: 'button', text: TXT.buy, disabled: locked ? 'disabled' : null, onclick: () => run(async () => { const out = await act('buy_seeds', '/buy-seeds', { crop: c.id, qty: 1, revision: S.farm.revision }); S.farm = out.farm; toast('اشتريت ' + c.ar); }) }),
+        el('button', { class: 'bt-btn', type: 'button', text: TXT.buy, disabled: locked ? 'disabled' : null, onclick: () => run(async () => { const out = await act('buy_seeds', '/buy-seeds', { crop: c.id, qty: 1, revision: S.farm.revision }); S.farm = out.farm; cue('buy'); toast('اشتريت ' + c.ar); }) }),
       ]));
     }
     seeds.appendChild(list); body.appendChild(seeds);
