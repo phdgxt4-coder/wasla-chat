@@ -655,7 +655,7 @@
     if (S.scene && S.sceneHost !== host) drop3d();
     if (S.sceneLoading) return;
     S.sceneLoading = true;
-    import('/games/crew/scene3d.js?v=12').then((m) => {
+    import('/games/crew/scene3d.js?v=13').then((m) => {
       S.sceneLoading = false;
       const el = document.getElementById('cr3d');
       if (!el) return;
