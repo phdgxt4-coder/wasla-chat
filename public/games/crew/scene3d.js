@@ -96,7 +96,7 @@ export function createCabin(container, opts) {
   camera.lookAt(0, 1.34, -2.2);
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0x6f8bab, 1.35));
-  scene.add(new THREE.AmbientLight(0xffffff, 0.22));
+  scene.add(new THREE.AmbientLight(0xffffff, 0.38));
   const dir = new THREE.DirectionalLight(0xffffff, 0.85); dir.position.set(-2.5, 4.5, 2.5);
   dir.castShadow = true; dir.shadow.mapSize.set(1024, 1024);
   dir.shadow.camera.left = -3; dir.shadow.camera.right = 3;
@@ -114,7 +114,7 @@ export function createCabin(container, opts) {
   // ---- هيكل الكابينة ----
   const shell = new THREE.Mesh(
     new THREE.CylinderGeometry(1.62, 1.62, 10.4, 20, 1, true, Math.PI * 0.1, Math.PI * 1.8),
-    new THREE.MeshLambertMaterial({ color: C.wall, side: THREE.BackSide })
+    new THREE.MeshBasicMaterial({ color: C.wall, side: THREE.BackSide })
   );
   shell.rotation.x = Math.PI / 2; shell.position.set(0, 1.4, -0.8); cabin.add(shell);
 
