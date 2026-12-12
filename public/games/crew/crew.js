@@ -995,6 +995,7 @@
 
   function isoAct(act, t) {
     if (act === 'cabinet') { beep(780, 110); return; }
+    if (act === 'take') { beep(700, 80); return; }
     if (!t) return;
     if (t.kind === 'event') solveEvent(t.id);
     else if (t.kind === 'task' && t.task) doTask(t.task);
@@ -1075,7 +1076,7 @@
     }
     const sm = document.getElementById('ciSmoke'); if (sm) sm.style.opacity = String(st.smoke || 0);
     const sl = document.getElementById('ciSlot1');
-    if (sl) sl.classList.toggle('on', !!st.hasExt);
+    if (sl) sl.classList.toggle('on', !!(st.hasExt || st.inHand));
     S.isoRaf = requestAnimationFrame(isoTick);
   }
 
