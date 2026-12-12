@@ -283,7 +283,8 @@ export function createStreet(container, world, opts) {
           const src = blds[i % blds.length];
           const m = src.m.clone(true);
           const foot = Math.max(src.sz.x, src.sz.z) || 1;
-          const k = Math.min(1.6, (Math.min(b.w, b.h) * 0.74) / foot) * (0.85 + ((i * 7) % 5) * 0.09);
+          if (foot < 0.4) return;                       // موديل مش سليم — منكبروش
+          const k = (Math.min(b.w, b.h) * 0.74) / foot * (0.85 + ((i * 7) % 5) * 0.09);
           m.scale.setScalar(k);
           const bb2 = new THREE.Box3().setFromObject(m);
           const c2 = bb2.getCenter(new THREE.Vector3());
