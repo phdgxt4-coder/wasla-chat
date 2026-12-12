@@ -5,7 +5,7 @@ const MAX_MEDIA_ENTRIES = 80;
 const SHELL = [
   '/', '/index.html', '/tokens.css', '/responsive.css', '/sections.css', '/palette.css', '/auth.css', '/chat.css', '/report.css', '/profile.css', '/games.css?v=2', '/polish.css?v=3', '/explore.css', '/ui.css', '/ui.js', '/personality.css', '/art/i-warn.svg', '/art/i-bubble.svg', '/art/hoopoe-letter.svg', '/art/hoopoe-search.svg', '/redesign.css', '/modern.css', '/entry.css', '/theme.js', '/lang.js', '/media.js',
   '/pwa.js', '/push.js', '/sw.js', '/manifest.webmanifest', '/features.js', '/chat-recovery.js', '/chat-rows.js', '/jump-new.js', '/app.js?v=games-square2', '/audio.js', '/explore.js', '/links.js', '/keywrap.js',
-  '/reels.html', '/reels-page.js', '/perf.css', '/perf.js', '/icons/icon-192.png', '/icons/icon-512.png'
+  '/reels.html', '/reels-page.js', '/perf.css', '/perf.js', '/icons/icon-192.png', '/icons/icon-512.png', '/offline.html'
 ];
 
 function isMediaRequest(req, url) {
@@ -146,6 +146,11 @@ self.addEventListener('fetch', (e) => {
 
   e.respondWith(
     fetch(req).then((res) => {
+      // وقت النشر، Railway بيرجّع صفحة خطأ إنجليزي بحالة 502/503. بدل ما المستخدم يشوفها،
+      // بنعرض صفحة عربية بتقول إننا بنحدّث وهتحاول تاني لوحدها.
+      if (req.mode === 'navigate' && res && res.status >= 500) {
+        return caches.match('/offline.html').then((hit) => hit || res);
+      }
       if (res && res.status === 200 && res.type === 'basic') {
         const copy = res.clone();
         caches.open(V).then((c) => c.put(req, copy)).catch(() => {});
@@ -153,6 +158,7 @@ self.addEventListener('fetch', (e) => {
       return res;
     }).catch(() =>
       caches.match(req, { ignoreSearch: false })
+        .then((hit) => hit || (req.mode === 'navigate' ? caches.match('/offline.html') : null))
         .then((hit) => hit || (req.mode === 'navigate' ? caches.match('/') : null))
         .then((hit) => hit || new Response('انت مش متصل بالنت', {
           status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' }
