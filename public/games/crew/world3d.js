@@ -7,6 +7,8 @@ const ownedGeometries = new Set();
 const ownedMaterials = new Set();
 const animatedClouds = [];
 let cloudMesh = null;
+let hemisphereLight = null;
+let directionalLight = null;
 const skyUniforms = { time: { value: 0 } };
 const scratch = new THREE.Object3D();
 let activeScene = null;
@@ -142,6 +144,7 @@ function makeTrees() {
   const crownGeo = geometry(new THREE.ConeGeometry(2.45, 6.5, 7, 1));
   const trunks = instanced(trunkGeo, lambert(0x71543a), count, 'island-trees-trunks-instanced');
   const crowns = instanced(crownGeo, lambert(0x317044), count, 'island-trees-crowns-instanced');
+  let written = 0;
   for (let i = 0; i < count; i++) {
     const island = i < 58 ? 0 : (i < 77 ? 1 : 2);
     const base = island === 0 ? { x: 0, z: -18, rx: 25, rz: 17 } : island === 1 ? { x: -73, z: -84, rx: 15, rz: 11 } : { x: 82, z: -112, rx: 19, rz: 13 };
@@ -153,10 +156,12 @@ function makeTrees() {
     if (island === 0 && Math.abs(x) < 17 && z > -93 && z < 83) continue;
     const scale = 0.72 + (i % 5) * 0.09;
     const y = 2.7 + (island === 0 ? 0 : 1.2);
-    setTransform(trunks, i, x, y, z, scale, scale, scale, a * 0.1);
-    setTransform(crowns, i, x, y + 4.3 * scale, z, scale, scale, scale, a * 0.1);
-    crowns.setColorAt(i, new THREE.Color([0x286a3e, 0x367a45, 0x43824a, 0x2d754d][i % 4]));
+    setTransform(trunks, written, x, y, z, scale, scale, scale, a * 0.1);
+    setTransform(crowns, written, x, y + 4.3 * scale, z, scale, scale, scale, a * 0.1);
+    crowns.setColorAt(written, new THREE.Color([0x286a3e, 0x367a45, 0x43824a, 0x2d754d][i % 4]));
+    written++;
   }
+  trunks.count = written; crowns.count = written;
   trunks.instanceMatrix.needsUpdate = true; crowns.instanceMatrix.needsUpdate = true;
   if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
 }
@@ -242,6 +247,12 @@ export function init(scene) {
   makeCityAndRunway();
   makeTrees();
   makeClouds();
+  hemisphereLight = new THREE.HemisphereLight(0xd9efff, 0x365542, 1.35);
+  hemisphereLight.name = 'crew-world-hemisphere-light';
+  directionalLight = new THREE.DirectionalLight(0xfff1d2, 1.15);
+  directionalLight.name = 'crew-world-directional-light';
+  directionalLight.position.set(-110, 180, 90);
+  world.add(hemisphereLight, directionalLight);
   scene.add(world);
   isInitialized = true;
   return world;
@@ -258,6 +269,10 @@ export function update(dt) {
 /** Detach the world and explicitly release every geometry, material, and any owned textures. */
 export function dispose() {
   if (activeScene) activeScene.remove(world);
+  if (hemisphereLight) world.remove(hemisphereLight);
+  if (directionalLight) world.remove(directionalLight);
+  hemisphereLight = null;
+  directionalLight = null;
   world.traverse((object) => {
     if (object.geometry) ownedGeometries.add(object.geometry);
     const mats = object.material ? (Array.isArray(object.material) ? object.material : [object.material]) : [];
