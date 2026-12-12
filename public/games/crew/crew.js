@@ -543,7 +543,7 @@
     ]);
     body.appendChild(hud);
     if (S.view && S.view.mode === '3d') {
-      if (!S.outInit) { S.out = true; S.outInit = true; }
+      if (!S.outInit) { S.out = false; S.outInit = true; }
       body.appendChild(viewControls());
       body.appendChild(h('div', { class: 'cr-nav cr-ctl2', id: 'crNav' }, [h('span', { class: 'cr-navarrow', id: 'crArrow', text: '▲' }), h('b', { id: 'crNavTxt', text: '' })]));
     } else S.out = false;
