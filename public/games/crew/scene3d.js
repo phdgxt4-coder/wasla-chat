@@ -82,6 +82,8 @@ export function createCabin(container, opts) {
 
   const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.setSize(W, H, false);
   renderer.domElement.style.cssText = 'width:100%;height:100%;display:block';
   container.appendChild(renderer.domElement);
@@ -95,7 +97,15 @@ export function createCabin(container, opts) {
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0x6f8bab, 1.35));
   scene.add(new THREE.AmbientLight(0xffffff, 0.22));
-  const dir = new THREE.DirectionalLight(0xffffff, 0.7); dir.position.set(-2.5, 4.5, 2.5); scene.add(dir);
+  const dir = new THREE.DirectionalLight(0xffffff, 0.85); dir.position.set(-2.5, 4.5, 2.5);
+  dir.castShadow = true; dir.shadow.mapSize.set(1024, 1024);
+  dir.shadow.camera.left = -3; dir.shadow.camera.right = 3;
+  dir.shadow.camera.top = 3; dir.shadow.camera.bottom = -3;
+  dir.shadow.camera.near = 0.5; dir.shadow.camera.far = 14;
+  scene.add(dir);
+  const warm = new THREE.PointLight(0xffd9a8, 0.55, 9, 2);
+  warm.position.set(0, 1.95, -1.1);
+  scene.add(warm);
   const fill = new THREE.DirectionalLight(0xdcecff, 0.35); fill.position.set(2.5, 2, -3); scene.add(fill);
 
   const cabin = new THREE.Group();
@@ -182,6 +192,55 @@ export function createCabin(container, opts) {
   engineer.position.set(0.92, 0.5, -1.55); engineer.rotation.y = -0.75; cabin.add(engineer);
   const attendant = makePerson(C.attendant, C.attendantTrim, C.skin3, null, false);
   attendant.position.set(0.44, 0.5, 0.6); cabin.add(attendant);
+
+  // ---- شخصيات حقيقية من كيت Kenney المتحرك (CC0) بدل المكعبات ----
+  const mixers = [];
+  import('/vendor/GLTFLoader.js').then(({ GLTFLoader }) => {
+    import('/vendor/SkeletonUtils.js').then((SU) => {
+      new GLTFLoader().load('/games/crew/models/person-c.glb', (g) => {
+        try {
+          const proto = g.scene;
+          const sc = 0.62;                       // موديلات Kenney بارتفاع ~١.٨ وحدة
+          const clips = g.animations || [];
+          const idle = clips.find((c) => /idle/i.test(c.name)) || clips[0] || null;
+          const place = (px, py, pz, ry, seated) => {
+            const c2 = SU.clone(proto);
+            c2.scale.setScalar(sc);
+            c2.position.set(px, py, pz);
+            c2.rotation.y = ry;
+            c2.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+            cabin.add(c2);
+            if (idle) {
+              const mx = new THREE.AnimationMixer(c2);
+              const act = mx.clipAction(idle);
+              act.timeScale = seated ? 0.75 : 1;
+              act.play();
+              act.time = (px * 3 + pz) % Math.max(0.2, idle.duration || 1);
+              mixers.push(mx);
+            }
+            return c2;
+          };
+          passengers.forEach((pp, i) => {
+            pp.visible = false;
+            const side = pp.position.x < 0 ? -1 : 1;
+            place(pp.position.x, 0.42, pp.position.z, Math.PI, true);
+          });
+          [captain, engineer, attendant].forEach((c3) => { c3.visible = false; });
+          place(-0.62, 0.62, -2.3, Math.PI * 0.92, true);
+          place(0.92, 0.5, -1.55, Math.PI * 1.2, false);
+          place(0.44, 0.5, 0.6, Math.PI * 1.05, false);
+          const badge = container.querySelector('.cr-fps');
+          if (badge) badge.dataset.glb = 'ok:' + (g.animations || []).length;
+        } catch (e) {
+          const badge = container.querySelector('.cr-fps');
+          if (badge) badge.dataset.glb = 'err:' + ((e && e.message) || e);
+        }
+      }, undefined, () => {
+        const badge = container.querySelector('.cr-fps');
+        if (badge) badge.dataset.glb = 'fetchfail';
+      });
+    }).catch((e) => { const b = container.querySelector('.cr-fps'); if (b) b.dataset.glb = 'su:' + (e && e.message); });
+  }).catch((e) => { const b = container.querySelector('.cr-fps'); if (b) b.dataset.glb = 'gl:' + (e && e.message); });
 
   // ---- لوحة العدادات (كبيرة وبارزة في مقدمة الكابينة) ----
   const panel = new THREE.Group();
@@ -274,6 +333,7 @@ export function createCabin(container, opts) {
     const t = now / 1000;
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
+    if (!reduce) mixers.forEach((mx) => mx.update(dt));
 
     if (!reduce) {
       // كاميرا: ميلان مع الجو + اهتزاز مع المطبات + تنفّس خفيف
@@ -285,7 +345,7 @@ export function createCabin(container, opts) {
       camera.lookAt(0, 1.34 + jy * 0.4, -2.2);
 
       // الطاقم والركاب
-      attendant.position.z = 0.7 + Math.sin(t * 0.55) * 1.35;
+      if (!attendant.visible) { /* الشخصية الـGLB ماخدة مكانها */ } else attendant.position.z = 0.7 + Math.sin(t * 0.55) * 1.35;
       attendant.position.x = 0.44 + Math.sin(t * 0.55 + 1.1) * 0.08;
       attendant.position.y = 0.5 + Math.abs(Math.sin(t * 2.9)) * 0.035;
       attendant.rotation.y = Math.sin(t * 0.55) * 0.45;
