@@ -5246,6 +5246,16 @@ function wire() {
     $('#sideBox').dataset.view = b.dataset.view;
     document.querySelectorAll('.side-tabs button').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', String(on)); });
   });
+  // الريلز: الإطار بياخد ثانية يحمّل، فبنعرض سبينر بدل شاشة سودة فاضية.
+  (() => {
+    const rf = document.getElementById('reelsFrame');
+    const rl = document.getElementById('reelsLoading');
+    if (!rf || !rl) return;
+    const show = () => rl.classList.remove('hidden');
+    const hide = () => rl.classList.add('hidden');
+    rf.addEventListener('load', hide);
+    new MutationObserver(show).observe(rf, { attributes: true, attributeFilter: ['src'] });
+  })();
   // النشر مكانه صفحة واحدة بس: /publish
   // بعد النشر من نافذة النشر جوه الشل: نحدّث اللي اتغير ونقول للمستخدم.
   document.addEventListener('wasla:publish-done', (ev) => {
