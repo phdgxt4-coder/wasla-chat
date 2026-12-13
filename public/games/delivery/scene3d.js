@@ -566,6 +566,9 @@ export function createStreet(container, world, opts) {
         const w = new THREE.Mesh(new THREE.BoxGeometry(1.6, 3.4, 3.4), tyreMat);
         w.position.set(wx, 1.7, wz); g.add(w);
       });
+      // ظل بيضاوي تحت كل عربية: مش بيعتمد على shadowMap، فبيفضل موجود على الأجهزة الضعيفة
+      const sh = new THREE.Mesh(new THREE.PlaneGeometry(26, 15), new THREE.MeshBasicMaterial({ map: blobShadow(1, 0.55).material.map, transparent: true, depthWrite: false }));
+      sh.rotation.x = -Math.PI / 2; sh.position.y = 0.35; g.add(sh);
       g.rotation.y = axis === 'x' ? (dir > 0 ? 0 : Math.PI) : (dir > 0 ? Math.PI / 2 : -Math.PI / 2);
       const t = 0; // بتتحدد بعدين بالتوزيع المتساوي
       if (axis === 'x') g.position.set(t, 0, road + dir * lane);
@@ -775,7 +778,7 @@ export function createStreet(container, world, opts) {
       frames = 0; fpsAt = now;
       onFps(fps);
       // جودة تلقائية: لو الإطارات واطية نشيل الظلال الأول وبعدها نقلل الدقة
-      if (fps > 0 && fps < 40) lowStreak++; else lowStreak = 0;
+      if (fps > 0 && fps < 26) lowStreak++; else lowStreak = 0;
       if (lowStreak >= 3 && qualityStep === 0) {
         qualityStep = 1;
         renderer.shadowMap.enabled = false;
