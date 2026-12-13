@@ -594,13 +594,14 @@ export function createStreet(container, world, opts) {
     const skinMat = lam(0xd9a982);
     const shadowTex = blobShadow(12, 0.5).material.map;   // نفس خامة ظل الهدف
     const roads = (world && world.roads && world.roads.length) ? world.roads : [250, 500];
-    const side = roadW / 2 + 14;
+    const side = roadW / 2 + 21;
     const makeWalker = (i, axis, road, dir) => {
       const g = new THREE.Group();
       const body = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 2.7, 11, 8), shirtMats[i % shirtMats.length]);
       body.position.y = 8; body.castShadow = true; g.add(body);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(3, 8, 6), skinMat);
-      head.position.y = 15.4; g.add(head);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(2.3, 8, 6), skinMat);
+      head.position.y = 15; g.add(head);
+      g.scale.setScalar(0.62);   // مقاس إنسان بالنسبة لعربية طولها ٢٠ وحدة
       const sh = new THREE.Mesh(new THREE.PlaneGeometry(11, 11), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, opacity: 0.45, depthWrite: false }));
       sh.rotation.x = -Math.PI / 2; sh.position.y = 0.3; g.add(sh);
       const t = (i + 0.5) * (SPAN / 8);
