@@ -584,3 +584,172 @@ html[data-theme] body #paneExplore#paneExplore .ex-search input {
 /* مسافة أوضح بين اسم اللعبة ورصيدها وزرار اللعب على الكارت */
 html[data-theme] body #paneGames#paneGames .game-card { gap: 6px !important; padding: 14px !important; }
 html[data-theme] body #paneGames#paneGames .game-card .game-wallet { margin-block-start: 2px !important; }
+
+/* ---------- ١٣) الجولة التانية: لوحة اللعب والشيتات والحوارات ---------- */
+
+/* عصاية التحكم: دايرة زجاج بلون الثيم، والمقبض أكسنت */
+html[data-theme] body .dv-joy {
+  border: 1px solid var(--lu-hair) !important;
+  background:
+    radial-gradient(circle at 50% 42%, color-mix(in oklab, var(--t-accent) 20%, transparent), transparent 68%),
+    color-mix(in oklab, var(--t-ink) 7%, transparent) !important;
+  box-shadow: inset 0 0 0 8px color-mix(in oklab, var(--t-accent) 5%, transparent), 0 14px 26px -22px #000 !important;
+}
+html[data-theme] body .dv-joy-knob {
+  background: linear-gradient(180deg, #fff 0%, color-mix(in oklab, var(--t-accent) 62%, #fff) 100%) !important;
+  box-shadow: 0 8px 18px -8px rgba(0, 0, 0, .8), inset 0 1px 0 #fff !important;
+}
+html[data-theme] body .dv-joy.active .dv-joy-knob {
+  box-shadow: 0 6px 20px -6px rgba(var(--t-accent-rgb), .95), inset 0 1px 0 #fff !important;
+}
+
+/* الدواسات: كبسولات زجاج، والبنزين أكسنت والفرامل حمرا */
+html[data-theme] body .dv-pedal {
+  border-radius: 22px !important;
+  border: 1px solid var(--lu-hair-soft) !important;
+  background: color-mix(in oklab, var(--t-ink) 8%, transparent) !important;
+  color: var(--t-ink) !important;
+  font-family: var(--font) !important;
+  transition: transform .08s var(--lu-ease), background-color .12s !important;
+}
+html[data-theme] body .dv-pedal.gas {
+  border-color: transparent !important;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--t-accent) 86%, #fff 14%), var(--t-accent)) !important;
+  color: var(--t-on-accent) !important;
+  box-shadow: var(--lu-glow) !important;
+}
+html[data-theme] body .dv-pedal.brake {
+  border-color: color-mix(in oklab, var(--t-danger) 42%, transparent) !important;
+  background: color-mix(in oklab, var(--t-danger) 14%, transparent) !important;
+  color: var(--t-danger) !important;
+}
+html[data-theme] body .dv-pedal.on { transform: scale(.95); }
+
+/* أزرار وشيبس الهود في كل الألعاب (كل لعبة بتسمّيها بحروفها) */
+html[data-theme] body :is([class*="-ico-btn"], .dv-ico-btn) {
+  border-radius: 50% !important;
+  border: 1px solid var(--lu-hair-soft) !important;
+  background: color-mix(in oklab, var(--t-ink) 9%, transparent) !important;
+  color: var(--t-ink) !important;
+}
+html[data-theme] body :is([class*="-chip"], .dv-chip) {
+  border-radius: var(--lu-r-pill) !important;
+  border: 1px solid var(--lu-hair-soft) !important;
+  background: color-mix(in oklab, #000 42%, transparent) !important;
+  color: var(--t-ink) !important;
+}
+
+/* الشيتات والحوارات: نفس سطح الكروت، حواف أكبر، مقبض أوضح */
+html[data-theme] body :is(.sheet-card, .grp-dlg, .fwd-dlg, .cpage, .email-sheet-card, .name-gate .ng-card) {
+  border-radius: 26px !important;
+  border: 1px solid var(--lu-hair) !important;
+  background-image: var(--lu-sheen), linear-gradient(180deg,
+    color-mix(in oklab, var(--t-surface) 93%, var(--t-accent) 7%), var(--t-surface)) !important;
+  background-color: var(--t-surface) !important;
+  box-shadow: 0 30px 60px -40px #000, inset 0 1px 0 rgba(255, 255, 255, .06) !important;
+}
+html[data-theme] body .sheet-x {
+  inline-size: 44px !important;
+  block-size: 44px !important;
+  display: grid !important;
+  place-items: center !important;
+  border-radius: 50% !important;
+  border: 1px solid var(--lu-hair-soft) !important;
+  background: color-mix(in oklab, var(--t-ink) 8%, transparent) !important;
+  color: var(--t-ink) !important;
+  font-size: 18px !important;
+  line-height: 1 !important;
+}
+html[data-theme] body .sheet-row {
+  min-height: 56px !important;
+  border-radius: 16px !important;
+  color: var(--t-ink) !important;
+}
+html[data-theme] body .sheet-row:active { background: var(--lu-tint) !important; }
+
+/* أزرار المكالمة: دواير قبول/رفض */
+html[data-theme] body .cs-btn {
+  border-radius: 50% !important;
+  border: 1px solid var(--lu-hair-soft) !important;
+  background: color-mix(in oklab, var(--t-ink) 9%, transparent) !important;
+  color: var(--t-ink) !important;
+}
+html[data-theme] body .cs-yes {
+  border-color: transparent !important;
+  background: var(--t-accent) !important;
+  color: var(--t-on-accent) !important;
+  box-shadow: var(--lu-glow) !important;
+}
+html[data-theme] body .cs-no {
+  border-color: color-mix(in oklab, var(--t-danger) 45%, transparent) !important;
+  background: color-mix(in oklab, var(--t-danger) 16%, transparent) !important;
+  color: var(--t-danger) !important;
+}
+
+/* أزرار الهود الصغيرة في توصيلية (٢٨px في ستايل اللعبة): دوائر واضحة */
+html[data-theme] body #dvRoot .dv-ico-btn {
+  inline-size: 34px !important;
+  block-size: 34px !important;
+  border-radius: 50% !important;
+  border: 1px solid var(--lu-hair-soft) !important;
+  background: color-mix(in oklab, var(--ink, #fff) 12%, transparent) !important;
+  color: #fff !important;
+}
+
+/* ---------- ١٤) البروفايل والحوارات: نفس اللغة ---------- */
+/* أزرار البروفايل: كلها كبسولات زجاج، والأساسي (متابعة/الإعدادات) أكسنت */
+html[data-theme] body :is(#paneMe#paneMe, #profHost#profHost) .prof-actions > :is(label, button) {
+  min-height: 48px !important;
+  padding: 0 18px !important;
+  border-radius: var(--lu-r-pill) !important;
+  border: 1px solid var(--lu-hair-soft) !important;
+  background: color-mix(in oklab, var(--t-ink) 8%, transparent) !important;
+  background-image: none !important;
+  color: var(--t-ink) !important;
+  font-weight: 800 !important;
+  box-shadow: none !important;
+}
+html[data-theme] body :is(#paneMe#paneMe, #profHost#profHost) .prof-actions > .mini:not(.ghost) {
+  border-color: transparent !important;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--t-accent) 84%, #fff 16%), var(--t-accent)) !important;
+  color: var(--t-on-accent) !important;
+  box-shadow: var(--lu-glow) !important;
+}
+/* حَلقة الصورة والغلاف: بلون الثيم بدل البرتقالي */
+html[data-theme] body :is(#paneMe#paneMe, #profHost#profHost) .prof-av {
+  border: 3px solid color-mix(in oklab, var(--t-accent) 55%, transparent) !important;
+  background: conic-gradient(from 210deg, var(--t-accent), var(--t-accent2), var(--t-accent)) !important;
+  color: var(--t-on-accent) !important;
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--t-accent) 10%, transparent), 0 18px 34px -24px #000 !important;
+}
+html[data-theme] body :is(#paneMe#paneMe, #profHost#profHost) #profCover.cover {
+  background:
+    radial-gradient(80% 120% at 15% 0%, color-mix(in oklab, var(--t-accent) 38%, transparent), transparent 62%),
+    radial-gradient(70% 110% at 92% 8%, color-mix(in oklab, var(--t-accent2) 30%, transparent), transparent 60%),
+    color-mix(in oklab, var(--t-surface) 80%, var(--t-bg)) !important;
+  border-radius: 0 0 26px 26px !important;
+}
+
+/* أزرار الحوارات: كبسولة زي أي زرار تاني */
+html[data-theme] body :is(#grpCreate#grpCreate, .fwd-dlg, .email-sheet, .call-sheet, .grp-dlg) button.mini {
+  min-height: 46px !important;
+  padding: 0 20px !important;
+  border-radius: var(--lu-r-pill) !important;
+}
+html[data-theme] body #grpCreate#grpCreate .mini:not(.ghost) {
+  border-color: transparent !important;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--t-accent) 84%, #fff 16%), var(--t-accent)) !important;
+  color: var(--t-on-accent) !important;
+  box-shadow: var(--lu-glow) !important;
+}
+html[data-theme] body #grpCreate#grpCreate .mini.ghost {
+  background: transparent !important;
+  color: var(--t-muted) !important;
+  border: 1px solid var(--lu-hair-soft) !important;
+}
+/* صفوف قوايم الشيتات */
+html[data-theme] body :is(#listSheet, .sheet-card) .noti-item {
+  border-radius: 16px !important;
+  min-height: 56px !important;
+}
+html[data-theme] body :is(#listSheet, .sheet-card) .noti-item:active { background: var(--lu-tint) !important; }
