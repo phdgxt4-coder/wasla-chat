@@ -1010,16 +1010,42 @@ export function createIso(container, opts) {
     return bd <= rad ? best : null;
   }
 
+  // تيَكستشر شعاع ضوء: سطوع في النص وتلاشي على الحواف ومن تحت
+  function shaftTex() {
+    const c = document.createElement('canvas'); c.width = 32; c.height = 128;
+    const g = c.getContext('2d');
+    const grd = g.createLinearGradient(0, 0, 0, 128);
+    grd.addColorStop(0, 'rgba(214,244,255,0.85)');
+    grd.addColorStop(0.5, 'rgba(190,234,255,0.34)');
+    grd.addColorStop(1, 'rgba(170,224,255,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, 32, 128);
+    const img = g.getImageData(0, 0, 32, 128);
+    for (let y = 0; y < 128; y++) {
+      for (let x = 0; x < 32; x++) {
+        const f = Math.sin((x / 31) * Math.PI);
+        const i = (y * 32 + x) * 4 + 3;
+        img.data[i] = Math.round(img.data[i] * f * f);
+      }
+    }
+    g.putImageData(img, 0, 0);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }
+
   // دمج أكتر من BufferGeometry في واحدة (موقع + نورمال + إندكس)
   function mergeGeos(list) {
     let vc = 0, ic = 0;
     list.forEach(function (g) { vc += g.attributes.position.count; ic += g.index ? g.index.count : 0; });
     const pos = new Float32Array(vc * 3), nor = new Float32Array(vc * 3);
+    const uv = new Float32Array(vc * 2);
+    let hasUv = false;
     const idx = new Uint32Array(ic);
     let vo = 0, io = 0;
     list.forEach(function (g) {
       const p = g.attributes.position.array, n = g.attributes.normal.array;
       pos.set(p, vo * 3); nor.set(n, vo * 3);
+      if (g.attributes.uv && uv) { uv.set(g.attributes.uv.array, vo * 2); hasUv = true; }
       const gi = g.index.array;
       for (let i = 0; i < gi.length; i++) idx[io + i] = gi[i] + vo;
       vo += g.attributes.position.count; io += gi.length;
@@ -1028,6 +1054,7 @@ export function createIso(container, opts) {
     const out = new THREE.BufferGeometry();
     out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    if (hasUv) out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     out.setIndex(new THREE.BufferAttribute(idx, 1));
     return out;
   }
@@ -1047,15 +1074,15 @@ export function createIso(container, opts) {
     const water = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), waterMat);
     water.rotation.x = -Math.PI / 2; water.position.y = 2.2; water.renderOrder = 2;
     scene.add(water);
-    // أشعة ضوء نازلة من فوق: ٣ مخاريط مدمجة في ميش واحد عشان نداء رسم واحد
-    const rayMat = new THREE.MeshBasicMaterial({ color: 0xbfeaf2, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    // شعاعين ضوء ناعمين (تيَكستشر متدرّج، additive) — من غير أي حدّة هندسية
+    const rayMat = new THREE.MeshBasicMaterial({ map: shaftTex(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
     const parts = [];
-    for (let i = 0; i < 3; i++) {
-      const g = new THREE.CylinderGeometry(0.16 + i * 0.1, 1.15 + i * 0.22, 7.5, 6, 1, true);
-      g.rotateZ(0.15 - i * 0.11);
-      g.translate(-1.7 + i * 1.7, 3.0, -3.4 + i * 1.9);
-      parts.push(g);
-    }
+    const a = new THREE.PlaneGeometry(2.4, 7.5);
+    a.rotateZ(0.1); a.translate(-2.3, 2.3, -1.2);
+    parts.push(a);
+    const b2 = new THREE.PlaneGeometry(2.0, 7.5);
+    b2.rotateZ(-0.14); b2.translate(2.7, 2.3, -3.6);
+    parts.push(b2);
     const rays = new THREE.Mesh(mergeGeos(parts), rayMat);
     scene.add(rays);
     const N = 130;
@@ -1097,7 +1124,7 @@ export function createIso(container, opts) {
     scene.fog.density = p * 0.22;
     amb.intensity = fx.amb0 * (1 - p * 0.5);
     key.intensity = fx.key0 * (1 - p * 0.7);
-    fx.rayMat.opacity = 0.15 * p;
+    fx.rayMat.opacity = 0.5 * p;
     fx.seed.forEach(function (b, i) {
       const y = (crashT * b.sp + b.ph) % 1;
       crashDummy.position.set(b.x + Math.sin(crashT * 3 + i) * 0.05, 0.06 + y * 1.85, b.z);
