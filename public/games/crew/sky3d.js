@@ -59,14 +59,15 @@ export function createSky(container, opts) {
   const scene = new THREE.Scene();
   const clear = new THREE.Color(0x8ec9f2), storm = new THREE.Color(0x4a5a72);
   scene.background = clear.clone();
-  scene.fog = new THREE.Fog(0xcfe4f4, 360, 2000);
+  const HAZE = 0xd7e7f4;
+  scene.fog = new THREE.Fog(HAZE, 360, 2000);
   const camera = new THREE.PerspectiveCamera(62, 1, 1, 3200);
   scene.add(new THREE.HemisphereLight(0xdff0ff, 0x4d6b55, 0.95));
   const sun = new THREE.DirectionalLight(0xfff1d0, 1.0); sun.position.set(-300, 500, 200); scene.add(sun);
   // أرض بدل بحر مفلطح
   const sky = new THREE.Mesh(new THREE.SphereGeometry(2400, 16, 12), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new THREE.Color(0x3d8fd8).convertSRGBToLinear() }, bot: { value: new THREE.Color(0xe6f1fb).convertSRGBToLinear() } },
+    uniforms: { top: { value: new THREE.Color(0x3d8fd8).convertSRGBToLinear() }, bot: { value: new THREE.Color(HAZE).convertSRGBToLinear() } },
     vertexShader: 'varying float hh; void main(){ hh = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: 'varying float hh; uniform vec3 top; uniform vec3 bot; void main(){ gl_FragColor = vec4(mix(bot, top, smoothstep(-0.03, 0.45, hh)), 1.0); }',
   }));
@@ -105,7 +106,7 @@ export function createSky(container, opts) {
       x = (rnd() - 0.5) * SPAN; z = (rnd() - 0.5) * SPAN;
       info.push({ x, z, s: 12 + rnd() * 34, h: 7 + rnd() * 30 });
     }
-    col.setHSL(0.03 + rnd() * 0.6, 0.22 + rnd() * 0.3, 0.3 + rnd() * 0.34); marks.setColorAt(i, col);
+    col.setHSL(0.56 + rnd() * 0.08, 0.1 + rnd() * 0.12, 0.26 + rnd() * 0.2); marks.setColorAt(i, col);
   }
   scene.add(marks);
   // بقع حقول على الأرض
@@ -145,7 +146,7 @@ export function createSky(container, opts) {
   if (o.route) {
     for (const g of o.route.gates) {
       const m = new THREE.Mesh(gateGeo, new THREE.MeshBasicMaterial({ color: 0x3aa0ff, fog: false, depthTest: false, depthWrite: false }));
-      m.renderOrder = 6;
+      m.renderOrder = 12;
       m.scale.setScalar(g.r * 0.62); m.position.set(g.x, g.y, g.z); scene.add(m); gateMeshes.push(m);
     }
     const rw = o.route.runway;
@@ -183,6 +184,10 @@ export function createSky(container, opts) {
       let dy = server.yaw - f.yaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
       f.yaw += dy * k; f.roll += (Math.max(-0.7, Math.min(0.7, -dy * 2.2)) - f.roll) * k;
       f.pitch += (Math.max(-0.4, Math.min(0.4, (server.y - f.y) / 120)) - f.pitch) * k;
+    }
+    if (!window.__gateDbg) { window.__gateDbg = 1;
+      const gm0 = gateMeshes[0];
+      if (gm0) console.log('GATEDBG', JSON.stringify({ gy: gm0.position.y, dist: +gm0.position.distanceTo(camera.position).toFixed(1), r: +gm0.scale.x.toFixed(1), near: camera.near, far: camera.far, fog: gm0.material.fog, vis: gm0.visible, order: gm0.renderOrder }));
     }
     for (let i = 0; i < gateMeshes.length; i++) {
       const gm = gateMeshes[i];

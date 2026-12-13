@@ -1244,7 +1244,7 @@
     if (S.sceneLoading) return;
     S.sceneLoading = true;
     const wantOut = !!S.out;
-    const mod = wantOut ? '/games/crew/sky3d.js?v=11' : (S.beta ? '/games/crew/walk3d.js?v=7' : '/games/crew/scene3d.js?v=14');
+    const mod = wantOut ? '/games/crew/sky3d.js?v=12' : (S.beta ? '/games/crew/walk3d.js?v=7' : '/games/crew/scene3d.js?v=14');
     import(mod).then((m) => {
       S.sceneLoading = false;
       const el = document.getElementById('cr3d');
