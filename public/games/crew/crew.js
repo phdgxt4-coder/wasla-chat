@@ -319,6 +319,11 @@
   .ci-score span{font-size:9.5px;color:#9fb6cc}
   .ci-ico{display:flex;gap:6px}
   .ci-ico button{width:32px;height:32px;border-radius:50%;background:rgba(8,15,24,.62);border:1px solid rgba(255,255,255,.16);color:#dbe8f5;display:grid;place-items:center}
+  .ci-clock{position:absolute;left:50%;transform:translateX(-50%);top:calc(max(6px,env(safe-area-inset-top)) + 46px);font-size:15px;font-weight:800;color:#fff;background:rgba(8,15,24,.62);border:1px solid rgba(255,255,255,.16);border-radius:10px;padding:2px 12px;font-variant-numeric:tabular-nums;letter-spacing:.5px}
+  .ci-clock.low{color:#ff8a6b;border-color:#ff5a4a}
+  .ci-hearts{position:absolute;left:50%;transform:translateX(-50%);top:calc(max(6px,env(safe-area-inset-top)) + 74px);display:flex;gap:3px;color:#ff5a7a;font-size:13px}
+  .ci-hearts i{opacity:.22}
+  .ci-hearts i.on{opacity:1}
   .ci-path{position:absolute;left:50%;transform:translateX(-50%);top:calc(max(6px,env(safe-area-inset-top)) + 98px);width:52%;height:11px;border-radius:6px;background:rgba(6,12,20,.66);border:1px solid rgba(255,255,255,.2);overflow:visible}
   .ci-path u{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:linear-gradient(90deg,#ff5a4a,#ffa53a,#ffd24f,#3ddc84);transition:width .4s}
   .ci-path b{position:absolute;top:-7px;color:#fff;filter:drop-shadow(0 1px 2px #000);transition:left .4s}
@@ -949,13 +954,18 @@
       h('div', { class: 'ci-smoke', id: 'ciSmoke' }),
       h('div', { class: 'ci-fire', id: 'ciFire' }),
       h('div', { class: 'ci-top' }, [
-        h('div', { class: 'ci-score' }, [h('b', { id: 'ciScore', text: '0' }), h('span', { text: TXT.score })]),
+        h('div', { class: 'ci-score' }, [
+          h('b', { id: 'ciScore', text: '0' }),
+          h('span', { id: 'ciCoins', text: '٠ عملة' }),
+        ]),
         h('div', { class: 'ci-ico' }, [
           h('button', { type: 'button', 'aria-label': TXT.sound, html: SPK(S.sound), onclick: () => { S.sound = !S.sound; try { localStorage.setItem('wasla.crew.sound', S.sound ? 'on' : 'off'); } catch (e) {} beep(660, 80); render(); } }),
           h('button', { type: 'button', 'aria-label': 'منظر برّه', html: svg('wing', 16), onclick: toggleOut }),
         ]),
       ]),
       h('div', { class: 'ci-alert', id: 'ciAlert' }, [h('div', { id: 'ciAlertTxt', text: '' })]),
+      h('div', { class: 'ci-clock', id: 'ciClock', text: '٠:٠٠' }),
+      h('div', { class: 'ci-hearts', id: 'ciHearts' }, [0, 1, 2].map((i) => h('i', { class: 'on', html: '❤' }))),
       h('div', { class: 'ci-path', id: 'ciPath' }, [
         h('u', { id: 'ciProgFill' }),
         h('b', { id: 'ciPlane', html: svg('plane', 13) }),
@@ -1014,6 +1024,16 @@
     const pf = document.getElementById('ciProgFill'); if (pf) pf.style.width = pct + '%';
     const pl = document.getElementById('ciPlane'); if (pl) pl.style.left = 'calc(' + pct + '% - 8px)';
     const sc = document.getElementById('ciScore'); if (sc) sc.textContent = String(Math.round(v.score || 0));
+    const cn = document.getElementById('ciCoins'); if (cn) cn.textContent = String(Math.round(v.coins || 0)) + ' عملة';
+    const ck = document.getElementById('ciClock');
+    if (ck) {
+      const left = Math.max(0, Math.round(((v.durationMs || 0) - (v.t || 0)) / 1000));
+      ck.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+      ck.classList.toggle('low', left <= 45);
+    }
+    const hs = document.querySelectorAll('#ciHearts i');
+    const lives = typeof v.lives === 'number' ? v.lives : 3;
+    for (let i = 0; i < hs.length; i++) hs[i].classList.toggle('on', i < lives);
     const worst = Math.min(fuel, cab, hull);
     const n = worst > 80 ? 5 : worst > 60 ? 4 : worst > 40 ? 3 : worst > 20 ? 2 : 1;
     const lv = document.querySelectorAll('#ciLives i');
