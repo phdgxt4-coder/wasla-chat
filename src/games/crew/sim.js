@@ -30,6 +30,7 @@ const KINDS = {
   hungry:      { role: 'attendant', label: 'راكب جعان',             cabinPerSec: 0.8, failCabin: 10, deadline: 30 },
   unruly:      { role: 'attendant', label: 'راكب مش متعاون',         cabinPerSec: 0.6, failCabin: 8, deadline: 24 },
   bird:        { role: 'captain',   label: 'سرب طيور على المسار',    integrityPerSec: 0.6, failIntegrity: 10, deadline: 12 },
+  power:       { role: 'engineer',  label: 'تم إيقاف مصدر الطاقة',    cabinPerSec: 0.55, failCabin: 11, deadline: 20 },
 };
 
 const TASKS = {

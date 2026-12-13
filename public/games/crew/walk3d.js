@@ -860,7 +860,7 @@ export function createIso(container, opts) {
   let shake = 0, fireOn = false, alarmOn = false, disposed = false, fpsShown = 0, frames = 0, fpsAt = performance.now(), last = performance.now();
   let npcs = [];
 
-  const ACT_OF = { hungry: 'hand', unruly: 'hand', engine_fire: 'spray', fuel_leak: 'wrench', bird: 'wrench', weather: 'hand', turbulence: 'hand' };
+  const ACT_OF = { hungry: 'hand', unruly: 'hand', engine_fire: 'spray', fuel_leak: 'wrench', bird: 'wrench', weather: 'hand', turbulence: 'hand', power: 'wrench' };
   const ACT_ICON = { hand: ICONS.food, spray: ICONS.fire, wrench: ICONS.help };
 
   function seatForEvent(id) {
@@ -889,6 +889,7 @@ export function createIso(container, opts) {
       else if (ev.kind === 'bird') { x = 0.45; z = -3.95; }
       else if (ev.kind === 'weather') { x = 0; z = -4.25; }
       else if (ev.kind === 'turbulence') { x = 0.3; z = -4.25; }
+      else if (ev.kind === 'power') { x = BOARD.x + 0.55; z = BOARD.z; }
       seen[ev.id] = 1;
       list.push({ id: ev.id, kind: 'event', act, x, z, label: ev.label, ev, seat });
     });
@@ -934,7 +935,7 @@ export function createIso(container, opts) {
       }
     });
     // إضاءة طوارئ حمرا + طيور
-    const critical = list.some((t) => t.ev && (t.ev.kind === 'engine_fire' || t.ev.kind === 'bird'));
+    const critical = list.some((t) => t.ev && (t.ev.kind === 'engine_fire' || t.ev.kind === 'bird' || t.ev.kind === 'power'));
     alarmOn = critical;
     amb.color.setHex(critical ? 0xff8a7a : 0xffffff);
     amb.intensity = critical ? 0.55 : 0.32;

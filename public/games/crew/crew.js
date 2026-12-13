@@ -319,6 +319,23 @@
   .ci-score span{font-size:9.5px;color:#9fb6cc}
   .ci-ico{display:flex;gap:6px}
   .ci-ico button{width:32px;height:32px;border-radius:50%;background:rgba(8,15,24,.62);border:1px solid rgba(255,255,255,.16);color:#dbe8f5;display:grid;place-items:center}
+  .cr-res .cr-h.ok{color:#4ee087}
+  .cr-res .cr-h.bad{color:#ff6b5a}
+  .cr-pills{display:flex;gap:8px;margin:8px 0}
+  .cr-pill{flex:1;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:8px;text-align:center}
+  .cr-pill b{display:block;font-size:20px;color:#fff}
+  .cr-pill span{font-size:10px;color:#9fb6cc}
+  .cr-pill.gold b{color:#ffd24f}
+  .cr-prog{height:8px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden;margin:6px 0 10px}
+  .cr-prog i{display:block;height:100%;background:linear-gradient(90deg,#ffd24f,#3ddc84)}
+  .cr-btns{display:flex;gap:8px;margin-top:10px}
+  .cr-b2,.cr-b3{flex:1;border:0;border-radius:14px;padding:13px 6px;font-size:14px;font-weight:800;font-family:inherit;cursor:pointer}
+  .cr-b2{background:#ffd24f;color:#1b2430}
+  .cr-b3{background:#3fc8c0;color:#08201f}
+  .cr-team{display:flex;gap:6px;margin-top:10px}
+  .cr-tm{flex:1;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:6px;text-align:center}
+  .cr-tm b{display:block;font-size:11px;color:#eaf4ff}
+  .cr-tm span{font-size:9px;color:#9fb6cc}
   .ci-clock{position:absolute;left:50%;transform:translateX(-50%);top:calc(max(6px,env(safe-area-inset-top)) + 46px);font-size:15px;font-weight:800;color:#fff;background:rgba(8,15,24,.62);border:1px solid rgba(255,255,255,.16);border-radius:10px;padding:2px 12px;font-variant-numeric:tabular-nums;letter-spacing:.5px}
   .ci-clock.low{color:#ff8a6b;border-color:#ff5a4a}
   .ci-hearts{position:absolute;left:50%;transform:translateX(-50%);top:calc(max(6px,env(safe-area-inset-top)) + 74px);display:flex;gap:3px;color:#ff5a7a;font-size:13px}
@@ -869,15 +886,27 @@
   function resultScreen(body) {
     const v = S.view || {};
     const o = v.outcome || {};
-    body.appendChild(h('div', { class: 'cr-card' }, [
-      h('h3', { class: 'cr-h', text: o.win ? TXT.win : TXT.lose }),
-      h('p', { class: 'cr-sub', text: o.reason || '' }),
+    const coins = (v.reward && v.reward.coins) || 0;
+    const total = Math.max(1, (o.handled || 0) + (o.failed || 0));
+    const pct = Math.round(((o.handled || 0) / total) * 100);
+    body.appendChild(h('div', { class: 'cr-card cr-res' }, [
+      h('h3', { class: 'cr-h ' + (o.win ? 'ok' : 'bad'), text: o.win ? TXT.win : 'تحطمت الطائرة!' }),
+      h('p', { class: 'cr-sub', text: o.win ? (o.reason || '') : 'هل تريد بدء جولة أخرى؟' }),
       h('div', { class: 'cr-stars', text: '★'.repeat(o.stars || 0) + '☆'.repeat(3 - (o.stars || 0)) }),
-      h('div', { class: 'cr-row' }, [h('span', { text: TXT.score }), h('b', {}, [num(o.score || 0)])]),
-      h('div', { class: 'cr-row' }, [h('span', { text: TXT.handled }), h('b', {}, [num(o.handled || 0)])]),
-      h('div', { class: 'cr-row' }, [h('span', { text: TXT.failed }), h('b', {}, [num(o.failed || 0)])]),
-      v.reward ? h('p', { class: 'cr-note', text: '+' + v.reward.coins + ' عملة · +' + v.reward.xp + ' نقطة · ' + TXT.saved }) : null,
-      h('button', { class: 'cr-big', type: 'button', text: TXT.again, onclick: () => { S.screen = 'menu'; S.code = ''; S.view = null; render(); } }),
+      h('div', { class: 'cr-pills' }, [
+        h('div', { class: 'cr-pill' }, [h('b', {}, [num(o.score || 0)]), h('span', { text: TXT.score })]),
+        h('div', { class: 'cr-pill gold' }, [h('b', {}, [num(coins)]), h('span', { text: 'عملة' })]),
+      ]),
+      h('div', { class: 'cr-prog' }, [h('i', { style: 'width:' + pct + '%' })]),
+      h('p', { class: 'cr-note', text: TXT.handled + ' ' + (o.handled || 0) + ' · ' + TXT.failed + ' ' + (o.failed || 0) + (v.reward ? ' · +' + v.reward.xp + ' نقطة · ' + TXT.saved : '') }),
+      h('div', { class: 'cr-btns' }, [
+        h('button', { class: 'cr-b2', type: 'button', text: TXT.again, onclick: () => { S.screen = 'menu'; S.code = ''; S.view = null; render(); } }),
+        h('button', { class: 'cr-b3', type: 'button', text: 'العودة للصفحة الرئيسية', onclick: leave }),
+      ]),
+      (v.crew || []).length ? h('div', { class: 'cr-team' }, (v.crew || []).slice(0, 3).map((c) => h('div', { class: 'cr-tm' }, [
+        h('b', { text: (c.name || c.username || '').slice(0, 9) }),
+        h('span', { text: c.roleLabel || '' }),
+      ]))) : null,
     ]));
     const card = h('div', { class: 'cr-card', id: 'crBoard' }, []);
     body.appendChild(card);
