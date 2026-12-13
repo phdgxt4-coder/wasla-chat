@@ -338,7 +338,7 @@ export function createIso(container, opts) {
   hz2.position.set(0, 0.05, CAB.z1 - 0.01); world.add(hz2);
 
   // ---- جاليه أمامية: كاونتر + خزانة أدوات + لوحة وقود ----
-  M.dark = lamp(0x22303f);
+  M.dark = lamp(0x1b2733); M.warm = lamp(0xd9a05b); M.white = lamp(0xf2f7fc); M.steel = lamp(0x8fa4b8);
   for (let side = -1; side <= 1; side += 2) {
     const ctr = box(0.5, 0.92, 1.7, M.metal);
     ctr.position.set(side * (CAB.hw - 0.28), 0.46, -3.75); ctr.castShadow = true; ctr.receiveShadow = true; world.add(ctr);
@@ -349,19 +349,19 @@ export function createIso(container, opts) {
       const z = -3.25 - k * 0.62;
       const glass = box(0.03, 0.34, 0.44, M.dark);
       glass.position.set(side * (CAB.hw - 0.54), 0.55, z); world.add(glass);
-      const hnd = box(0.04, 0.04, 0.34, M.trim);
+      const hnd = box(0.05, 0.05, 0.34, M.warm);
       hnd.position.set(side * (CAB.hw - 0.57), 0.74, z); world.add(hnd);
     }
     // تلاجة عالية في آخر الجاليه
-    const fr = box(0.46, 1.55, 0.62, M.metal);
+    const fr = box(0.46, 1.55, 0.62, M.white);
     fr.position.set(side * (CAB.hw - 0.30), 0.78, -4.35); fr.castShadow = true; world.add(fr);
-    const frLine = box(0.03, 1.4, 0.03, M.dark);
+    const frLine = box(0.03, 1.4, 0.03, M.steel);
     frLine.position.set(side * (CAB.hw - 0.53), 0.78, -4.35); world.add(frLine);
     // ماكينة قهوة على الكاونتر
-    const cm = box(0.26, 0.34, 0.26, M.dark);
+    const cm = box(0.26, 0.34, 0.26, M.warm);
     cm.position.set(side * (CAB.hw - 0.30), 1.14, -3.10); world.add(cm);
     // عربات مرصوصة تحت
-    const st = box(0.34, 0.42, 0.5, M.wallDark);
+    const st = box(0.34, 0.42, 0.5, M.steel);
     st.position.set(side * (CAB.hw - 0.30), 0.24, -3.20); world.add(st);
   }
   // باب خروج في الحاجز الأمامي بحواف خطر + شباك
@@ -565,7 +565,7 @@ export function createIso(container, opts) {
   seatMesh();
 
   // الركاب: موديل بشري GLB حقيقي (person-c) مدموج في mesh واحد بلون لكل راكب
-  const paxList = paxSeats.slice(0, 8);
+  const paxList = paxSeats.filter((x, i) => i % 2 === 0).slice(0, 8);
   let humanReady = false;
   const paxHosts = [], paxMixers = [];
   function bakeHuman(gltf, shirtHex) {
@@ -744,6 +744,23 @@ export function createIso(container, opts) {
 
 
   // ---- لهب + دخان + علامات الأهداف ----
+  // طيور برّه الشبابيك (تظهر مع حدث سرب الطيور)
+  const birdSprites = [];
+  (function () {
+    const [c, g] = canvas2d(64, 32);
+    g.fillStyle = '#1b2a3a';
+    g.beginPath(); g.moveTo(4, 20); g.quadraticCurveTo(18, 4, 32, 18); g.quadraticCurveTo(46, 4, 60, 20);
+    g.quadraticCurveTo(46, 14, 32, 26); g.quadraticCurveTo(18, 14, 4, 20); g.fill();
+    const t = new THREE.CanvasTexture(c);
+    for (let i = 0; i < 5; i++) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, opacity: 0.9 }));
+      sp.scale.set(0.5, 0.25, 1);
+      sp.position.set(-CAB.hw - 0.9, 1.3 + (i % 3) * 0.25, 3.0 - i * 1.3);
+      sp.visible = false;
+      world.add(sp); birdSprites.push(sp);
+    }
+  })();
+
   const ftex = flameTex();
   const flames = [];
   for (let i = 0; i < 3; i++) {
@@ -840,7 +857,7 @@ export function createIso(container, opts) {
   let view = {}, targets = [], evSeat = {}, crewList = [];
   let px = 0, pz = -1.90, face = Math.PI, moving = 0;
   let mvx = 0, mvy = 0, dashing = false, held = null, holdT = 0, near = null, hasExt = false, inHand = null;
-  let shake = 0, fireOn = false, disposed = false, fpsShown = 0, frames = 0, fpsAt = performance.now(), last = performance.now();
+  let shake = 0, fireOn = false, alarmOn = false, disposed = false, fpsShown = 0, frames = 0, fpsAt = performance.now(), last = performance.now();
   let npcs = [];
 
   const ACT_OF = { hungry: 'hand', unruly: 'hand', engine_fire: 'spray', fuel_leak: 'wrench', bird: 'wrench', weather: 'hand', turbulence: 'hand' };
@@ -916,6 +933,14 @@ export function createIso(container, opts) {
         t.item = item;
       }
     });
+    // إضاءة طوارئ حمرا + طيور
+    const critical = list.some((t) => t.ev && (t.ev.kind === 'engine_fire' || t.ev.kind === 'bird'));
+    alarmOn = critical;
+    amb.color.setHex(critical ? 0xff8a7a : 0xffffff);
+    amb.intensity = critical ? 0.55 : 0.32;
+    key.color.setHex(critical ? 0xffb3a0 : 0xfff3dc);
+    const birds = list.some((t) => t.ev && t.ev.kind === 'bird');
+    birdSprites.forEach((b) => { b.visible = birds; });
     // لهب
     const fire = list.find((t) => t.ev && t.ev.kind === 'engine_fire');
     fireOn = !!fire;
@@ -1106,6 +1131,7 @@ export function createIso(container, opts) {
       cart.position.set(CART_PARK.x, 0, CART_PARK.z); cart.rotation.y = 0;
       trays.position.copy(cart.position); trays.rotation.y = 0; trays.visible = false;
     }
+    if (alarmOn) birdSprites.forEach((b, i) => { b.position.z = 3.0 - ((now / 900 + i * 1.7) % 6.0); });
     // فقاعات الطلبات: تتنطط خفيف
     pax.forEach((p, i) => { if (p.icon && p.icon.visible) p.icon.position.y = 1.60 + Math.sin(now / 420 + i) * 0.035; });
     // نبض العلامات
