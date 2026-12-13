@@ -14,6 +14,12 @@ const DATA_DIR = mkdtempSync(join(tmpdir(), 'wasla-smoke-'));
 const PORT = 47999;
 const BASE = `http://127.0.0.1:${PORT}`;
 let out = '';
+// الموعد النهائي بيتحدد في الاختبار نفسه (٧ أيام من دلوقتي) بدل ما يبقى تاريخ ثابت في الكود
+// بيعدّي مع الوقت ويسيب الاختبار أحمر من غير أي عيب في السيرفر. المحو مسلّح هنا لأن الموعد
+// بيتعرض للحساب بس وهو مسلّح ولسه جاي.
+const DEADLINE = Date.now() + 7 * 24 * 60 * 60 * 1000;
+process.env.MAIL_DEADLINE_AT = new Date(DEADLINE).toISOString();
+process.env.MAIL_SWEEP = 'on';
 const env = { ...process.env, NODE_ENV: 'development', PORT: String(PORT), HOST: '127.0.0.1', DATA_DIR, UPLOAD_DIR: join(DATA_DIR, 'uploads'), BOT_ENABLED: '0', GMAIL_USER: '', GMAIL_APP_PASSWORD: '', BREVO_API_KEY: '', MAIL_FROM: '', SMTP_HOST: '', SMTP_USER: '', SMTP_PASS: '', GMAIL_API_CLIENT_ID: '', GMAIL_API_CLIENT_SECRET: '', GMAIL_API_REFRESH_TOKEN: '', MAILJET_API_KEY: '', MAILJET_SECRET_KEY: '', SMTP2GO_API_KEY: '', SENDGRID_API_KEY: '' };
 const srv = spawn(process.execPath, [join(ROOT, 'server.js')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
 const ready = new Promise((res, rej) => {
@@ -58,7 +64,7 @@ const code1 = lastCode('كود ربط الإيميل بحسابك');
 ok(!!code1, 'code printed to the console log: ' + code1);
 r = await call('GET', '/api/me');
 ok(r.status === 200 && r.data.user.verifyRequired === true, '/api/me still answers while unverified');
-ok(r.data.user.emailDeadlineAt && r.data.user.emailDeadlineAt > Date.now(), 'deadline in the future: ' + new Date(r.data.user.emailDeadlineAt).toISOString());
+ok(r.data.user.emailDeadlineAt === DEADLINE, 'the deadline comes from MAIL_DEADLINE_AT, not a hard-coded date: ' + new Date(r.data.user.emailDeadlineAt).toISOString());
 r = await call('GET', '/api/contacts');
 ok(r.status === 403 && r.data.error === 'email_unverified', 'a gated API answers email_unverified: ' + r.status + ' ' + JSON.stringify(r.data));
 r = await call('POST', '/api/account/email/confirm', { code: '000000' });

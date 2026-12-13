@@ -740,9 +740,12 @@ app.get('/api/stats/email-sweep', (req, res) => {
   const got = Buffer.from(String(req.get('x-admin-token') || ''), 'utf8');
   if (tok.length < 24 || got.length !== tok.length || !crypto.timingSafeEqual(tok, got)) return res.status(404).json({ error: 'not_found' });
   const rows = db.all('SELECT ran_at, user_id, username, pending, counts, files, ok, note FROM email_sweep_log ORDER BY id DESC LIMIT 500');
+  const sweepDoneAt = emailSweepDoneAt();
   res.json({
     deadlineAt: MAIL_DEADLINE_AT,
     deadlineCairo: new Date(MAIL_DEADLINE_AT).toISOString(),
+    done: !!sweepDoneAt,
+    doneAt: sweepDoneAt || null,
     rows: rows.map(r => ({
       ranAt: r.ran_at, userId: r.user_id, username: r.username,
       pending: !!r.pending, counts: (() => { try { return JSON.parse(r.counts || '{}'); } catch (e) { return {}; } })(),
@@ -847,7 +850,10 @@ app.get('/healthz', async (req, res) => {
     // حالة المحو: مسلّح ولا مقفول، وإمتى الموعد. مش سر (العدّاد نفسه ظاهر لكل حساب في الشريط)،
     // ووجودها هنا بيخلي أي حد يتأكد بنفسه من غير ما يفتح لوحة الأدمن.
     let sweepState = null;
-    try { sweepState = { on: EMAIL_SWEEP_ON, deadlineAt: MAIL_DEADLINE_AT, delayMinutes: Math.round(MAIL_RECOVERY_DELAY_MS / 60000) }; } catch (_) {}
+    try {
+      const sweepDoneAt = emailSweepDoneAt();
+      sweepState = { on: EMAIL_SWEEP_ON, deadlineAt: MAIL_DEADLINE_AT, delayMinutes: Math.round(MAIL_RECOVERY_DELAY_MS / 60000), done: !!sweepDoneAt, doneAt: sweepDoneAt || null };
+    } catch (_) {}
     return res.json({ ok: true, build: BUILD, mem: procState(), keepalive: { everySec: Math.round(KEEPALIVE_MS / 1000), ...keepaliveStats }, mail: mailState, fcm: fcmState, offsite: offsiteState, sweep: sweepState });
   }
   const me = currentUser(req);
@@ -1097,6 +1103,7 @@ async function emailDeliverable(email) {
 // الموعد النهائي لربط الإيميل، بيتعرض للحسابات اللي لسه من غير إيميل بس.
 function emailDeadlineFor(r) {
   if (!r || r.email || r.is_bot) return null;
+  if (!sweepCanStillDelete()) return null;
   return MAIL_DEADLINE_AT;
 }
 
@@ -4935,7 +4942,41 @@ const SWEEP_MIN_AGE_MS = Math.max(0, Number(process.env.MAIL_SWEEP_MIN_AGE_MINUT
 // مسار الربط والتأكيد يتجرب على النسخة المنشورة بحساب قديم حقيقي.
 const EMAIL_SWEEP_ON = String(process.env.MAIL_SWEEP || '').trim().toLowerCase() === 'on';
 let emailSweepRunning = false;
+let emailSweepFinished = false; // خلص في العملية دي (نسخة سريعة من صف الحالة في القاعدة)
 let preSweepBackup = null;
+
+// المحو مرة واحدة بس. أول دورة بعد الموعد بتحذف، وفي آخرها بتتسجل في email_sweep_state إنها خلصت،
+// وأي دورة بعدها بتقف. من غير كده الموعد اللي عدّى بيفضل شرطه صح للأبد، فكل ٥ دقايق كان بيمسح
+// أي حساب من غير إيميل هو وكل محتواه — وده مش اللي صاحب الموقع وافق عليه (وافق على محو واحد).
+function emailSweepDoneAt() {
+  try {
+    const r = db.get('SELECT done_at FROM email_sweep_state WHERE id = 1');
+    return r ? (Number(r.done_at) || 0) : null;
+  } catch (e) { return null; }
+}
+function emailSweepAlreadyDone() {
+  if (emailSweepFinished) return true;
+  if (emailSweepDoneAt()) { emailSweepFinished = true; return true; }
+  return false;
+}
+function markEmailSweepDone(report) {
+  emailSweepFinished = true;
+  try {
+    db.run('INSERT INTO email_sweep_state (id, done_at, deadline_at, deleted, failed) VALUES (1, ?, ?, ?, ?) ' +
+      'ON CONFLICT(id) DO UPDATE SET done_at = excluded.done_at, deadline_at = excluded.deadline_at, deleted = excluded.deleted, failed = excluded.failed',
+      Date.now(), MAIL_DEADLINE_AT, report.deleted || 0, report.failed || 0);
+    return true;
+  } catch (e) {
+    log('email sweep state write failed: ' + ((e && e.message) || 'unknown'));
+    return false;
+  }
+}
+// الموعد بيتعرض للحساب بس لو المحو لسه ممكن يحصل فعلًا: مسلّح، ولسه مخلصش، والموعد لسه جاي.
+// بعد ما يخلص أو يتقفل، الشريط اللي بيقول «الحساب هيتحذف» بيختفي لأنه مش صح.
+function sweepCanStillDelete() {
+  try { return EMAIL_SWEEP_ON && !emailSweepAlreadyDone() && MAIL_DEADLINE_AT > Date.now(); }
+  catch (e) { return false; }
+}
 
 // نسخة أمان خاصة قبل أول حذف في التشغيل: ملف جوه المجلد المحفوظ، مش بيتقدم للسيرفر، وبصلاحيات المالك بس.
 // لو النسخة فشلت، مفيش حذف خالص.
@@ -4970,7 +5011,10 @@ function accountContentCounts(userId) {
 }
 function emailSweep(nowMs) {
   const at = nowMs === undefined ? Date.now() : nowMs;
-  if (!EMAIL_SWEEP_ON || at < MAIL_DEADLINE_AT || emailSweepRunning) return { ran: false, off: !EMAIL_SWEEP_ON, deleted: 0, failed: 0 };
+  if (!EMAIL_SWEEP_ON) return { ran: false, off: true, deleted: 0, failed: 0 };
+  // خلصت خلاص: مفيش حذف تاني مهما اتشغلت، حتى لو MAIL_SWEEP اتفتح من تاني والموعد عدّى.
+  if (emailSweepAlreadyDone()) return { ran: false, done: true, deleted: 0, failed: 0 };
+  if (at < MAIL_DEADLINE_AT || emailSweepRunning) return { ran: false, off: false, deleted: 0, failed: 0 };
   emailSweepRunning = true;
   const report = { ran: true, deleted: 0, failed: 0 };
   try {
@@ -4998,13 +5042,17 @@ function emailSweep(nowMs) {
       if (ok) { report.deleted++; log(`email sweep deleted ${r.username} id=${r.id} files=${files} removed=${JSON.stringify(counts)}`); }
       else { report.failed++; log(`email sweep failed ${r.username} id=${r.id}: ${note}`); }
     }
+    // الدورة خلصت (حتى لو مفيش حسابات اتشالت): التسجيل ده هو اللي بيمنع أي حذف بعد كده.
+    markEmailSweepDone(report);
+    report.done = true;
   } catch (e) {
     log('email sweep failed: ' + ((e && e.message) || 'unknown'));
   } finally { emailSweepRunning = false; }
   return report;
 }
 if (require.main === module) {
-  log(`email sweep ${EMAIL_SWEEP_ON ? 'مسلّح' : 'مقفول'} (MAIL_SWEEP=${EMAIL_SWEEP_ON ? 'on' : 'off'})، الموعد ${new Date(MAIL_DEADLINE_AT).toISOString()}`);
+  const sweepDoneAt0 = emailSweepDoneAt();
+  log(`email sweep ${EMAIL_SWEEP_ON ? 'مسلّح' : 'مقفول'} (MAIL_SWEEP=${EMAIL_SWEEP_ON ? 'on' : 'off'})، الموعد ${new Date(MAIL_DEADLINE_AT).toISOString()}` + (sweepDoneAt0 ? `، خلص خلاص ${new Date(sweepDoneAt0).toISOString()} (مفيش حذف تاني)` : ''));
   setTimeout(() => { const r = emailSweep(); if (r.ran) log('email sweep', JSON.stringify(r)); }, 30 * 1000).unref();
   setInterval(() => { const r = emailSweep(); if (r.ran && (r.deleted || r.failed)) log('email sweep', JSON.stringify(r)); }, EMAIL_SWEEP_MS).unref();
 }

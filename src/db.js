@@ -358,6 +358,16 @@ function openDatabase(file) {
     note TEXT
   )`);
   db.exec('CREATE INDEX IF NOT EXISTS email_sweep_log_ran ON email_sweep_log(ran_at)');
+  // حالة المحو: صف واحد بس (id = 1) بيتكتب أول ما دورة المحو تخلص. وجوده معناه «المحو خلص»،
+  // يعني مفيش حذف تاني بعد كده مهما اشتغلت الدورة، حتى لو MAIL_SWEEP اتفتح تاني والموعد عدّى.
+  // لو صاحب الموقع قرر يعمل محو جديد، بيمسح الصف ده ويحدد MAIL_DEADLINE_AT جديد.
+  db.exec(`CREATE TABLE IF NOT EXISTS email_sweep_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    done_at INTEGER NOT NULL,
+    deadline_at INTEGER,
+    deleted INTEGER NOT NULL DEFAULT 0,
+    failed INTEGER NOT NULL DEFAULT 0
+  )`);
   // إشعار "رقم الهاتف اختياري": صف واحد لكل حساب جاوب، ووجود الصف معناه الإشعار مايتعرضش تاني.
   // الحذف مع الحساب: صاحب الحساب لما يتمسح مفيش حاجة بتفضل باسمه.
   db.exec(`CREATE TABLE IF NOT EXISTS phone_notices (

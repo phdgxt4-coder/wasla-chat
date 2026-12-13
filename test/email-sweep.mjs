@@ -73,6 +73,16 @@ ok(log.find(r => r.username === 'sweep_pending').pending === 1, 'the log marks a
 emailSweep(Date.parse('2026-12-13T12:10:00Z'));
 ok(db.get('SELECT COUNT(*) AS n FROM email_sweep_log').n === 2, 'a second run adds nothing when nothing is left');
 
+// الموعد اللي عدّى مابيفضلش بيمسح: المحو مرة واحدة بس، وبعد كده أي حساب جديد من غير إيميل بيفضل
+// مكانه حتى لو الدورة اشتغلت تاني بنفس الموعد اللي عدّى أو بموعد أبعد.
+const lateUser = addUser('sweep_after_done', null, { createdAt: now - 2 * 60 * 60 * 1000 });
+const later = emailSweep(Date.parse('2026-12-13T13:00:00Z'));
+ok(later.ran === false && later.done === true, 'a run after the one-time pass refuses to delete (already done): ' + JSON.stringify(later));
+ok(!!db.get('SELECT 1 AS x FROM users WHERE id = ?', lateUser), 'an unlinked account made after the first run is not deleted');
+const doneRow = db.get('SELECT done_at, deleted, failed FROM email_sweep_state WHERE id = 1');
+ok(!!doneRow && doneRow.done_at > 0, 'the completion is recorded durably in email_sweep_state: ' + JSON.stringify(doneRow || null));
+ok(doneRow && doneRow.deleted === 2, 'and the row records what the one-time pass deleted: ' + (doneRow && doneRow.deleted));
+
 // نسخة أمان قبل الحذف، جوه مجلد الحفظ
 import { existsSync, readdirSync, statSync } from 'node:fs';
 const bdir = join(DATA_DIR, 'backups');
@@ -132,6 +142,31 @@ const line2 = String(out2.stdout).split('\n').find(l => l.startsWith('SWEEPYOUNG
 try { res2 = JSON.parse(line2.slice(11)); } catch (e) { res2 = null; }
 ok(res2 && res2.deleted === 1 && res2.oldLeft === false, 'an old unlinked account is deleted at the deadline: ' + JSON.stringify(res2 || out2.stdout.slice(-160)));
 ok(res2 && res2.youngLeft === true && res2.young === 1, 'an account that started two minutes ago is skipped: ' + JSON.stringify(res2 || ''));
+
+// ونفس الحكاية بعد إعادة تشغيل: الحالة محفوظة في القاعدة مش في الذاكرة، فالسيرفر الجديد
+// اللي بيقرا نفس قاعدة البيانات مش بيمسح حاجة تاني.
+const restartProbe = `
+  process.env.DATA_DIR = ${JSON.stringify(DATA_DIR)};
+  process.env.UPLOAD_DIR = ${JSON.stringify(join(DATA_DIR, 'uploads'))};
+  process.env.BOT_ENABLED = '0';
+  process.env.NODE_ENV = 'development';
+  process.env.MAIL_DEADLINE_AT = '2026-12-13T12:00:00Z';
+  process.env.MAIL_SWEEP = 'on';
+  const { createRequire } = require('node:module');
+  const req = createRequire(${JSON.stringify(join(ROOT, 'server.js'))});
+  const { db, emailSweep } = req(${JSON.stringify(join(ROOT, 'server.js'))});
+  const now = Date.now();
+  db.run("INSERT INTO users (username, name, named, pass_hash, is_bot, created_at) VALUES ('restart_user', 'restart', 1, 'x', 0, ?)", now - 2 * 60 * 60 * 1000);
+  const r = emailSweep(Date.parse('2026-12-14T12:00:00Z'));
+  const still = !!db.get('SELECT 1 AS x FROM users WHERE username = ?', 'restart_user');
+  console.log('SWEEPRESTART ' + JSON.stringify({ ran: r.ran, done: !!r.done, still }));
+  process.exit(0);
+`;
+const out3 = spawnSync(process.execPath, ['-e', restartProbe], { encoding: 'utf8', timeout: 30000 });
+let res3 = null;
+const line3 = String(out3.stdout).split('\n').find(l => l.startsWith('SWEEPRESTART '));
+try { res3 = JSON.parse(line3.slice(13)); } catch (e) { res3 = null; }
+ok(res3 && res3.ran === false && res3.done === true && res3.still === true, 'after a restart the elapsed deadline still cannot delete: ' + JSON.stringify(res3 || String(out3.stdout).slice(-200)));
 
 console.log(failures ? failures + ' checks failed' : 'all checks passed');
 process.exit(failures ? 1 : 0);
