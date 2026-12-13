@@ -894,6 +894,24 @@ export function createIso(container, opts) {
       seen[ev.id] = 1;
       list.push({ id: ev.id, kind: 'event', act, x, z, label: ev.label, ev, seat });
     });
+    // راكب هيسقط: بنطلّع راكب من أقرب كرسي للباب ويفضل مايل برّه لحد ما الحدث يتحل
+    (function hangPax() {
+      const fev = evs.find((e) => e.kind === 'fall');
+      if (!pax.length) return;
+      let p = null;
+      pax.forEach((x) => { if (x.obj && (!p || x.seat.z < p.seat.z)) p = x; });
+      if (!p) return;
+      if (fev) {
+        p.obj.position.set(0.6, 0, -4.02);
+        p.obj.rotation.y = Math.PI * 0.55;
+        p.hanging = true;
+      } else if (p.hanging) {
+        p.obj.position.set(p.seat.x, 0, p.seat.z + 0.02);
+        p.obj.rotation.y = Math.PI;
+        p.hanging = false;
+      }
+    })();
+
     const mine = (v && v.me && v.me.role) || '';
     const T = [
       { id: 'tk_repair', kind: 'task', task: 'repair', act: 'wrench', x: 0.0, z: -4.15, label: 'إصلاح', role: 'engineer' },
