@@ -370,9 +370,9 @@
   .ci-alert div{white-space:nowrap;background:linear-gradient(90deg,#8e1717,#c62828 45%,#8e1717);color:#fff;font-size:11.5px;font-weight:700;padding:3px 10px;text-align:center;overflow:hidden;text-overflow:ellipsis}
   @keyframes ciRoll{from{transform:translateX(105%)}to{transform:translateX(-105%)}}
   .ci-side{position:absolute;right:9px;top:calc(50% + 6px);transform:translateY(-50%);display:flex;gap:5px;align-items:flex-end}
-  .ci-lives{position:absolute;right:2px;bottom:100%;margin-bottom:8px;display:flex;gap:2px;color:#ffd24f}
-  .ci-lives i{opacity:.28}
-  .ci-lives i.on{opacity:1}
+  .ci-chutes{position:absolute;right:10px;top:calc(max(6px,env(safe-area-inset-top)) + 90px);display:flex;gap:4px;align-items:center;padding:2px 6px;border-radius:11px;background:rgba(8,15,24,.58);border:1px solid rgba(255,255,255,.13);color:#ffd24f}
+  .ci-chutes i{opacity:.24;display:flex}
+  .ci-chutes i.on{opacity:1}
   .ci-bar{width:13px;height:132px;border-radius:8px;background:rgba(6,12,20,.66);border:1px solid rgba(255,255,255,.18);position:relative;overflow:hidden}
   .ci-bar i{position:absolute;left:0;right:0;bottom:0;border-radius:8px;transition:height .35s}
   .ci-bar.hot i{background:linear-gradient(180deg,#ffb03a,#e8442a)}
@@ -1011,7 +1011,7 @@
       + '<circle cx="32" cy="32" r="27" fill="rgba(8,15,24,.55)" stroke="rgba(255,255,255,.22)" stroke-width="6"/>'
       + '<circle id="ciRing" cx="32" cy="32" r="27" fill="none" stroke="#4ee087" stroke-width="6" stroke-linecap="round" stroke-dasharray="0 170" transform="rotate(-90 32 32)"/>'
       + '</svg>';
-    const lives = h('div', { class: 'ci-lives', id: 'ciLives' }, [0, 1, 2, 3, 4].map((i) => h('i', { class: 'on', html: svg('chute', 14) })));
+    const chuteRow = h('div', { class: 'ci-chutes', id: 'ciLives' }, [0, 1, 2, 3, 4].map((i) => h('i', { class: 'on', html: svg('chute', 15) })));
     body.appendChild(h('div', { class: 'ci-hud' }, [
       h('div', { class: 'ci-smoke', id: 'ciSmoke' }),
       h('div', { class: 'ci-fire', id: 'ciFire' }),
@@ -1033,8 +1033,8 @@
         h('b', { id: 'ciPlane', html: svg('plane', 13) }),
         h('i', { class: 'm1' }), h('i', { class: 'm2' }), h('i', { class: 'm3' }),
       ]),
+      chuteRow,
       h('div', { class: 'ci-side' }, [
-        lives,
         h('div', { class: 'ci-bar hot' }, [h('i', { id: 'ciBarA' })]),
         h('div', { class: 'ci-bar cool' }, [h('i', { id: 'ciBarB' })]),
       ]),
