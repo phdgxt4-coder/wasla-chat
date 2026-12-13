@@ -226,6 +226,15 @@
   .cr-thr i{position:absolute;left:0;right:0;bottom:0;height:50%;background:linear-gradient(180deg,#ffd27a,#f08a4b);pointer-events:none}
   .cr-thr span{position:absolute;top:6px;left:0;right:0;text-align:center;font-size:11px;font-weight:800;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.5);pointer-events:none}
   .cr-fstat{position:absolute;top:154px;right:10px;z-index:5;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;background:rgba(8,14,22,.66);border:1px solid rgba(255,255,255,.2);direction:ltr}
+  #crRoot:not(.cr-out) #crDeck{display:none}
+  .ci-thr{display:none}
+  #crRoot.cr-out .ci-thr{display:flex;position:absolute;right:104px;bottom:104px;z-index:4;align-items:center;gap:5px;padding:3px 5px;border-radius:12px;background:rgba(8,15,24,.62);border:1px solid rgba(255,255,255,.16);pointer-events:auto}
+  .ci-thr button{width:26px;height:26px;border-radius:50%;border:1px solid rgba(255,255,255,.24);background:rgba(255,255,255,.1);color:#eaf4ff;font-size:15px;font-weight:800;line-height:1;font-family:inherit}
+  .ci-thr b{min-width:22px;text-align:center;font-size:12px;color:#eaf4ff;font-variant-numeric:tabular-nums;direction:ltr}
+  .cr-deck{position:absolute;top:154px;left:10px;z-index:5;display:flex;gap:4px;padding:4px;border-radius:12px;background:rgba(8,14,22,.62);border:1px solid rgba(255,255,255,.18)}
+  .cr-deck .d{min-width:58px;padding:2px 6px;border-radius:8px;background:rgba(255,255,255,.06);text-align:center}
+  .cr-deck b{display:block;font-size:13px;font-weight:900;color:#eaf4ff;font-variant-numeric:tabular-nums;line-height:1.15;direction:ltr}
+  .cr-deck span{display:block;font-size:8.5px;color:#9fb6cc}
   .cr-hud{position:absolute;inset:0;z-index:2;pointer-events:none}
   .cr-hud > *{pointer-events:auto}
   .cr-hud-top{position:absolute;top:50px;left:10px;right:10px;display:flex;flex-direction:column;gap:5px;align-items:flex-start}
@@ -748,7 +757,13 @@
     const joy = h('div', { class: 'cr-joy cr-ctl', id: 'crJoy' }, [knob]);
     const thrFill = h('i', {});
     const thr = h('div', { class: 'cr-thr cr-ctl', id: 'crThr' }, [thrFill, h('span', { text: 'سرعة' })]);
-    const stat = h('div', { class: 'cr-fstat cr-ctl', id: 'crFStat', text: '' });
+    // لوحة عدادات الكابينة: ارتفاع، سرعة، دفع، بوابة
+    const stat = h('div', { class: 'cr-deck cr-ctl', id: 'crDeck' }, [
+      h('div', { class: 'd' }, [h('b', { id: 'dAlt', text: '0' }), h('span', { text: 'ارتفاع م' })]),
+      h('div', { class: 'd' }, [h('b', { id: 'dSpd', text: '0' }), h('span', { text: 'سرعة كم/س' })]),
+      h('div', { class: 'd' }, [h('b', { id: 'dThr', text: '50' }), h('span', { text: 'دفع %' })]),
+      h('div', { class: 'd' }, [h('b', { id: 'dGate', text: '1' }), h('span', { text: 'بوابة' })]),
+    ]);
     S.jx = 0; S.jy = 0; S.thr = 0.5;
     let pid = null;
     const mv = (e) => {
@@ -782,6 +797,14 @@
     } catch (e) { /* الطلب الجاي بيعوّض */ } finally { S.reporting = false; }
   }
   function pushInput() { if (S.out && S.scene && S.scene.setInput) S.scene.setInput(S.jx || 0, S.jy || 0, S.thr); }
+  // دفع المحرك في وضع الكابينة: زرارين بدل السلايدر
+  function nudgeThr(d) {
+    S.thr = Math.max(0, Math.min(1, (typeof S.thr === 'number' ? S.thr : 0.5) + d));
+    pushInput();
+    const el = document.getElementById('ciThrVal'); if (el) el.textContent = Math.round(S.thr * 100);
+    const t = document.getElementById('dThr'); if (t) t.textContent = Math.round(S.thr * 100);
+  }
+
   function toggleOut() {
     S.out = !S.out;
     if (root) root.classList.toggle('cr-out', S.out);
@@ -1034,6 +1057,17 @@
       h('div', { class: 'ci-smoke', id: 'ciSmoke' }),
       h('div', { class: 'ci-fire', id: 'ciFire' }),
       h('div', { class: 'ci-power', id: 'ciPower' }),
+      h('div', { class: 'ci-thr' }, [
+        h('button', { type: 'button', 'aria-label': 'دفع أكثر', text: '+', onclick: () => nudgeThr(0.1) }),
+        h('b', { id: 'ciThrVal', text: '50' }),
+        h('button', { type: 'button', 'aria-label': 'دفع أقل', text: '−', onclick: () => nudgeThr(-0.1) }),
+      ]),
+      h('div', { class: 'cr-deck', id: 'crDeck' }, [
+        h('div', { class: 'd' }, [h('b', { id: 'dAlt', text: '0' }), h('span', { text: 'ارتفاع م' })]),
+        h('div', { class: 'd' }, [h('b', { id: 'dSpd', text: '0' }), h('span', { text: 'سرعة كم/س' })]),
+        h('div', { class: 'd' }, [h('b', { id: 'dThr', text: '50' }), h('span', { text: 'دفع %' })]),
+        h('div', { class: 'd' }, [h('b', { id: 'dGate', text: '1' }), h('span', { text: 'بوابة' })]),
+      ]),
       h('div', { class: 'ci-top' }, [
         h('div', { class: 'ci-score' }, [
           h('b', { id: 'ciScore', text: '0' }),
@@ -1234,7 +1268,18 @@
       }) : m.createCabin(el, { reduce: reduce(), onFps });
       S.sceneHost = el; S.sceneMode = wantOut;
       S.scene.update(S.view);
-      if (wantOut) { pushInput(); S.fstat = setInterval(() => { const st = document.getElementById('crFStat'); const f = S.scene && S.scene.flight; if (st && f) st.textContent = Math.round(f.y) + ' m  ·  ' + Math.round(f.speed * 2.4) + ' km/h'; }, 250); }
+      if (wantOut) {
+        pushInput();
+        S.fstat = setInterval(() => {
+          const f = S.scene && S.scene.flight;
+          if (!f) return;
+          const put = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+          put('dAlt', Math.round(f.y));
+          put('dSpd', Math.round(f.speed * 2.4));
+          put('dThr', Math.round((f.throttle || 0) * 100));
+          put('dGate', ((S.view && S.view.flight && S.view.flight.gate) || 0) + 1);
+        }, 250);
+      }
     }).catch(() => {
       S.sceneLoading = false;
       const el = document.getElementById('cr3d');
