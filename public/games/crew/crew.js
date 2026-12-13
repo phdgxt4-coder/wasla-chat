@@ -500,9 +500,9 @@
     const hero = h('div', { class: 'cr-stage' }, [h('canvas', { width: '720', height: '396' })]);
     body.appendChild(hero);
     body.appendChild(h('div', { class: 'cr-card' }, [
-      S.beta ? h('p', { class: 'cr-note', text: 'نسخة ٣D تجريبية: الغرفة اللي هتفتحها بطيران حقيقي. الدخول بالكود بيشتغل زي العادي.' }) : null,
+      S.beta ? h('p', { class: 'cr-note', text: 'نسخة ٣D: الغرفة اللي هتفتحها بطيران حقيقي. الدخول بالكود بيشتغل زي العادي.' }) : null,
       h('p', { class: 'cr-sub', text: TXT.sub }),
-      h('button', { class: 'cr-big', type: 'button', text: S.beta ? TXT.create + ' (٣D تجريبي)' : TXT.create, onclick: createRoom }),
+      h('button', { class: 'cr-big', type: 'button', text: TXT.create, onclick: createRoom }),
       h('div', { class: 'cr-row' }, [
         h('input', { class: 'cr-in', id: 'crJoin', maxlength: '4', placeholder: 'ABCD', inputmode: 'text' }),
         h('button', { class: 'cr-btn', type: 'button', text: TXT.joinGo, onclick: joinRoom }),
