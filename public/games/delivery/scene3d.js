@@ -547,6 +547,46 @@ export function createStreet(container, world, opts) {
   const shadow = blobShadow(52, 0.8);
   scene.add(shadow);
 
+  // عربيات في الشارع: قليل ورخيص. كل عربية جسم + كابينة + عجل، بتمشي في حارة وبتلف على
+  // الشبكة (wrap) بدل ما تختفي. مالهاش تصادم مع اللاعب — منظر بس.
+  const traffic = [];
+  {
+    const bodyMats = [0x2f6fb5, 0xd8b13a, 0x9aa3ad, 0x2f8f5b, 0xb5482f, 0x6d5bb5].map((c) => pho(c, { shininess: 55 }));
+    const glassMat = pho(0x22303f, { shininess: 90 });
+    const tyreMat = lam(0x161c24);
+    const roads = (world && world.roads && world.roads.length) ? world.roads : [250, 500];
+    const lane = roadW * 0.22;
+    const makeCar = (i, axis, road, dir) => {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(9, 3.4, 20), bodyMats[i % bodyMats.length]);
+      body.position.y = 4.2; body.castShadow = true; g.add(body);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(8, 3.2, 9), glassMat);
+      cab.position.set(0, 7.2, -1.5); cab.castShadow = true; g.add(cab);
+      [[-4.6, 6.4], [4.6, 6.4], [-4.6, -6.4], [4.6, -6.4]].forEach(([wx, wz]) => {
+        const w = new THREE.Mesh(new THREE.BoxGeometry(1.6, 3.4, 3.4), tyreMat);
+        w.position.set(wx, 1.7, wz); g.add(w);
+      });
+      g.rotation.y = axis === 'x' ? (dir > 0 ? 0 : Math.PI) : (dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+      const t = 0; // بتتحدد بعدين بالتوزيع المتساوي
+      if (axis === 'x') g.position.set(t, 0, road + dir * lane);
+      else g.position.set(road + dir * lane, 0, t);
+      scene.add(g);
+      const entry = { g, axis, road, dir, lane, t, speed: 34 + Math.random() * 26 };
+      traffic.push(entry);
+      return entry;
+    };
+    // توزيع متساوي على طول الطريق: كل مسافة ١٨٠ وحدة فيها عربية، فأي لقطة فيها حركة
+    const NX = 8, NZ = 8;
+    for (let i = 0; i < NX; i++) {
+      const c = makeCar(i, 'x', roads[i % roads.length], i % 2 ? 1 : -1);
+      c.t = (i + 0.5) * (SPAN / NX);
+    }
+    for (let i = 0; i < NZ; i++) {
+      const c = makeCar(i + NX, 'z', roads[(i + 1) % roads.length], i % 2 ? -1 : 1);
+      c.t = (i + 0.5) * (SPAN / NZ);
+    }
+  }
+
   // علامة الهدف
   // إشارات المرور: عمود + ٣ لمبات، ولونها بيتغير من حالة اللعبة كل فريم
   const lights = [];
@@ -641,8 +681,11 @@ export function createStreet(container, world, opts) {
   const BACK = 74, UP = 30, AHEAD = 118, LOOK_Y = 7;
 
   const desired = new THREE.Vector3();
+  let lastFrameAt = 0;
   function frame(now) {
     if (disposed) return;
+    const dt = lastFrameAt ? Math.min(0.05, (now - lastFrameAt) / 1000) : 0;
+    lastFrameAt = now;
     const a = van.rotation.y;
     const fx = Math.cos(a), fz = -Math.sin(a); // اتجاه أنف العربية في العالم
     const car = van.position;
@@ -659,6 +702,14 @@ export function createStreet(container, world, opts) {
     sun.position.set(car.x - 110, 190, car.z + 100);
     sun.target.position.set(car.x, 0, car.z);
     sun.target.updateMatrixWorld();
+    // حركة العربيات: نفس الحارة، وبتلف لبداية الطريق لما توصل الآخر
+    for (let i = 0; i < traffic.length; i++) {
+      const c = traffic[i];
+      c.t += c.dir * c.speed * dt;
+      if (c.t > SPAN - 40) c.t = 40; else if (c.t < 40) c.t = SPAN - 40;
+      if (c.axis === 'x') c.g.position.set(c.t, 0, c.road + c.dir * c.lane);
+      else c.g.position.set(c.road + c.dir * c.lane, 0, c.t);
+    }
     sky.position.copy(camPos);
     // السحاب بيلف حوالين الكاميرا ببطء شديد (دوران المجموعة نفسها، مفيش حساب لكل سحابة)
     clouds.position.copy(camPos);
