@@ -4708,7 +4708,14 @@ const GAMES = [
     cover: '/games/card-covers/crew.webp',
     desc: 'من ٢ لـ٤ أصدقاء يطيروا طيارة واحدة: وقود وأعطال وركاب وطقس',
     icon: '<svg viewBox="0 0 24 24"><path d="M2 13l20-7-7 20-3-8-10-5z"/><path d="M12 18l-3-8"/></svg>',
-    open: (opts) => loadGameScript('/games/crew/crew.js?v=16').then(() => { if (!window.WaslaCrew) throw new Error('crew missing'); window.WaslaCrew.open(opts && opts.beta ? { beta: true } : undefined); }),
+    // محاكي الطيران بقى الافتراضي (النسخة الجديدة). للرجوع للمشهد القديم: ?crew3d=0
+    open: (opts) => loadGameScript('/games/crew/crew.js?v=17').then(() => {
+      if (!window.WaslaCrew) throw new Error('crew missing');
+      let legacy = false;
+      try { legacy = new URLSearchParams(location.search).get('crew3d') === '0'; } catch (e) { legacy = false; }
+      const beta = legacy ? false : true;
+      window.WaslaCrew.open(beta ? { beta: true } : undefined);
+    }),
   },
   {
     id: 'million',
