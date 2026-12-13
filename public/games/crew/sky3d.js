@@ -7,6 +7,8 @@ const mat = (c, o) => new THREE.MeshLambertMaterial(Object.assign({ color: c, fl
 function buildPlane() {
   const g = new THREE.Group();
   const white = mat(0xf4f7fb), blue = mat(0x2f7fd0), dark = mat(0x27313c), glass = mat(0x8fc9f2);
+  const blueTop = mat(0x4f9bea), blueBot = mat(0x1d5b9c);
+  const wingMats = [blue, blue, blueTop, blueBot, blue, blue];
   const fus = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 13.5, 16), white);
   fus.rotation.x = Math.PI / 2; g.add(fus);
   const nose = new THREE.Mesh(new THREE.SphereGeometry(1.5, 16, 10), white);
@@ -21,7 +23,7 @@ function buildPlane() {
   wind.scale.set(1, 0.55, 0.9); wind.position.set(0, 0.62, -6.0); g.add(wind);
   const fans = [];
   [1, -1].forEach((sx) => {
-    const w = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.34, 3.0), blue);
+    const w = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.62, 3.0), wingMats);
     w.position.set(sx * 6.0, -0.55, 0.9);
     w.rotation.y = sx * 0.16; w.rotation.z = sx * 0.045;
     g.add(w);
@@ -35,7 +37,7 @@ function buildPlane() {
     fan.add(new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.09, 0.09), dark));
     fan.add(new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.1, 0.09), dark));
     g.add(fan); fans.push(fan);
-    const hs = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.26, 1.5), blue);
+    const hs = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.42, 1.5), wingMats);
     hs.position.set(sx * 2.6, 0.15, 8.2); hs.rotation.y = sx * 0.2; g.add(hs);
   });
   const fin = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.4, 2.6), blue);
@@ -69,12 +71,20 @@ export function createSky(container, opts) {
     fragmentShader: 'varying float hh; uniform vec3 top; uniform vec3 bot; void main(){ gl_FragColor = vec4(mix(bot, top, smoothstep(-0.03, 0.45, hh)), 1.0); }',
   }));
   sky.frustumCulled = false; sky.renderOrder = -1; scene.add(sky);
-  const land = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), mat(0x6f8a54, { flatShading: false }));
+  const lcv = document.createElement('canvas'); lcv.width = lcv.height = 64;
+  const lcx = lcv.getContext('2d');
+  for (let i = 0; i < 64 * 64; i++) { const v = 118 + Math.floor(Math.random() * 46); lcx.fillStyle = 'rgb(' + v + ',' + (v + 16) + ',' + (v - 34) + ')'; lcx.fillRect(i % 64, (i / 64) | 0, 1, 1); }
+  const ltex = new THREE.CanvasTexture(lcv); ltex.wrapS = ltex.wrapT = THREE.RepeatWrapping; ltex.repeat.set(260, 260);
+  const land = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), mat(0x9fb27a, { flatShading: false, map: ltex }));
   land.rotation.x = -Math.PI / 2; land.position.y = -0.2; scene.add(land);
 
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const N = o.reduce ? 120 : 240, SPAN = 2600;
-  const marks = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat(0xffffff), N);
+  const bg = new THREE.BoxGeometry(1, 1, 1);
+  { const pos = bg.attributes.position, nor = bg.attributes.normal, vc = [];
+    for (let i = 0; i < pos.count; i++) { const ny = nor.getY(i); const sh = ny > 0.5 ? 1.05 : (ny < -0.5 ? 0.55 : 0.8); vc.push(sh, sh, sh); }
+    bg.setAttribute('color', new THREE.Float32BufferAttribute(vc, 3)); }
+  const marks = new THREE.InstancedMesh(bg, mat(0xffffff, { vertexColors: true }), N);
   const info = [], dummy = new THREE.Object3D(), col = new THREE.Color();
   const hub = [];
   for (let i = 0; i < 6; i++) hub.push({ x: (rnd() - 0.5) * SPAN * 0.8, z: (rnd() - 0.5) * SPAN * 0.8, r: 160 + rnd() * 220 });
@@ -90,7 +100,7 @@ export function createSky(container, opts) {
       x = (rnd() - 0.5) * SPAN; z = (rnd() - 0.5) * SPAN;
       info.push({ x, z, s: 12 + rnd() * 34, h: 7 + rnd() * 30 });
     }
-    col.setHSL(0.05 + rnd() * 0.55, 0.18 + rnd() * 0.25, 0.34 + rnd() * 0.26); marks.setColorAt(i, col);
+    col.setHSL(0.03 + rnd() * 0.6, 0.22 + rnd() * 0.3, 0.3 + rnd() * 0.34); marks.setColorAt(i, col);
   }
   scene.add(marks);
   // بقع حقول على الأرض
@@ -103,6 +113,12 @@ export function createSky(container, opts) {
     fields.setColorAt(i, col);
   }
   fields.rotation.x = -Math.PI / 2; scene.add(fields);
+  // طرق رفيعة على الأرض
+  const NR = o.reduce ? 10 : 20;
+  const roads = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshLambertMaterial({ color: 0x8f959c }), NR);
+  const rInfo = [];
+  for (let i = 0; i < NR; i++) rInfo.push({ x: (rnd() - 0.5) * SPAN, z: (rnd() - 0.5) * SPAN, w: 5 + rnd() * 6, along: i % 2 === 0, a: rnd() * Math.PI });
+  roads.rotation.x = -Math.PI / 2; scene.add(roads);
   // خطوط سرعة حوالين الكاميرا
   const NS = o.reduce ? 24 : 50;
   const streaks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, 0.3, 16), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.22 }), NS);
@@ -110,12 +126,12 @@ export function createSky(container, opts) {
   for (let i = 0; i < NS; i++) sInfo.push({ x: (rnd() - 0.5) * 150, y: (rnd() - 0.5) * 70, z: rnd() * 300 });
   scene.add(streaks);
   const wrap = (v, c) => ((v - c) % SPAN + SPAN * 1.5) % SPAN - SPAN / 2 + c;
-  const cloudMat = new THREE.MeshBasicMaterial({ color: 0xf7fbff, transparent: true, opacity: 0.55, depthWrite: false });
+  const cloudMat = new THREE.MeshBasicMaterial({ color: 0xf7fbff, transparent: true, opacity: 0.5, depthWrite: false });
   const clouds = [];
   for (let i = 0; i < 24; i++) {
     const c = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), cloudMat);
     c.scale.set(40 + rnd() * 60, 12 + rnd() * 10, 30 + rnd() * 40);
-    c.userData = { x: (rnd() - 0.5) * SPAN, z: (rnd() - 0.5) * SPAN, y: 210 + rnd() * 240 };
+    c.userData = { x: (rnd() - 0.5) * SPAN, z: (rnd() - 0.5) * SPAN, y: 520 + rnd() * 380 };
     scene.add(c); clouds.push(c);
   }
   const plane = buildPlane(); scene.add(plane);
@@ -195,6 +211,14 @@ export function createSky(container, opts) {
       fields.setMatrixAt(i, dummy.matrix);
     }
     fields.instanceMatrix.needsUpdate = true;
+    roads.position.set(f.x, 0.16, f.z);
+    for (let i = 0; i < NR; i++) {
+      const q = rInfo[i];
+      dummy.position.set(wrap(q.x, f.x) - f.x, 0, wrap(q.z, f.z) - f.z);
+      dummy.rotation.set(0, q.a, 0); dummy.scale.set(q.w, 900, 1); dummy.updateMatrix();
+      roads.setMatrixAt(i, dummy.matrix);
+    }
+    roads.instanceMatrix.needsUpdate = true;
     const tnow = performance.now() * 0.001;
     for (let i = 0; i < NS; i++) {
       const q = sInfo[i];
