@@ -1,0 +1,44 @@
+import puppeteer from 'puppeteer-core';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const ROOT = process.cwd(); const OUT = '/downloads/call-nav'; mkdirSync(OUT, { recursive: true });
+const PORT = 56900, BASE = `http://127.0.0.1:${PORT}`, PASS = 'test1234pass';
+const DATA = mkdtempSync(join(tmpdir(), 'cn-'));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const env = { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', DATA_DIR: DATA, UPLOAD_DIR: join(DATA, 'uploads'), BOT_ENABLED: '0', GMAIL_USER: '', GMAIL_APP_PASSWORD: '', BREVO_API_KEY: '', MAIL_FROM: '', SMTP_HOST: '', SMTP_USER: '', SMTP_PASS: '' };
+const srv = spawn(process.execPath, [join(ROOT, 'server.js')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+await new Promise(r => { let o = ''; srv.stdout.on('data', d => { o += d; if (o.includes('شغالة')) r(); }); srv.stderr.on('data', d => { o += d; }); });
+const r = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'calluser', email: 'cn@test.local', name: 'أحمد', password: PASS }) });
+const ck = (r.headers.getSetCookie() || []).map(c => c.split(';')[0]).find(c => c.startsWith('wasla_sid='));
+const [n, v] = ck.split('=');
+const br = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--hide-scrollbars'] });
+// 1) call screen with the controls row forced visible
+let p = await br.newPage();
+await p.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+await p.setCookie({ name: n, value: v, domain: '127.0.0.1', path: '/' });
+await p.goto(BASE + '/vc.html?room=demo', { waitUntil: 'domcontentloaded' });
+await sleep(2500);
+await p.evaluate(() => {
+  const bar = document.getElementById('barCall'); if (bar) bar.style.display = 'flex';
+  document.querySelectorAll('.sheet, .scrim').forEach(e => { e.style.display = 'none'; });
+  const m = document.getElementById('moreBtn'); if (m) m.classList.remove('hidden');
+  const c = document.getElementById('connState'); if (c) c.textContent = 'متصل';
+});
+await sleep(600);
+await p.screenshot({ path: OUT + '/call.png' });
+console.log('shot call');
+await p.close();
+// 2) reels bottom nav, dark, 390
+p = await br.newPage();
+await p.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+await p.setCookie({ name: n, value: v, domain: '127.0.0.1', path: '/' });
+await p.goto(BASE + '/reels.html', { waitUntil: 'domcontentloaded' });
+await sleep(7000);
+await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+await sleep(800);
+await p.screenshot({ path: OUT + '/reels-nav.png' });
+await p.screenshot({ path: OUT + '/reels-nav-crop.png', clip: { x: 0, y: 760, width: 390, height: 84 } });
+console.log('shot nav');
+await br.close(); srv.kill('SIGTERM');
