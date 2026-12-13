@@ -57,22 +57,58 @@ export function createSky(container, opts) {
   const scene = new THREE.Scene();
   const clear = new THREE.Color(0x8ec9f2), storm = new THREE.Color(0x4a5a72);
   scene.background = clear.clone();
-  scene.fog = new THREE.Fog(0xbfe0f5, 420, 1700);
+  scene.fog = new THREE.Fog(0xcfe4f4, 360, 2000);
   const camera = new THREE.PerspectiveCamera(62, 1, 1, 3200);
   scene.add(new THREE.HemisphereLight(0xdff0ff, 0x4d6b55, 0.95));
   const sun = new THREE.DirectionalLight(0xfff1d0, 1.0); sun.position.set(-300, 500, 200); scene.add(sun);
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(7000, 7000), mat(0x2f86c9, { flatShading: false }));
-  sea.rotation.x = -Math.PI / 2; scene.add(sea);
+  // أرض بدل بحر مفلطح
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(4200, 16, 12), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { top: { value: new THREE.Color(0x3d8fd8) }, bot: { value: new THREE.Color(0xe6f1fb) } },
+    vertexShader: 'varying float hh; void main(){ hh = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: 'varying float hh; uniform vec3 top; uniform vec3 bot; void main(){ gl_FragColor = vec4(mix(bot, top, smoothstep(-0.03, 0.45, hh)), 1.0); }',
+  }));
+  sky.frustumCulled = false; sky.renderOrder = -1; scene.add(sky);
+  const land = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), mat(0x6f8a54, { flatShading: false }));
+  land.rotation.x = -Math.PI / 2; land.position.y = -0.2; scene.add(land);
 
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const N = o.reduce ? 120 : 240, SPAN = 2600;
   const marks = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat(0xffffff), N);
   const info = [], dummy = new THREE.Object3D(), col = new THREE.Color();
+  const hub = [];
+  for (let i = 0; i < 6; i++) hub.push({ x: (rnd() - 0.5) * SPAN * 0.8, z: (rnd() - 0.5) * SPAN * 0.8, r: 160 + rnd() * 220 });
   for (let i = 0; i < N; i++) {
-    info.push({ x: (rnd() - 0.5) * SPAN, z: (rnd() - 0.5) * SPAN, s: 14 + rnd() * 40, h: 6 + rnd() * 52 });
-    col.setHSL(0.08 + rnd() * 0.5, 0.35, 0.55 + rnd() * 0.2); marks.setColorAt(i, col);
+    let x, z;
+    if (rnd() < 0.78) {
+      const c = hub[(i % hub.length)];
+      const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * c.r;
+      x = c.x + Math.cos(a) * r; z = c.z + Math.sin(a) * r;
+      const tall = rnd() < 0.25;
+      info.push({ x, z, s: 9 + rnd() * 26, h: tall ? 60 + rnd() * 95 : 10 + rnd() * 40 });
+    } else {
+      x = (rnd() - 0.5) * SPAN; z = (rnd() - 0.5) * SPAN;
+      info.push({ x, z, s: 12 + rnd() * 34, h: 7 + rnd() * 30 });
+    }
+    col.setHSL(0.05 + rnd() * 0.55, 0.18 + rnd() * 0.25, 0.34 + rnd() * 0.26); marks.setColorAt(i, col);
   }
   scene.add(marks);
+  // بقع حقول على الأرض
+  const NF = o.reduce ? 34 : 64;
+  const fields = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), NF);
+  const fInfo = [];
+  for (let i = 0; i < NF; i++) {
+    fInfo.push({ x: (rnd() - 0.5) * SPAN, z: (rnd() - 0.5) * SPAN, s: 110 + rnd() * 340 });
+    col.setHSL(0.16 + rnd() * 0.14, 0.35 + rnd() * 0.25, 0.2 + rnd() * 0.3);
+    fields.setColorAt(i, col);
+  }
+  fields.rotation.x = -Math.PI / 2; scene.add(fields);
+  // خطوط سرعة حوالين الكاميرا
+  const NS = o.reduce ? 24 : 50;
+  const streaks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, 0.3, 22), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3 }), NS);
+  const sInfo = [];
+  for (let i = 0; i < NS; i++) sInfo.push({ x: (rnd() - 0.5) * 150, y: (rnd() - 0.5) * 70, z: rnd() * 300 });
+  scene.add(streaks);
   const wrap = (v, c) => ((v - c) % SPAN + SPAN * 1.5) % SPAN - SPAN / 2 + c;
   const cloudMat = new THREE.MeshBasicMaterial({ color: 0xf7fbff, transparent: true, opacity: 0.55, depthWrite: false });
   const clouds = [];
@@ -140,8 +176,8 @@ export function createSky(container, opts) {
     plane.position.set(f.x, f.y, f.z);
     plane.rotation.set(f.pitch, f.yaw, f.roll, 'YXZ');
     if (plane.userData.fans) plane.userData.fans.forEach((fan) => { fan.rotation.z += dt * (26 + f.speed * 0.5); });
-    const back = 21 + (f.speed - 55) * 0.05;
-    target.set(f.x + Math.sin(f.yaw) * back, f.y + 7.4 - f.pitch * 2.4, f.z + Math.cos(f.yaw) * back);
+    const back = 15 + (f.speed - 55) * 0.04;
+    target.set(f.x + Math.sin(f.yaw) * back, f.y + 8.8 - f.pitch * 2.4, f.z + Math.cos(f.yaw) * back);
     if (first) { camPos.copy(target); first = false; }
     camPos.lerp(target, 1 - Math.exp(-4.5 * dt));
     camera.position.copy(camPos);
@@ -149,7 +185,25 @@ export function createSky(container, opts) {
     camera.lookAt(look);
     camera.rotation.z += -f.roll * 0.12;
     camera.fov = 55 + (f.speed - 55) * 0.05; camera.updateProjectionMatrix();
-    sea.position.set(f.x, 0, f.z);
+    land.position.set(f.x, -0.2, f.z);
+    sky.position.set(f.x, 0, f.z);
+    fields.position.set(f.x, 0.12, f.z);
+    for (let i = 0; i < NF; i++) {
+      const q = fInfo[i];
+      dummy.position.set(wrap(q.x, f.x) - f.x, 0, wrap(q.z, f.z) - f.z);
+      dummy.rotation.set(0, 0, 0); dummy.scale.set(q.s, q.s, 1); dummy.updateMatrix();
+      fields.setMatrixAt(i, dummy.matrix);
+    }
+    fields.instanceMatrix.needsUpdate = true;
+    const tnow = performance.now() * 0.001;
+    for (let i = 0; i < NS; i++) {
+      const q = sInfo[i];
+      const zz = ((q.z + tnow * (55 + f.speed) * 1.6) % 300) - 150;
+      dummy.position.set(f.x + q.x, f.y + q.y * 0.6, f.z + zz);
+      dummy.rotation.set(0, f.yaw, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+      streaks.setMatrixAt(i, dummy.matrix);
+    }
+    streaks.instanceMatrix.needsUpdate = true;
     for (let i = 0; i < N; i++) {
       const m = info[i];
       dummy.position.set(wrap(m.x, f.x), m.h / 2, wrap(m.z, f.z)); dummy.scale.set(m.s, m.h, m.s); dummy.updateMatrix(); marks.setMatrixAt(i, dummy.matrix);

@@ -77,7 +77,7 @@
     repair: { label: 'إصلاح', role: 'engineer', icon: 'wrench' },
     refuel: { label: 'وقود', role: 'engineer', icon: 'can' },
     snack: { label: 'خدمة', role: 'attendant', icon: 'tray' },
-    trim: { label: 'توفير', role: 'captain', icon: 'wing' },
+    trim: { label: 'توفير وقود', role: 'captain', icon: 'wing' },
   };
   const EVENT_ICON = {
     fuel_leak: 'can', engine_fire: 'fire', weather: 'cloud', turbulence: 'wave',
@@ -400,7 +400,7 @@
   .ci-prog{width:15px;height:168px;border-radius:8px;background:rgba(6,12,20,.66);border:1px solid rgba(255,255,255,.18);position:relative;overflow:hidden}
   .ci-prog u{position:absolute;left:3px;right:3px;bottom:3px;background:linear-gradient(180deg,#ff6b5a,#3ddc84);border-radius:6px;opacity:.55}
   .ci-prog span{position:absolute;left:-4px;right:-4px;bottom:0;display:grid;place-items:center;color:#fff;filter:drop-shadow(0 1px 2px #000);transition:bottom .4s}
-  .ci-cards{position:absolute;right:58px;top:calc(max(6px,env(safe-area-inset-top)) + 152px);display:flex;flex-direction:column;gap:5px;width:128px;max-height:44vh;overflow:hidden}
+  .ci-cards{position:absolute;right:58px;top:calc(max(6px,env(safe-area-inset-top)) + 152px);display:flex;flex-direction:column;gap:5px;width:140px;max-height:44vh;overflow:hidden}
   .ci-card{background:rgba(8,15,24,.74);border:1px solid rgba(255,255,255,.14);border-right:3px solid #4ee087;border-radius:9px;padding:4px 6px;display:flex;align-items:center;gap:5px;font-size:10.5px;color:#eaf4ff;line-height:1.25}
   .ci-card .ic{flex:0 0 auto;color:#9fd8ff;display:flex}
   .ci-card .txt{min-width:0;flex:1}
@@ -410,6 +410,10 @@
   .ci-card.urgent{border-right-color:#ff5a4a;animation:ciPulse 1.1s infinite}
   .ci-card.power{border-right-color:#ffd24f;background:linear-gradient(90deg,rgba(66,50,6,.82),rgba(8,15,24,.76))}
   .ci-card.power .ic{color:#ffd24f}
+  .ci-card.mission{display:flex;align-items:flex-start;text-align:right;line-height:1.35}
+  .ci-card.mission .txt{display:flex;flex-direction:column;align-items:flex-end;text-align:right;gap:1px;width:100%}
+  .ci-card.mission b{white-space:normal;overflow:visible;text-overflow:clip;text-align:right;width:100%}
+  .ci-card.mission small{white-space:normal;overflow:visible;text-overflow:clip;text-align:right;width:100%}
   @keyframes ciPulse{50%{background:rgba(122,22,22,.82)}}
   .ci-bottom{position:absolute;left:0;right:0;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 6px);display:flex;align-items:flex-end;justify-content:space-between;padding:0 12px;gap:8px;direction:ltr}
   .ci-acts{direction:ltr}
@@ -1173,7 +1177,7 @@
         }));
       } else {
         const mine = Object.keys(TASKS).filter((k) => S.me && TASKS[k].role === S.me.role);
-        box.replaceChildren(...(mine.length ? mine : Object.keys(TASKS)).map((k) => h('div', { class: 'ci-card' }, [
+        box.replaceChildren(...(mine.length ? mine : Object.keys(TASKS)).map((k) => h('div', { class: 'ci-card mission' }, [
           h('span', { class: 'ic', html: svg(TASKS[k].icon, 16) }),
           h('div', { class: 'txt' }, [h('b', { text: 'مهامك' }), h('small', { text: TASKS[k].label })]),
         ])));
@@ -1240,7 +1244,7 @@
     if (S.sceneLoading) return;
     S.sceneLoading = true;
     const wantOut = !!S.out;
-    const mod = wantOut ? '/games/crew/sky3d.js?v=4' : (S.beta ? '/games/crew/walk3d.js?v=7' : '/games/crew/scene3d.js?v=14');
+    const mod = wantOut ? '/games/crew/sky3d.js?v=6' : (S.beta ? '/games/crew/walk3d.js?v=7' : '/games/crew/scene3d.js?v=14');
     import(mod).then((m) => {
       S.sceneLoading = false;
       const el = document.getElementById('cr3d');
