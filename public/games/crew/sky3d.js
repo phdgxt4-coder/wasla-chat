@@ -6,15 +6,45 @@ const mat = (c, o) => new THREE.MeshLambertMaterial(Object.assign({ color: c, fl
 
 function buildPlane() {
   const g = new THREE.Group();
-  const body = mat(0x2f8fd8), white = mat(0xf2f4f8), dark = mat(0x2b333d);
-  const fus = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.2, 16, 12), white); fus.rotation.x = Math.PI / 2; g.add(fus);
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(1.7, 4, 12), body); nose.rotation.x = -Math.PI / 2; nose.position.z = -10; g.add(nose);
-  const wing = new THREE.Mesh(new THREE.BoxGeometry(26, 0.55, 4.6), body); wing.position.set(0, -0.3, -0.6); g.add(wing);
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(9, 0.4, 2.6), body); tail.position.set(0, 0.3, 7.2); g.add(tail);
-  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.45, 4, 2.8), body); fin.position.set(0, 2.2, 7.2); g.add(fin);
-  const cock = new THREE.Mesh(new THREE.SphereGeometry(1.3, 10, 8), mat(0x9fd4ff)); cock.scale.set(1, 0.8, 1.7); cock.position.set(0, 1.3, -3.4); g.add(cock);
-  const prop = new THREE.Group(); prop.position.z = -12.2; prop.add(new THREE.Mesh(new THREE.BoxGeometry(8, 0.4, 0.3), dark)); g.add(prop);
-  g.userData.prop = prop;
+  const white = mat(0xf4f7fb), blue = mat(0x2f7fd0), dark = mat(0x27313c), glass = mat(0x8fc9f2);
+  const fus = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 13.5, 16), white);
+  fus.rotation.x = Math.PI / 2; g.add(fus);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(1.5, 16, 10), white);
+  nose.scale.set(1, 1, 1.7); nose.position.z = -6.75; g.add(nose);
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(1.5, 5.4, 16), white);
+  cone.rotation.x = Math.PI / 2; cone.position.z = 9.3; g.add(cone);
+  [1, -1].forEach((sx) => {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 9.4), dark);
+    band.position.set(sx * 1.5, 0.34, -0.3); g.add(band);
+  });
+  const wind = new THREE.Mesh(new THREE.SphereGeometry(1.15, 12, 8), glass);
+  wind.scale.set(1, 0.55, 0.9); wind.position.set(0, 0.62, -6.0); g.add(wind);
+  const fans = [];
+  [1, -1].forEach((sx) => {
+    const w = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.34, 3.0), blue);
+    w.position.set(sx * 6.0, -0.55, 0.9);
+    w.rotation.y = sx * 0.16; w.rotation.z = sx * 0.045;
+    g.add(w);
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.25, 1.7), blue);
+    tip.position.set(sx * 11.4, 0.05, 1.9); tip.rotation.z = sx * 0.1; g.add(tip);
+    const eng = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.62, 3.0, 12), white);
+    eng.rotation.x = Math.PI / 2; eng.position.set(sx * 4.6, -1.35, 0.2); g.add(eng);
+    const inlet = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.35, 12), dark);
+    inlet.rotation.x = Math.PI / 2; inlet.position.set(sx * 4.6, -1.35, -1.35); g.add(inlet);
+    const fan = new THREE.Group(); fan.position.set(sx * 4.6, -1.35, -1.45);
+    fan.add(new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.09, 0.09), dark));
+    fan.add(new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.1, 0.09), dark));
+    g.add(fan); fans.push(fan);
+    const hs = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.26, 1.5), blue);
+    hs.position.set(sx * 2.6, 0.15, 8.2); hs.rotation.y = sx * 0.2; g.add(hs);
+  });
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.4, 2.6), blue);
+  fin.position.set(0, 1.85, 8.4); fin.rotation.x = -0.12; g.add(fin);
+  const finTip = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.9, 1.1), white);
+  finTip.position.set(0, 3.5, 8.9); g.add(finTip);
+  const stripe = new THREE.Mesh(new THREE.CylinderGeometry(1.53, 1.53, 13.2, 16, 1, true), blue);
+  stripe.rotation.x = Math.PI / 2; stripe.position.y = -0.55; g.add(stripe);
+  g.userData.fans = fans;
   return g;
 }
 
@@ -44,12 +74,12 @@ export function createSky(container, opts) {
   }
   scene.add(marks);
   const wrap = (v, c) => ((v - c) % SPAN + SPAN * 1.5) % SPAN - SPAN / 2 + c;
-  const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 });
+  const cloudMat = new THREE.MeshBasicMaterial({ color: 0xf7fbff, transparent: true, opacity: 0.55, depthWrite: false });
   const clouds = [];
   for (let i = 0; i < 24; i++) {
     const c = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), cloudMat);
     c.scale.set(40 + rnd() * 60, 12 + rnd() * 10, 30 + rnd() * 40);
-    c.userData = { x: (rnd() - 0.5) * SPAN, z: (rnd() - 0.5) * SPAN, y: 170 + rnd() * 200 };
+    c.userData = { x: (rnd() - 0.5) * SPAN, z: (rnd() - 0.5) * SPAN, y: 210 + rnd() * 240 };
     scene.add(c); clouds.push(c);
   }
   const plane = buildPlane(); scene.add(plane);
@@ -109,16 +139,16 @@ export function createSky(container, opts) {
     }
     plane.position.set(f.x, f.y, f.z);
     plane.rotation.set(f.pitch, f.yaw, f.roll, 'YXZ');
-    plane.userData.prop.rotation.z += dt * (20 + f.speed * 0.4);
-    const back = 34 + (f.speed - 55) * 0.14;
-    target.set(f.x + Math.sin(f.yaw) * back, f.y + 10 - f.pitch * 6, f.z + Math.cos(f.yaw) * back);
+    if (plane.userData.fans) plane.userData.fans.forEach((fan) => { fan.rotation.z += dt * (26 + f.speed * 0.5); });
+    const back = 21 + (f.speed - 55) * 0.05;
+    target.set(f.x + Math.sin(f.yaw) * back, f.y + 7.4 - f.pitch * 2.4, f.z + Math.cos(f.yaw) * back);
     if (first) { camPos.copy(target); first = false; }
-    camPos.lerp(target, 1 - Math.exp(-5 * dt));
+    camPos.lerp(target, 1 - Math.exp(-4.5 * dt));
     camera.position.copy(camPos);
-    look.set(f.x - Math.sin(f.yaw) * 30, f.y + 2, f.z - Math.cos(f.yaw) * 30);
+    look.set(f.x - Math.sin(f.yaw) * 7, f.y + 0.6, f.z - Math.cos(f.yaw) * 7);
     camera.lookAt(look);
-    camera.rotation.z += -f.roll * 0.2;
-    camera.fov = 60 + (f.speed - 55) * 0.08; camera.updateProjectionMatrix();
+    camera.rotation.z += -f.roll * 0.12;
+    camera.fov = 55 + (f.speed - 55) * 0.05; camera.updateProjectionMatrix();
     sea.position.set(f.x, 0, f.z);
     for (let i = 0; i < N; i++) {
       const m = info[i];
