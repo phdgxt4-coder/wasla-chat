@@ -357,7 +357,8 @@ function finish(room) {
   const fl3 = room.flight;
   const win = !crashed && !dry && room.integrity >= 25 && room.fuel >= 4 && (!fl3 || !!fl3.landed);
   const handled = room.events.filter((e) => e.status === 'done').length;
-  const failed = room.events.filter((e) => e.status === 'failed').length;
+  // الخسارة نفسها حدث فاشل: الطيارة وقعت/الوقود خلص، فمينفعش تظهر «٠ أحداث فاتت» مع «تحطمت الطائرة».
+  const failed = room.events.filter((e) => e.status === 'failed').length + (win ? 0 : 1);
   const score = Math.round(
     handled * 120 + room.fuel * 1.5 + room.integrity * 2 + room.cabin * 1.5 + (win ? 200 : 0)
     + (fl3 ? fl3.hit * 150 + (fl3.landed === 'soft' ? 300 : fl3.landed === 'hard' ? 80 : 0) + (fl3.landed ? Math.round(Math.max(0, DURATION_MS - room.t) / 1000 * 1.2) : 0) : 0)

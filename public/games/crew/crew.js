@@ -321,6 +321,23 @@
   .ci-ico button{width:32px;height:32px;border-radius:50%;background:rgba(8,15,24,.62);border:1px solid rgba(255,255,255,.16);color:#dbe8f5;display:grid;place-items:center}
   .cr-res .cr-h.ok{color:#4ee087}
   .cr-res .cr-h.bad{color:#ff6b5a}
+  /* شاشة النتيجة لازم تبان كاملة في ٨٤٤×٣٩٠ من غير سكرول */
+  .cr-res{padding:9px 12px;gap:5px}
+  .cr-res .cr-h{font-size:17px;margin:0;line-height:1.25}
+  .cr-res .cr-sub{margin:0;font-size:11px;line-height:1.35}
+  .cr-res .cr-stars{font-size:17px;letter-spacing:3px;line-height:1.1}
+  .cr-res .cr-pills{margin:1px 0;gap:6px}
+  .cr-res .cr-pill{padding:4px 4px}
+  .cr-res .cr-pill b{font-size:16px;line-height:1.1}
+  .cr-res .cr-pill span{font-size:9px}
+  .cr-res .cr-prog{margin:1px 0 3px;height:7px}
+  .cr-res .cr-note{font-size:10.5px;line-height:1.3}
+  .cr-res .cr-btns{margin-top:3px;gap:6px}
+  .cr-res .cr-b2,.cr-res .cr-b3{padding:9px 6px;font-size:13px;border-radius:12px}
+  .cr-res .cr-team{margin-top:3px;gap:5px}
+  .cr-res .cr-tm{padding:3px 4px}
+  .cr-res .cr-tm b{font-size:10px}
+  .cr-res .cr-tm span{font-size:8.5px}
   .cr-pills{display:flex;gap:8px;margin:8px 0}
   .cr-pill{flex:1;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:8px;text-align:center}
   .cr-pill b{display:block;font-size:20px;color:#fff}
@@ -328,10 +345,11 @@
   .cr-pill.gold b{color:#ffd24f}
   .cr-prog{height:8px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden;margin:6px 0 10px}
   .cr-prog i{display:block;height:100%;background:linear-gradient(90deg,#ffd24f,#3ddc84)}
+  .cr-prog.bad i{background:linear-gradient(90deg,#ffa53a,#ff5a4a)}
   .cr-btns{display:flex;gap:8px;margin-top:10px}
   .cr-b2,.cr-b3{flex:1;border:0;border-radius:14px;padding:13px 6px;font-size:14px;font-weight:800;font-family:inherit;cursor:pointer}
-  .cr-b2{background:#ffd24f;color:#1b2430}
-  .cr-b3{background:#3fc8c0;color:#08201f}
+  .cr-b2{background:#3fc8c0;color:#08201f}
+  .cr-b3{background:rgba(255,255,255,.10);color:#dbe8f5;border:1px solid rgba(255,255,255,.18)}
   .cr-team{display:flex;gap:6px;margin-top:10px}
   .cr-tm{flex:1;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:6px;text-align:center}
   .cr-tm b{display:block;font-size:11px;color:#eaf4ff}
@@ -897,7 +915,7 @@
         h('div', { class: 'cr-pill' }, [h('b', {}, [num(o.score || 0)]), h('span', { text: TXT.score })]),
         h('div', { class: 'cr-pill gold' }, [h('b', {}, [num(coins)]), h('span', { text: 'عملة' })]),
       ]),
-      h('div', { class: 'cr-prog' }, [h('i', { style: 'width:' + pct + '%' })]),
+      h('div', { class: 'cr-prog' + (o.win ? '' : ' bad') }, [h('i', { style: 'width:' + pct + '%' })]),
       h('p', { class: 'cr-note', text: TXT.handled + ' ' + (o.handled || 0) + ' · ' + TXT.failed + ' ' + (o.failed || 0) + (v.reward ? ' · +' + v.reward.xp + ' نقطة · ' + TXT.saved : '') }),
       h('div', { class: 'cr-btns' }, [
         h('button', { class: 'cr-b2', type: 'button', text: TXT.again, onclick: () => { S.screen = 'menu'; S.code = ''; S.view = null; render(); } }),
