@@ -618,10 +618,11 @@ html[data-theme] body .dv-pedal.gas {
   color: var(--t-on-accent) !important;
   box-shadow: var(--lu-glow) !important;
 }
+/* «المراحل» مش عملية تدمير: زجاج عادي، مش أحمر. الأحمر للتدمير بس. */
 html[data-theme] body .dv-pedal.brake {
-  border-color: color-mix(in oklab, var(--t-danger) 42%, transparent) !important;
-  background: color-mix(in oklab, var(--t-danger) 14%, transparent) !important;
-  color: var(--t-danger) !important;
+  border-color: var(--lu-hair-soft) !important;
+  background: color-mix(in oklab, var(--t-ink) 9%, transparent) !important;
+  color: var(--t-ink) !important;
 }
 html[data-theme] body .dv-pedal.on { transform: scale(.95); }
 
@@ -753,3 +754,87 @@ html[data-theme] body :is(#listSheet, .sheet-card) .noti-item {
   min-height: 56px !important;
 }
 html[data-theme] body :is(#listSheet, .sheet-card) .noti-item:active { background: var(--lu-tint) !important; }
+
+/* ---------- ١٦) أزرار باقي الألعاب على نفس اللغة ---------- */
+html[data-theme] body :is(.ar-btn, .bt-btn, .dg-big-btn, .cr-btn, .cr-viewbtn) {
+  min-height: 46px !important;
+  padding: 0 20px !important;
+  border-radius: var(--lu-r-pill) !important;
+  border: 1px solid var(--lu-hair) !important;
+  background: var(--lu-tint) !important;
+  color: var(--t-ink) !important;
+  font-weight: 800 !important;
+  font-family: var(--font) !important;
+  box-shadow: none !important;
+}
+html[data-theme] body :is(.ar-btn, .bt-btn, .dg-big-btn, .cr-btn):not(.ghost) {
+  border-color: transparent !important;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--t-accent) 84%, #fff 16%), var(--t-accent)) !important;
+  color: var(--t-on-accent) !important;
+  box-shadow: var(--lu-glow) !important;
+}
+html[data-theme] body :is(.ar-btn, .bt-btn, .dg-big-btn, .cr-btn).ghost {
+  background: transparent !important;
+  color: var(--t-muted) !important;
+  border-color: var(--lu-hair-soft) !important;
+  box-shadow: none !important;
+}
+/* «بلّغ» مش تدمير: زجاج محايد. الأحمر لاحظره/احذف بس. */
+html[data-theme] body :is(#paneMe#paneMe, #profHost#profHost) .prof-actions > .mini.ghost {
+  color: var(--t-muted) !important;
+}
+html[data-theme] body :is(#paneMe#paneMe, #profHost#profHost) #profBlock {
+  color: var(--t-danger) !important;
+  border-color: color-mix(in oklab, var(--t-danger) 40%, transparent) !important;
+  background: color-mix(in oklab, var(--t-danger) 10%, transparent) !important;
+}
+
+/* ---------- ١٧) ارسم وخمّن والريلز: نفس اللغة ---------- */
+html[data-theme] body :is(.dg-seg button, .dg-tbtn) {
+  border-radius: var(--lu-r-pill) !important;
+  border: 1px solid var(--lu-hair-soft) !important;
+  background: transparent !important;
+  color: var(--t-muted) !important;
+  font-weight: 800 !important;
+}
+html[data-theme] body :is(.dg-seg button.on, .dg-tbtn.on) {
+  border-color: transparent !important;
+  background: var(--t-accent) !important;
+  color: var(--t-on-accent) !important;
+  box-shadow: none !important;
+}
+html[data-theme] body :is(.dg-guess button, .dg-joinrow button) {
+  border-radius: var(--lu-r-pill) !important;
+  border: 0 !important;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--t-accent) 84%, #fff 16%), var(--t-accent)) !important;
+  color: var(--t-on-accent) !important;
+  font-weight: 900 !important;
+  box-shadow: var(--lu-glow) !important;
+}
+html[data-theme] body :is(.ibtn, .reel-sheet-close) {
+  inline-size: 44px !important;
+  block-size: 44px !important;
+  display: grid !important;
+  place-items: center !important;
+  border-radius: 50% !important;
+  border: 1px solid var(--lu-hair-soft) !important;
+  background: color-mix(in oklab, #000 34%, transparent) !important;
+  color: #fff !important;
+}
+html[data-theme] body .reels :is(.pill, .tab) {
+  border-radius: var(--lu-r-pill) !important;
+  border: 1px solid var(--lu-hair-soft) !important;
+  background: color-mix(in oklab, #000 34%, transparent) !important;
+  color: #fff !important;
+  font-weight: 800 !important;
+}
+html[data-theme] body .reels .tab.on {
+  border-color: transparent !important;
+  background: var(--t-accent) !important;
+  color: var(--t-on-accent) !important;
+}
+html[data-theme] body .reels .send {
+  border-radius: 50% !important;
+  background: var(--t-accent) !important;
+  color: var(--t-on-accent) !important;
+}

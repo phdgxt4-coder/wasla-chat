@@ -1,0 +1,44 @@
+import puppeteer from 'puppeteer-core';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { completeTestGreetings } from '../test/greeting-fixture.mjs';
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const OUT = process.env.SHOT_DIR || '/tmp/gshot'; mkdirSync(OUT, { recursive: true });
+const PORT = 54000 + Math.floor(Math.random() * 400), BASE = `http://127.0.0.1:${PORT}`, PASS = 'test1234pass';
+const DATA = mkdtempSync(join(tmpdir(), 'wasla-gshot-'));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const env = { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', DATA_DIR: DATA, UPLOAD_DIR: join(DATA, 'uploads'), BOT_ENABLED: '0', GMAIL_USER: '', GMAIL_APP_PASSWORD: '', BREVO_API_KEY: '', MAIL_FROM: '', SMTP_HOST: '', SMTP_USER: '', SMTP_PASS: '' };
+const srv = spawn(process.execPath, [join(ROOT, 'server.js')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+await new Promise(r => { let o = ''; srv.stdout.on('data', d => { o += d; if (o.includes('شغالة')) r(); }); srv.stderr.on('data', d => { o += d; }); });
+const r = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'gshotme', email: 'gshotme@test.local', name: 'أحمد', password: PASS }) });
+console.log('signup status', r.status);
+completeTestGreetings(DATA);
+const ck = (r.headers.getSetCookie() || []).map(c => c.split(';')[0]).find(c => c.startsWith('wasla_sid='));
+const br = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--hide-scrollbars'] });
+const p = await br.newPage(); await p.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+const [n, v] = ck.split('='); await p.setCookie({ name: n, value: v, domain: '127.0.0.1', path: '/' });
+await p.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
+await p.waitForSelector('#splash', { hidden: true, timeout: 25000 }).catch(() => {});
+await sleep(1200);
+await p.evaluate(() => { const x = document.querySelector('#unlockPass'); if (x && x.offsetParent) { x.value = 'test1234pass'; document.querySelector('#unlockGo').click(); } });
+await sleep(2500);
+await p.evaluate(() => { const x = document.querySelector('#recDone'); if (x && x.offsetParent && !x.disabled) x.click(); });
+await sleep(1200);
+await p.evaluate(() => { const ng = document.querySelector('#nameGate'); if (ng && !ng.classList.contains('hidden')) { document.querySelector('#ngName').value = 'أحمد'; document.querySelector('#ngGo').click(); } });
+await sleep(1500);
+await p.waitForFunction('!!window.WaslaApp', { timeout: 20000 }).catch(() => {});
+await p.evaluate(() => window.WaslaApp.showTab('games'));
+await sleep(2500);
+for (const g of (process.env.GAMES || 'draw,airlines').split(',')) {
+  const ok = await p.evaluate(id => { const c = document.querySelector('#gamesGrid [data-game="' + id + '"]'); if (!c) return false; c.click(); return true; }, g);
+  if (!ok) { console.log('no card', g); continue; }
+  await sleep(4500);
+  await p.screenshot({ path: OUT + '/' + g + '.png' });
+  console.log('shot', g);
+  await p.evaluate(() => { const b = document.querySelector('.gclose, #gameClose, [data-game-close], .back'); if (b) b.click(); });
+  await sleep(1500);
+}
+await br.close(); srv.kill('SIGTERM');
