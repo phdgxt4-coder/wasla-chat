@@ -352,8 +352,8 @@ export function createIso(container, opts) {
   // ---- لوحات وأرقام صفوف فوق الشبابيك ----
   (function signs() {
     const t = signsTex();
-    t.repeat.set(3, 1);
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(LEN - 0.6, 0.26), new THREE.MeshLambertMaterial({ map: t }));
+    t.repeat.set(2, 1);
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(LEN - 2.4, 0.26), new THREE.MeshLambertMaterial({ map: t }));
     p.rotation.y = Math.PI / 2;
     p.position.set(-CAB.hw + 0.40, 1.70, CZ);
     world.add(p);

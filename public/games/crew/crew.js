@@ -351,7 +351,7 @@
   .ci-joy{width:100px;height:100px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.16),rgba(6,12,20,.52));border:2px solid rgba(255,255,255,.3);position:relative;touch-action:none;pointer-events:auto;flex:0 0 auto}
   .ci-joy b{position:absolute;left:50%;top:50%;width:42px;height:42px;margin:-21px 0 0 -21px;border-radius:50%;background:rgba(255,255,255,.88);box-shadow:0 3px 10px rgba(0,0,0,.45)}
   .ci-actsbox{display:flex;flex-direction:column;align-items:flex-end;gap:5px}
-  .ci-slots{display:flex;gap:5px;direction:ltr}
+  .ci-slots{display:flex;gap:5px;direction:ltr;position:absolute;bottom:calc(100% + 5px);right:0}
   .ci-slot{width:26px;height:26px;border-radius:7px;background:rgba(6,12,20,.6);border:1px solid rgba(255,255,255,.2);display:grid;place-items:center;color:#9fb6cc}
   .ci-slot.on{color:#fff;border-color:#4ee087;background:rgba(38,138,88,.7)}
   .ci-acts{display:flex;gap:7px;align-items:flex-end;flex-wrap:wrap;justify-content:flex-end}
@@ -884,6 +884,7 @@
   function setFps(txt) {
     const a = document.getElementById('crFps'); if (a) a.textContent = txt;
     const b = document.getElementById('ciFps2'); if (b) b.textContent = txt;
+    const c = document.getElementById('crFps'); if (c && !S.dbg) c.style.display = 'none';
   }
 
   function isoJoystick() {
@@ -969,7 +970,7 @@
       h('div', { class: 'ci-hint', id: 'ciHint' }),
       h('div', { class: 'ci-hold', id: 'ciHold', html: ringSvg }),
       h('div', { class: 'ci-bottom' }, [isoJoystick(), isoActs()]),
-      h('div', { class: 'ci-fps2', id: 'ciFps2', text: '— fps' }),
+      (S.dbg ? h('div', { class: 'ci-fps2', id: 'ciFps2', text: '— fps' }) : null),
       h('div', { class: 'ci-rotate', id: 'ciRotate' }, [
         h('div', { class: 'ci-rot-ico', html: '<svg viewBox="0 0 64 64" aria-hidden="true" style="width:64px;height:64px"><rect x="20" y="8" width="24" height="48" rx="5" fill="none" stroke="currentColor" stroke-width="3"/><path d="M40 40a14 14 0 1 0-4-9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M36 24l6 6 5-7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>' }),
         h('b', { text: 'لف الموبايل بالعرض' }),
@@ -1159,7 +1160,9 @@
   }
 
   window.WaslaCrew = {
-    open(opts) { S.beta = !!(opts && opts.beta); S.outInit = false; mount(); S.screen = 'menu'; S.code = ''; S.view = null; S.err = ''; S.evSeen = {}; render(); },
+    open(opts) {
+      S.beta = !!(opts && opts.beta);
+      try { S.dbg = /(?:^|[?&])dbg=1(?:&|$)/.test(location.search); } catch (e) { S.dbg = false; } S.outInit = false; mount(); S.screen = 'menu'; S.code = ''; S.view = null; S.err = ''; S.evSeen = {}; render(); },
     close: leave,
     state: () => ({ screen: S.screen, code: S.code, view: S.view, me: S.me }),
   };
