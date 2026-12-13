@@ -587,6 +587,32 @@ export function createStreet(container, world, opts) {
     }
   }
 
+  // مشاة على الرصيف: نفس فكرة العربيات بس أبطأ وعلى الرصيف، وكل واحد له ظل بيضاوي بسيط
+  const walkers = [];
+  {
+    const shirtMats = [0xd9e3ee, 0xe8b6a0, 0x9fc4a8, 0xf0d59a, 0xb9c0e0].map((c) => lam(c));
+    const skinMat = lam(0xd9a982);
+    const shadowTex = blobShadow(12, 0.5).material.map;   // نفس خامة ظل الهدف
+    const roads = (world && world.roads && world.roads.length) ? world.roads : [250, 500];
+    const side = roadW / 2 + 14;
+    const makeWalker = (i, axis, road, dir) => {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 2.7, 11, 8), shirtMats[i % shirtMats.length]);
+      body.position.y = 8; body.castShadow = true; g.add(body);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(3, 8, 6), skinMat);
+      head.position.y = 15.4; g.add(head);
+      const sh = new THREE.Mesh(new THREE.PlaneGeometry(11, 11), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, opacity: 0.45, depthWrite: false }));
+      sh.rotation.x = -Math.PI / 2; sh.position.y = 0.3; g.add(sh);
+      const t = (i + 0.5) * (SPAN / 8);
+      if (axis === 'x') g.position.set(t, 0, road + dir * side);
+      else g.position.set(road + dir * side, 0, t);
+      scene.add(g);
+      walkers.push({ g, axis, road, dir, side, t, speed: 7 + Math.random() * 7 });
+    };
+    for (let i = 0; i < 8; i++) makeWalker(i, 'x', roads[i % roads.length], i % 2 ? 1 : -1);
+    for (let i = 0; i < 8; i++) makeWalker(i + 8, 'z', roads[(i + 1) % roads.length], i % 2 ? -1 : 1);
+  }
+
   // علامة الهدف
   // إشارات المرور: عمود + ٣ لمبات، ولونها بيتغير من حالة اللعبة كل فريم
   const lights = [];
@@ -702,6 +728,15 @@ export function createStreet(container, world, opts) {
     sun.position.set(car.x - 110, 190, car.z + 100);
     sun.target.position.set(car.x, 0, car.z);
     sun.target.updateMatrixWorld();
+    // المشاة: بيمشوا على الرصيف ويرجعوا من الأول لما يوصلوا الآخر
+    for (let i = 0; i < walkers.length; i++) {
+      const w = walkers[i];
+      w.t += w.dir * w.speed * dt;
+      if (w.t > SPAN - 30) w.t = 30; else if (w.t < 30) w.t = SPAN - 30;
+      if (w.axis === 'x') w.g.position.set(w.t, 0, w.road + w.dir * w.side);
+      else w.g.position.set(w.road + w.dir * w.side, 0, w.t);
+      w.g.rotation.y = w.axis === 'x' ? (w.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (w.dir > 0 ? 0 : Math.PI);
+    }
     // حركة العربيات: نفس الحارة، وبتلف لبداية الطريق لما توصل الآخر
     for (let i = 0; i < traffic.length; i++) {
       const c = traffic[i];
