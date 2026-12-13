@@ -60,7 +60,7 @@ export function createSky(container, opts) {
   const clear = new THREE.Color(0x8ec9f2), storm = new THREE.Color(0x4a5a72);
   scene.background = clear.clone();
   const HAZE = 0xbfe0f5;
-  scene.fog = new THREE.Fog(HAZE, 360, 2000);
+  scene.fog = new THREE.Fog(HAZE, 620, 2600);
   const camera = new THREE.PerspectiveCamera(62, 1, 1, 3200);
   scene.add(new THREE.HemisphereLight(0xdff0ff, 0x4d6b55, 0.95));
   const sun = new THREE.DirectionalLight(0xfff1d0, 1.0); sun.position.set(-300, 500, 200); scene.add(sun);
@@ -282,7 +282,7 @@ export function createSky(container, opts) {
     lowQ = true; renderer.setPixelRatio(1); resize();
     marks.count = Math.floor(N / 2);
     clouds.forEach((c, i) => { c.visible = i % 2 === 0; });
-    scene.fog.near = 250; scene.fog.far = 1100; camera.far = 1500; camera.updateProjectionMatrix();
+    scene.fog.near = 500; scene.fog.far = 1500; camera.far = 1500; camera.updateProjectionMatrix();
     if (o.onQuality) o.onQuality('low');
   }
   raf = requestAnimationFrame(frame);
