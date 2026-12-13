@@ -1732,6 +1732,7 @@ async function addContact(username) {
 function openChat(peer) {
   saveRoute({ tab: 'chat', peer: String(peer) });
   S._wpSig = null;
+  closeChatSearch(); // البحث بتاع محادثة قديمة مايفضلش مفتوح على محادثة تانية
   clearCtx();
   stopTyping(true);
   S.chat = peer;
@@ -1797,6 +1798,133 @@ async function loadHistory(peer) {
     S.historyBusy.delete(peer);
     if (S.chat === peer && S.loaded.has(peer)) markChatViewed(peer);
   }
+}
+
+/* ---------- بحث جوه المحادثة الواحدة ----------
+   الرسايل الخاصة بتتفك على الجهاز، فالبحث هنا محلي بالكامل: ولا كلمة من اللي بتتكتب
+   في خانة البحث بتروح السيرفر. بنفتش في اللي متحمّل، وبنقدر نجيب الأقدم لو النتيجة مش موجودة. */
+const CHAT_SEARCH_MAX = 60;
+function chatSearchNorm(v) {
+  return String(v || '')
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')  // تشكيل وتطويل
+    .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627')  // أ إ آ ٱ → ا
+    .replace(/\u0649/g, '\u064A')  // ى → ي
+    .replace(/\u0629/g, '\u0647')  // ة → ه
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+function chatSearchBody(m) {
+  if (!m || m.deleted) return '';
+  const bits = [];
+  if (m.dec && m.dec.t) bits.push(m.dec.t);
+  if (m.dec && m.dec.cap) bits.push(m.dec.cap);
+  return bits.join(' ');
+}
+function chatSearchSnippet(text, q) {
+  const t = String(text || '');
+  const at = chatSearchNorm(t).indexOf(q);
+  if (at < 0) return t.slice(0, 90);
+  // المقارنة بعد التطبيع ممكن تزحزح المواضع حرف أو اتنين، فبناخد نافذة حوالين المكان.
+  const from = Math.max(0, at - 25);
+  return (from > 0 ? '…' : '') + t.slice(from, from + 90);
+}
+function ensureChatSearchUi() {
+  const head = document.querySelector('.chat-head');
+  const msgs = document.getElementById('msgs');
+  if (!head || !msgs) return null;
+  if (!document.getElementById('chatSearchBtn')) {
+    const btn = el('button', { id: 'chatSearchBtn', class: 'icon-btn chat-search-btn', type: 'button', 'aria-label': 'بحث في المحادثة', title: 'بحث في المحادثة', 'aria-expanded': 'false' });
+    btn.innerHTML = '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>';
+    const callBtn = document.getElementById('callBtn');
+    head.insertBefore(btn, callBtn || null);
+    btn.addEventListener('click', () => { if (document.getElementById('chatSearch').classList.contains('hidden')) openChatSearch(); else closeChatSearch(); });
+  }
+  if (!document.getElementById('chatSearch')) {
+    const input = el('input', { id: 'chatSearchInput', type: 'search', placeholder: 'دوّر في المحادثة دي…', 'aria-label': 'بحث في المحادثة', enterkeyhint: 'search', maxlength: '80' });
+    const more = el('button', { id: 'chatSearchMore', class: 'chat-search-more hidden', type: 'button', text: 'دوّر في الرسايل الأقدم' });
+    const list = el('div', { id: 'chatSearchList', class: 'chat-search-list', role: 'list' });
+    const close = el('button', { id: 'chatSearchClose', class: 'chat-search-x', type: 'button', 'aria-label': 'اقفل البحث', text: '×' });
+    const panel = el('section', { id: 'chatSearch', class: 'chat-search hidden', role: 'search', 'aria-label': 'بحث في المحادثة' }, [
+      el('div', { class: 'chat-search-row' }, [input, close]),
+      el('div', { class: 'chat-search-meta', id: 'chatSearchMeta' }),
+      list,
+      more,
+    ]);
+    msgs.parentElement.insertBefore(panel, msgs);
+    input.addEventListener('input', () => { clearTimeout(ensureChatSearchUi._t); ensureChatSearchUi._t = setTimeout(() => runChatSearch(false), 180); });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeChatSearch(); });
+    close.addEventListener('click', () => closeChatSearch());
+    more.addEventListener('click', () => runChatSearch(true));
+  }
+  return document.getElementById('chatSearch');
+}
+function openChatSearch() {
+  const panel = ensureChatSearchUi();
+  if (!panel) return;
+  panel.classList.remove('hidden');
+  const btn = document.getElementById('chatSearchBtn');
+  if (btn) btn.setAttribute('aria-expanded', 'true');
+  const input = document.getElementById('chatSearchInput');
+  if (input) { input.value = ''; input.focus(); }
+  document.getElementById('chatSearchList').replaceChildren();
+  document.getElementById('chatSearchMeta').textContent = 'اكتب كلمة وهندوّر في الرسايل اللي متحمّلة على الجهاز.';
+  document.getElementById('chatSearchMore').classList.add('hidden');
+}
+function closeChatSearch() {
+  const panel = document.getElementById('chatSearch');
+  if (panel) panel.classList.add('hidden');
+  const btn = document.getElementById('chatSearchBtn');
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+function chatSearchMatches(peer, q) {
+  const out = [];
+  for (const m of (S.msgs.get(peer) || [])) {
+    const body = chatSearchBody(m);
+    if (!body) continue;
+    if (chatSearchNorm(body).indexOf(q) >= 0) out.push({ m, body });
+  }
+  return out;
+}
+function paintChatSearchResults(peer, q, hits, canLoadOlder) {
+  const list = document.getElementById('chatSearchList');
+  const meta = document.getElementById('chatSearchMeta');
+  const more = document.getElementById('chatSearchMore');
+  if (!list) return;
+  const rows = hits.slice(0, CHAT_SEARCH_MAX).map(({ m, body }) => el('button', {
+    class: 'chat-search-hit', type: 'button', role: 'listitem',
+    onclick: () => { closeChatSearch(); jumpToMsg(m.id); },
+  }, [
+    el('span', { class: 'chat-search-when', text: fmtDay(m.ts) }),
+    el('span', { class: 'chat-search-txt', text: chatSearchSnippet(body, q) }),
+  ]));
+  list.replaceChildren(...rows);
+  const n = hits.length;
+  meta.textContent = n ? ('لقيت ' + n + ' رسالة' + (n > CHAT_SEARCH_MAX ? ' — بنعرض أول ' + CHAT_SEARCH_MAX : ''))
+    : (canLoadOlder ? 'مفيش نتيجة في اللي متحمّل. جرّب تدوّر في الأقدم.' : 'مفيش رسالة فيها الكلمة دي.');
+  more.classList.toggle('hidden', !(canLoadOlder && !n));
+}
+async function runChatSearch(loadOlderFirst) {
+  const peer = S.chat;
+  if (!peer) return;
+  const input = document.getElementById('chatSearchInput');
+  const q = chatSearchNorm(input && input.value);
+  const meta = document.getElementById('chatSearchMeta');
+  if (!q) { document.getElementById('chatSearchList').replaceChildren(); if (meta) meta.textContent = 'اكتب كلمة وهندوّر في الرسايل اللي متحمّلة على الجهاز.'; document.getElementById('chatSearchMore').classList.add('hidden'); return; }
+  let hits = chatSearchMatches(peer, q);
+  if (loadOlderFirst || !hits.length) {
+    // بنجيب صفحات أقدم بالتدريج (بحد أقصى ١٢ صفحة) لحد ما نلاقي حاجة أو نوصل لأول المحادثة.
+    for (let i = 0; i < 12 && !hits.length && !S.noMore.has(peer); i++) {
+      if (meta) meta.textContent = 'بندوّر في الرسايل الأقدم…';
+      const before = (S.msgs.get(peer) || []).filter((m) => m && m.id).length;
+      await loadOlder(peer);
+      const after = (S.msgs.get(peer) || []).filter((m) => m && m.id).length;
+      hits = chatSearchMatches(peer, q);
+      if (after === before && !hits.length) break;
+    }
+  }
+  if (S.chat !== peer) return; // المستخدم غيّر المحادثة وهو بيدوّر
+  paintChatSearchResults(peer, q, hits, !S.noMore.has(peer));
 }
 
 /* الرسايل الأقدم: الشات كان بيقف عند آخر 50 رسالة ومفيش طريقة تقرا اللي قبلهم.
@@ -2149,6 +2277,7 @@ function renderChatHead() {
     note.textContent = (info && info.isBot) ? 'محادثة المساعد غير مشفّرة من طرف لطرف' : 'الرسايل الخاصة متشفرة من طرف لطرف';
   }
   renderBotConsent();
+  ensureChatSearchUi();
 }
 
 // التفاصيل الكاملة لموافقة المساعد في صفحة المساعدة وسياسة الخصوصية، مش في المحادثة.

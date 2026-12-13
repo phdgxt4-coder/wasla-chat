@@ -322,3 +322,18 @@ body.shop-chatbg-stars #msgs:not([style*="background-image"]) {
 .board-chips::-webkit-scrollbar { display: none; }
 .board-chip { flex: 0 0 auto; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--t-line, #334155); background: transparent; color: var(--t-muted, #94A3B8); font: inherit; font-weight: 800; font-size: 13px; cursor: pointer; }
 .board-chip.on { border-color: var(--t-accent, #2DD4BF); color: var(--t-ink, #F1F5F9); background: rgba(45, 212, 191, .12); }
+
+/* ---------- بحث جوه المحادثة (محلي بالكامل على الجهاز) ---------- */
+.chat-search { display: grid; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--t-line, #334155); background: var(--t-card, #111a2b); }
+.chat-search.hidden { display: none; }
+.chat-search-row { display: flex; align-items: center; gap: 8px; }
+.chat-search-row input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--t-line, #334155); background: transparent; color: var(--t-ink, #F1F5F9); font: inherit; font-size: 14px; }
+.chat-search-x { flex: none; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--t-line, #334155); background: transparent; color: var(--t-muted, #94A3B8); font-size: 22px; line-height: 1; cursor: pointer; }
+.chat-search-meta { font-size: 12.5px; color: var(--t-muted, #94A3B8); }
+.chat-search-list { display: grid; gap: 6px; max-height: 40vh; overflow-y: auto; }
+.chat-search-hit { display: grid; gap: 2px; text-align: right; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--t-line, #334155); background: transparent; color: var(--t-ink, #F1F5F9); font: inherit; cursor: pointer; }
+.chat-search-when { font-size: 11.5px; color: var(--t-muted, #94A3B8); }
+.chat-search-txt { font-size: 13.5px; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.chat-search-more { min-height: 44px; border-radius: 12px; border: 1px dashed var(--t-line, #334155); background: transparent; color: var(--t-accent, #2DD4BF); font: inherit; font-weight: 800; font-size: 13px; cursor: pointer; }
+.chat-search-more.hidden { display: none; }
+.chat-search-btn[aria-expanded="true"] { color: var(--t-accent, #2DD4BF); }
