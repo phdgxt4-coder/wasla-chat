@@ -85,6 +85,14 @@ function mount(app, ctx) {
     const score = scoreFor(orders, safety, crashes, violations);
     const r = rewardAfterRevives(rewardFor(score), revives);
     const out = wallet.credit(db, req.me.id, { game: 'delivery', reason: 'round', opId: 'delivery:' + roundId, coins: r.coins, xp: r.xp });
+    // نتايج الشيفت بتتحفظ على السيرفر عشان التقدّم (أفضل نتيجة وعدد الشيفتات) يفضل موجود
+    // لو اللاعب فتح من جهاز تاني أو مسح بيانات المتصفح. بنكتب مرة واحدة لكل جولة (out.paid).
+    if (out && out.paid) {
+      try {
+        db.run('INSERT INTO game_results (game, user_id, mode, score, place, players, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          'delivery', req.me.id, 'shift', score, 0, 1, Date.now());
+      } catch (e) { /* التقدّم مش هيوقف الجولة */ }
+    }
     return res.json({
       ok: true,
       paid: !!(out && out.paid),
@@ -94,6 +102,19 @@ function mount(app, ctx) {
       level: out ? out.level : 1,
       reward: { coins: r.coins, xp: r.xp },
       reviveCost: r.reviveCost,
+      leftToday: Math.max(0, RULES.dailyPaid - paidToday(req.me.id)),
+    });
+  });
+
+  // تقدّم اللاعب محفوظ على السيرفر: أفضل نتيجة وعدد الشيفتات، مش في المتصفح بس.
+  app.get('/api/games/delivery/progress', requireUser, (req, res) => {
+    const row = db.get("SELECT COALESCE(MAX(score), 0) AS best, COUNT(*) AS shifts FROM game_results WHERE user_id = ? AND game = 'delivery'", req.me.id) || {};
+    const w = wallet.balance(db, req.me.id) || { coins: 0, xp: 0, level: 1 };
+    res.json({
+      ok: true, game: 'delivery',
+      best: Number(row.best) || 0,
+      shifts: Number(row.shifts) || 0,
+      coins: w.coins, xp: w.xp, level: w.level,
       leftToday: Math.max(0, RULES.dailyPaid - paidToday(req.me.id)),
     });
   });

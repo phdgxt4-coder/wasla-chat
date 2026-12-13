@@ -55,7 +55,9 @@ ok(x.status === 200 && x.body.reviveCost === 100 && x.body.reward.coins === 0 &&
 x = await post('/api/games/delivery/round', { roundId: 'dlv010aaaa', orders: 8, safety: 100, crashes: 0, revives: 9, ms: 90000, finished: true });
 ok(x.status === 400 && x.body.error === 'revives_out_of_range', 'too many revives are refused');
 
-// السقف اليومي
+// السقف اليومي (وقبلها بنقرا عدد الشيفتات المدفوعة اللي اتسجلت على السيرفر)
+const pgBefore = await (await fetch(BASE + '/api/games/delivery/progress', { headers: H })).json();
+const shiftsBefore = Number(pgBefore.shifts) || 0;
 let capped = false, paid = 0;
 for (let i = 0; i < 15; i++) {
   const rr = await post('/api/games/delivery/round', { roundId: 'dlv1' + String(i).padStart(3, '0') + 'aa', orders: 5, safety: 100, crashes: 0, ms: 90000, finished: true });
@@ -63,6 +65,19 @@ for (let i = 0; i < 15; i++) {
   if (rr.status === 200 && rr.body.paid) paid++;
 }
 ok(capped && paid <= 12, 'the daily cap stops extra payouts after ' + paid + ' shifts');
+
+// بند ٤: التقدّم محفوظ على السيرفر — أفضل نتيجة وعدد الشيفتات، مش في المتصفح بس.
+// أهم حاجة: النتيجة اللي بترجع هي أعلى نتيجة حقيقية اتلعبت، ومبتزيدش من عميل بيقول رقم كبير.
+const pg = await fetch(BASE + '/api/games/delivery/progress', { headers: H });
+const pj = await pg.json();
+ok(pg.status === 200 && pj.ok && pj.best === 1000, 'progress returns the best shift score from the server: ' + JSON.stringify({ best: pj.best, shifts: pj.shifts }));
+ok(pj.shifts === shiftsBefore + paid, 'progress counts exactly the shifts that paid (' + paid + ' more, ' + (shiftsBefore + paid) + ' total): got ' + pj.shifts);
+const pg2 = await post('/api/games/delivery/round', { roundId: 'dlv999aaaa', orders: 8, safety: 100, crashes: 0, ms: 90000, finished: true });
+const pg3 = await fetch(BASE + '/api/games/delivery/progress', { headers: H });
+const pj3 = await pg3.json();
+ok(pg2.status === 429 ? pj3.best === 1000 : pj3.best === 1000, 'the best score never drops when more shifts are played: ' + pj3.best);
+const anonPg = await fetch(BASE + '/api/games/delivery/progress');
+ok(anonPg.status === 401 || anonPg.status === 403, 'progress needs a session');
 
 const lb = await fetch(BASE + '/api/games/delivery/leaderboard', { headers: H });
 const lj = await lb.json();

@@ -49,6 +49,7 @@
     kmh: 'كم/س',
     limit: 'الحد',
     best: 'أفضل نتيجة',
+    shifts: 'شيفتات',
     rules: 'قواعد الشيفت',
     r1: 'الشيفت ٣ محطات، وكل تسليم بيضيف وقت.',
     r2: 'الإشارة الحمراء والسرعة الزيادة مخالفة بتنقص نقط.',
@@ -853,7 +854,8 @@
           h('button', { class: 'dv-big ghost', type: 'button', text: TXT.how, onclick: () => showTut(true) }),
         ]),
         h('div', { class: 'dv-card' }, [
-          h('div', { class: 'dv-row' }, [h('span', { text: TXT.best }), h('i', {}, [num(S.best)])]),
+          h('div', { class: 'dv-row' }, [h('span', { text: TXT.best }), h('i', { id: 'dvBest' }, [num(S.best)])]),
+          h('div', { class: 'dv-row', id: 'dvShiftsRow', style: 'display:none' }, [h('span', { text: TXT.shifts }), h('i', { id: 'dvShifts', text: '0' })]),
           h('div', { class: 'dv-row' }, [h('span', { text: TXT.wallet }), h('i', { id: 'dvWallet', text: '—' })]),
         ]),
         h('div', { class: 'dv-card' }, [
@@ -865,8 +867,24 @@
         h('div', { class: 'dv-card', id: 'dvBoardCard' }, []),
       ])
     );
-    openBoard(); loadWallet();
+    openBoard(); loadWallet(); loadProgress();
     if (!S.tut) showTut(false);
+  }
+
+  // التقدّم بييجي من السيرفر: أفضل نتيجة وعدد الشيفتات بتفضل موجودة على أي جهاز.
+  async function loadProgress() {
+    try {
+      const r = await fetch('/api/games/delivery/progress', { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+      const j = await r.json();
+      if (!j || !j.ok) return;
+      if (Number(j.best) > S.best) {
+        S.best = Number(j.best) || 0;
+        try { localStorage.setItem('wasla.delivery.best', String(S.best)); } catch (e) {}
+        const b = $('#dvBest'); if (b) b.replaceChildren(num(S.best));
+      }
+      const row = $('#dvShiftsRow'), n = $('#dvShifts');
+      if (row && n && Number(j.shifts) > 0) { n.textContent = num(j.shifts); row.style.display = ''; }
+    } catch (e) { /* من غير نت بنفضل على أفضل نتيجة محفوظة في المتصفح */ }
   }
 
   async function loadWallet() {
