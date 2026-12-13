@@ -311,6 +311,7 @@
   /* ---- واجهة المنظر الإيزومتريك (نسخة تجريبية) ---- */
   #crRoot.ci .cr-hud{display:none}
   #crRoot.ci .cr-fps{display:none}
+  #crRoot.cr-crash .ci-hud,#crRoot.cr-crash .ci-top,#crRoot.cr-crash .ci-clock,#crRoot.cr-crash .ci-hearts,#crRoot.cr-crash .ci-path{display:none}
   .ci-hud{position:absolute;inset:0;z-index:3;pointer-events:none}
   .ci-hud button{pointer-events:auto;font-family:inherit}
   .ci-top{position:absolute;top:calc(max(6px,env(safe-area-inset-top)) + 46px);left:10px;right:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
@@ -885,7 +886,20 @@
   function afterView() {
     if (!S.view) return;
     if (S.scene) S.scene.update(S.view);
-    if (S.view.phase === 'done') { S.screen = 'result'; stopPoll(); drop3d(); finishUp(); return; }
+    if (S.view.phase === 'done') {
+      const o = S.view.outcome || {};
+      // مشهد التحطم تحت الماء قبل شاشة النتيجة، مرة واحدة للجولة
+      if (!o.win && S.scene && !S.crashPlayed && typeof S.scene.crash === 'function') {
+        S.crashPlayed = true;
+        stopPoll();
+        const rt = document.getElementById('crRoot');
+        if (rt) rt.classList.add('cr-crash');
+        S.scene.crash(() => { if (rt) rt.classList.remove('cr-crash'); drop3d(); finishUp(); });
+        return;
+      }
+      S.screen = 'result'; stopPoll(); drop3d(); finishUp(); return;
+    }
+    S.crashPlayed = false;
     render();
   }
 
@@ -1159,7 +1173,7 @@
     if (S.sceneLoading) return;
     S.sceneLoading = true;
     const wantOut = !!S.out;
-    const mod = wantOut ? '/games/crew/sky3d.js?v=2' : (S.beta ? '/games/crew/walk3d.js?v=1' : '/games/crew/scene3d.js?v=14');
+    const mod = wantOut ? '/games/crew/sky3d.js?v=2' : (S.beta ? '/games/crew/walk3d.js?v=3' : '/games/crew/scene3d.js?v=14');
     import(mod).then((m) => {
       S.sceneLoading = false;
       const el = document.getElementById('cr3d');
@@ -1222,7 +1236,7 @@
     S.evSeen = fresh;
     if (S.scene) S.scene.update(S.view);
     if (r.body.phase === 'flying' && S.screen === 'lobby') { S.screen = 'flight'; render(); return; }
-    if (r.body.phase === 'done' && S.screen !== 'result') { S.screen = 'result'; stopPoll(); drop3d(); finishUp(); return; }
+    if (r.body.phase === 'done' && S.screen !== 'result') { afterView(); return; }
     render();
   }
 

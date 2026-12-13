@@ -1010,6 +1010,62 @@ export function createIso(container, opts) {
     return bd <= rad ? best : null;
   }
 
+  // ---- مشهد التحطم تحت الماء (خسارة): الكابينة بتغرق، فقاعات، إضاءة زرقا، كاميرا بتميل ----
+  let crashT = -1, crashDone = null, crashFx = null;
+  const crashDummy = new THREE.Object3D();
+  const crashCol = new THREE.Color();
+  function crashInit() {
+    if (crashFx) return crashFx;
+    const waterMat = new THREE.MeshLambertMaterial({ color: 0x2f7fae, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), waterMat);
+    water.rotation.x = -Math.PI / 2; water.position.y = 2.9; water.renderOrder = 2;
+    scene.add(water);
+    const N = 46;
+    const bub = new THREE.InstancedMesh(
+      new THREE.IcosahedronGeometry(0.045, 0),
+      new THREE.MeshLambertMaterial({ color: 0xeaf7ff, transparent: true, opacity: 0.7 }),
+      N
+    );
+    bub.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    bub.frustumCulled = false;
+    scene.add(bub);
+    crashFx = {
+      water, waterMat, bub,
+      seed: Array.from({ length: N }, function (_, i) { return { x: (Math.random() - 0.5) * 5.2, z: -5.2 + Math.random() * 8.4, sp: 0.45 + Math.random() * 0.9, ph: (i * 0.137) % 1 }; }),
+      amb0: amb.intensity, key0: key.intensity,
+    };
+    return crashFx;
+  }
+  function applyCrash(dt) {
+    if (crashT < 0) return;
+    crashT += dt;
+    const fx = crashInit();
+    const p = Math.min(1, crashT / 3.4);
+    fx.water.position.y = 2.9 - p * 2.5;
+    fx.waterMat.opacity = Math.min(0.72, p * 1.05);
+    crashCol.setHex(0x9fd0f2).lerp(new THREE.Color(0x0a3350), p);
+    scene.background = crashCol;
+    if (!scene.fog) scene.fog = new THREE.FogExp2(0x0a3350, 0);
+    scene.fog.color.copy(crashCol);
+    scene.fog.density = p * 0.3;
+    amb.intensity = fx.amb0 * (1 - p * 0.72);
+    key.intensity = fx.key0 * (1 - p * 0.9);
+    fx.seed.forEach(function (b, i) {
+      const y = (crashT * b.sp + b.ph) % 1;
+      crashDummy.position.set(b.x + Math.sin(crashT * 2 + i) * 0.08, 0.2 + y * 2.3, b.z);
+      crashDummy.scale.setScalar(0.7 + y * 0.8);
+      crashDummy.updateMatrix();
+      fx.bub.setMatrixAt(i, crashDummy.matrix);
+    });
+    fx.bub.instanceMatrix.needsUpdate = true;
+    fx.bub.material.opacity = 0.55 * p;
+    camera.position.y -= p * 1.5;
+    camera.up.set(Math.sin(0.34 * p), Math.cos(0.34 * p), 0);
+    camera.lookAt(camLook.x, camLook.y + 1.1 * p, camLook.z);
+    shake = Math.max(shake, 1.5 * (1 - p) + 0.15);
+    if (p >= 1 && crashDone) { const d = crashDone; crashDone = null; d(); }
+  }
+
   function step(dt, now) {
     // حركة
     let vx = mvx, vz = -mvy;
@@ -1137,6 +1193,8 @@ export function createIso(container, opts) {
     pax.forEach((p, i) => { if (p.icon && p.icon.visible) p.icon.position.y = 1.60 + Math.sin(now / 420 + i) * 0.035; });
     // نبض العلامات
     markerInst.material.opacity = 0.55 + Math.sin(now / 260) * 0.3;
+
+    applyCrash(dt);
   }
 
   function frame(now) {
@@ -1182,6 +1240,7 @@ export function createIso(container, opts) {
       shake = ((view.events || []).some((e) => e.kind === 'turbulence')) ? 1 : 0;
     },
     setMove, setDash, hold, release, setCrew,
+    crash(done) { crashT = 0; crashDone = done || null; },
     fps: () => fpsShown,
     state() {
       const n = nearest(held);
