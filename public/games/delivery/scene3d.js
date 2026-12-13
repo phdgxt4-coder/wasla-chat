@@ -377,6 +377,7 @@ export function createStreet(container, world, opts) {
   }
 
   // ---- مدينة Kenney (CC0): مباني حقيقية + إشارات + شجر + أثاث شارع ----
+  const treeShadowTex = blobShadow(1, 0.55).material.map;
   const cityGroup = new THREE.Group();
   scene.add(cityGroup);
   const CITY_MODELS = [
@@ -503,6 +504,11 @@ export function createStreet(container, world, opts) {
             if (!isFinite(k) || k <= 0) return;
             m.scale.setScalar(k);
             m.position.set(t, 0, ry + roadW / 2 + 11);
+            // ظل بيضاوي تحت الشجرة: مش معتمد على shadowMap، فالشجر مش بيبان طاير
+            const ts = new THREE.Mesh(new THREE.PlaneGeometry(26 * k, 26 * k), new THREE.MeshBasicMaterial({ map: treeShadowTex, transparent: true, depthWrite: false, opacity: 0.5 }));
+            ts.rotation.x = -Math.PI / 2;
+            ts.position.set(t, 0.25, ry + roadW / 2 + 11);
+            cityGroup.add(ts);
             cityGroup.add(m);
             n++;
           }
