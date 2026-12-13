@@ -990,7 +990,7 @@
     if (!st3dEl) return;
     const el = st3dEl;
     if (!S.force3d && softwareGL()) { S.err3d = 'softgl'; const b = $('.dv-fps'); if (b) b.textContent = ''; return; }
-    import(new URL('scene3d.js?v=25', gameBase).href).then((m) => {
+    import(new URL('scene3d.js?v=26', gameBase).href).then((m) => {
       if (S.screen !== 'play' || el !== st3dEl) return;
       try {
         st3d = m.createStreet(el, world, { reduce: reduce(), road: CFG.road, onFps: (f) => {

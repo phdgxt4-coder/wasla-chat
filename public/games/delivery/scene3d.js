@@ -113,18 +113,47 @@ function buildVan() {
   return van;
 }
 
-// سحاب مسطح: بقع ناعمة على Plane بعيد في السما — رخيص جدًا وبيكسر اللون الواحد
+// سحابة واحدة كخامة شفافة: مجموعات بقع ناعمة فوق بعضها، بتتحط على sprites في السما.
+// sprite بيقابل الكاميرا دايمًا، فالسحابة بتبان كتلة مش مستطيل مايل.
 function cloudTexture() {
+  const W = 256, H = 128;
   const c = document.createElement('canvas');
-  c.width = 256; c.height = 128;
+  c.width = W; c.height = H;
   const g = c.getContext('2d');
-  for (let i = 0; i < 26; i++) {
-    const x = 20 + Math.random() * 216, y = 40 + Math.random() * 48, r = 14 + Math.random() * 26;
-    const grd = g.createRadialGradient(x, y, 1, x, y, r);
-    grd.addColorStop(0, 'rgba(255,255,255,.85)');
-    grd.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = grd; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  const puff = (x, y, r, a) => {
+    const grd = g.createRadialGradient(x, y, r * 0.1, x, y, r);
+    grd.addColorStop(0, 'rgba(255,255,255,' + a + ')');
+    grd.addColorStop(0.5, 'rgba(250,252,255,' + (a * 0.8) + ')');
+    grd.addColorStop(1, 'rgba(246,250,255,0)');
+    g.fillStyle = grd;
+    g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  };
+  for (let k = 0; k < 7; k++) {
+    puff(58 + Math.random() * 140, 54 + Math.random() * 34, 24 + Math.random() * 26, 0.55 + Math.random() * 0.35);
   }
+  for (let k = 0; k < 5; k++) {
+    puff(70 + Math.random() * 116, 44 + Math.random() * 18, 16 + Math.random() * 16, 0.7 + Math.random() * 0.3);
+  }
+  const grd = g.createLinearGradient(0, H * 0.55, 0, H * 0.95);
+  grd.addColorStop(0, 'rgba(150,176,208,0.22)');
+  grd.addColorStop(1, 'rgba(150,176,208,0)');
+  g.globalCompositeOperation = 'source-atop';
+  g.fillStyle = grd; g.fillRect(0, H * 0.5, W, H * 0.5);
+  g.globalCompositeOperation = 'source-over';
+  return new THREE.CanvasTexture(c);
+}
+
+// هالة الشمس: خامة صغيرة بتتحط في اتجاه الشمس عشان السما يبقى فيها مصدر نور
+function glowTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(64, 64, 2, 64, 64, 64);
+  grd.addColorStop(0, 'rgba(255,250,225,0.95)');
+  grd.addColorStop(0.25, 'rgba(255,238,190,0.55)');
+  grd.addColorStop(0.6, 'rgba(255,226,170,0.16)');
+  grd.addColorStop(1, 'rgba(255,220,160,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
   return new THREE.CanvasTexture(c);
 }
 
@@ -171,37 +200,55 @@ export function createStreet(container, world, opts) {
 
   const camera = new THREE.PerspectiveCamera(52, W / H, 0.5, 900);
 
-  // سماء متدرجة
+  // سماء متدرجة: التدرّج مربوط بالأفق نفسه مش بنصف قطر الكرة، عشان الشريحة اللي
+  // اللاعب شايفها في آخر الشارع تبان متدرجة فعلًا (فوق: أزرق، عند الأفق: باهت زي الضباب).
+  const FOG_HEX = 0xd6e8f7;
   const sky = new THREE.Mesh(
-    new THREE.SphereGeometry(760, 18, 12),
+    new THREE.SphereGeometry(760, 24, 16),
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
-        top: { value: new THREE.Color(0x1a5ecf) },
-        mid: { value: new THREE.Color(0x5aa9e8) },
-        bot: { value: new THREE.Color(0x8ec7ee) },
+        top: { value: new THREE.Color(0x2f74d0) },
+        mid: { value: new THREE.Color(0x8cc4ee) },
+        bot: { value: new THREE.Color(0xdcecfb) },
+        haze: { value: new THREE.Color(FOG_HEX) },
       },
       vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: 'uniform vec3 top; uniform vec3 mid; uniform vec3 bot; varying vec3 vP;' +
-        'void main(){ float y = clamp(vP.y/760.0*1.6+0.35,0.0,1.0);' +
-        // التدرّج بيتحسب في الشريحة اللي الكاميرا شايفاها فعلًا (فوق الأفق على طول)
-        'vec3 c = mix(bot, mid, smoothstep(0.02,0.22,y)); c = mix(c, top, smoothstep(0.18,0.75,y));' +
+      fragmentShader: 'uniform vec3 top; uniform vec3 mid; uniform vec3 bot; uniform vec3 haze; varying vec3 vP;' +
+        'void main(){ vec3 d = normalize(vP); float h = clamp(d.y, -1.0, 1.0); float up = clamp(h, 0.0, 1.0);' +
+        'vec3 c = mix(bot, mid, smoothstep(0.0, 0.13, up)); c = mix(c, top, smoothstep(0.08, 0.55, up));' +
+        'c = mix(haze, c, smoothstep(-0.015, 0.045, h));' +
         'gl_FragColor = vec4(c,1.0); }',
     })
   );
   scene.add(sky);
-  // سحاب مسطح فوق المدينة
+
+  // سحاب: sprites على ارتفاع ١٠٥–٢٦٠ وعلى مسافة ٣٦٠–٦٥٠ من الكاميرا، يعني في نفس
+  // الشريحة اللي اللاعب شايفها فوق سطوح العمارة. طبقتين (قريب واضح / بعيد باهت) للعمق.
   const cloudTex = cloudTexture();
-  for (let i = 0; i < 12; i++) {
-    const cl = new THREE.Mesh(
-      new THREE.PlaneGeometry(160 + Math.random() * 140, 60 + Math.random() * 40),
-      new THREE.MeshBasicMaterial({ map: cloudTex, transparent: true, opacity: 0.55 + Math.random() * 0.25, depthWrite: false })
-    );
-    cl.position.set(-420 + Math.random() * 840, 45 + Math.random() * 45, -420 + Math.random() * 840);
-    cl.rotation.x = -Math.PI / 2.1;
-    scene.add(cl);
-  }
+  const clouds = new THREE.Group();
+  const addCloud = (dist, y, scale, opacity) => {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: cloudTex, transparent: true, opacity, depthWrite: false, fog: false,
+    }));
+    const ang = Math.random() * Math.PI * 2;
+    sp.position.set(Math.cos(ang) * dist, y, Math.sin(ang) * dist);
+    sp.scale.set(scale, scale * 0.46, 1);
+    clouds.add(sp);
+  };
+  for (let i = 0; i < 10; i++) addCloud(350 + Math.random() * 100, 100 + Math.random() * 90, 150 + Math.random() * 95, 0.5 + Math.random() * 0.26);
+  for (let i = 0; i < 12; i++) addCloud(510 + Math.random() * 140, 145 + Math.random() * 125, 190 + Math.random() * 140, 0.3 + Math.random() * 0.2);
+  scene.add(clouds);
+
+  // هالة الشمس في نفس اتجاه ضوء الشمس، بتتحرك مع الكاميرا زي السما
+  const SUN_DIR = new THREE.Vector3(-0.52, 0.5, 0.69).normalize();
+  const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTexture(), transparent: true, depthWrite: false, depthTest: false,
+    blending: THREE.AdditiveBlending, fog: false, opacity: 0.75,
+  }));
+  sunGlow.scale.set(420, 420, 1);
+  scene.add(sunGlow);
 
   scene.add(new THREE.HemisphereLight(0xdfefff, 0x4a5a52, 0.95));
   const sun = new THREE.DirectionalLight(0xfff2d8, 1.15);
@@ -606,6 +653,10 @@ export function createStreet(container, world, opts) {
     sun.target.position.set(car.x, 0, car.z);
     sun.target.updateMatrixWorld();
     sky.position.copy(camPos);
+    // السحاب بيلف حوالين الكاميرا ببطء شديد (دوران المجموعة نفسها، مفيش حساب لكل سحابة)
+    clouds.position.copy(camPos);
+    clouds.rotation.y = now * 0.000008;
+    sunGlow.position.copy(camPos).addScaledVector(SUN_DIR, 620);
 
     if (!reduce && marker.visible) {
       ring.rotation.z = now / 700;
