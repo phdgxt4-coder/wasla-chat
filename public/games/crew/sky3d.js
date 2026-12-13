@@ -59,7 +59,7 @@ export function createSky(container, opts) {
   const scene = new THREE.Scene();
   const clear = new THREE.Color(0x8ec9f2), storm = new THREE.Color(0x4a5a72);
   scene.background = clear.clone();
-  const HAZE = 0xd7e7f4;
+  const HAZE = 0xbfe0f5;
   scene.fog = new THREE.Fog(HAZE, 360, 2000);
   const camera = new THREE.PerspectiveCamera(62, 1, 1, 3200);
   scene.add(new THREE.HemisphereLight(0xdff0ff, 0x4d6b55, 0.95));
@@ -69,7 +69,7 @@ export function createSky(container, opts) {
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { top: { value: new THREE.Color(0x3d8fd8) }, bot: { value: new THREE.Color(HAZE) } },
     vertexShader: 'varying float hh; void main(){ hh = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: 'varying float hh; uniform vec3 top; uniform vec3 bot; void main(){ gl_FragColor = vec4(mix(bot, top, smoothstep(-0.02, 0.72, hh)), 1.0); }',
+    fragmentShader: 'varying float hh; uniform vec3 top; uniform vec3 bot; void main(){ gl_FragColor = vec4(mix(bot, top, smoothstep(-0.01, 0.9, hh)), 1.0); }',
   });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(2400, 16, 12), skyMat);
   sky.frustumCulled = false; sky.renderOrder = -1; scene.add(sky);
@@ -148,14 +148,14 @@ export function createSky(container, opts) {
   }
   const plane = buildPlane(); scene.add(plane);
   const gateMeshes = [];
-  const gateGeo = new THREE.TorusGeometry(1, 0.055, 10, 40);
+  const gateGeo = new THREE.TorusGeometry(1, 0.035, 10, 40);
   if (o.route) {
     for (const g of o.route.gates) {
       const grp = new THREE.Group();
       const m = new THREE.Mesh(gateGeo, new THREE.MeshBasicMaterial({ color: 0x3aa0ff, fog: false, depthTest: false, depthWrite: false }));
       m.renderOrder = 12;
-      const halo = new THREE.Mesh(gateGeo, new THREE.MeshBasicMaterial({ color: 0x3aa0ff, fog: false, depthTest: false, depthWrite: false, transparent: true, opacity: 0.22 }));
-      halo.renderOrder = 11; halo.scale.setScalar(1.16); halo.position.z = -0.5;
+      const halo = new THREE.Mesh(gateGeo, new THREE.MeshBasicMaterial({ color: 0x3aa0ff, fog: false, depthTest: false, depthWrite: false, transparent: true, opacity: 0.16 }));
+      halo.renderOrder = 11; halo.scale.setScalar(1.1); halo.position.z = -0.5;
       m.scale.setScalar(g.r); grp.add(halo, m);
       grp.position.set(g.x, g.y, g.z); scene.add(grp);
       m.userData.halo = halo; gateMeshes.push(m);
@@ -205,6 +205,16 @@ export function createSky(container, opts) {
       const c = i < server.gate ? 0x43d17c : i === server.gate ? 0xffd24f : 0x3aa0ff;
       gm.material.color.setHex(c);
       if (gm.userData.halo) gm.userData.halo.material.color.setHex(c);
+      // الحلقة عمرها ما تاخد أكتر من ٣٤٪ من ارتفاع الشاشة، عشان متبلعش اللوحة ولا كارت المهمة
+      const grp = gm.parent;
+      if (grp && o.route.gates[i]) {
+        const base = o.route.gates[i].r;
+        const d = grp.position.distanceTo(camera.position);
+        const maxAng = 0.34 * 2 * Math.tan(camera.fov * Math.PI / 360);
+        let want = base;
+        if (d > 1 && (2 * want) / d > maxAng) want = (maxAng * d) / 2;
+        grp.scale.setScalar(want / base);
+      }
       if (i === server.gate) { gm.rotation.z += dt * 1.2; if (gm.userData.halo) gm.userData.halo.rotation.z = gm.rotation.z; }
     }
     if (o.onHud && o.route) {
