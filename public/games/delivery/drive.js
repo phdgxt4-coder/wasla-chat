@@ -204,23 +204,25 @@
 
     /* شاشة اللعب */
     '#dvRoot.dv-play{padding:0}',
-    '.dv-hud{display:flex;flex-direction:column;gap:6px;padding:calc(8px + env(safe-area-inset-top)) 12px 6px;background:linear-gradient(#0b1018f2,#0b1018b0 70%,transparent);position:relative;z-index:3}',
-    '.dv-hudrow{display:flex;align-items:center;gap:8px}',
-    '.dv-chip{background:rgba(12,18,28,.72);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:800;display:flex;gap:6px;align-items:center;white-space:nowrap}',
+    '.dv-hud{display:flex;flex-direction:column;gap:4px;padding:calc(6px + env(safe-area-inset-top)) 10px 3px;background:linear-gradient(#0b1018e0,#0b1018a0 70%,transparent);position:relative;z-index:3}',
+    '.dv-hudrow{display:flex;align-items:center;gap:6px}',
+    '.dv-hud .dv-ico-btn{width:28px;height:28px;border-radius:9px;font-size:13px}',
+    '.dv-chip{background:rgba(12,18,28,.5);border:1px solid rgba(255,255,255,.1);border-radius:999px;padding:3px 9px;font-size:11.5px;font-weight:800;display:flex;gap:4px;align-items:center;white-space:nowrap}',
     '.dv-chip b{color:#8be08b;transition:transform .12s}',
     '.dv-chip.pulse b{transform:scale(1.35)}',
     '.dv-chip.warn{border-color:#ff9a6a;color:#ffcdb4}',
     '.dv-spacer{flex:1}',
-    '.dv-prog{display:flex;align-items:center;gap:8px;background:rgba(12,18,28,.72);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:5px 10px}',
-    '.dv-prog span{font-size:11.5px;font-weight:800;color:#b9c0d0}',
+    '.dv-prog{display:flex;align-items:center;gap:6px;padding:0 2px}',
+    '.dv-prog span{font-size:10px;font-weight:800;color:#8f97a8}',
+    '.dv-prog b{font-size:10px;font-weight:900;color:#b9c0d0}',
     '.dv-pips{display:flex;gap:5px;flex:1}',
-    '.dv-pip{flex:1;height:7px;border-radius:4px;background:rgba(255,255,255,.16);transition:background .25s,transform .25s}',
+    '.dv-pip{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.16);transition:background .25s,transform .25s}',
     '.dv-pip.on{background:linear-gradient(90deg,#8be08b,#4fb96a);transform:scaleY(1.25)}',
     '.dv-stage{position:relative;flex:1;min-height:0;background:#151a24;overflow:hidden;touch-action:none}',
     '.dv-cv{display:block;width:100%;height:100%;touch-action:none}',
     '.dv-3d{position:absolute;inset:0;z-index:0}',
     '.dv-stage.is3d .dv-cv{display:none}',
-    '.dv-map{position:absolute;top:8px;left:8px;width:78px;height:78px;border-radius:14px;background:rgba(8,12,18,.62);border:1px solid rgba(255,255,255,.18);z-index:4;pointer-events:none}',
+    '.dv-map{position:absolute;top:6px;left:6px;width:64px;height:64px;border-radius:12px;background:rgba(8,12,18,.5);border:1px solid rgba(255,255,255,.14);z-index:4;pointer-events:none;opacity:.9}',
     '.dv-light{position:absolute;top:8px;right:8px;z-index:4;display:flex;flex-direction:column;gap:4px;padding:6px;border-radius:14px;background:rgba(8,12,18,.66);border:1px solid rgba(255,255,255,.16);pointer-events:none}',
     '.dv-lamp{width:13px;height:13px;border-radius:50%;background:rgba(255,255,255,.16);transition:background .15s,box-shadow .15s}',
     '.dv-lamp.r.on{background:#ff5a5a;box-shadow:0 0 10px #ff5a5a}',
@@ -945,21 +947,20 @@
     S.car = { x: start.x, y: start.y, a: -Math.PI / 2, v: 0 };
     world.pickup = null;
     nextPickup();
-    mapCv = h('canvas', { class: 'dv-map', width: '78', height: '78', 'aria-hidden': 'true' });
+    mapCv = h('canvas', { class: 'dv-map', width: '64', height: '64', 'aria-hidden': 'true' });
     mapCx = mapCv.getContext('2d');
     root.replaceChildren(
       h('div', { class: 'dv-hud' }, [
         h('div', { class: 'dv-hudrow' }, [
-          h('div', { class: 'dv-chip time' }, [h('span', { text: TXT.time }), h('b', { class: 'dv-t', dir: 'ltr', text: '120' }), h('span', { text: 'ث' })]),
-          h('div', { class: 'dv-chip spd' }, [h('b', { class: 'dv-v', dir: 'ltr', text: '0' }), h('span', { text: TXT.kmh }), h('span', { text: '· ' + TXT.limit + ' ' + CFG.speedLimit })]),
+          h('div', { class: 'dv-chip time' }, [h('b', { class: 'dv-t', dir: 'ltr', text: '120' }), h('span', { text: 'ث' })]),
+          h('div', { class: 'dv-chip spd' }, [h('b', { class: 'dv-v', dir: 'ltr', text: '0' }), h('span', { text: TXT.kmh })]),
           h('div', { class: 'dv-spacer' }),
-          h('div', { class: 'dv-chip' }, [h('span', { text: TXT.safety }), h('b', { class: 'dv-s', dir: 'ltr', text: '100' }), h('span', { text: '%' })]),
+          h('div', { class: 'dv-chip' }, [h('b', { class: 'dv-s', dir: 'ltr', text: '100' }), h('span', { text: '%' })]),
           h('button', { class: 'dv-ico-btn', type: 'button', 'aria-label': TXT.sound, html: SPK(S.sound), onclick: () => { S.sound = !S.sound; try { localStorage.setItem('wasla.delivery.sound', S.sound ? 'on' : 'off'); } catch (e) {} const b = root.querySelector('.dv-hud .dv-ico-btn'); if (b) b.innerHTML = SPK(S.sound); if (!S.sound) engineStop(); else engineStart(); } }),
           h('button', { class: 'dv-ico-btn', type: 'button', 'aria-label': TXT.stop, text: '■', onclick: () => { finish(); } }),
           h('button', { class: 'dv-ico-btn', type: 'button', 'aria-label': TXT.menu, text: '✕', onclick: () => { cancelAnimationFrame(S.raf); S.raf = 0; screenMenu(); } }),
         ]),
         h('div', { class: 'dv-prog' }, [
-          h('span', { text: TXT.orders }),
           h('div', { class: 'dv-pips' }, [h('i', { class: 'dv-pip' }), h('i', { class: 'dv-pip' }), h('i', { class: 'dv-pip' })]),
           h('b', { class: 'dv-o', dir: 'ltr', text: '0 / ' + CFG.ordersPerShift }),
         ]),

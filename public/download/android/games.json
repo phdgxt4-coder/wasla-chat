@@ -1,5 +1,5 @@
 {
-  "version": 16,
+  "version": 17,
   "games": [
     {
       "id": "rlg",
@@ -21,9 +21,9 @@
       "kind": "3d",
       "online": false,
       "entry": "index.html",
-      "size": 777032,
-      "sha256": "58f123fc9b648378cc122899c4fef5c4914149ca3630df6c88a9d6fdcc507c2a",
-      "url": "https://wasla-chat-production.up.railway.app/download/android/games/delivery-16.zip",
+      "size": 777017,
+      "sha256": "5e4043134d509bb9ed50e286a000b5094d92eea80577a18ca25f109a8183c2db",
+      "url": "https://wasla-chat-production.up.railway.app/download/android/games/delivery-17.zip",
       "cover": "https://wasla-chat-production.up.railway.app/games/card-covers/delivery.webp",
       "icon": "https://wasla-chat-production.up.railway.app/download/android/games/icons/delivery.png"
     }
