@@ -157,6 +157,46 @@ function glowTexture() {
   return new THREE.CanvasTexture(c);
 }
 
+// نجيلة ورصيف بخامات: النجيلة الخضرا الفلات هي أول حاجة بتقول «لعبة رخيصة»
+function grassTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#4a7c46'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 90; i++) {
+    const x = Math.random() * 256, y = Math.random() * 256, r = 8 + Math.random() * 30;
+    const v = Math.random();
+    g.fillStyle = v < 0.5 ? 'rgba(58,104,54,.55)' : (v < 0.8 ? 'rgba(96,132,72,.45)' : 'rgba(126,120,72,.35)');
+    g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  }
+  for (let i = 0; i < 1400; i++) {
+    g.fillStyle = 'rgba(' + (40 + Math.random() * 60 | 0) + ',' + (80 + Math.random() * 60 | 0) + ',40,.5)';
+    g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(26, 26);
+  return t;
+}
+
+function pavementTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#a8b1bb'; g.fillRect(0, 0, 128, 128);
+  for (let y = 0; y < 128; y += 32) {
+    for (let x = 0; x < 128; x += 32) {
+      const v = 158 + Math.random() * 34;
+      g.fillStyle = 'rgb(' + (v | 0) + ',' + (v + 6 | 0) + ',' + (v + 14 | 0) + ')';
+      g.fillRect(x + 1, y + 1, 30, 30);
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(9, 9);
+  return t;
+}
+
 // أسفلت بخامة: نقط وحبيبات صغيرة بدل لون واحد مسطح
 function asphaltTexture() {
   const c = document.createElement('canvas');
@@ -280,7 +320,7 @@ export function createStreet(container, world, opts) {
   const roadW = opts.road || Math.max(40, (world.roads[1] - world.roads[0]) * 0.25);
 
   // أرضية + رصيف
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(MAP, MAP), lam(COL.grass));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(MAP, MAP), lam(0xffffff, { map: grassTexture() }));
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(SPAN / 2, -0.06, SPAN / 2);
   ground.receiveShadow = true;
@@ -288,7 +328,7 @@ export function createStreet(container, world, opts) {
 
   const roadMat = lam(0xffffff, { map: asphaltTexture() });
   const lineMat = bas(COL.line);
-  const walkMat = lam(COL.walk);
+  const walkMat = lam(0xffffff, { map: pavementTexture() });
   const kerbMat = lam(COL.kerb);
   const procRoadGroup = new THREE.Group();
   scene.add(procRoadGroup);
@@ -395,7 +435,10 @@ export function createStreet(container, world, opts) {
             const lum = (mat.color.r + mat.color.g + mat.color.b) / 3;
             if (lum < 0.28) return;
             o.material = mat.clone();
-            o.material.map = windowTexture(Math.max(2, Math.round(b.w / 24)), Math.max(2, Math.round(b.h / 20)), '#7d6a5c');
+            // لون واجهة مختلف لكل مبنى: نفس الشكل بلون واحد كان بيبان كأنه نسخة مكررة
+            const tones = ['#7d6a5c', '#8d7566', '#6f6a63', '#96806a', '#6b6f74', '#8a6f60'];
+            const tone = tones[(b.x + b.y) % tones.length | 0];
+            o.material.map = windowTexture(Math.max(2, Math.round(b.w / 24)), Math.max(2, Math.round(b.h / 20)), tone);
             o.material.color.setHex(0xffffff);
             o.material.needsUpdate = true;
           });
