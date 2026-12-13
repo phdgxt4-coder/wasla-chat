@@ -80,11 +80,16 @@ export function createSky(container, opts) {
 
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const N = o.reduce ? 120 : 240, SPAN = 2600;
+  const wcv = document.createElement('canvas'); wcv.width = 32; wcv.height = 64;
+  const wcx = wcv.getContext('2d');
+  wcx.fillStyle = '#e8eef5'; wcx.fillRect(0, 0, 32, 64);
+  for (let r = 2; r < 62; r += 6) for (let cc = 2; cc < 30; cc += 6) { wcx.fillStyle = (r % 12 === 2) ? '#4d6076' : '#6b8299'; wcx.fillRect(cc, r, 4, 4); }
+  const wtex = new THREE.CanvasTexture(wcv); wtex.wrapS = wtex.wrapT = THREE.RepeatWrapping;
   const bg = new THREE.BoxGeometry(1, 1, 1);
   { const pos = bg.attributes.position, nor = bg.attributes.normal, vc = [];
-    for (let i = 0; i < pos.count; i++) { const ny = nor.getY(i); const sh = ny > 0.5 ? 1.05 : (ny < -0.5 ? 0.55 : 0.8); vc.push(sh, sh, sh); }
+    for (let i = 0; i < pos.count; i++) { const ny = nor.getY(i); const sh = ny > 0.5 ? 1.0 : (ny < -0.5 ? 0.5 : (Math.abs(nor.getX(i)) > 0.5 ? 0.66 : 0.86)); vc.push(sh, sh, sh); }
     bg.setAttribute('color', new THREE.Float32BufferAttribute(vc, 3)); }
-  const marks = new THREE.InstancedMesh(bg, mat(0xffffff, { vertexColors: true }), N);
+  const marks = new THREE.InstancedMesh(bg, mat(0xffffff, { vertexColors: true, map: wtex }), N);
   const info = [], dummy = new THREE.Object3D(), col = new THREE.Color();
   const hub = [];
   for (let i = 0; i < 6; i++) hub.push({ x: (rnd() - 0.5) * SPAN * 0.8, z: (rnd() - 0.5) * SPAN * 0.8, r: 160 + rnd() * 220 });
@@ -139,7 +144,8 @@ export function createSky(container, opts) {
   const gateGeo = new THREE.TorusGeometry(1, 0.075, 10, 32);
   if (o.route) {
     for (const g of o.route.gates) {
-      const m = new THREE.Mesh(gateGeo, new THREE.MeshBasicMaterial({ color: 0x3aa0ff, fog: false }));
+      const m = new THREE.Mesh(gateGeo, new THREE.MeshBasicMaterial({ color: 0x3aa0ff, fog: false, depthTest: false, depthWrite: false }));
+      m.renderOrder = 6;
       m.scale.setScalar(g.r * 0.62); m.position.set(g.x, g.y, g.z); scene.add(m); gateMeshes.push(m);
     }
     const rw = o.route.runway;

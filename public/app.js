@@ -4709,7 +4709,7 @@ const GAMES = [
     desc: 'من ٢ لـ٤ أصدقاء يطيروا طيارة واحدة: وقود وأعطال وركاب وطقس',
     icon: '<svg viewBox="0 0 24 24"><path d="M2 13l20-7-7 20-3-8-10-5z"/><path d="M12 18l-3-8"/></svg>',
     // محاكي الطيران بقى الافتراضي (النسخة الجديدة). للرجوع للمشهد القديم: ?crew3d=0
-    open: (opts) => loadGameScript('/games/crew/crew.js?v=38').then(() => {
+    open: (opts) => loadGameScript('/games/crew/crew.js?v=41').then(() => {
       if (!window.WaslaCrew) throw new Error('crew missing');
       let legacy = false;
       try { legacy = new URLSearchParams(location.search).get('crew3d') === '0'; } catch (e) { legacy = false; }
