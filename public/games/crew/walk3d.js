@@ -139,6 +139,50 @@ function iconTex(kind) {
   return new THREE.CanvasTexture(c);
 }
 
+// فقاعة طلب الراكب: شكل فقاعة كلام + أيقونة العنصر + اسمه
+const BUBBLE_CACHE = {};
+function bubbleTex(item) {
+  if (BUBBLE_CACHE[item]) return BUBBLE_CACHE[item];
+  const [c, g] = canvas2d(160, 200);
+  const r = 26;
+  g.fillStyle = '#ffffff';
+  g.strokeStyle = '#2f6fb0';
+  g.lineWidth = 6;
+  g.beginPath();
+  g.moveTo(r, 8); g.lineTo(160 - r, 8); g.quadraticCurveTo(152, 8, 152, 8 + r);
+  g.lineTo(152, 132 - r); g.quadraticCurveTo(152, 132, 152 - r, 132);
+  g.lineTo(96, 132); g.lineTo(80, 168); g.lineTo(66, 132);
+  g.lineTo(r, 132); g.quadraticCurveTo(8, 132, 8, 132 - r);
+  g.lineTo(8, 8 + r); g.quadraticCurveTo(8, 8, r, 8);
+  g.closePath(); g.fill(); g.stroke();
+  const IC = { food: ['#e8892b', 'برجر'], drink: ['#2f8fd8', 'مشروب'], blanket: ['#7a4fbf', 'بطانية'], help: ['#c62828', 'مساعدة'] };
+  const [col, label] = IC[item] || IC.help;
+  g.fillStyle = col;
+  g.beginPath(); g.arc(80, 66, 34, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#ffffff';
+  if (item === 'food') {
+    g.beginPath(); g.arc(80, 62, 20, Math.PI, 0); g.fill();
+    g.fillRect(60, 64, 40, 6);
+    g.fillRect(64, 74, 32, 5);
+  } else if (item === 'drink') {
+    g.beginPath(); g.moveTo(64, 46); g.lineTo(96, 46); g.lineTo(90, 86); g.lineTo(70, 86); g.closePath(); g.fill();
+    g.fillRect(94, 42, 5, 26);
+  } else if (item === 'blanket') {
+    g.fillRect(60, 50, 40, 30);
+    g.fillStyle = col; g.fillRect(64, 60, 32, 4); g.fillRect(64, 68, 32, 4);
+  } else {
+    g.beginPath(); g.arc(80, 56, 11, 0, Math.PI * 2); g.fill();
+    g.fillRect(72, 70, 16, 24);
+  }
+  g.fillStyle = '#12202e';
+  g.font = 'bold 30px system-ui, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(label, 80, 112);
+  const t = new THREE.CanvasTexture(c);
+  BUBBLE_CACHE[item] = t;
+  return t;
+}
+
 function flameTex() {
   const [c, g] = canvas2d(64, 64);
   const grad = g.createRadialGradient(32, 40, 2, 32, 40, 30);
@@ -288,10 +332,10 @@ export function createIso(container, opts) {
   frontW.position.set(0, CAB.h / 2, CAB.z0 - 0.05); frontW.receiveShadow = true; world.add(frontW);
   const backW = box(CAB.hw * 2 + 0.2, CAB.h, 0.1, M.wall);
   backW.position.set(0, CAB.h / 2, CAB.z1 + 0.05); backW.receiveShadow = true; world.add(backW);
-  const hz1 = box(CAB.hw * 2, 0.16, 0.02, M.hazard);
-  hz1.position.set(0, 0.08, CAB.z0 + 0.01); world.add(hz1);
-  const hz2 = box(CAB.hw * 2, 0.16, 0.02, M.hazard);
-  hz2.position.set(0, 0.08, CAB.z1 - 0.01); world.add(hz2);
+  const hz1 = box(CAB.hw * 2, 0.09, 0.02, M.hazard);
+  hz1.position.set(0, 0.05, CAB.z0 + 0.01); world.add(hz1);
+  const hz2 = box(CAB.hw * 2, 0.09, 0.02, M.hazard);
+  hz2.position.set(0, 0.05, CAB.z1 - 0.01); world.add(hz2);
 
   // ---- جاليه أمامية: كاونتر + خزانة أدوات + لوحة وقود ----
   for (let side = -1; side <= 1; side += 2) {
@@ -612,9 +656,9 @@ export function createIso(container, opts) {
         a.play(); a.time = (i * 0.31) % Math.max(0.4, sitClip.duration || 1);
         paxMixers.push(mx);
       }
-      const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: ICONS.help, transparent: true, depthTest: false }));
-      spr.scale.setScalar(0.3);
-      spr.position.set(s.x, 1.42, s.z + 0.02);
+      const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex('help'), transparent: true, depthTest: false }));
+      spr.scale.set(0.24, 0.30, 1);
+      spr.position.set(s.x, 1.60, s.z + 0.02);
       spr.visible = false; world.add(spr);
       pax.push({ seat: s, obj: c, mixer: null, icon: spr });
     });
@@ -808,8 +852,15 @@ export function createIso(container, opts) {
     // أيقونات فوق الركاب
     pax.forEach((p) => { if (p.icon) p.icon.visible = false; });
     list.forEach((t) => {
-      if (t.seat && t.seat.icon) { t.seat.icon.visible = true; t.seat.icon.material.map = t.ev.kind === 'unruly' ? ICONS.help : ICONS.food; }
+      if (t.seat && t.seat.icon) {
+        const item = t.ev.kind === 'unruly' ? 'help' : (t.ev.kind === 'hungry' ? (String(t.ev.id).replace(/\D/g, '') % 2 ? 'food' : 'drink') : 'help');
+        t.seat.icon.visible = true;
+        t.seat.icon.material.map = bubbleTex(item);
+        t.seat.icon.material.needsUpdate = true;
+        t.item = item;
+      }
     });
+    try { window.__reqs = list.filter((t) => t.seat && t.seat.icon).length; } catch (e) {}
     // لهب
     const fire = list.find((t) => t.ev && t.ev.kind === 'engine_fire');
     fireOn = !!fire;
@@ -985,6 +1036,8 @@ export function createIso(container, opts) {
     }
     // حلقات الأخذ: تختفي لما العنصر يتاخد
     takeRings.forEach((r) => { r.material.opacity = 0.45 + Math.sin(now / 380) * 0.25; });
+    // فقاعات الطلبات: تتنطط خفيف
+    pax.forEach((p, i) => { if (p.icon && p.icon.visible) p.icon.position.y = 1.60 + Math.sin(now / 420 + i) * 0.035; });
     // نبض العلامات
     markerInst.material.opacity = 0.55 + Math.sin(now / 260) * 0.3;
   }
