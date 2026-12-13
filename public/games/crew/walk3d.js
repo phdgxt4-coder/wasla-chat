@@ -726,6 +726,32 @@ export function createIso(container, opts) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: ftex, color: 0x30343a, transparent: true, opacity: 0.35, depthWrite: false }));
     s.scale.setScalar(0.9); s.visible = false; world.add(s); smokePuffs.push(s);
   }
+  // ---- عربة الطعام ----
+  const CART_PARK = { x: 0.62, z: -2.30 };
+  const cartGeo = mergeBoxes([
+    [0.42, 0.62, 0.72, 0, 0.55, 0],       // جسم
+    [0.46, 0.05, 0.76, 0, 0.88, 0],       // سطح
+    [0.44, 0.04, 0.70, 0, 0.62, 0],       // رف وسط
+    [0.40, 0.06, 0.66, 0, 0.20, 0],       // قاعدة
+    [0.04, 0.30, 0.04, -0.18, 0.96, -0.34], // يد
+    [0.04, 0.30, 0.04, 0.18, 0.96, -0.34],
+    [0.04, 0.30, 0.04, -0.18, 0.96, 0.34],
+    [0.04, 0.30, 0.04, 0.18, 0.96, 0.34],
+    [0.10, 0.10, 0.10, -0.18, 0.10, -0.28], // عجل
+    [0.10, 0.10, 0.10, 0.18, 0.10, -0.28],
+    [0.10, 0.10, 0.10, -0.18, 0.10, 0.28],
+    [0.10, 0.10, 0.10, 0.18, 0.10, 0.28],
+  ]);
+  const cart = new THREE.Mesh(cartGeo, new THREE.MeshLambertMaterial({ color: 0xaebccb }));
+  cart.position.set(CART_PARK.x, 0, CART_PARK.z);
+  cart.castShadow = true; cart.receiveShadow = true;
+  world.add(cart);
+  const trayGeo = mergeBoxes([[0.30, 0.05, 0.20, 0, 0.93, -0.16], [0.30, 0.05, 0.20, 0, 0.93, 0.16], [0.30, 0.05, 0.20, 0, 0.67, 0]]);
+  const trays = new THREE.Mesh(trayGeo, new THREE.MeshLambertMaterial({ color: 0xe8892b }));
+  trays.position.copy(cart.position);
+  world.add(trays);
+  let cartLoaded = 0;
+
   const ringGeo = new THREE.RingGeometry(0.30, 0.40, 24);
   ringGeo.rotateX(-Math.PI / 2);
   const markerInst = new THREE.InstancedMesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide }), 5);
@@ -829,6 +855,7 @@ export function createIso(container, opts) {
     ];
     T.forEach((t) => { if (t.role === mine) list.push(t); });
     list.push({ id: 'cabinet', kind: 'cabinet', act: 'hand', x: CABINET.x + 0.5, z: CABINET.z, label: 'خزانة الأدوات' });
+    if (cartLoaded === 0) list.push({ id: 'cart', kind: 'cart', act: 'hand', x: 0.20, z: CART_PARK.z + 0.55, label: 'عربة الطعام' });
     BOARD_ITEMS.forEach((it) => {
       if (boardMeshes[it.id] && boardMeshes[it.id].visible) {
         list.push({ id: 'take_' + it.id, kind: 'take', item: it.id, act: 'hand', x: BOARD.x + 0.45, z: BOARD.z, label: 'لوحة الأدوات · ' + it.label });
@@ -925,7 +952,8 @@ export function createIso(container, opts) {
       const d = Math.hypot(t.x - px, t.z - pz);
       if (d < bd) { bd = d; best = t; }
     });
-    return bd <= 0.95 ? best : null;
+    const rad = (best && (best.kind === 'cart' || best.kind === 'cabinet')) ? 1.45 : 0.95;
+    return bd <= rad ? best : null;
   }
 
   function step(dt, now) {
@@ -972,10 +1000,13 @@ export function createIso(container, opts) {
             holdT = 0;
             if (t.kind === 'cabinet') { hasExt = true; onAct('cabinet', null); }
             else if (t.kind === 'take') { inHand = t.item; if (boardMeshes[t.item]) boardMeshes[t.item].visible = false; onAct('take', null); }
+            else if (t.kind === 'cart') { cartLoaded = 3; onAct('cart', null); }
             else {
-              if (held === 'spray') hasExt = false;
-              onAct(held, t);
+              const needsCart = t.ev && (t.ev.kind === 'hungry');
+              if (needsCart && cartLoaded <= 0) { holdT = 0; }
+              else { if (needsCart) cartLoaded = Math.max(0, cartLoaded - 1); onAct(held, t); }
             }
+            if (held === 'spray') hasExt = false;
           }
         }
       } else holdT = Math.max(0, holdT - dt * 2);
@@ -1036,6 +1067,17 @@ export function createIso(container, opts) {
     }
     // حلقات الأخذ: تختفي لما العنصر يتاخد
     takeRings.forEach((r) => { r.material.opacity = 0.45 + Math.sin(now / 380) * 0.25; });
+    // العربة: بتتبع اللاعب في الممر لما تكون محمّلة
+    if (cartLoaded > 0) {
+      const cx = px + Math.sin(face) * 0.80 + Math.cos(face) * 0.34;
+      const cz = pz + Math.cos(face) * 0.80 - Math.sin(face) * 0.34;
+      cart.position.set(cx, 0, cz); cart.rotation.y = face;
+      trays.position.copy(cart.position); trays.rotation.y = face;
+      trays.visible = true;
+    } else {
+      cart.position.set(CART_PARK.x, 0, CART_PARK.z); cart.rotation.y = 0;
+      trays.position.copy(cart.position); trays.rotation.y = 0; trays.visible = false;
+    }
     // فقاعات الطلبات: تتنطط خفيف
     pax.forEach((p, i) => { if (p.icon && p.icon.visible) p.icon.position.y = 1.60 + Math.sin(now / 420 + i) * 0.035; });
     // نبض العلامات
@@ -1049,6 +1091,7 @@ export function createIso(container, opts) {
     step(dt, now);
     if (myNameSpr && player) myNameSpr.position.set(player.position.x, 1.63, player.position.z);
     if (sky) sky.offset.x = (now / 90000) % 1;
+    try { window.__st = { px: +px.toFixed(2), pz: +pz.toFixed(2), near: near && near.id, cart: cartLoaded, tg: targets.length }; } catch (e) {}
     renderer.render(scene, camera);
     frames++;
     if (now - fpsAt >= 500) {
@@ -1075,6 +1118,7 @@ export function createIso(container, opts) {
     return { x: (tmpV.x * 0.5 + 0.5) * W, y: (-tmpV.y * 0.5 + 0.5) * H };
   }
 
+  try { window.__move = (x, y) => setMove(x, y); window.__hold = (a) => hold(a); window.__rel = () => release(); } catch (e) {}
   let raf = requestAnimationFrame(frame);
 
   return {
@@ -1090,8 +1134,8 @@ export function createIso(container, opts) {
       const n = nearest(held);
       return {
         near: n ? { id: n.id, kind: n.kind, act: n.act, label: n.label } : null,
-        hold: holdT, hasExt, inHand, px, pz, moving,
-        needExt: !!held && held === 'spray' && !hasExt,
+        hold: holdT, hasExt, inHand, cartLoaded, px, pz, moving,
+        needExt: (!!held && held === 'spray' && !hasExt) || (!!held && held === 'hand' && !!(near && near.ev && near.ev.kind === 'hungry') && cartLoaded <= 0),
         screen: playerScreen(),
         smoke: fireOn ? 0.22 : 0,
       };

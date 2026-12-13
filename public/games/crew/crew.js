@@ -324,9 +324,9 @@
   .ci-path b{position:absolute;top:-7px;color:#fff;filter:drop-shadow(0 1px 2px #000);transition:left .4s}
   .ci-path i{position:absolute;top:-2px;width:2px;height:15px;background:rgba(255,255,255,.55)}
   .ci-path i.m1{left:33%} .ci-path i.m2{left:66%} .ci-path i.m3{right:0}
-  .ci-alert{position:absolute;left:0;right:0;top:calc(max(6px,env(safe-area-inset-top)) + 118px);height:26px;overflow:hidden;opacity:0;transition:opacity .25s;border-top:3px solid #f2c231;border-bottom:3px solid #f2c231;background:repeating-linear-gradient(90deg,#f2c231 0 6px,#1a1a1a 6px 12px);background-size:100% 3px;background-repeat:no-repeat;background-position:top,bottom}
+  .ci-alert{position:absolute;left:12%;right:12%;top:calc(max(6px,env(safe-area-inset-top)) + 118px);height:24px;overflow:hidden;opacity:0;transition:opacity .25s;border-radius:6px;box-shadow:0 0 0 2px #f2c231,0 4px 12px rgba(0,0,0,.45)}
   .ci-alert.on{opacity:1}
-  .ci-alert div{white-space:nowrap;background:linear-gradient(90deg,#7d1414,#c62828 45%,#7d1414);color:#fff;font-size:11.5px;font-weight:700;padding:4px 0;animation:ciRoll 6s linear infinite}
+  .ci-alert div{white-space:nowrap;background:linear-gradient(90deg,#8e1717,#c62828 45%,#8e1717);color:#fff;font-size:11.5px;font-weight:700;padding:3px 10px;text-align:center;overflow:hidden;text-overflow:ellipsis}
   @keyframes ciRoll{from{transform:translateX(105%)}to{transform:translateX(-105%)}}
   .ci-side{position:absolute;right:9px;top:calc(50% + 6px);transform:translateY(-50%);display:flex;gap:5px;align-items:flex-end}
   .ci-lives{position:absolute;right:2px;bottom:100%;margin-bottom:8px;display:flex;gap:2px;color:#ffd24f}
@@ -929,7 +929,7 @@
     };
     const slots = h('div', { class: 'ci-slots' }, [
       h('div', { class: 'ci-slot', id: 'ciSlot1' }, [h('span', { id: 'ciSlot1i', html: svg('spray', 15) })]),
-      h('div', { class: 'ci-slot', id: 'ciSlot2' }),
+      h('div', { class: 'ci-slot', id: 'ciSlot2' }, [h('span', { id: 'ciSlot2i', html: svg('tray', 15) })]),
     ]);
     return h('div', { class: 'ci-actsbox' }, [
       h('div', { class: 'ci-acts' }, [mk('wrench', 'wrench', TXT.tasks), mk('spray', 'spray', TXT.lampEngine), mk('hand', 'hand', TXT.solve), mk('dash', 'run', TXT.walkHint)]),
@@ -1077,6 +1077,8 @@
     const sm = document.getElementById('ciSmoke'); if (sm) sm.style.opacity = String(st.smoke || 0);
     const sl = document.getElementById('ciSlot1');
     if (sl) sl.classList.toggle('on', !!(st.hasExt || st.inHand));
+    const s2 = document.getElementById('ciSlot2');
+    if (s2) s2.classList.toggle('on', (st.cartLoaded || 0) > 0);
     S.isoRaf = requestAnimationFrame(isoTick);
   }
 
