@@ -81,7 +81,7 @@
   };
   const EVENT_ICON = {
     fuel_leak: 'can', engine_fire: 'fire', weather: 'cloud', turbulence: 'wave',
-    hungry: 'tray', unruly: 'person', bird: 'bird',
+    hungry: 'tray', unruly: 'person', bird: 'bird', power: 'bolt', fall: 'chute',
   };
   const EVENT_LAMP = {
     fuel_leak: 'lampFuel', engine_fire: 'lampEngine', weather: 'lampWeather',
@@ -93,6 +93,7 @@
     fire: '<path d="M12 3c4 4 6 6 6 9a6 6 0 1 1-12 0c0-2 1-3 3-5 0 2 1 3 2 3 0-3 0-5 1-7z" fill="currentColor"/>',
     cloud: '<path d="M7 17h9a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.6-1.4A3.4 3.4 0 0 0 7 17z" fill="currentColor"/><path d="M12 13l-2 4h3l-1 3" stroke="#0b1017" stroke-width="1.6" fill="none"/>',
     wave: '<path d="M3 10c2-3 4-3 6 0s4 3 6 0 4-3 6 0M3 16c2-3 4-3 6 0s4 3 6 0 4-3 6 0" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>',
+    bolt: '<path d="M13 2L5 14h5l-1 8 8-12h-5l1-8z" fill="currentColor"/>',
     tray: '<path d="M4 14h16v3H4z" fill="currentColor"/><circle cx="12" cy="8" r="3" fill="currentColor" opacity=".8"/>',
     person: '<circle cx="12" cy="8" r="3.4" fill="currentColor"/><path d="M5 20c0-4 3.2-6.4 7-6.4S19 16 19 20z" fill="currentColor"/>',
     bird: '<path d="M3 12c4-4 6 0 9 0s5-4 9 0c-3 3-5 2-9 2s-6 1-9-2z" fill="currentColor"/>',
@@ -386,6 +387,8 @@
   .ci-card b{display:block;font-weight:600}
   .ci-card small{display:block;font-size:8.5px;color:#9fb6cc}
   .ci-card.urgent{border-right-color:#ff5a4a;animation:ciPulse 1.1s infinite}
+  .ci-card.power{border-right-color:#ffd24f;background:linear-gradient(90deg,rgba(66,50,6,.82),rgba(8,15,24,.76))}
+  .ci-card.power .ic{color:#ffd24f}
   @keyframes ciPulse{50%{background:rgba(122,22,22,.82)}}
   .ci-bottom{position:absolute;left:0;right:0;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 6px);display:flex;align-items:flex-end;justify-content:space-between;padding:0 12px;gap:8px;direction:ltr}
   .ci-acts{direction:ltr}
@@ -408,6 +411,9 @@
   .ci-fps2{position:absolute;left:9px;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 112px);font-size:9.5px;color:#c9dbea;background:rgba(6,12,20,.55);padding:1px 6px;border-radius:6px;pointer-events:none}
   .ci-smoke{position:absolute;inset:0;background:#05080c;opacity:0;transition:opacity .9s;pointer-events:none;z-index:2}
   .ci-fire{position:absolute;inset:0;background:radial-gradient(circle at 50% 62%,rgba(255,64,20,.3),transparent 72%);opacity:0;transition:opacity .5s;pointer-events:none;z-index:2}
+  .ci-power{position:absolute;inset:0;background:radial-gradient(circle at 50% 45%,rgba(255,70,45,.07),rgba(5,7,11,.6));opacity:0;transition:opacity .35s;pointer-events:none;z-index:2}
+  .ci-power.on{opacity:1;animation:ciFlicker 1.7s infinite}
+  @keyframes ciFlicker{0%,100%{opacity:1}17%{opacity:.55}21%{opacity:1}62%{opacity:.7}66%{opacity:1}}
   .ci-rotate{position:fixed;inset:0;z-index:60;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#070d15f2;color:#eaf4ff;text-align:center;padding:20px}
   .ci-rotate.on{display:flex}
   .ci-rotate b{font-size:16px}
@@ -1015,6 +1021,7 @@
     body.appendChild(h('div', { class: 'ci-hud' }, [
       h('div', { class: 'ci-smoke', id: 'ciSmoke' }),
       h('div', { class: 'ci-fire', id: 'ciFire' }),
+      h('div', { class: 'ci-power', id: 'ciPower' }),
       h('div', { class: 'ci-top' }, [
         h('div', { class: 'ci-score' }, [
           h('b', { id: 'ciScore', text: '0' }),
@@ -1100,10 +1107,6 @@
     const chs = document.querySelectorAll('#ciLives i');
     const chutes = typeof v.chutes === 'number' ? v.chutes : 5;
     for (let i = 0; i < chs.length; i++) chs[i].classList.toggle('on', i < chutes);
-    const worst = Math.min(fuel, cab, hull);
-    const n = worst > 80 ? 5 : worst > 60 ? 4 : worst > 40 ? 3 : worst > 20 ? 2 : 1;
-    const lv = document.querySelectorAll('#ciLives i');
-    for (let i = 0; i < lv.length; i++) lv[i].classList.toggle('on', i < n);
     // كروت المهام
     const box = document.getElementById('ciCards');
     if (box) {
@@ -1111,7 +1114,7 @@
       if (evs.length) {
         box.replaceChildren(...evs.map((e) => {
           const urgent = e.leftMs < 9000;
-          return h('div', { class: 'ci-card' + (urgent ? ' urgent' : '') }, [
+          return h('div', { class: 'ci-card' + (urgent ? ' urgent' : '') + (e.kind === 'power' ? ' power' : '') }, [
             h('span', { class: 'ic', html: svg(EVENT_ICON[e.kind] || 'person', 16) }),
             h('div', {}, [h('b', { text: e.label }), h('small', { text: e.needLabel + ' · ' + Math.ceil(e.leftMs / 1000) + TXT.sec })]),
           ]);
@@ -1138,6 +1141,8 @@
     }
     const fire = evs.some((e) => e.kind === 'engine_fire');
     const f = document.getElementById('ciFire'); if (f) f.style.opacity = fire ? '1' : '0';
+    const pw = evs.some((e) => e.kind === 'power');
+    const pwEl = document.getElementById('ciPower'); if (pwEl) pwEl.classList.toggle('on', pw);
   }
 
   function isoTick() {
