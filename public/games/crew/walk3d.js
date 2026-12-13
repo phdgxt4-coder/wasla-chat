@@ -338,12 +338,41 @@ export function createIso(container, opts) {
   hz2.position.set(0, 0.05, CAB.z1 - 0.01); world.add(hz2);
 
   // ---- جاليه أمامية: كاونتر + خزانة أدوات + لوحة وقود ----
+  M.dark = lamp(0x22303f);
   for (let side = -1; side <= 1; side += 2) {
     const ctr = box(0.5, 0.92, 1.7, M.metal);
     ctr.position.set(side * (CAB.hw - 0.28), 0.46, -3.75); ctr.castShadow = true; ctr.receiveShadow = true; world.add(ctr);
     const top = box(0.56, 0.06, 1.76, M.wallDark);
     top.position.set(side * (CAB.hw - 0.28), 0.95, -3.75); world.add(top);
+    // أفران تحت الكاونتر (باب زجاج + مقبض)
+    for (let k = 0; k < 2; k++) {
+      const z = -3.25 - k * 0.62;
+      const glass = box(0.03, 0.34, 0.44, M.dark);
+      glass.position.set(side * (CAB.hw - 0.54), 0.55, z); world.add(glass);
+      const hnd = box(0.04, 0.04, 0.34, M.trim);
+      hnd.position.set(side * (CAB.hw - 0.57), 0.74, z); world.add(hnd);
+    }
+    // تلاجة عالية في آخر الجاليه
+    const fr = box(0.46, 1.55, 0.62, M.metal);
+    fr.position.set(side * (CAB.hw - 0.30), 0.78, -4.35); fr.castShadow = true; world.add(fr);
+    const frLine = box(0.03, 1.4, 0.03, M.dark);
+    frLine.position.set(side * (CAB.hw - 0.53), 0.78, -4.35); world.add(frLine);
+    // ماكينة قهوة على الكاونتر
+    const cm = box(0.26, 0.34, 0.26, M.dark);
+    cm.position.set(side * (CAB.hw - 0.30), 1.14, -3.10); world.add(cm);
+    // عربات مرصوصة تحت
+    const st = box(0.34, 0.42, 0.5, M.wallDark);
+    st.position.set(side * (CAB.hw - 0.30), 0.24, -3.20); world.add(st);
   }
+  // باب خروج في الحاجز الأمامي بحواف خطر + شباك
+  const exitD = box(0.72, 1.75, 0.06, M.metal);
+  exitD.position.set(0.62, 0.90, CAB.z0 + 0.06); world.add(exitD);
+  const exitW = box(0.30, 0.42, 0.03, M.dark);
+  exitW.position.set(0.62, 1.42, CAB.z0 + 0.10); world.add(exitW);
+  const exitH = box(0.06, 0.20, 0.06, M.trim);
+  exitH.position.set(0.32, 0.95, CAB.z0 + 0.10); world.add(exitH);
+  const exitFrame = box(0.86, 0.10, 0.05, M.hazard);
+  exitFrame.position.set(0.62, 1.80, CAB.z0 + 0.09); world.add(exitFrame);
   const cabBody = box(0.34, 1.30, 0.60, M.wallDark);
   cabBody.position.set(CABINET.x, 1.15, CABINET.z); cabBody.castShadow = true; world.add(cabBody);
   const cabDoor = box(0.04, 1.16, 0.52, lamp(0x8a2b2b));
@@ -625,7 +654,7 @@ export function createIso(container, opts) {
       pl.scale.setScalar(1.55 / hRaw);
       pl.rotation.y = Math.PI;
       pl.traverse((n) => { if (n.isSkinnedMesh || n.isMesh) { n.castShadow = true; n.receiveShadow = true; n.frustumCulled = false; } });
-      pl.position.set(0, 0, 1.35);
+      pl.position.set(0, 0, -1.90);
       world.add(pl);
       player = pl;
       pWalk = new THREE.AnimationMixer(pl);
@@ -678,7 +707,7 @@ export function createIso(container, opts) {
   // لاعب احتياطي بالكود: بيظهر فورًا وبيتبدّل بـperson-a لما يوصل
   player = makeChar(0x2f6fb0);
   player.scale.setScalar(CHAR_SCALE);
-  player.position.set(0, 0, 1.35);
+  player.position.set(0, 0, -1.90);
   player.rotation.y = Math.PI;
   world.add(player);
   const fallbackPlayer = player;
@@ -703,7 +732,7 @@ export function createIso(container, opts) {
     player.scale.setScalar(sc);
     player.rotation.y = Math.PI;
     prep(player, true);
-    player.position.set(0, 0, 1.35);
+    player.position.set(0, 0, -1.90);
     world.add(player);
     pWalk = new THREE.AnimationMixer(player);
     if (walkClip) { aWalk = pWalk.clipAction(walkClip); aWalk.play(); aWalk.weight = 0; }
@@ -809,7 +838,7 @@ export function createIso(container, opts) {
 
   // ---- الحالة ----
   let view = {}, targets = [], evSeat = {}, crewList = [];
-  let px = 0, pz = 1.35, face = Math.PI, moving = 0;
+  let px = 0, pz = -1.90, face = Math.PI, moving = 0;
   let mvx = 0, mvy = 0, dashing = false, held = null, holdT = 0, near = null, hasExt = false, inHand = null;
   let shake = 0, fireOn = false, disposed = false, fpsShown = 0, frames = 0, fpsAt = performance.now(), last = performance.now();
   let npcs = [];
