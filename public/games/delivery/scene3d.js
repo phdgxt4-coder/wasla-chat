@@ -228,17 +228,24 @@ export function createStreet(container, world, opts) {
   // الشريحة اللي اللاعب شايفها فوق سطوح العمارة. طبقتين (قريب واضح / بعيد باهت) للعمق.
   const cloudTex = cloudTexture();
   const clouds = new THREE.Group();
-  const addCloud = (dist, y, scale, opacity) => {
+  const addCloud = (dist, y, scale, opacity, ang) => {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({
       map: cloudTex, transparent: true, opacity, depthWrite: false, fog: false,
     }));
-    const ang = Math.random() * Math.PI * 2;
     sp.position.set(Math.cos(ang) * dist, y, Math.sin(ang) * dist);
     sp.scale.set(scale, scale * 0.46, 1);
     clouds.add(sp);
   };
-  for (let i = 0; i < 10; i++) addCloud(350 + Math.random() * 100, 100 + Math.random() * 90, 150 + Math.random() * 95, 0.5 + Math.random() * 0.26);
-  for (let i = 0; i < 12; i++) addCloud(510 + Math.random() * 140, 145 + Math.random() * 125, 190 + Math.random() * 140, 0.3 + Math.random() * 0.2);
+  // التوزيع على الزاوية بالتساوي (مع رجّة صغيرة) مش عشوائي بالكامل: كل اتجاه في المدينة
+  // لازم يبقى فيه سحاب قدام اللاعب، وإلا نص اللقطات تطلع سما فاضية.
+  const ring = (count, dist, yA, yB, sA, sB, oA, oB) => {
+    for (let i = 0; i < count; i++) {
+      const ang = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+      addCloud(dist(), yA + Math.random() * (yB - yA), sA + Math.random() * (sB - sA), oA + Math.random() * (oB - oA), ang);
+    }
+  };
+  ring(12, () => 350 + Math.random() * 100, 100, 190, 150, 245, 0.5, 0.76);
+  ring(14, () => 510 + Math.random() * 140, 145, 270, 190, 330, 0.3, 0.5);
   scene.add(clouds);
 
   // هالة الشمس في نفس اتجاه ضوء الشمس، بتتحرك مع الكاميرا زي السما
