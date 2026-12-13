@@ -62,9 +62,9 @@ export function createSky(container, opts) {
   scene.add(new THREE.HemisphereLight(0xdff0ff, 0x4d6b55, 0.95));
   const sun = new THREE.DirectionalLight(0xfff1d0, 1.0); sun.position.set(-300, 500, 200); scene.add(sun);
   // أرض بدل بحر مفلطح
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(4200, 16, 12), new THREE.ShaderMaterial({
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(2400, 16, 12), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new THREE.Color(0x3d8fd8) }, bot: { value: new THREE.Color(0xe6f1fb) } },
+    uniforms: { top: { value: new THREE.Color(0x3d8fd8).convertSRGBToLinear() }, bot: { value: new THREE.Color(0xe6f1fb).convertSRGBToLinear() } },
     vertexShader: 'varying float hh; void main(){ hh = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: 'varying float hh; uniform vec3 top; uniform vec3 bot; void main(){ gl_FragColor = vec4(mix(bot, top, smoothstep(-0.03, 0.45, hh)), 1.0); }',
   }));
@@ -105,7 +105,7 @@ export function createSky(container, opts) {
   fields.rotation.x = -Math.PI / 2; scene.add(fields);
   // خطوط سرعة حوالين الكاميرا
   const NS = o.reduce ? 24 : 50;
-  const streaks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, 0.3, 22), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3 }), NS);
+  const streaks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, 0.3, 16), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.22 }), NS);
   const sInfo = [];
   for (let i = 0; i < NS; i++) sInfo.push({ x: (rnd() - 0.5) * 150, y: (rnd() - 0.5) * 70, z: rnd() * 300 });
   scene.add(streaks);
