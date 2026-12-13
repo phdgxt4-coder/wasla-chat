@@ -126,6 +126,7 @@ async function main() {
     return !bs.some(b => st.car.x + 15 > b.x && st.car.x - 15 < b.x + b.w && st.car.y + 15 > b.y && st.car.y - 15 < b.y + b.h); })()`;
   const freed = await waitFor(c, outExpr, 4000);
   let st = JSON.parse(await c.evaluate('JSON.stringify(window.WaslaDelivery.state())'));
+  let bs = JSON.parse(await c.evaluate('JSON.stringify(window.WaslaDelivery.debugBuildings())'));
   ok(freed, 'the car is out of the building within a few frames at ' + Math.round(st.car.x) + ',' + Math.round(st.car.y));
 
   const key = async (type, code) => c.send('Input.dispatchKeyEvent', { type: type, code: code, key: code });
