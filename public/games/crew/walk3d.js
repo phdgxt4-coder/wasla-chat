@@ -663,8 +663,8 @@ export function createIso(container, opts) {
       pax.push({ seat: s, obj: c, mixer: null, icon: spr });
     });
     humanReady = true;
-    try { window.__paxHumans = protos.length; } catch (e) {}
-  }).catch((e) => { try { window.__paxErr = String(e && e.message); } catch (x) {} });
+
+  }).catch(() => {});
 
   function makeChar(tint) {
     const g = new THREE.Group();
@@ -742,7 +742,7 @@ export function createIso(container, opts) {
     [0.10, 0.10, 0.10, -0.18, 0.10, 0.28],
     [0.10, 0.10, 0.10, 0.18, 0.10, 0.28],
   ]);
-  const cart = new THREE.Mesh(cartGeo, new THREE.MeshLambertMaterial({ color: 0xaebccb }));
+  const cart = new THREE.Mesh(cartGeo, new THREE.MeshLambertMaterial({ color: 0x7f96b0 }));
   cart.position.set(CART_PARK.x, 0, CART_PARK.z);
   cart.castShadow = true; cart.receiveShadow = true;
   world.add(cart);
@@ -887,7 +887,6 @@ export function createIso(container, opts) {
         t.item = item;
       }
     });
-    try { window.__reqs = list.filter((t) => t.seat && t.seat.icon).length; } catch (e) {}
     // لهب
     const fire = list.find((t) => t.ev && t.ev.kind === 'engine_fire');
     fireOn = !!fire;
@@ -1069,8 +1068,8 @@ export function createIso(container, opts) {
     takeRings.forEach((r) => { r.material.opacity = 0.45 + Math.sin(now / 380) * 0.25; });
     // العربة: بتتبع اللاعب في الممر لما تكون محمّلة
     if (cartLoaded > 0) {
-      const cx = px + Math.sin(face) * 0.80 + Math.cos(face) * 0.34;
-      const cz = pz + Math.cos(face) * 0.80 - Math.sin(face) * 0.34;
+      const cx = px + Math.sin(face) * 0.45 + Math.cos(face) * 0.80;
+      const cz = pz + Math.cos(face) * 0.45 - Math.sin(face) * 0.80;
       cart.position.set(cx, 0, cz); cart.rotation.y = face;
       trays.position.copy(cart.position); trays.rotation.y = face;
       trays.visible = true;
@@ -1091,7 +1090,6 @@ export function createIso(container, opts) {
     step(dt, now);
     if (myNameSpr && player) myNameSpr.position.set(player.position.x, 1.63, player.position.z);
     if (sky) sky.offset.x = (now / 90000) % 1;
-    try { window.__st = { px: +px.toFixed(2), pz: +pz.toFixed(2), near: near && near.id, cart: cartLoaded, tg: targets.length }; } catch (e) {}
     renderer.render(scene, camera);
     frames++;
     if (now - fpsAt >= 500) {
@@ -1118,7 +1116,6 @@ export function createIso(container, opts) {
     return { x: (tmpV.x * 0.5 + 0.5) * W, y: (-tmpV.y * 0.5 + 0.5) * H };
   }
 
-  try { window.__move = (x, y) => setMove(x, y); window.__hold = (a) => hold(a); window.__rel = () => release(); } catch (e) {}
   let raf = requestAnimationFrame(frame);
 
   return {
