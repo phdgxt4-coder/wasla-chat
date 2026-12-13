@@ -82,7 +82,7 @@ function scheduleFromSeed(seed, count) {
 // وهو اللي بيحسب البوابات والوقود والهبوط والنتيجة. لو مفيش قائد حقيقي بيشتغل طيار آلي على السيرفر.
 const GATE_COUNT = 6;
 const GATE_GAP = 2700;
-const GATE_R = 300;
+const GATE_R = 220;
 const RUNWAY_R = 300;
 const FLY = { maxSpeed: 150, minSpeed: 55, reportMinMs: 150, staleMs: 3500, softSpeed: 115, landY: 70 };
 

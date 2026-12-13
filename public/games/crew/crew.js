@@ -227,6 +227,8 @@
   .cr-thr span{position:absolute;top:6px;left:0;right:0;text-align:center;font-size:11px;font-weight:800;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.5);pointer-events:none}
   .cr-fstat{position:absolute;top:154px;right:10px;z-index:5;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;background:rgba(8,14,22,.66);border:1px solid rgba(255,255,255,.2);direction:ltr}
   #crRoot:not(.cr-out) #crDeck{display:none}
+  /* في المنظر الخارجي لوحة العدادات فوق على الشمال، فكروت المهام تنزل تحتها بدل ما تتراكب */
+  #crRoot.cr-out .ci-cards{top:calc(max(6px,env(safe-area-inset-top)) + 208px)}
   .ci-thr{display:none}
   #crRoot.cr-out .ci-thr{display:flex;position:absolute;right:104px;bottom:104px;z-index:4;align-items:center;gap:5px;padding:3px 5px;border-radius:12px;background:rgba(8,15,24,.62);border:1px solid rgba(255,255,255,.16);pointer-events:auto}
   .ci-thr button{width:26px;height:26px;border-radius:50%;border:1px solid rgba(255,255,255,.24);background:rgba(255,255,255,.1);color:#eaf4ff;font-size:15px;font-weight:800;line-height:1;font-family:inherit}
