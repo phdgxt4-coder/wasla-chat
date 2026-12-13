@@ -4,7 +4,7 @@
 const wallet = require('../../wallet');
 
 const RULES = {
-  maxOrders: 8,          // أقصى عدد طلبات في الجولة
+  maxOrders: 8,          // سقف تحقق على السيرفر، مش طول الشيفت: الشيفت ٣ محطات من CFG.ordersPerShift في drive.js
   minMs: 30000,          // الجولة لازم تكون قعدت وقتها تقريبًا
   maxMs: 15 * 60 * 1000,
   maxCrashes: 40,
