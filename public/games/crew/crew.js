@@ -885,10 +885,10 @@
 
   function afterView() {
     if (!S.view) return;
-    if (S.scene) S.scene.update(S.view);
     if (S.view.phase === 'done') {
       const o = S.view.outcome || {};
-      // مشهد التحطم تحت الماء قبل شاشة النتيجة، مرة واحدة للجولة
+      // مشهد التحطم تحت الماء قبل شاشة النتيجة، مرة واحدة للجولة.
+      // مش بنبعت حالة النهاية للمشهد: الركاب لازم يفضلوا قاعدين باينين وهو بيغرق.
       if (!o.win && S.scene && !S.crashPlayed && typeof S.scene.crash === 'function') {
         S.crashPlayed = true;
         stopPoll();
@@ -900,6 +900,7 @@
       S.screen = 'result'; stopPoll(); drop3d(); finishUp(); return;
     }
     S.crashPlayed = false;
+    if (S.scene) S.scene.update(S.view);
     render();
   }
 
@@ -1173,7 +1174,7 @@
     if (S.sceneLoading) return;
     S.sceneLoading = true;
     const wantOut = !!S.out;
-    const mod = wantOut ? '/games/crew/sky3d.js?v=2' : (S.beta ? '/games/crew/walk3d.js?v=3' : '/games/crew/scene3d.js?v=14');
+    const mod = wantOut ? '/games/crew/sky3d.js?v=2' : (S.beta ? '/games/crew/walk3d.js?v=4' : '/games/crew/scene3d.js?v=14');
     import(mod).then((m) => {
       S.sceneLoading = false;
       const el = document.getElementById('cr3d');

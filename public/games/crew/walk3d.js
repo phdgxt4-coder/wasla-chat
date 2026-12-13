@@ -1010,28 +1010,74 @@ export function createIso(container, opts) {
     return bd <= rad ? best : null;
   }
 
-  // ---- مشهد التحطم تحت الماء (خسارة): الكابينة بتغرق، فقاعات، إضاءة زرقا، كاميرا بتميل ----
+  // دمج أكتر من BufferGeometry في واحدة (موقع + نورمال + إندكس)
+  function mergeGeos(list) {
+    let vc = 0, ic = 0;
+    list.forEach(function (g) { vc += g.attributes.position.count; ic += g.index ? g.index.count : 0; });
+    const pos = new Float32Array(vc * 3), nor = new Float32Array(vc * 3);
+    const idx = new Uint32Array(ic);
+    let vo = 0, io = 0;
+    list.forEach(function (g) {
+      const p = g.attributes.position.array, n = g.attributes.normal.array;
+      pos.set(p, vo * 3); nor.set(n, vo * 3);
+      const gi = g.index.array;
+      for (let i = 0; i < gi.length; i++) idx[io + i] = gi[i] + vo;
+      vo += g.attributes.position.count; io += gi.length;
+      g.dispose();
+    });
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    out.setIndex(new THREE.BufferAttribute(idx, 1));
+    return out;
+  }
+
+  // ---- مشهد التحطم تحت الماء (خسارة): الكابينة بتغرق، فقاعات صغيرة كتير، أشعة ضوء، إضاءة زرقا مخضرة ----
+  const CRASH_SEC = 1.5;
   let crashT = -1, crashDone = null, crashFx = null;
   const crashDummy = new THREE.Object3D();
   const crashCol = new THREE.Color();
   function crashInit() {
     if (crashFx) return crashFx;
-    const waterMat = new THREE.MeshLambertMaterial({ color: 0x2f7fae, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), waterMat);
-    water.rotation.x = -Math.PI / 2; water.position.y = 2.9; water.renderOrder = 2;
+    const waterMat = new THREE.MeshLambertMaterial({ color: 0x1f6a6e, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+    // فقاعات الطلبات والعلامات مش مكانها وهي بتغرق (وبتوفر نداءات رسم)
+    pax.forEach(function (p) { if (p.icon) p.icon.visible = false; });
+    markerInst.visible = false;
+    takeRings.forEach(function (r) { r.visible = false; });
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), waterMat);
+    water.rotation.x = -Math.PI / 2; water.position.y = 2.2; water.renderOrder = 2;
     scene.add(water);
-    const N = 46;
+    // أشعة ضوء نازلة من فوق: ٣ مخاريط مدمجة في ميش واحد عشان نداء رسم واحد
+    const rayMat = new THREE.MeshBasicMaterial({ color: 0xbfeaf2, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    const parts = [];
+    for (let i = 0; i < 3; i++) {
+      const g = new THREE.CylinderGeometry(0.16 + i * 0.1, 1.15 + i * 0.22, 7.5, 6, 1, true);
+      g.rotateZ(0.15 - i * 0.11);
+      g.translate(-1.7 + i * 1.7, 3.0, -3.4 + i * 1.9);
+      parts.push(g);
+    }
+    const rays = new THREE.Mesh(mergeGeos(parts), rayMat);
+    scene.add(rays);
+    const N = 130;
     const bub = new THREE.InstancedMesh(
-      new THREE.IcosahedronGeometry(0.045, 0),
-      new THREE.MeshLambertMaterial({ color: 0xeaf7ff, transparent: true, opacity: 0.7 }),
+      new THREE.IcosahedronGeometry(0.02, 0),
+      new THREE.MeshLambertMaterial({ color: 0xeaf7ff, transparent: true, opacity: 0.42, depthWrite: false }),
       N
     );
     bub.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     bub.frustumCulled = false;
     scene.add(bub);
     crashFx = {
-      water, waterMat, bub,
-      seed: Array.from({ length: N }, function (_, i) { return { x: (Math.random() - 0.5) * 5.2, z: -5.2 + Math.random() * 8.4, sp: 0.45 + Math.random() * 0.9, ph: (i * 0.137) % 1 }; }),
+      water, waterMat, rays, rayMat, bub,
+      seed: Array.from({ length: N }, function (_, i) {
+        return {
+          x: (Math.random() - 0.5) * 4.6,
+          z: -5.0 + Math.random() * 8.2,
+          sp: 0.9 + Math.random() * 1.7,
+          sz: 0.45 + Math.random() * 1.5,
+          ph: (i * 0.077) % 1,
+        };
+      }),
       amb0: amb.intensity, key0: key.intensity,
     };
     return crashFx;
@@ -1040,29 +1086,32 @@ export function createIso(container, opts) {
     if (crashT < 0) return;
     crashT += dt;
     const fx = crashInit();
-    const p = Math.min(1, crashT / 3.4);
-    fx.water.position.y = 2.9 - p * 2.5;
-    fx.waterMat.opacity = Math.min(0.72, p * 1.05);
-    crashCol.setHex(0x9fd0f2).lerp(new THREE.Color(0x0a3350), p);
+    const p = Math.min(1, crashT / CRASH_SEC);
+    // المية تنزل بسرعة في أول ثلث المشهد وتغرق الكابينة
+    fx.water.position.y = 2.2 - Math.min(1, p / 0.3) * 2.5;
+    fx.waterMat.opacity = Math.min(0.62, 0.18 + p * 0.55);
+    crashCol.setHex(0x9fd0f2).lerp(new THREE.Color(0x123c46), p);
     scene.background = crashCol;
-    if (!scene.fog) scene.fog = new THREE.FogExp2(0x0a3350, 0);
+    if (!scene.fog) scene.fog = new THREE.FogExp2(0x123c46, 0);
     scene.fog.color.copy(crashCol);
-    scene.fog.density = p * 0.3;
-    amb.intensity = fx.amb0 * (1 - p * 0.72);
-    key.intensity = fx.key0 * (1 - p * 0.9);
+    scene.fog.density = p * 0.22;
+    amb.intensity = fx.amb0 * (1 - p * 0.5);
+    key.intensity = fx.key0 * (1 - p * 0.7);
+    fx.rayMat.opacity = 0.15 * p;
     fx.seed.forEach(function (b, i) {
       const y = (crashT * b.sp + b.ph) % 1;
-      crashDummy.position.set(b.x + Math.sin(crashT * 2 + i) * 0.08, 0.2 + y * 2.3, b.z);
-      crashDummy.scale.setScalar(0.7 + y * 0.8);
+      crashDummy.position.set(b.x + Math.sin(crashT * 3 + i) * 0.05, 0.06 + y * 1.85, b.z);
+      crashDummy.scale.setScalar((0.55 + y * 0.5) * b.sz);
       crashDummy.updateMatrix();
       fx.bub.setMatrixAt(i, crashDummy.matrix);
     });
     fx.bub.instanceMatrix.needsUpdate = true;
-    fx.bub.material.opacity = 0.55 * p;
-    camera.position.y -= p * 1.5;
-    camera.up.set(Math.sin(0.34 * p), Math.cos(0.34 * p), 0);
-    camera.lookAt(camLook.x, camLook.y + 1.1 * p, camLook.z);
-    shake = Math.max(shake, 1.5 * (1 - p) + 0.15);
+    fx.bub.material.opacity = 0.42 * p;
+    // ميل بسيط بس: الكابينة تفضل مقروءة
+    camera.position.y -= p * 0.5;
+    camera.up.set(Math.sin(0.26 * p), Math.cos(0.26 * p), 0);
+    camera.lookAt(camLook.x, camLook.y + 0.35 * p, camLook.z);
+    shake = Math.max(shake, 1.2 * (1 - p) + 0.1);
     if (p >= 1 && crashDone) { const d = crashDone; crashDone = null; d(); }
   }
 
