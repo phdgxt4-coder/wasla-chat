@@ -1096,6 +1096,10 @@
     const hs = document.querySelectorAll('#ciHearts i');
     const lives = typeof v.lives === 'number' ? v.lives : 3;
     for (let i = 0; i < hs.length; i++) hs[i].classList.toggle('on', i < lives);
+    // صف الباراشوتات: ٥ في أول الجولة، وواحد بيبقى رمادي كل ما راكب يسقط
+    const chs = document.querySelectorAll('#ciLives i');
+    const chutes = typeof v.chutes === 'number' ? v.chutes : 5;
+    for (let i = 0; i < chs.length; i++) chs[i].classList.toggle('on', i < chutes);
     const worst = Math.min(fuel, cab, hull);
     const n = worst > 80 ? 5 : worst > 60 ? 4 : worst > 40 ? 3 : worst > 20 ? 2 : 1;
     const lv = document.querySelectorAll('#ciLives i');
@@ -1174,7 +1178,7 @@
     if (S.sceneLoading) return;
     S.sceneLoading = true;
     const wantOut = !!S.out;
-    const mod = wantOut ? '/games/crew/sky3d.js?v=2' : (S.beta ? '/games/crew/walk3d.js?v=5' : '/games/crew/scene3d.js?v=14');
+    const mod = wantOut ? '/games/crew/sky3d.js?v=2' : (S.beta ? '/games/crew/walk3d.js?v=6' : '/games/crew/scene3d.js?v=14');
     import(mod).then((m) => {
       S.sceneLoading = false;
       const el = document.getElementById('cr3d');

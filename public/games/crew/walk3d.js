@@ -860,7 +860,7 @@ export function createIso(container, opts) {
   let shake = 0, fireOn = false, alarmOn = false, disposed = false, fpsShown = 0, frames = 0, fpsAt = performance.now(), last = performance.now();
   let npcs = [];
 
-  const ACT_OF = { hungry: 'hand', unruly: 'hand', engine_fire: 'spray', fuel_leak: 'wrench', bird: 'wrench', weather: 'hand', turbulence: 'hand', power: 'wrench' };
+  const ACT_OF = { hungry: 'hand', unruly: 'hand', engine_fire: 'spray', fuel_leak: 'wrench', bird: 'wrench', weather: 'hand', turbulence: 'hand', power: 'wrench', fall: 'hand' };
   const ACT_ICON = { hand: ICONS.food, spray: ICONS.fire, wrench: ICONS.help };
 
   function seatForEvent(id) {
@@ -890,6 +890,7 @@ export function createIso(container, opts) {
       else if (ev.kind === 'weather') { x = 0; z = -4.25; }
       else if (ev.kind === 'turbulence') { x = 0.3; z = -4.25; }
       else if (ev.kind === 'power') { x = BOARD.x + 0.55; z = BOARD.z; }
+      else if (ev.kind === 'fall') { x = 0.62; z = -4.18; }
       seen[ev.id] = 1;
       list.push({ id: ev.id, kind: 'event', act, x, z, label: ev.label, ev, seat });
     });

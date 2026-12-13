@@ -31,6 +31,7 @@ const KINDS = {
   unruly:      { role: 'attendant', label: 'راكب مش متعاون',         cabinPerSec: 0.6, failCabin: 8, deadline: 24 },
   bird:        { role: 'captain',   label: 'سرب طيور على المسار',    integrityPerSec: 0.6, failIntegrity: 10, deadline: 12 },
   power:       { role: 'engineer',  label: 'تم إيقاف مصدر الطاقة',    cabinPerSec: 0.55, failCabin: 11, deadline: 20 },
+  fall:        { role: 'attendant', label: 'راكب هيسقط من الباب',      cabinPerSec: 0.4, failCabin: 8, deadline: 16, chute: true },
 };
 
 const TASKS = {
@@ -176,7 +177,7 @@ function newRoom(code, seed, now, mode) {
   const room = {
     code, seed, phase: 'lobby', createdAt: now, updatedAt: now,
     startedAt: null, endsAt: null, t: 0, lastTick: now,
-    fuel: 100, integrity: 100, cabin: 100, passengers: 12,
+    fuel: 100, integrity: 100, cabin: 100, passengers: 12, chutes: 5,
     crew: [], events: [], seq: 0, log: [], outcome: null,
     schedule: scheduleFromSeed(seed, 8), spawned: 0, resolved: 0, helped: 0,
   };
@@ -339,6 +340,10 @@ function applyTick(room, now) {
       if (k.failIntegrity) room.integrity = clamp(room.integrity - k.failIntegrity, 0, 100);
       if (k.failCabin) room.cabin = clamp(room.cabin - k.failCabin, 0, 100);
       room.log.push({ t: room.t, kind: 'fail', text: ev.label + ' — محدش لحقها' });
+      if (k.chute) {
+        room.chutes = Math.max(0, (room.chutes || 0) - 1);
+        room.log.push({ t: room.t, kind: 'chute', text: 'الراكب سقط من الطائرة — باراشوت اتصرف' });
+      }
     }
 
     if (room.integrity <= 0 || room.fuel <= 0) break;
@@ -457,6 +462,7 @@ function view(room, userId, now) {
       + (room.flight ? room.flight.hit * 150 : 0)),
     failed: room.events.filter((e) => e.status === 'failed').length,
     lives: Math.max(0, 3 - room.events.filter((e) => e.status === 'failed').length),
+    chutes: typeof room.chutes === 'number' ? room.chutes : 5,
     coins: Math.round(Math.min(50, Math.round((room.resolved * 120 + room.fuel * 1.5 + room.integrity * 2 + room.cabin * 1.5 + (room.flight ? room.flight.hit * 150 : 0)) / 24) + 4)),
     crew: room.crew.map((c) => ({
       username: c.username, name: c.name, role: c.role, roleLabel: ROLE_LABEL[c.role],

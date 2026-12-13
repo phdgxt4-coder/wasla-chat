@@ -28,6 +28,19 @@ const T0 = 1700000000000;
   ok(sim.start(room, T0).error === 'already_started', 'starting twice is refused');
 }
 {
+  // راكب بيسقط من الباب: لو محدش لحقه، باراشوت من الخمسة بيتصرف
+  const room = sim.newRoom('CHUT', 4242, T0);
+  sim.addPlayer(room, { id: 1, username: 'a', name: 'a' }, 'captain');
+  sim.addPlayer(room, { id: 2, username: 'b', name: 'b' }, 'attendant');
+  sim.start(room, T0);
+  ok(sim.view(room, 1, T0).chutes === 5, 'the round starts with five parachutes');
+  room.events.push({ id: 'fall1', kind: 'fall', status: 'open', deadline: room.t + 1000, createdAt: room.t, label: 'راكب هيسقط من الباب', need: 'attendant', t0: room.t });
+  room.t += 2000; room.lastTick = T0;
+  sim.applyTick(room, T0 + 2000);
+  ok(room.events.find((e) => e.id === 'fall1').status === 'failed', 'a missed fall is a failed event');
+  ok(sim.view(room, 1, T0 + 2000).chutes === 4, 'a fallen passenger spends one parachute');
+}
+{
   // وقود بينزل مع الوقت، والأحداث بتظهر من الجدول
   const room = sim.newRoom('BBBB', 999, T0);
   sim.addPlayer(room, { id: 1, username: 'cap', name: 'cap' }, 'captain');
