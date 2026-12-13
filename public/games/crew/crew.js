@@ -83,6 +83,11 @@
     fuel_leak: 'can', engine_fire: 'fire', weather: 'cloud', turbulence: 'wave',
     hungry: 'tray', unruly: 'person', bird: 'bird', power: 'bolt', fall: 'chute',
   };
+  // نص قصير للأحداث: الشيب والكارت سطر واحد ما ينفعش فيه جملة طويلة
+  const SHORT_LABEL = {
+    fall: 'سقوط راكب', engine_fire: 'حريق محرك', fuel_leak: 'تسريب وقود', power: 'انقطاع الطاقة',
+    turbulence: 'مطبات هوائية', weather: 'جبهة هواء', bird: 'سرب طيور', hungry: 'راكب جعان', unruly: 'راكب مش متعاون',
+  };
   const EVENT_LAMP = {
     fuel_leak: 'lampFuel', engine_fire: 'lampEngine', weather: 'lampWeather',
     turbulence: 'lampWeather', hungry: 'lampCabin', unruly: 'lampCabin', bird: 'lampEngine',
@@ -366,17 +371,22 @@
   .ci-path b{position:absolute;top:-7px;color:#fff;filter:drop-shadow(0 1px 2px #000);transition:left .4s}
   .ci-path i{position:absolute;top:-2px;width:2px;height:15px;background:rgba(255,255,255,.55)}
   .ci-path i.m1{left:33%} .ci-path i.m2{left:66%} .ci-path i.m3{right:0}
-  .ci-alert{position:absolute;left:50%;transform:translateX(-50%);top:calc(max(6px,env(safe-area-inset-top)) + 116px);height:23px;max-width:58%;overflow:hidden;opacity:0;transition:opacity .25s;border-radius:12px;box-shadow:0 3px 10px rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.22)}
+  .ci-alert{position:absolute;left:50%;transform:translateX(-50%);top:calc(max(6px,env(safe-area-inset-top)) + 116px);height:19px;max-width:44%;overflow:hidden;opacity:0;transition:opacity .25s;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.18)}
   .ci-alert.on{opacity:1}
-  .ci-alert div{white-space:nowrap;background:linear-gradient(90deg,#b32222,#d63a3a);color:#fff;font-size:11px;font-weight:700;padding:3px 12px;text-align:center;overflow:hidden;text-overflow:ellipsis;border-radius:12px}
+  .ci-alert div{white-space:nowrap;background:linear-gradient(90deg,#b9860f,#e6b02c);color:#1b1405;font-size:10px;font-weight:800;padding:2px 11px;text-align:center;overflow:hidden;text-overflow:ellipsis;border-radius:10px}
+  .ci-alert.danger div{background:linear-gradient(90deg,#b32222,#d63a3a);color:#fff}
   @keyframes ciRoll{from{transform:translateX(105%)}to{transform:translateX(-105%)}}
-  .ci-side{position:absolute;right:9px;top:calc(50% + 6px);transform:translateY(-50%);display:flex;gap:5px;align-items:flex-end}
+  .ci-side{position:absolute;right:14px;top:calc(50% + 6px);transform:translateY(-50%);display:flex;gap:5px;align-items:flex-end}
   .ci-chutes{position:absolute;right:10px;top:calc(max(6px,env(safe-area-inset-top)) + 90px);display:flex;gap:4px;align-items:center;padding:2px 6px;border-radius:11px;background:rgba(8,15,24,.58);border:1px solid rgba(255,255,255,.13);color:#ffd24f}
   .ci-chutes i{opacity:.24;display:flex}
   .ci-chutes i.on{opacity:1}
   .ci-bar{width:13px;height:132px;border-radius:8px;background:rgba(6,12,20,.66);border:1px solid rgba(255,255,255,.18);position:relative;overflow:hidden}
-  .ci-bar i{position:absolute;left:0;right:0;bottom:0;border-radius:8px;transition:height .35s}
+  .ci-bar i{position:absolute;left:2px;right:2px;bottom:2px;border-radius:6px;transition:height .35s}
   .ci-bar.hot i{background:linear-gradient(180deg,#ffb03a,#e8442a)}
+  .ci-bar .ef{position:absolute;left:50%;transform:translateX(-50%);font-size:8px;font-weight:800;line-height:1;color:#fff;opacity:.95;pointer-events:none;text-decoration:none;text-shadow:0 1px 2px rgba(0,0,0,.85)}
+  .ci-bar .ef.f{top:2px}
+  .ci-bar .ef.e{bottom:2px}
+  .ci-bar .ef.pin{width:9px;height:2px;border-radius:1px;background:#fff;box-shadow:0 0 4px rgba(255,255,255,.8);transition:bottom .35s}
   .ci-bar.cool i{background:linear-gradient(180deg,#7be2ff,#2f8fd8)}
   .ci-prog{width:15px;height:168px;border-radius:8px;background:rgba(6,12,20,.66);border:1px solid rgba(255,255,255,.18);position:relative;overflow:hidden}
   .ci-prog u{position:absolute;left:3px;right:3px;bottom:3px;background:linear-gradient(180deg,#ff6b5a,#3ddc84);border-radius:6px;opacity:.55}
@@ -384,7 +394,9 @@
   .ci-cards{position:absolute;right:52px;top:calc(max(6px,env(safe-area-inset-top)) + 152px);display:flex;flex-direction:column;gap:5px;width:116px;max-height:44vh;overflow:hidden}
   .ci-card{background:rgba(8,15,24,.74);border:1px solid rgba(255,255,255,.14);border-right:3px solid #4ee087;border-radius:9px;padding:4px 6px;display:flex;align-items:center;gap:5px;font-size:10.5px;color:#eaf4ff;line-height:1.25}
   .ci-card .ic{flex:0 0 auto;color:#9fd8ff;display:flex}
-  .ci-card b{display:block;font-weight:600}
+  .ci-card .txt{min-width:0;flex:1}
+  .ci-card b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ci-card small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .ci-card small{display:block;font-size:8.5px;color:#9fb6cc}
   .ci-card.urgent{border-right-color:#ff5a4a;animation:ciPulse 1.1s infinite}
   .ci-card.power{border-right-color:#ffd24f;background:linear-gradient(90deg,rgba(66,50,6,.82),rgba(8,15,24,.76))}
@@ -430,7 +442,7 @@
     .ci-bar{height:104px}
     .ci-side{right:7px}
     .ci-path{width:46%;top:calc(max(6px,env(safe-area-inset-top)) + 62px)}
-    .ci-alert{top:calc(max(6px,env(safe-area-inset-top)) + 116px);height:21px;max-width:64%}
+    .ci-alert{top:calc(max(6px,env(safe-area-inset-top)) + 116px);height:18px;max-width:46%}
     .ci-hint{bottom:calc(max(6px,env(safe-area-inset-bottom)) + 58px)}
     .ci-fps2{display:none}
   }
@@ -1042,7 +1054,12 @@
       ]),
       chuteRow,
       h('div', { class: 'ci-side' }, [
-        h('div', { class: 'ci-bar hot' }, [h('i', { id: 'ciBarA' })]),
+        h('div', { class: 'ci-bar hot' }, [
+          h('i', { id: 'ciBarA' }),
+          h('b', { class: 'ef f', text: 'F' }),
+          h('u', { class: 'ef e', text: 'E' }),
+          h('s', { class: 'ef pin', id: 'ciFuelPin' }),
+        ]),
         h('div', { class: 'ci-bar cool' }, [h('i', { id: 'ciBarB' })]),
       ]),
       h('div', { class: 'ci-cards', id: 'ciCards' }),
@@ -1088,6 +1105,7 @@
     const cab = Math.max(0, Math.min(100, v.cabin || 0));
     const hull = Math.max(0, Math.min(100, v.integrity || 0));
     const a = document.getElementById('ciBarA'); if (a) a.style.height = Math.round(fuel) + '%';
+    const pin = document.getElementById('ciFuelPin'); if (pin) pin.style.bottom = Math.max(0, Math.min(100, Math.round(fuel))) + '%';
     const b = document.getElementById('ciBarB'); if (b) b.style.height = Math.round(cab) + '%';
     const pct = Math.round((v.progress || 0) * 100);
     const pf = document.getElementById('ciProgFill'); if (pf) pf.style.width = pct + '%';
@@ -1116,7 +1134,7 @@
           const urgent = e.leftMs < 9000;
           return h('div', { class: 'ci-card' + (urgent ? ' urgent' : '') + (e.kind === 'power' ? ' power' : '') }, [
             h('span', { class: 'ic', html: svg(EVENT_ICON[e.kind] || 'person', 16) }),
-            h('div', {}, [h('b', { text: e.label }), h('small', { text: e.needLabel + ' · ' + Math.ceil(e.leftMs / 1000) + TXT.sec })]),
+            h('div', { class: 'txt' }, [h('b', { text: SHORT_LABEL[e.kind] || e.label }), h('small', { text: e.needLabel + ' · ' + Math.ceil(e.leftMs / 1000) + TXT.sec })]),
           ]);
         }));
       } else {
@@ -1133,11 +1151,15 @@
     if (fresh) {
       S.alertSeen = S.alertSeen || {};
       evs.forEach((e) => { S.alertSeen[e.id] = 1; });
-      const ALERT_SHORT = { fall: 'سقوط راكب', engine_fire: 'حريق محرك', fuel_leak: 'تسريب وقود', power: 'انقطاع الطاقة', turbulence: 'مطبات هوائية', weather: 'جبهة هواء', bird: 'سرب طيور', hungry: 'راكب جعان', unruly: 'راكب مش متعاون' };
       const t = document.getElementById('ciAlertTxt');
       const al = document.getElementById('ciAlert');
-      if (t) t.textContent = '⚠ ' + (ALERT_SHORT[fresh.kind] || fresh.label);
-      if (al) { al.classList.add('on'); if (S.alertT) clearTimeout(S.alertT); S.alertT = setTimeout(() => al.classList.remove('on'), 6000); }
+      if (t) t.textContent = '⚠ ' + (SHORT_LABEL[fresh.kind] || fresh.label);
+      if (al) {
+        al.classList.toggle('danger', fresh.kind === 'engine_fire');
+        al.classList.add('on');
+        if (S.alertT) clearTimeout(S.alertT);
+        S.alertT = setTimeout(() => al.classList.remove('on'), 6000);
+      }
     }
     const fire = evs.some((e) => e.kind === 'engine_fire');
     const f = document.getElementById('ciFire'); if (f) f.style.opacity = fire ? '1' : '0';
