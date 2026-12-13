@@ -124,6 +124,13 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 @font-face{font-family:Cairo;font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/cairo-arabic-400-normal.woff2) format("woff2")}
 @font-face{font-family:Cairo;font-style:normal;font-weight:600;font-display:swap;src:url(/fonts/cairo-arabic-600-normal.woff2) format("woff2")}
 @font-face{font-family:Cairo;font-style:normal;font-weight:700;font-display:swap;src:url(/fonts/cairo-arabic-700-normal.woff2) format("woff2")}
+  /* مشغّل تيك توك بيرسم الكابشن والأفاتار في أول الشاشة، فبننزّل شريطنا تحته بدل ما يركب عليه */
+  .app.tton .top{padding-top:calc(env(safe-area-inset-top,0px) + 56px)}
+  .top::before{content:"";position:absolute;left:0;right:0;top:0;height:calc(env(safe-area-inset-top,0px) + 128px);background:linear-gradient(180deg,rgba(0,0,0,.52),rgba(0,0,0,0));z-index:-1;pointer-events:none}
+  /* شريط التابات فوق الفيديو يفضل غامق في الثيمين عشان النص يبان */
+  .top .tabs{background:rgba(10,16,24,.66)!important;border-color:rgba(255,255,255,.18)!important}
+  .top .tab{color:#fff!important}
+  .top .tab[aria-selected="true"]{background:var(--acc)!important;color:#04211E!important}
 </style>
 <link rel="stylesheet" href="/tokens.css">
 <link rel="stylesheet" href="/modern.css">

@@ -175,6 +175,7 @@ function setActive(i){
   active=i;paused=false;prime(i);
   feed.querySelectorAll(".bar i").forEach(function(b){b.style.transform="scaleX(0)"});
   var nv=vid(i);if(nv)updateProgress(nv);
+  var ap=document.querySelector('.app');if(ap)ap.classList.toggle('tton',!!(state[i]&&state[i].tt));
   startReel(i);
 }
 /* أغنية الريل: بتشتغل مع صوت الفيديو نفسه، من music_start ولحد music_len، وبتلف على المقطع. */
