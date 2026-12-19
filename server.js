@@ -402,7 +402,8 @@ function notify(userId, actorId, kind, refId) {
 // ردود المساعد بقت من ZYNEX (نظامه هو): مسار إجابة واحد، ومفيش مفتاح Gemini في Wasla.
 const zynexProvider = new ZynexProvider();
 const botQueues = new Map();
-const BOT_CONSENT_VERSION = 'gemini-2026-12-10-v1';
+// نص الموافقة اتغير من Gemini لخدمة ZYNEX، فأي موافقة قديمة لازم تتاخد تاني على النص الجديد.
+const BOT_CONSENT_VERSION = 'zynex-2026-12-19-v1';
 const BOT_MAX_INPUT_CHARS = 1200;
 // سقف يومي صلب لردود المساعد (تاريخ UTC): الحصة المجانية للموديل بتخلص بسرعة،
 // والعدّاد محفوظ في القاعدة فإعادة التشغيل مش بتفتحه تاني.

@@ -50,7 +50,7 @@ const ERR = {
   bad_request: 'الطلب مش مكتمل، جرب تاني',
   bad_recovery_key: 'مفتاح الاسترجاع مش صح أو الحساب مالوش مفتاح',
   use_device_recovery: 'حدّث الصفحة وجرب تاني',
-  bot_consent_required: 'لازم توافق الأول على إرسال رسائل محادثة البوت إلى Google Gemini.',
+  bot_consent_required: 'لازم توافق الأول على إرسال رسائلك إلى خدمة ZYNEX بتاعتنا عشان ترد عليك.',
   bot_message_too_long: 'رسالة البوت لازم تكون ١٢٠٠ حرف أو أقل.',
   bot_rate_limited: 'وصلت للحد المؤقت لاستخدام البوت، جرّب بعد شوية.',
   bot_unavailable: 'مساعد وصلة مش متاح حاليًا.',
@@ -2281,7 +2281,7 @@ function renderChatHead() {
 }
 
 // التفاصيل الكاملة لموافقة المساعد في صفحة المساعدة وسياسة الخصوصية، مش في المحادثة.
-const BOT_CONSENT_LINE = 'لتفعيل مساعد وصلة، وافق على إرسال رسائلك إلى Google Gemini.';
+const BOT_CONSENT_LINE = 'لتفعيل المساعد، وافق على إرسال رسائلك إلى خدمة ZYNEX بتاعتنا عشان ترد عليك.';
 function botIssueText(issue) {
   if (issue === 'free_tier_confirmation_required') return 'المساعد متوقف لحين تأكيد مالك الخدمة أن مشروع Google API يستخدم الخطة المجانية فقط ولا توجد فوترة مدفوعة مفعّلة.';
   if (issue === 'missing_key' || issue === 'not_checked' || issue === 'missing_url') return 'المساعد غير جاهز حاليًا.';
