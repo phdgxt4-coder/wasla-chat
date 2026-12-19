@@ -27,6 +27,8 @@ const body = JSON.parse(seen.init.body);
 ok(body.persona === 'max', 'الطلب بيبعت شخصية ماكس');
 ok(body.question === 'ازيك', 'بيتبعت آخر رسالة من العضو بس (مش المحادثة كلها)');
 ok(!JSON.stringify(body).includes('سؤال قديم'), 'مفيش تاريخ محادثة بيطلع من Wasla');
+ok(body.store === false, 'store=false: رسايل الأعضاء مايتحفظوش كمعرفة عند ZYNEX');
+ok(body.voice === 'helper', 'voice=helper: رد مساعد عادي مش باحث');
 
 // ٣) السقوف: السؤال ١٢٠٠ حرف والرد ٣٠٠٠ حرف.
 seen = null;

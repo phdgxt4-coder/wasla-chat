@@ -84,7 +84,7 @@ npm start
 | `GMAIL_USER` و `GMAIL_APP_PASSWORD` | بديل قديم عن طريق Gmail (اختياري) |
 | `BOT_ENABLED` | `0` يقفل المساعد (ZYNEX) |
 | `BOT_NAME` | الاسم الظاهر للمساعد، الافتراضي `ZYNEX` |
-| `ZYNEX_ANSWER_URL` و `ZYNEX_PERSONA` | مسار إجابة ZYNEX والشخصية (الافتراضي `max` = ماكس) |
+| `ZYNEX_ANSWER_URL` و `ZYNEX_PERSONA` و `ZYNEX_VOICE` | مسار إجابة ZYNEX، الشخصية (الافتراضي `max` = ماكس)، والصوت (الافتراضي `helper`) |
 | `BOT_DAILY_CAP` | أقصى عدد ردود للمساعد في اليوم (UTC)، الافتراضي `40` |
 
 ## إرسال الإيميل

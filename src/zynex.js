@@ -5,6 +5,9 @@
 // آخر رسالة كتبها العضو (مش المحادثة كلها) وبتحط سقف يومي صلب من عندها.
 const DEFAULT_URL = 'https://thulathi-ai.vercel.app/api/answer';
 const DEFAULT_PERSONA = 'max';           // ماكس
+// المساعد مش باحث: ردود محادثة عادية، ومن غير ما أسئلة الأعضاء تتحفظ كـ«معرفة» عند ZYNEX.
+const DEFAULT_VOICE = 'helper';
+const STORE_MEMBER_QUESTIONS = false;
 const REQUEST_TIMEOUT_MS = 25000;
 const MAX_QUESTION_CHARS = 1200;
 const MAX_OUTPUT_CHARS = 3000;
@@ -33,6 +36,7 @@ class ZynexProvider {
     const url = options.url != null ? options.url : (process.env.ZYNEX_ANSWER_URL || DEFAULT_URL);
     this.url = String(url || '').trim();
     this.persona = String(options.persona || process.env.ZYNEX_PERSONA || DEFAULT_PERSONA).trim() || DEFAULT_PERSONA;
+    this.voice = String(options.voice || process.env.ZYNEX_VOICE || DEFAULT_VOICE).trim() || DEFAULT_VOICE;
     this.fetchImpl = options.fetchImpl || ((...args) => fetch(...args));
     const ms = Number(options.timeoutMs || process.env.ZYNEX_TIMEOUT_MS);
     this.timeoutMs = Number.isFinite(ms) && ms > 0 ? Math.min(60000, Math.max(5000, ms)) : REQUEST_TIMEOUT_MS;
@@ -41,7 +45,7 @@ class ZynexProvider {
 
   // مفيش سر هنا، فالحالة ممكن تتعرض زي ما هي: متاح/مش متاح + الشخصية.
   status() {
-    return { ready: !!this.url, code: this.url ? 'ready' : 'missing_url', persona: this.persona };
+    return { ready: !!this.url, code: this.url ? 'ready' : 'missing_url', persona: this.persona, voice: this.voice, store: STORE_MEMBER_QUESTIONS };
   }
 
   async generate(contents) {
@@ -55,7 +59,8 @@ class ZynexProvider {
       response = await this.fetchImpl(this.url, {
         method: 'POST',
         headers: { 'content-type': 'application/json', accept: 'application/json', 'user-agent': 'Wasla-Assistant/1.0' },
-        body: JSON.stringify({ question, persona: this.persona }),
+        // store:false — رسايل الأعضاء مايتحفظوش كمعرفة عند ZYNEX. voice:helper — رد مساعد عادي مش باحث بمصادر.
+        body: JSON.stringify({ question, persona: this.persona, store: STORE_MEMBER_QUESTIONS, voice: this.voice }),
         signal: controller.signal,
       });
     } catch (err) {
@@ -82,4 +87,4 @@ class ZynexProvider {
   }
 }
 
-module.exports = { ZynexProvider, ZynexError, DEFAULT_URL, DEFAULT_PERSONA, MAX_QUESTION_CHARS, MAX_OUTPUT_CHARS };
+module.exports = { ZynexProvider, ZynexError, DEFAULT_URL, DEFAULT_PERSONA, DEFAULT_VOICE, STORE_MEMBER_QUESTIONS, MAX_QUESTION_CHARS, MAX_OUTPUT_CHARS };
