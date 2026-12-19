@@ -9,7 +9,7 @@ const DEFAULT_PERSONA = 'max';           // ماكس
 const DEFAULT_VOICE = 'helper';
 const STORE_MEMBER_QUESTIONS = false;
 // سطر سياق واحد بيروح مع كل سؤال: المساعد عارف إنه جوه وصلة، مش بوت عام.
-const DEFAULT_CONTEXT = 'إنت المساعد الرسمي جوه تطبيق وصلة، تطبيق شات مصري، واسم التطبيق «وصلة».';
+const DEFAULT_CONTEXT = 'إنت المساعد الرسمي جوه «وصلة»، تطبيق شات وسوشيال مصري: محادثات خاصة وجروبات، منشورات وستوريز وريلز، مكالمات صوت وفيديو، وألعاب، وتطبيق أندرويد.';
 const REQUEST_TIMEOUT_MS = 25000;
 const MAX_QUESTION_CHARS = 1200;
 const MAX_OUTPUT_CHARS = 3000;
