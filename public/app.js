@@ -2453,7 +2453,7 @@ function sendTextNow() {
   const info = S.contactInfo.get(S.chat);
   if (info && info.isBot) {
     if (!S.botState || !S.botState.available) { toast(S.botState ? botIssueText(S.botState.issue) : 'بنتحقق من إتاحة المساعد…'); return; }
-    if (!S.botState.consented) { toast('راجع التنبيه واضغط «أوافق وأتابع» الأول.'); return; }
+    if (!S.botState.consented) { toast('راجع التنبيه واضغط «أوافق» الأول.'); return; }
     if (text.length > 1200) { toast('رسالة البوت لازم تكون ١٢٠٠ حرف أو أقل.'); return; }
   }
   stopTyping(false);
