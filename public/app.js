@@ -2269,7 +2269,7 @@ function renderChatHead() {
   const typing = Date.now() < S.typingUntil;
   const st = $('#peerState');
   // مفيش متصل/غير متصل: السطر ده للكتابة ووصف البوت وبس.
-  st.textContent = typing ? 'بيكتب...' : (info && info.isBot ? 'بوت وصلة' : atUser(S.chat));
+  st.textContent = typing ? 'بيكتب...' : (info && info.isBot ? 'ZYNEX' : atUser(S.chat));
   st.classList.toggle('typing', typing);
   const note = $('#chatNote');
   if (note) {
@@ -2284,7 +2284,7 @@ function renderChatHead() {
 const BOT_CONSENT_LINE = 'لتفعيل مساعد وصلة، وافق على إرسال رسائلك إلى Google Gemini.';
 function botIssueText(issue) {
   if (issue === 'free_tier_confirmation_required') return 'المساعد متوقف لحين تأكيد مالك الخدمة أن مشروع Google API يستخدم الخطة المجانية فقط ولا توجد فوترة مدفوعة مفعّلة.';
-  if (issue === 'missing_key' || issue === 'not_checked') return 'المساعد غير جاهز حاليًا.';
+  if (issue === 'missing_key' || issue === 'not_checked' || issue === 'missing_url') return 'المساعد غير جاهز حاليًا.';
   if (issue === 'invalid_key') return 'إعداد مفتاح خدمة المساعد يحتاج مراجعة.';
   if (issue === 'access_or_billing_required') return 'Google رفض الطلب بسبب صلاحية أو إعداد فوترة؛ لن يتم تشغيل الخدمة تلقائيًا.';
   if (issue === 'no_free_text_model_available') return 'لا يوجد نموذج نصي مجاني متاح لهذا المفتاح حاليًا.';

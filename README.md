@@ -82,7 +82,10 @@ npm start
 | `BREVO_API_KEY` و `MAIL_FROM` | إرسال الإيميل عن طريق Brevo (الأفضل، تحت) |
 | `SMTP_HOST` و `SMTP_PORT` و `SMTP_USER` و `SMTP_PASS` | بديل: أي سيرفر SMTP (اختياري) |
 | `GMAIL_USER` و `GMAIL_APP_PASSWORD` | بديل قديم عن طريق Gmail (اختياري) |
-| `BOT_ENABLED` | `0` يقفل بوت الترحيب |
+| `BOT_ENABLED` | `0` يقفل المساعد (ZYNEX) |
+| `BOT_NAME` | الاسم الظاهر للمساعد، الافتراضي `ZYNEX` |
+| `ZYNEX_ANSWER_URL` و `ZYNEX_PERSONA` | مسار إجابة ZYNEX والشخصية (الافتراضي `max` = ماكس) |
+| `BOT_DAILY_CAP` | أقصى عدد ردود للمساعد في اليوم (UTC)، الافتراضي `40` |
 
 ## إرسال الإيميل
 

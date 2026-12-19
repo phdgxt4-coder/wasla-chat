@@ -35,7 +35,7 @@ const mail = require('./src/mail');
 const accounts = require('./src/accounts');
 const { notFound } = require('./src/not-found');
 const postTags = require('./src/tags');
-const { GeminiProvider, GeminiError } = require('./src/gemini');
+const { ZynexProvider, ZynexError } = require('./src/zynex');
 
 // ---------- config (see .env.example) ----------
 const PORT = Number(process.env.PORT) || 3000;
@@ -50,13 +50,11 @@ const SESSION_MS = SESSION_DAYS * 86400000;
 const IS_PROD = process.env.NODE_ENV === 'production';
 const COOKIE_SECURE = process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === '1' : IS_PROD;
 const BOT_ENABLED = process.env.BOT_ENABLED !== '0';
-// Google model discovery is metadata-only; generation remains disabled until the owner
-// explicitly confirms the API project has no billable tier enabled.
-const GEMINI_FREE_TIER_CONFIRMED = process.env.GEMINI_FREE_TIER_CONFIRMED === '1';
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
 const COOKIE = 'wasla_sid';
 const BOT_USER = 'wasla_bot';
-const BOT_NAME = 'بوت وصلة';
+// الاسم الظاهر للمساعد. الحساب نفسه (wasla_bot) مايتغيرش عشان المحادثات والصلاحيات تفضل زي ما هي.
+const BOT_NAME = String(process.env.BOT_NAME || '').trim() || 'ZYNEX';
 const RESERVED = new Set([BOT_USER, 'admin', 'system']);
 // Only this account can publish tracks to the shared Wasla music library.
 // Set MUSIC_ADMIN_USERNAME on Railway to the owner's account username.
@@ -187,9 +185,12 @@ const SWEEP_MS = Number(process.env.SWEEP_MS) || 60 * 1000;
 let botId = null;
 async function ensureBot() {
   if (!BOT_ENABLED) return;
-  const row = db.get('SELECT id FROM users WHERE username = ?', BOT_USER);
-  if (row) botId = row.id;
-  else {
+  const row = db.get('SELECT id, name FROM users WHERE username = ?', BOT_USER);
+  if (row) {
+    botId = row.id;
+    // الاسم الظاهر بس هو اللي بيتظبط عند التشغيل؛ نفس الحساب ونفس جهات الاتصال.
+    if (row.name !== BOT_NAME) db.run('UPDATE users SET name = ? WHERE id = ?', BOT_NAME, botId);
+  } else {
     // Random password nobody knows: the bot cannot be logged into.
     const hash = await hashPassword(crypto.randomBytes(24).toString('hex') + 'a1');
     const info = db.run('INSERT INTO users (username, name, pass_hash, is_bot, created_at) VALUES (?, ?, ?, 1, ?)', BOT_USER, BOT_NAME, hash, Date.now());
@@ -397,11 +398,16 @@ function notify(userId, actorId, kind, refId) {
   sendTo(userId, { type: 'notification' });
 }
 
-// ---------- Gemini-backed Wasla assistant (server side, opt-in only) ----------
-const geminiProvider = new GeminiProvider();
+// ---------- ZYNEX-backed Wasla assistant (server side, opt-in only) ----------
+// ردود المساعد بقت من ZYNEX (نظامه هو): مسار إجابة واحد، ومفيش مفتاح Gemini في Wasla.
+const zynexProvider = new ZynexProvider();
 const botQueues = new Map();
 const BOT_CONSENT_VERSION = 'gemini-2026-12-10-v1';
 const BOT_MAX_INPUT_CHARS = 1200;
+// سقف يومي صلب لردود المساعد (تاريخ UTC): الحصة المجانية للموديل بتخلص بسرعة،
+// والعدّاد محفوظ في القاعدة فإعادة التشغيل مش بتفتحه تاني.
+const BOT_DAILY_CAP = Math.max(1, Number(process.env.BOT_DAILY_CAP) || 40);
+const BOT_DAILY_LINE = 'وصلت لحد ردود المساعد النهاردة. هرجع أرد عليك بكرة.';
 const BOT_SAFE_FAILURE = 'المساعد مش قادر يرد دلوقتي. مفيش حاجة اتغيرت في حسابك؛ جرّب بعد شوية.';
 
 function botHistory(userId, latestMessageId) {
@@ -423,6 +429,17 @@ function botHistory(userId, latestMessageId) {
   return contents;
 }
 
+function botDayKey() { return new Date().toISOString().slice(0, 10); }
+
+function botDailyAllow() {
+  const day = botDayKey();
+  const row = db.get('SELECT replies FROM bot_usage WHERE day = ?', day);
+  const used = row ? Number(row.replies) || 0 : 0;
+  if (used >= BOT_DAILY_CAP) return false;
+  db.run('INSERT INTO bot_usage (day, replies) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET replies = replies + 1', day);
+  return true;
+}
+
 function sendBotReply(userId, text) {
   if (!botId || !db.get('SELECT 1 AS x FROM users WHERE id = ? AND is_bot = 0', userId)) return;
   const info = db.run('INSERT INTO messages (from_id, to_id, text, ts, cid, kind, enc) VALUES (?, ?, ?, ?, NULL, \'text\', 0)', botId, userId, text, Date.now());
@@ -436,22 +453,24 @@ function botHandle(senderId, row) {
   const current = previous.catch(() => {}).then(async () => {
     const member = db.get('SELECT is_bot FROM users WHERE id = ?', senderId);
     if (!member || member.is_bot || !db.get('SELECT 1 AS x FROM bot_consents WHERE user_id = ?', senderId)) return;
+    // السقف اليومي قبل أي استدعاء للموديل: بعد ما يخلص، مفيش طلب خارجي خالص.
+    if (!botDailyAllow()) { sendBotReply(senderId, BOT_DAILY_LINE); return; }
     sendTo(senderId, { type: 'typing', from: BOT_USER });
     let answer;
     try {
       const contents = botHistory(senderId, row.id);
       if (!contents.length || contents[contents.length - 1].role !== 'user') return;
-      answer = await geminiProvider.generate(contents);
+      answer = await zynexProvider.generate(contents);
     } catch (err) {
-      const code = err instanceof GeminiError ? err.code : 'internal_error';
-      log('gemini request failed', code);
+      const code = err instanceof ZynexError ? err.code : 'internal_error';
+      log('zynex request failed', code);
       answer = BOT_SAFE_FAILURE;
     }
     // A revoked consent or deleted account while the remote request was running discards the result.
     if (!db.get('SELECT 1 AS x FROM bot_consents WHERE user_id = ?', senderId)) return;
     sendBotReply(senderId, answer || BOT_SAFE_FAILURE);
   }).catch(err => {
-    log('gemini handler failed', err instanceof GeminiError ? err.code : 'internal_error');
+    log('assistant handler failed', err instanceof ZynexError ? err.code : 'internal_error');
     try { sendBotReply(senderId, BOT_SAFE_FAILURE); } catch (_) { /* never leak upstream details */ }
   });
   botQueues.set(senderId, current);
@@ -1228,10 +1247,10 @@ app.get('/api/users', requireUser, (req, res) => {
 // The consent flag and assistant availability are private to the signed-in account.
 app.get('/api/bot/status', requireUser, (req, res) => {
   if (!BOT_ENABLED || !botId || !isContact(req.me.id, botId) || isBlockedEither(req.me.id, botId)) return res.status(404).json({ error: 'not_found' });
-  const provider = geminiProvider.status();
-  const available = provider.ready && GEMINI_FREE_TIER_CONFIRMED;
+  const provider = zynexProvider.status();
+  const available = provider.ready;
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ available, consented: !!db.get('SELECT 1 AS x FROM bot_consents WHERE user_id = ?', req.me.id), issue: available ? null : !GEMINI_FREE_TIER_CONFIRMED ? 'free_tier_confirmation_required' : provider.code });
+  res.json({ available, consented: !!db.get('SELECT 1 AS x FROM bot_consents WHERE user_id = ?', req.me.id), issue: available ? null : provider.code });
 });
 
 app.post('/api/bot/consent', requireUser, (req, res) => {
@@ -1239,7 +1258,7 @@ app.post('/api/bot/consent', requireUser, (req, res) => {
   const key = 'bot-consent:' + req.me.id;
   if (botConsentByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
   botConsentByUser.hit(key);
-  if (!GEMINI_FREE_TIER_CONFIRMED || !geminiProvider.status().ready) return res.status(503).json({ error: 'bot_unavailable' });
+  if (!zynexProvider.status().ready) return res.status(503).json({ error: 'bot_unavailable' });
   if (!req.body || req.body.confirm !== true) return res.status(400).json({ error: 'bot_consent_required' });
   db.run('INSERT INTO bot_consents (user_id, accepted_at, terms_version) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET accepted_at = excluded.accepted_at, terms_version = excluded.terms_version', req.me.id, Date.now(), BOT_CONSENT_VERSION);
   res.json({ ok: true, consented: true });
@@ -4620,7 +4639,7 @@ wss.on('connection', (ws, req, me) => {
       if (!target || !isContact(me.id, target.id)) return ws.send(JSON.stringify({ type: 'error', code: 'not_contact', cid }));
       if (isBlockedEither(me.id, target.id)) return ws.send(JSON.stringify({ type: 'error', code: 'blocked', cid }));
       const isBot = target.id === botId;
-      if (isBot && (!GEMINI_FREE_TIER_CONFIRMED || !geminiProvider.status().ready)) return ws.send(JSON.stringify({ type: 'error', code: 'bot_unavailable', cid }));
+      if (isBot && !zynexProvider.status().ready) return ws.send(JSON.stringify({ type: 'error', code: 'bot_unavailable', cid }));
       if (isBot && !db.get('SELECT 1 AS x FROM bot_consents WHERE user_id = ?', me.id)) return ws.send(JSON.stringify({ type: 'error', code: 'bot_consent_required', cid }));
       const enc = data.enc === 1 || data.enc === true;
       // Humans only receive ciphertext. The demo bot has no key, so it gets plain text.
@@ -4820,7 +4839,7 @@ const heartbeat = setInterval(() => {
 
 // ---------- start ----------
 const ready = ensureBot().catch(e => log('bot setup failed', e.message));
-void geminiProvider.initialize().then(s => log('gemini availability', s.code || 'ready', s.model || 'no model selected'));
+log('assistant provider', 'ZYNEX', zynexProvider.persona, 'daily cap', BOT_DAILY_CAP);
 seedGitMusic();
 // One-off maintenance for the demo media that ships in music/ (see scripts/demo-media-audit.js).
 // Runs only when DEMO_MEDIA_TASK is set to "audit" or "purge"; it never touches user uploads.

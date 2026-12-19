@@ -116,6 +116,11 @@ function openDatabase(file) {
       accepted_at INTEGER NOT NULL,
       terms_version TEXT NOT NULL
     );
+    -- عدّاد ردود المساعد في اليوم (تاريخ UTC): بيفضل بعد إعادة التشغيل عشان السقف يبقى صلب.
+    CREATE TABLE IF NOT EXISTS bot_usage (
+      day TEXT PRIMARY KEY,
+      replies INTEGER NOT NULL DEFAULT 0
+    );
     CREATE TABLE IF NOT EXISTS messages (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       from_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

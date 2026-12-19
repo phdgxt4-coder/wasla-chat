@@ -1,0 +1,85 @@
+'use strict';
+
+// مسار إجابة ZYNEX (نظام الموديل بتاع المالك). طلب واحد، رد عربي واحد.
+// مفيش أي مفتاح ليه هنا: الطرف التاني هو اللي بيتحقق من نفسه، وWasla بس بتبعت
+// آخر رسالة كتبها العضو (مش المحادثة كلها) وبتحط سقف يومي صلب من عندها.
+const DEFAULT_URL = 'https://thulathi-ai.vercel.app/api/answer';
+const DEFAULT_PERSONA = 'max';           // ماكس
+const REQUEST_TIMEOUT_MS = 25000;
+const MAX_QUESTION_CHARS = 1200;
+const MAX_OUTPUT_CHARS = 3000;
+
+class ZynexError extends Error {
+  constructor(code, httpStatus) {
+    super(code);
+    this.name = 'ZynexError';
+    this.code = code;
+    this.httpStatus = Number.isInteger(httpStatus) ? httpStatus : null;
+  }
+}
+
+// آخر رسالة من العضو في سياق المحادثة اللي اتبنى من قاعدة البيانات.
+function lastUserText(contents) {
+  if (!Array.isArray(contents)) return '';
+  for (let i = contents.length - 1; i >= 0; i--) {
+    const item = contents[i];
+    if (item && item.role === 'user' && typeof item.text === 'string' && item.text.trim()) return item.text.trim();
+  }
+  return '';
+}
+
+class ZynexProvider {
+  constructor(options = {}) {
+    const url = options.url != null ? options.url : (process.env.ZYNEX_ANSWER_URL || DEFAULT_URL);
+    this.url = String(url || '').trim();
+    this.persona = String(options.persona || process.env.ZYNEX_PERSONA || DEFAULT_PERSONA).trim() || DEFAULT_PERSONA;
+    this.fetchImpl = options.fetchImpl || ((...args) => fetch(...args));
+    const ms = Number(options.timeoutMs || process.env.ZYNEX_TIMEOUT_MS);
+    this.timeoutMs = Number.isFinite(ms) && ms > 0 ? Math.min(60000, Math.max(5000, ms)) : REQUEST_TIMEOUT_MS;
+    this.last = null;
+  }
+
+  // مفيش سر هنا، فالحالة ممكن تتعرض زي ما هي: متاح/مش متاح + الشخصية.
+  status() {
+    return { ready: !!this.url, code: this.url ? 'ready' : 'missing_url', persona: this.persona };
+  }
+
+  async generate(contents) {
+    const question = lastUserText(contents).slice(0, MAX_QUESTION_CHARS);
+    if (!question) throw new ZynexError('empty_question');
+    if (!this.url) throw new ZynexError('missing_url');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    let response;
+    try {
+      response = await this.fetchImpl(this.url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json', 'user-agent': 'Wasla-Assistant/1.0' },
+        body: JSON.stringify({ question, persona: this.persona }),
+        signal: controller.signal,
+      });
+    } catch (err) {
+      const code = err && err.name === 'AbortError' ? 'timeout' : 'network';
+      this.last = { code, at: Date.now() };
+      throw new ZynexError(code);
+    } finally {
+      clearTimeout(timer);
+    }
+    let payload = null;
+    try { payload = await response.json(); } catch (e) { payload = null; }
+    if (!response.ok) {
+      const code = response.status === 429 ? 'quota_exhausted' : (response.status >= 500 ? 'upstream_error' : 'request_rejected');
+      this.last = { code, status: response.status, at: Date.now() };
+      throw new ZynexError(code, response.status);
+    }
+    const answer = String((payload && payload.answer) || '').trim();
+    if (!answer) {
+      this.last = { code: 'empty_answer', status: response.status, at: Date.now() };
+      throw new ZynexError('empty_answer', response.status);
+    }
+    this.last = { code: 'ready', status: response.status, at: Date.now() };
+    return answer.slice(0, MAX_OUTPUT_CHARS);
+  }
+}
+
+module.exports = { ZynexProvider, ZynexError, DEFAULT_URL, DEFAULT_PERSONA, MAX_QUESTION_CHARS, MAX_OUTPUT_CHARS };
