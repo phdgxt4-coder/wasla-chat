@@ -95,6 +95,19 @@ try {
   });
   ok(consent.status === 200, 'الموافقة اتقبلت (' + consent.status + ')');
 
+  // ٣ب) الموافقة على النص القديم (Gemini) مش بتحسب على النص الجديد.
+  const DatabaseMod = (await import('better-sqlite3')).default;
+  const dbOld = new DatabaseMod(join(DATA_DIR, 'wasla.db'));
+  dbOld.prepare("UPDATE bot_consents SET terms_version = 'gemini-2026-12-10-v1' WHERE user_id = (SELECT id FROM users WHERE username = ?)").run(u);
+  dbOld.close();
+  const statusOld = await (await fetch(BASE + '/api/bot/status', { headers: { Cookie: cookie } })).json();
+  ok(statusOld.consented === false, 'موافقة النص القديم مش بتحتسب، لازم موافقة على النص الجديد');
+  const again = await fetch(BASE + '/api/bot/consent', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie },
+    body: JSON.stringify({ confirm: true }),
+  });
+  ok(again.status === 200, 'الموافقة على النص الجديد اتقبلت (' + again.status + ')');
+
   // ٤) رسالة للبوت على نفس مسار الشات، والرد جاي من مسار ZYNEX.
   const msgs = [];
   ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`, { headers: { cookie } });
@@ -128,8 +141,7 @@ try {
   ok(seen.length === 2, 'بعد السقف مفيش أي طلب جديد للموديل (' + seen.length + ')');
 
   // ٦) السقف محفوظ في القاعدة مش في الذاكرة بس.
-  const { default: Database } = await import('better-sqlite3');
-  const db = new Database(join(DATA_DIR, 'wasla.db'), { readonly: true });
+  const db = new DatabaseMod(join(DATA_DIR, 'wasla.db'), { readonly: true });
   const row = db.prepare('SELECT day, replies FROM bot_usage').get();
   db.close();
   ok(!!row && row.replies >= CAP, 'عدّاد اليوم محفوظ في القاعدة (replies=' + (row && row.replies) + ')');

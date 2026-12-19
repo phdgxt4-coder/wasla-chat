@@ -432,6 +432,12 @@ function botHistory(userId, latestMessageId) {
 
 function botDayKey() { return new Date().toISOString().slice(0, 10); }
 
+// الموافقة بقت مربوطة بنصها: لو النص اتغير، الموافقة القديمة مش بتحسب.
+function botConsented(userId) {
+  const row = db.get('SELECT terms_version FROM bot_consents WHERE user_id = ?', userId);
+  return !!row && row.terms_version === BOT_CONSENT_VERSION;
+}
+
 function botDailyAllow() {
   const day = botDayKey();
   const row = db.get('SELECT replies FROM bot_usage WHERE day = ?', day);
@@ -453,7 +459,7 @@ function botHandle(senderId, row) {
   const previous = botQueues.get(senderId) || Promise.resolve();
   const current = previous.catch(() => {}).then(async () => {
     const member = db.get('SELECT is_bot FROM users WHERE id = ?', senderId);
-    if (!member || member.is_bot || !db.get('SELECT 1 AS x FROM bot_consents WHERE user_id = ?', senderId)) return;
+    if (!member || member.is_bot || !botConsented(senderId)) return;
     // السقف اليومي قبل أي استدعاء للموديل: بعد ما يخلص، مفيش طلب خارجي خالص.
     if (!botDailyAllow()) { sendBotReply(senderId, BOT_DAILY_LINE); return; }
     sendTo(senderId, { type: 'typing', from: BOT_USER });
@@ -468,7 +474,7 @@ function botHandle(senderId, row) {
       answer = BOT_SAFE_FAILURE;
     }
     // A revoked consent or deleted account while the remote request was running discards the result.
-    if (!db.get('SELECT 1 AS x FROM bot_consents WHERE user_id = ?', senderId)) return;
+    if (!botConsented(senderId)) return;
     sendBotReply(senderId, answer || BOT_SAFE_FAILURE);
   }).catch(err => {
     log('assistant handler failed', err instanceof ZynexError ? err.code : 'internal_error');
@@ -1251,7 +1257,7 @@ app.get('/api/bot/status', requireUser, (req, res) => {
   const provider = zynexProvider.status();
   const available = provider.ready;
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ available, consented: !!db.get('SELECT 1 AS x FROM bot_consents WHERE user_id = ?', req.me.id), issue: available ? null : provider.code });
+  res.json({ available, consented: botConsented(req.me.id), issue: available ? null : provider.code });
 });
 
 app.post('/api/bot/consent', requireUser, (req, res) => {
@@ -4641,7 +4647,7 @@ wss.on('connection', (ws, req, me) => {
       if (isBlockedEither(me.id, target.id)) return ws.send(JSON.stringify({ type: 'error', code: 'blocked', cid }));
       const isBot = target.id === botId;
       if (isBot && !zynexProvider.status().ready) return ws.send(JSON.stringify({ type: 'error', code: 'bot_unavailable', cid }));
-      if (isBot && !db.get('SELECT 1 AS x FROM bot_consents WHERE user_id = ?', me.id)) return ws.send(JSON.stringify({ type: 'error', code: 'bot_consent_required', cid }));
+      if (isBot && !botConsented(me.id)) return ws.send(JSON.stringify({ type: 'error', code: 'bot_consent_required', cid }));
       const enc = data.enc === 1 || data.enc === true;
       // Humans only receive ciphertext. The demo bot has no key, so it gets plain text.
       if (isBot === enc) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
