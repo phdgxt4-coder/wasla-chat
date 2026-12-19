@@ -50,6 +50,9 @@ const SESSION_MS = SESSION_DAYS * 86400000;
 const IS_PROD = process.env.NODE_ENV === 'production';
 const COOKIE_SECURE = process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === '1' : IS_PROD;
 const BOT_ENABLED = process.env.BOT_ENABLED !== '0';
+// مفتاح ردود الموديل: مقفول افتراضيًا لحد ما مسار ZYNEX يتظبط. وهو مقفول، المساعد
+// بيرد بسطر واحد إنه بيتحدّث، ومن غير أي استدعاء للموديل. تشغيله: BOT_ANSWERS_ENABLED=1
+const BOT_ANSWERS_ENABLED = process.env.BOT_ANSWERS_ENABLED === '1';
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
 const COOKIE = 'wasla_sid';
 const BOT_USER = 'wasla_bot';
@@ -409,6 +412,7 @@ const BOT_MAX_INPUT_CHARS = 1200;
 // والعدّاد محفوظ في القاعدة فإعادة التشغيل مش بتفتحه تاني.
 const BOT_DAILY_CAP = Math.max(1, Number(process.env.BOT_DAILY_CAP) || 40);
 const BOT_DAILY_LINE = 'وصلت لحد ردود المساعد النهاردة. هرجع أرد عليك بكرة.';
+const BOT_PAUSED_LINE = 'المساعد بيتحدّث دلوقتي. هرجع أرد عليك بعد شوية.';
 const BOT_SAFE_FAILURE = 'المساعد مش قادر يرد دلوقتي. مفيش حاجة اتغيرت في حسابك؛ جرّب بعد شوية.';
 
 function botHistory(userId, latestMessageId) {
@@ -460,6 +464,8 @@ function botHandle(senderId, row) {
   const current = previous.catch(() => {}).then(async () => {
     const member = db.get('SELECT is_bot FROM users WHERE id = ?', senderId);
     if (!member || member.is_bot || !botConsented(senderId)) return;
+    // المفتاح مقفول: سطر واحد بس، ومن غير أي طلب خارجي ولا عدّاد.
+    if (!BOT_ANSWERS_ENABLED) { sendBotReply(senderId, BOT_PAUSED_LINE); return; }
     // السقف اليومي قبل أي استدعاء للموديل: بعد ما يخلص، مفيش طلب خارجي خالص.
     if (!botDailyAllow()) { sendBotReply(senderId, BOT_DAILY_LINE); return; }
     sendTo(senderId, { type: 'typing', from: BOT_USER });
@@ -4846,7 +4852,7 @@ const heartbeat = setInterval(() => {
 
 // ---------- start ----------
 const ready = ensureBot().catch(e => log('bot setup failed', e.message));
-log('assistant provider', 'ZYNEX', zynexProvider.persona, 'daily cap', BOT_DAILY_CAP);
+log('assistant provider', 'ZYNEX', zynexProvider.persona, 'answers', BOT_ANSWERS_ENABLED ? 'on' : 'paused', 'daily cap', BOT_DAILY_CAP);
 seedGitMusic();
 // One-off maintenance for the demo media that ships in music/ (see scripts/demo-media-audit.js).
 // Runs only when DEMO_MEDIA_TASK is set to "audit" or "purge"; it never touches user uploads.

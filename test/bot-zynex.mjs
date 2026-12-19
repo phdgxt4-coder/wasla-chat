@@ -41,7 +41,7 @@ function startServer() {
   return new Promise((resolve, reject) => {
     const env = {
       ...process.env, PORT: String(PORT), HOST: '127.0.0.1', DATA_DIR,
-      UPLOAD_DIR: join(DATA_DIR, 'uploads'), BOT_ENABLED: '1', BOT_DAILY_CAP: String(CAP),
+      UPLOAD_DIR: join(DATA_DIR, 'uploads'), BOT_ENABLED: '1', BOT_ANSWERS_ENABLED: '1', BOT_DAILY_CAP: String(CAP),
       ZYNEX_ANSWER_URL: ZURL, ZYNEX_PERSONA: 'max',
       GMAIL_USER: '', GMAIL_APP_PASSWORD: '', BREVO_API_KEY: '', MAIL_FROM: '',
       SMTP_HOST: '', SMTP_USER: '', SMTP_PASS: '', ACCOUNT_SWEEP: 'off',
