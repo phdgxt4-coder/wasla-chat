@@ -63,7 +63,7 @@
 
 ## 4. الإعدادات (بدون قيم سرية)
 
-PORT, HOST, DATA_DIR, UPLOAD_DIR, NODE_ENV, COOKIE_SECURE, SESSION_DAYS, ALLOWED_ORIGINS, BOT_ENABLED, BOT_ANSWERS_ENABLED, BOT_NAME, ZYNEX_ANSWER_URL, ZYNEX_PERSONA, ZYNEX_VOICE, BOT_DAILY_CAP, MUSIC_ADMIN_USERNAME، ومتغيرات البريد (BREVO_API_KEY/MAIL_FROM أو SMTP_* أو GMAIL_*). المساعد (ZYNEX) بيتكلم مع مسار إجابة ZYNEX على HTTPS ومن غير أي مفتاح في Wasla؛ بيتبعت آخر رسالة من العضو بس، والسقف اليومي محفوظ في جدول `bot_usage`.
+PORT, HOST, DATA_DIR, UPLOAD_DIR, NODE_ENV, COOKIE_SECURE, SESSION_DAYS, ALLOWED_ORIGINS, BOT_ENABLED, BOT_ANSWERS_ENABLED, BOT_NAME, ZYNEX_ANSWER_URL, ZYNEX_PERSONA, ZYNEX_VOICE, ZYNEX_CONTEXT, BOT_DAILY_CAP, MUSIC_ADMIN_USERNAME، ومتغيرات البريد (BREVO_API_KEY/MAIL_FROM أو SMTP_* أو GMAIL_*). المساعد (ZYNEX) بيتكلم مع مسار إجابة ZYNEX على HTTPS ومن غير أي مفتاح في Wasla؛ بيتبعت آخر رسالة من العضو بس، والسقف اليومي محفوظ في جدول `bot_usage`.
 
 ## 5. تدفقات أساسية
 

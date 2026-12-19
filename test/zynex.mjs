@@ -29,6 +29,8 @@ ok(body.question === 'ازيك', 'بيتبعت آخر رسالة من العضو
 ok(!JSON.stringify(body).includes('سؤال قديم'), 'مفيش تاريخ محادثة بيطلع من Wasla');
 ok(body.store === false, 'store=false: رسايل الأعضاء مايتحفظوش كمعرفة عند ZYNEX');
 ok(body.voice === 'helper', 'voice=helper: رد مساعد عادي مش باحث');
+ok(typeof body.context === 'string' && body.context.includes('وصلة'), 'context: الموديل عارف إنه جوه وصلة');
+ok(body.context.length < 200, 'context سطر واحد قصير مش فقرة');
 
 // ٣) السقوف: السؤال ١٢٠٠ حرف والرد ٣٠٠٠ حرف.
 seen = null;

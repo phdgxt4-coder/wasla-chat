@@ -8,6 +8,8 @@ const DEFAULT_PERSONA = 'max';           // ماكس
 // المساعد مش باحث: ردود محادثة عادية، ومن غير ما أسئلة الأعضاء تتحفظ كـ«معرفة» عند ZYNEX.
 const DEFAULT_VOICE = 'helper';
 const STORE_MEMBER_QUESTIONS = false;
+// سطر سياق واحد بيروح مع كل سؤال: المساعد عارف إنه جوه وصلة، مش بوت عام.
+const DEFAULT_CONTEXT = 'إنت المساعد الرسمي جوه تطبيق وصلة، تطبيق شات مصري، واسم التطبيق «وصلة».';
 const REQUEST_TIMEOUT_MS = 25000;
 const MAX_QUESTION_CHARS = 1200;
 const MAX_OUTPUT_CHARS = 3000;
@@ -37,6 +39,7 @@ class ZynexProvider {
     this.url = String(url || '').trim();
     this.persona = String(options.persona || process.env.ZYNEX_PERSONA || DEFAULT_PERSONA).trim() || DEFAULT_PERSONA;
     this.voice = String(options.voice || process.env.ZYNEX_VOICE || DEFAULT_VOICE).trim() || DEFAULT_VOICE;
+    this.context = String(options.context || process.env.ZYNEX_CONTEXT || DEFAULT_CONTEXT).trim();
     this.fetchImpl = options.fetchImpl || ((...args) => fetch(...args));
     const ms = Number(options.timeoutMs || process.env.ZYNEX_TIMEOUT_MS);
     this.timeoutMs = Number.isFinite(ms) && ms > 0 ? Math.min(60000, Math.max(5000, ms)) : REQUEST_TIMEOUT_MS;
@@ -45,7 +48,7 @@ class ZynexProvider {
 
   // مفيش سر هنا، فالحالة ممكن تتعرض زي ما هي: متاح/مش متاح + الشخصية.
   status() {
-    return { ready: !!this.url, code: this.url ? 'ready' : 'missing_url', persona: this.persona, voice: this.voice, store: STORE_MEMBER_QUESTIONS };
+    return { ready: !!this.url, code: this.url ? 'ready' : 'missing_url', persona: this.persona, voice: this.voice, store: STORE_MEMBER_QUESTIONS, context: !!this.context };
   }
 
   async generate(contents) {
@@ -60,7 +63,8 @@ class ZynexProvider {
         method: 'POST',
         headers: { 'content-type': 'application/json', accept: 'application/json', 'user-agent': 'Wasla-Assistant/1.0' },
         // store:false — رسايل الأعضاء مايتحفظوش كمعرفة عند ZYNEX. voice:helper — رد مساعد عادي مش باحث بمصادر.
-        body: JSON.stringify({ question, persona: this.persona, store: STORE_MEMBER_QUESTIONS, voice: this.voice }),
+        // context — سطر واحد بيقول للموديل إنه مساعد جوه وصلة.
+        body: JSON.stringify({ question, persona: this.persona, store: STORE_MEMBER_QUESTIONS, voice: this.voice, context: this.context }),
         signal: controller.signal,
       });
     } catch (err) {
@@ -87,4 +91,4 @@ class ZynexProvider {
   }
 }
 
-module.exports = { ZynexProvider, ZynexError, DEFAULT_URL, DEFAULT_PERSONA, DEFAULT_VOICE, STORE_MEMBER_QUESTIONS, MAX_QUESTION_CHARS, MAX_OUTPUT_CHARS };
+module.exports = { ZynexProvider, ZynexError, DEFAULT_URL, DEFAULT_PERSONA, DEFAULT_VOICE, DEFAULT_CONTEXT, STORE_MEMBER_QUESTIONS, MAX_QUESTION_CHARS, MAX_OUTPUT_CHARS };
