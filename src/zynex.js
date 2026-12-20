@@ -71,9 +71,11 @@ class ZynexProvider {
     return { ready: !!this.url, code: this.url ? 'ready' : 'missing_url', persona: this.persona, voice: this.voice, store: STORE_MEMBER_QUESTIONS, context: !!this.context };
   }
 
-  async generate(contents) {
+  async generate(contents, options = {}) {
     const question = lastUserText(contents).slice(0, MAX_QUESTION_CHARS);
     const history = buildHistory(contents);
+    // معرّف ثابت للمحادثة (عضو + بوت) عشان كاش مسار ZYNEX يبقى لكل محادثة لوحدها.
+    const conv = String(options.conv || '').trim().slice(0, 64);
     if (!question) throw new ZynexError('empty_question');
     if (!this.url) throw new ZynexError('missing_url');
     const controller = new AbortController();
@@ -86,7 +88,7 @@ class ZynexProvider {
         // store:false — رسايل الأعضاء مايتحفظوش كمعرفة عند ZYNEX. voice:helper — رد مساعد عادي مش باحث بمصادر.
         // context — سطر واحد بيقول للموديل إنه مساعد جوه وصلة.
         // history — آخر تبادلين من محادثة العضو نفسه (q/question = رسالته الأخيرة بس، من غير حشو).
-        body: JSON.stringify({ q: question, question, history, persona: this.persona, store: STORE_MEMBER_QUESTIONS, voice: this.voice, context: this.context }),
+        body: JSON.stringify({ q: question, question, history, conv: conv || undefined, persona: this.persona, store: STORE_MEMBER_QUESTIONS, voice: this.voice, context: this.context }),
         signal: controller.signal,
       });
     } catch (err) {

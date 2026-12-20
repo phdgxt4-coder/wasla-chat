@@ -37,6 +37,16 @@ ok(body.voice === 'helper', 'voice=helper: رد مساعد عادي مش باح�
 ok(typeof body.context === 'string' && body.context.includes('وصلة') && body.context.includes('ريلز'), 'context: الموديل عارف إنه جوه وصلة وإيه اللي التطبيق بيعمله');
 ok(body.context.length < 200, 'context سطر واحد قصير مش فقرة');
 
+// conv: معرّف المحادثة بيتبعت، وثابت لنفس المحادثة ومختلف لمحادثة تانية.
+let seen2 = null;
+const convProvider = new ZynexProvider({ url: 'https://zynex.test/api/answer', fetchImpl: async (url, init) => { seen2 = JSON.parse(init.body); return json({ answer: 'تم' }); } });
+await convProvider.generate([{ role: 'user', text: 'ازيك' }], { conv: 'wasla-aaa' });
+ok(seen2.conv === 'wasla-aaa', 'conv بيتبعت مع الطلب');
+await convProvider.generate([{ role: 'user', text: 'ازيك' }], { conv: 'wasla-bbb' });
+ok(seen2.conv === 'wasla-bbb', 'كل محادثة ليها conv مختلف');
+await convProvider.generate([{ role: 'user', text: 'ازيك' }]);
+ok(seen2.conv === undefined, 'من غير conv الطلب مابيكسرش');
+
 // ٢ب) history من غير محادثة قبلها = فاضي، والسؤال بيتبعت لوحده.
 ok(buildHistory([{ role: 'user', text: 'ازيك' }]).length === 0, 'أول رسالة: مفيش history');
 ok(buildHistory([{ role: 'model', text: 'رد' }]).length === 0, 'من غير رسالة من العضو: مفيش history');

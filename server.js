@@ -438,6 +438,11 @@ function botHistory(userId, latestMessageId) {
 
 function botDayKey() { return new Date().toISOString().slice(0, 10); }
 
+// معرّف ثابت ومبهم لمحادثة العضو مع المساعد (مش رقم العضو نفسه).
+function botConvId(userId) {
+  return 'wasla-' + crypto.createHash('sha256').update('bot:' + userId + ':' + botId).digest('hex').slice(0, 16);
+}
+
 // الموافقة بقت مربوطة بنصها: لو النص اتغير، الموافقة القديمة مش بتحسب.
 function botConsented(userId) {
   const row = db.get('SELECT terms_version FROM bot_consents WHERE user_id = ?', userId);
@@ -496,7 +501,7 @@ function botHandle(senderId, row, recvAt) {
       const contents = botHistory(senderId, row.id);
       prep = Date.now();
       if (!contents.length || contents[contents.length - 1].role !== 'user') return;
-      answer = await zynexProvider.generate(contents);
+      answer = await zynexProvider.generate(contents, { conv: botConvId(senderId) });
       up = Date.now();
     } catch (err) {
       up = Date.now();
