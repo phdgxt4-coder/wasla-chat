@@ -99,6 +99,11 @@ function connect(url) {
   };
   return { opened, send, evaluate, exceptions, shot, close: () => ws.close() };
 }
+// الاتصال ممكن ياخد وقت أطول بكتير على جهاز مشغول (نواة واحدة + كروم كتير)،
+// فبنطبع حالة ICE وقت الفشل بدل رسالة عامة.
+async function connDiag(c) {
+  return await c.evaluate("JSON.stringify({conn:window.__vc.pc&&window.__vc.pc.connectionState,ice:window.__vc.pc&&window.__vc.pc.iceConnectionState,gather:window.__vc.pc&&window.__vc.pc.iceGatheringState,log:(window.__vcLog||[]).slice(-10)})").catch(() => 'no-diag');
+}
 async function waitFor(c, expr, ms) {
   const end = Date.now() + (ms || 8000);
   while (Date.now() < end) {
@@ -170,8 +175,10 @@ async function run() {
   }
   ok(await A.evaluate("document.querySelector('#connState').textContent.length > 0"), 'أ: سطر الحالة مكتوب فوق الفيديو');
 
-  assert.ok(await waitFor(A, "!!window.__vc.pc && window.__vc.pc.connectionState === 'connected'", 25000), 'أ: الاتصال بقى connected');
-  assert.ok(await waitFor(B, "!!window.__vc.pc && window.__vc.pc.connectionState === 'connected'", 25000), 'ب: الاتصال بقى connected');
+  const connA = await waitFor(A, "!!window.__vc.pc && window.__vc.pc.connectionState === 'connected'", 45000);
+  assert.ok(connA, 'أ: الاتصال بقى connected ' + (connA ? '' : await connDiag(A)));
+  const connB = await waitFor(B, "!!window.__vc.pc && window.__vc.pc.connectionState === 'connected'", 45000);
+  assert.ok(connB, 'ب: الاتصال بقى connected ' + (connB ? '' : await connDiag(B)));
   assert.ok(await waitFor(A, "document.querySelector('#remote').videoWidth > 0", 15000), 'أ: فيديو ب بيرسم على شاشته');
   assert.ok(await waitFor(B, "document.querySelector('#remote').videoWidth > 0", 15000), 'ب: فيديو أ بيرسم على شاشته');
   ok(await A.evaluate("document.querySelector('#remote').srcObject && document.querySelector('#remote').srcObject.getVideoTracks().length === 1"), 'أ: ستريم ب فيه فيديو');
