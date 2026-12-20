@@ -52,6 +52,17 @@ const longHistory = composeQuestion([
 ]);
 ok(longHistory.length <= MAX_QUESTION_CHARS, 'سياق طويل بيتقص عند ١٢٠٠ حرف');
 ok(longHistory.includes('سؤال جديد'), 'القص بيقص من السياق مش من السؤال');
+// الأحدث له الأولوية: تبادل قديم طويل + تبادل حديث لازم يفضل هو اللي بيوصل.
+const recent = composeQuestion([
+  { role: 'user', text: 'سؤال قديم ' + 'ق'.repeat(290) },
+  { role: 'model', text: 'رد قديم ' + 'ر'.repeat(290) },
+  { role: 'user', text: 'ايه الفرق بين آيفون 17 وآيفون 16؟ ' + 'ط'.repeat(270) },
+  { role: 'model', text: 'آيفون 17 شاشته أكبر. ' + 'ح'.repeat(280) },
+  { role: 'user', text: 'طب الفرق بينهم؟' },
+]);
+ok(recent.includes('آيفون 17'), 'أحدث تبادل بيوصل مع السؤال المتابع');
+ok(!recent.includes('سؤال قديم'), 'التبادل الأقدم بيتشال الأول لما المساحة تضيق');
+ok(recent.length <= MAX_QUESTION_CHARS, 'وبرضه في حدود ١٢٠٠ حرف');
 
 // ٣) السقوف: السؤال ١٢٠٠ حرف والرد ٣٠٠٠ حرف.
 seen = null;

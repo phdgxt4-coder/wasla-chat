@@ -32,21 +32,25 @@ class ZynexError extends Error {
 function composeQuestion(contents) {
   const current = lastUserText(contents);
   if (!current) return '';
+  const head = 'السؤال الحالي: ' + current;
+  const HEADER = '\n\nسياق من المحادثة اللي فاتت (مش جزء من السؤال):\n';
   const all = Array.isArray(contents) ? contents : [];
   let idx = all.length - 1;
   while (idx >= 0 && !(all[idx] && all[idx].role === 'user' && String(all[idx].text || '').trim())) idx--;
   const before = idx > 0 ? all.slice(0, idx) : [];
-  const tail = before.slice(-MAX_HISTORY_ITEMS)
+  // الأحدث له الأولوية: بناخد آخر العناصر، ولو المساحة ضاقت بنشيل الأقدم مش الأحدث.
+  const items = before
     .filter((item) => item && (item.role === 'user' || item.role === 'model') && String(item.text || '').trim())
+    .slice(-MAX_HISTORY_ITEMS)
     .map((item) => (item.role === 'user' ? 'العضو: ' : 'المساعد: ') + String(item.text).trim().slice(0, MAX_HISTORY_ITEM_CHARS));
-  if (!tail.length) return current.slice(0, MAX_QUESTION_CHARS);
-  const head = 'السؤال الحالي: ' + current;
-  const block = '\n\nسياق من المحادثة اللي فاتت (مش جزء من السؤال):\n' + tail.join('\n');
-  const room = MAX_QUESTION_CHARS - head.length - block.length;
-  if (room >= 0) return head + block;
-  // لو المساحة ضيقة، نقص من السياق مش من السؤال نفسه.
-  const keep = Math.max(0, block.length + room);
-  return head.slice(0, MAX_QUESTION_CHARS - keep) + block.slice(0, keep);
+  // من غير محادثة قبلها، السؤال بيتبعت لوحده زي ما هو.
+  if (!items.length) return current.slice(0, MAX_QUESTION_CHARS);
+  if (head.length + HEADER.length >= MAX_QUESTION_CHARS) return head.slice(0, MAX_QUESTION_CHARS);
+  while (items.length > 1 && (head + HEADER + items.join('\n')).length > MAX_QUESTION_CHARS) items.shift();
+  let block = items.join('\n');
+  const room = MAX_QUESTION_CHARS - head.length - HEADER.length;
+  if (block.length > room) block = block.slice(block.length - Math.max(0, room));
+  return block ? head + HEADER + block : head.slice(0, MAX_QUESTION_CHARS);
 }
 
 // آخر رسالة من العضو في سياق المحادثة اللي اتبنى من قاعدة البيانات.
