@@ -103,6 +103,7 @@
   let root = null, cv = null, cx = null, world = null, st3d = null, st3dEl = null;
   let keys = {}, steer = 0, gas = 0, brake = 0, joy = { x: 0, y: 0 }, ac = null, engine = null;
   let parts = [], flashT = 0, flashMsg = '', flashOk = true, mapCv = null, mapCx = null;
+  let masterGain = null;   // ماستر الصوت: كل الأصوات بتعدي منه، فمستوى واحد للعبة كلها
   const reduce = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const $ = (s) => (root ? root.querySelector(s) : null);
   const gameBase = new URL('.', document.currentScript.src);
@@ -156,24 +157,50 @@
       src.buffer = buf; g.gain.value = 0.25; src.connect(g); g.connect(a.destination); src.start();
     } catch (e) {}
   }
+  // بند ٦: هوية الصوت. كل الأصوات متولّدة في المتصفح (WebAudio) — مفيش أي ملف صوتي
+  // ولا مكتبة ولا خدمة بفلوس. عائلة واحدة: نغمة المحرك هي الأساس، والباقي مبني على نفس السلم.
+  function master(a) {
+    if (!a) return null;
+    if (!masterGain || masterGain.context !== a) {
+      try { masterGain = a.createGain(); masterGain.gain.value = 0.9; masterGain.connect(a.destination); } catch (e) { masterGain = null; }
+    }
+    return masterGain;
+  }
   function engineStart() {
     if (!S.sound) return;
     const a = actx(); if (!a) return;
     try {
       engineStop();
-      const o = a.createOscillator(), g = a.createGain(), f = a.createBiquadFilter();
-      o.type = 'sawtooth'; o.frequency.value = 70; f.type = 'lowpass'; f.frequency.value = 320;
-      g.gain.value = 0.0; o.connect(f); f.connect(g); g.connect(a.destination); o.start();
-      engine = { o: o, g: g };
+      const out = master(a); if (!out) return;
+      const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 320; f.Q.value = 6;
+      const g = a.createGain(); g.gain.value = 0.0;
+      const o1 = a.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = 70;
+      const o2 = a.createOscillator(); o2.type = 'square'; o2.frequency.value = 35; o2.detune.value = -8;
+      o1.connect(f); o2.connect(f); f.connect(g); g.connect(out);
+      o1.start(); o2.start();
+      engine = { o: o1, o2: o2, g: g, f: f };
     } catch (e) { engine = null; }
   }
   function engineSet(kmh, on) {
     if (!engine) return;
     try {
-      engine.o.frequency.value = 58 + Math.min(120, kmh) * 1.6;
-      engine.g.gain.value = on ? 0.012 + Math.min(1, kmh / 90) * 0.03 : 0;
+      const a = actx(); if (!a) return;
+      const v = Math.min(140, Math.max(0, kmh));
+      const now = a.currentTime;
+      // تردد المحرك بيمشي مع السرعة، والفلتر بيتفتح معاها = إحساس تعشيق مش نغمة ثابتة
+      engine.o.frequency.setTargetAtTime(56 + v * 1.7, now, 0.08);
+      engine.o2.frequency.setTargetAtTime(28 + v * 0.85, now, 0.08);
+      engine.f.frequency.setTargetAtTime(240 + v * 9, now, 0.12);
+      engine.g.gain.setTargetAtTime(on ? 0.008 + Math.min(1, v / 90) * 0.032 : 0, now, 0.12);
     } catch (e) {}
   }
+  // نغمات الحدث: نفس العائلة (مثلث/جيب) وكل واحدة ليها معنى واحد ثابت
+  function sfxPickup() { chord([523, 659], 80); }
+  function sfxDrop() { chord([659, 784, 1046], 90); }
+  function sfxCrash(sev) { thud(); if (sev > 0.6) beep(92, 180, 'square', 0.07); }
+  function sfxUi() { beep(430, 60, 'sine', 0.035); }
+  function sfxTick(urgent) { beep(urgent ? 880 : 660, urgent ? 70 : 50, 'square', urgent ? 0.05 : 0.03); }
+  function sfxEnd() { chord([392, 523, 659, 784], 110); }
   function engineStop() { if (engine) { try { engine.o.stop(); } catch (e) {} engine = null; } }
   function buzz(ms) { try { if (navigator.vibrate && S.sound) navigator.vibrate(ms || 12); } catch (e) {} }
 
@@ -505,8 +532,7 @@
         S.safety = Math.max(0, S.safety - damage);
         S.shake = 4 + damage * 2.2;
         flash(sev > 0.6 ? 'خبطة جامدة!' : TXT.crash, false);
-        thud();
-        if (sev > 0.6) beep(92, 180, 'square', 0.07);
+        sfxCrash(sev);
         buzz(sev > 0.6 ? 45 : 22);
         spawnParts(car.x, car.y, 12, 'rgba(255,190,140,.9)', 90);
         syncHud();
@@ -562,7 +588,7 @@
         S.phase = 'walk';
         S.walk = { x: car.x, y: car.y, face: car.a };
         car.v = 0;
-        flash(TXT.walkHint, true); beep(520, 110, 'sine', 0.05);
+        flash(TXT.walkHint, true); sfxPickup();
         syncHud();
       } else if (d < 34 && S.phase === 'drop') {
         S.orders += 1;
@@ -573,7 +599,7 @@
         const bonus = Math.round(CFG.bonusMs * (S.urgent ? 1 + CFG.urgentBonus : 1)) + (drifted ? CFG.driftBonusMs : 0) + (precise ? 1000 : 0);
         S.left = Math.min(CFG.shiftMs + 40000, S.left + bonus);
         S.driftMs = 0;
-        flash(drifted ? TXT.driftWin : precise ? 'وقفة دقيقة +١ ثانية' : TXT.delivered, true); chord([760, 980, 1240], 80); buzz(22);
+        flash(drifted ? TXT.driftWin : precise ? 'وقفة دقيقة +١ ثانية' : TXT.delivered, true); sfxDrop(); buzz(22);
         spawnParts(car.x, car.y, 14, 'rgba(255,217,122,.95)', 80);
         pulse('.dv-chip.prog b');
         if (S.orders >= CFG.ordersPerShift) { finish(); return; }
@@ -608,7 +634,7 @@
       ]),
     ]);
     root.appendChild(box);
-    beep(300, 220, 'triangle', 0.06);
+    sfxCrash(0.9);
   }
 
   // ---------- رسم 2D (خطة احتياطية لو الـ3D مش متاح) ----------
@@ -745,6 +771,12 @@
     if (!S.paused && !S.over) {
       S.left -= elapsed * 1000;
       if (S.left <= 0) { S.left = 0; finish(); return; }
+      // آخر ١٠ ثواني: تكة كل ثانية، وحادة في آخر ٣ — نفس عائلة الصوت، معنى واضح
+      const secLeft = Math.ceil(S.left / 1000);
+      if (secLeft <= 10 && secLeft !== S.lastTickSec) {
+        S.lastTickSec = secLeft;
+        if (secLeft > 0) sfxTick(secLeft <= 3);
+      }
       for (let left = Math.min(0.25, elapsed); left > 0 && S.screen === 'play' && !S.paused && !S.over;) {
         const dt = Math.min(0.025, left); left -= dt; step(dt, ts);
       }
@@ -863,8 +895,8 @@
       h('div', { class: 'dv-body' }, [
         h('div', { class: 'dv-card' }, [
           h('p', { class: 'dv-sub', text: TXT.sub }),
-          h('button', { class: 'dv-big', type: 'button', text: TXT.play, onclick: startRound }),
-          h('button', { class: 'dv-big ghost', type: 'button', text: TXT.how, onclick: () => showTut(true) }),
+          h('button', { class: 'dv-big', type: 'button', text: TXT.play, onclick: () => { sfxUi(); startRound(); } }),
+          h('button', { class: 'dv-big ghost', type: 'button', text: TXT.how, onclick: () => { sfxUi(); showTut(true); } }),
         ]),
         h('div', { class: 'dv-card' }, [
           h('div', { class: 'dv-row' }, [h('span', { text: TXT.best }), h('i', { id: 'dvBest' }, [num(S.best)])]),
@@ -1099,6 +1131,7 @@
       if (p < 1) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
+    sfxEnd();          // نغمة نهاية الشيفت: نفس عائلة الأصوات، أطول وأوسع من نغمة التسليم
     loadWallet(); openBoard();
     try {
       const r = await fetch('/api/games/delivery/round', {
