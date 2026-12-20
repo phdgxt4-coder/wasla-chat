@@ -458,23 +458,46 @@ function sendBotReply(userId, text) {
   sendTo(userId, { type: 'message', msg: m });
 }
 
-function botHandle(senderId, row) {
+// قياس زمن مسار المساعد: من وصول رسالة العضو لحد ما الرد بيتحط في الشات.
+function botTiming(t) {
+  try {
+    log('bot timing', JSON.stringify({
+      queueMs: t.start - t.recv,
+      typingMs: t.typing - t.start,
+      historyMs: t.prep - t.typing,
+      upstreamMs: t.up ? t.up - t.prep : null,
+      postMs: t.post - (t.up || t.prep),
+      totalMs: t.post - t.recv,
+      outcome: t.outcome || 'answered',
+    }));
+  } catch (e) { /* القياس مايكسرش رد */ }
+}
+
+function botHandle(senderId, row, recvAt) {
   if (!senderId || senderId === botId || !row || !botId) return;
+  const recv = Number(recvAt) || Date.now();
   const previous = botQueues.get(senderId) || Promise.resolve();
   const current = previous.catch(() => {}).then(async () => {
+    const start = Date.now();
     const member = db.get('SELECT is_bot FROM users WHERE id = ?', senderId);
     if (!member || member.is_bot || !botConsented(senderId)) return;
     // المفتاح مقفول: سطر واحد بس، ومن غير أي طلب خارجي ولا عدّاد.
-    if (!BOT_ANSWERS_ENABLED) { sendBotReply(senderId, BOT_PAUSED_LINE); return; }
+    if (!BOT_ANSWERS_ENABLED) { sendBotReply(senderId, BOT_PAUSED_LINE); botTiming({ recv, start, typing: start, prep: start, up: 0, post: Date.now(), outcome: 'paused' }); return; }
     // السقف اليومي قبل أي استدعاء للموديل: بعد ما يخلص، مفيش طلب خارجي خالص.
-    if (!botDailyAllow()) { sendBotReply(senderId, BOT_DAILY_LINE); return; }
+    if (!botDailyAllow()) { sendBotReply(senderId, BOT_DAILY_LINE); botTiming({ recv, start, typing: start, prep: start, up: 0, post: Date.now(), outcome: 'capped' }); return; }
     sendTo(senderId, { type: 'typing', from: BOT_USER });
+    const typing = Date.now();
     let answer;
+    let prep = typing;
+    let up = 0;
     try {
       const contents = botHistory(senderId, row.id);
+      prep = Date.now();
       if (!contents.length || contents[contents.length - 1].role !== 'user') return;
       answer = await zynexProvider.generate(contents);
+      up = Date.now();
     } catch (err) {
+      up = Date.now();
       const code = err instanceof ZynexError ? err.code : 'internal_error';
       log('zynex request failed', code);
       answer = BOT_SAFE_FAILURE;
@@ -482,6 +505,7 @@ function botHandle(senderId, row) {
     // A revoked consent or deleted account while the remote request was running discards the result.
     if (!botConsented(senderId)) return;
     sendBotReply(senderId, answer || BOT_SAFE_FAILURE);
+    botTiming({ recv, start, typing, prep, up, post: Date.now() });
   }).catch(err => {
     log('assistant handler failed', err instanceof ZynexError ? err.code : 'internal_error');
     try { sendBotReply(senderId, BOT_SAFE_FAILURE); } catch (_) { /* never leak upstream details */ }
@@ -4642,6 +4666,7 @@ wss.on('connection', (ws, req, me) => {
     if (!!data && typeof data.type === 'string' && data.type.indexOf('call_') === 0) { try { vcCallHandle(ws, me, data); } catch (e) { /* المكالمة بتتقفل لوحدها */ } return; }
 
     if (data.type === 'message') {
+      const tRecv = Date.now();
       const toU = cleanUsername(data.to);
       const cid = typeof data.cid === 'string' && data.cid.length <= 64 ? data.cid : null;
       // حد الرسايل لكل حساب في الدقيقة: الاتصال الواحد ليه حده، وده بيمنع فتح اتصالات كتير للتحايل.
@@ -4722,7 +4747,7 @@ wss.on('connection', (ws, req, me) => {
       if (blobKind && !dup) for (const n of (albumFiles || [file])) db.run('UPDATE blobs SET attached = 1 WHERE name = ?', n);
       sendTo(me.id, { type: 'ack', cid, msg: viewFor(row, me.id) });
       if (dup) return;
-      if (isBot) return botHandle(me.id, row);
+      if (isBot) return botHandle(me.id, row, tRecv);
       notify(target.id, me.id, 'message', row.id);
       sendTo(target.id, { type: 'message', msg: viewFor(row, target.id) });
       try { push.afterMessage(target.id, { id: me.id, username: me.username, name: me.name }, { msgId: row.id }); } catch (e) { /* push never blocks a message */ }
