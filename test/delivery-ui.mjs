@@ -2,7 +2,7 @@
 // الجويستيك والدواسات، الإشارة، الاستلام على الرجل، النتيجة، وعدد الإطارات.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -175,6 +175,12 @@ async function main() {
   // القاعدة هنا: نستنى حركة حقيقية بمهلة، والفشل بيتحسب بس لو العربية واقفة فعلاً (مش بتتحرك خالص)
   // أو خلصت المحاولتين وهي لسه بعيدة. لو كانت بتتحرك وخلص الوقت، بنديها محاولة تانية.
   const DRIVE_MS = 90000, STILL_MS = 5000, MAX_RECOVERIES = 12;
+  // شبكة الطرق في اللعبة: كل CFG.cell وحدة طريق بعرض CFG.road، والمباني بينها. الاختبار بيسوق
+  // على الطرق زي لاعب حقيقي؛ لو مشي في خط مستقيم ناحية الهدف بيزحف على حيطة مبنى ويفضل محشور.
+  // بنقرا مقاس الشبكة من الكود نفسه عشان لو اتغير ما نفضلش على رقم قديم.
+  const CELL = Number((readFileSync(join(ROOT, 'public', 'games', 'delivery', 'drive.js'), 'utf8').match(/\bcell:\s*(\d+)/) || [])[1]);
+  assert.ok(CELL > 0, 'the road grid size is readable from drive.js (' + CELL + ')');
+  const onRoad = (v) => Math.round(v / CELL) * CELL;
   const jbox = await c.evaluate("(() => { const r = document.querySelector('.dv-joy'); if (!r) return null; const b = r.getBoundingClientRect(); return { x: b.x + b.width/2, y: b.y + b.height/2 }; })()");
   assert.ok(jbox, 'the driving joystick is on screen');
   const drive = async (dx, dy) => {
@@ -187,8 +193,19 @@ async function main() {
     const startedAt = Date.now();
     const deadline = startedAt + budgetMs;
     const trail = [];
-    let lastG = null, stuck = false, recoveries = 0, reversing = 0;
+    let lastG = null, stuck = false, recoveries = 0;
     let lastX = null, lastY = null, lastMoveAt = Date.now(), movedAtAll = false;
+    let reverseUntil = 0, wps = null;
+    const route = (car, target) => {
+      const cx = onRoad(car.x), cy = onRoad(car.y), tx = onRoad(target.x), ty = onRoad(target.y);
+      const list = [];
+      // لو العربية بعيدة عن مركز الطريق، أول خطوة ترجع للطريق
+      if (Math.abs(car.x - cx) > 20 || Math.abs(car.y - cy) > 20) list.push({ x: cx, y: cy });
+      if (cy !== ty) list.push({ x: cx, y: ty });     // امشي في عمودك لحد صف الهدف
+      if (cx !== tx) list.push({ x: tx, y: ty });     // بعدين اتحرك في صف الهدف
+      list.push({ x: target.x, y: target.y });        // وأخيرًا نقطة العميل نفسها
+      return list;
+    };
     while (Date.now() < deadline) {
       const g = JSON.parse(await c.evaluate('JSON.stringify(window.WaslaDelivery.state())'));
       lastG = g;
@@ -200,15 +217,19 @@ async function main() {
       if (step >= 0.5) { lastMoveAt = Date.now(); movedAtAll = true; }
       lastX = g.car.x; lastY = g.car.y;
 
-      const ang = Math.atan2(g.target.y - g.car.y, g.target.x - g.car.x);
-      const d = ((ang - g.car.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-      const dist = Math.hypot(g.target.x - g.car.x, g.target.y - g.car.y);
+      if (!wps || !wps.length) wps = route(g.car, g.target);
+      // وصلنا نقطة الطريق؟ كمّل للي بعدها
+      while (wps.length > 1 && Math.hypot(wps[0].x - g.car.x, wps[0].y - g.car.y) < 35) wps.shift();
+      const aim = wps[0];
 
-      if (reversing > 0) {
+      const ang = Math.atan2(aim.y - g.car.y, aim.x - g.car.x);
+      const d = ((ang - g.car.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      const dist = Math.hypot(aim.x - g.car.x, aim.y - g.car.y);
+
+      if (Date.now() < reverseUntil) {
         await drive(-Math.sign(d || 1) * 40, 40);   // لورا مع عكس الدريكسيون عشان تخرج من الحيطة
-        reversing--;
-        if (reversing === 0) await release();
         await sleep(40);
+        await release();
         continue;
       }
       // «واقفة» معناها مفيش حركة أرضية لمدة STILL_MS بالوقت الحقيقي، مش عدد لفات
@@ -216,10 +237,16 @@ async function main() {
         recoveries++;
         lastMoveAt = Date.now();
         if (recoveries > MAX_RECOVERIES) return { reached: false, stuck: true, trail, lastG, recoveries, movedAtAll };
-        reversing = 22;
+        reverseUntil = Date.now() + 1500;   // ثانية ونص رجوع حقيقي، وبعدها نعيد المسار من جديد
+        wps = null;
         continue;
       }
-      await drive(Math.max(-40, Math.min(40, d * 60)), dist > 90 ? -40 : 0);
+      // زي اللاعب: لفة كبيرة = اهدى الأول، وبعدين بنزين. الدوس الكامل مع لفة كبيرة بيرمي العربية
+      // على رصيف المبنى وميفضلش قادر يخرج.
+      const turn = Math.abs(d);
+      const steer = Math.max(-40, Math.min(40, d * 70));
+      const throttle = turn > 1.2 ? 18 : turn > 0.5 ? 2 : (dist > 60 ? -40 : -12);
+      await drive(steer, throttle);
       await sleep(40);
       await release();
     }
