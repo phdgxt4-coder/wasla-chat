@@ -131,7 +131,7 @@ try {
 
   // ٥) السقف اليومي: تاني رسالة بتترد، وتالت رسالة بتقف عند السقف من غير أي طلب للموديل.
   say('تاني سؤال', 'z2');
-  const reply2 = await waitFor(botSaid('رد ZYNEX التجريبي عن: تاني سؤال'));
+  const reply2 = await waitFor((m) => botSaid('رد ZYNEX التجريبي')(m) && m.msg.text.includes('تاني سؤال'));
   ok(!!reply2, 'تاني رد وصل');
   ok(seen.length === 2, 'مسار ZYNEX اتنادى مرتين');
   say('تالت سؤال', 'z3');

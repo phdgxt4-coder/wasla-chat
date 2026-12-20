@@ -13,6 +13,9 @@ const DEFAULT_CONTEXT = 'إنت المساعد الرسمي جوه «وصلة»�
 // مسار ZYNEX بياخد لحد ~٢٥ ثانية في أسوأ حالة، فالحد هنا ٣٥ عشان ما نقطعش رد كان جاي.
 const REQUEST_TIMEOUT_MS = 35000;
 const MAX_QUESTION_CHARS = 1200;
+// آخر تبادلين من محادثة العضو نفسه بس، عشان سؤال متابع زي «طب الفرق بينهم؟» يوصل مفهوم.
+const MAX_HISTORY_ITEMS = 4;        // ٢ تبادل = سؤالين وردّين
+const MAX_HISTORY_ITEM_CHARS = 300;
 const MAX_OUTPUT_CHARS = 3000;
 
 class ZynexError extends Error {
@@ -22,6 +25,28 @@ class ZynexError extends Error {
     this.code = code;
     this.httpStatus = Number.isInteger(httpStatus) ? httpStatus : null;
   }
+}
+
+// السؤال اللي بيتبعت: رسالة العضو الأخيرة، ومَعاها لو فيه محادثة قبلها آخر تبادلين
+// كسياق (من نفس العضو بس). مسار ZYNEX لسه مابيقراش حقل تاريخ، فبنبعت السياق جوه السؤال نفسه.
+function composeQuestion(contents) {
+  const current = lastUserText(contents);
+  if (!current) return '';
+  const all = Array.isArray(contents) ? contents : [];
+  let idx = all.length - 1;
+  while (idx >= 0 && !(all[idx] && all[idx].role === 'user' && String(all[idx].text || '').trim())) idx--;
+  const before = idx > 0 ? all.slice(0, idx) : [];
+  const tail = before.slice(-MAX_HISTORY_ITEMS)
+    .filter((item) => item && (item.role === 'user' || item.role === 'model') && String(item.text || '').trim())
+    .map((item) => (item.role === 'user' ? 'العضو: ' : 'المساعد: ') + String(item.text).trim().slice(0, MAX_HISTORY_ITEM_CHARS));
+  if (!tail.length) return current.slice(0, MAX_QUESTION_CHARS);
+  const head = 'السؤال الحالي: ' + current;
+  const block = '\n\nسياق من المحادثة اللي فاتت (مش جزء من السؤال):\n' + tail.join('\n');
+  const room = MAX_QUESTION_CHARS - head.length - block.length;
+  if (room >= 0) return head + block;
+  // لو المساحة ضيقة، نقص من السياق مش من السؤال نفسه.
+  const keep = Math.max(0, block.length + room);
+  return head.slice(0, MAX_QUESTION_CHARS - keep) + block.slice(0, keep);
 }
 
 // آخر رسالة من العضو في سياق المحادثة اللي اتبنى من قاعدة البيانات.
@@ -53,7 +78,7 @@ class ZynexProvider {
   }
 
   async generate(contents) {
-    const question = lastUserText(contents).slice(0, MAX_QUESTION_CHARS);
+    const question = composeQuestion(contents).slice(0, MAX_QUESTION_CHARS);
     if (!question) throw new ZynexError('empty_question');
     if (!this.url) throw new ZynexError('missing_url');
     const controller = new AbortController();
@@ -92,4 +117,4 @@ class ZynexProvider {
   }
 }
 
-module.exports = { ZynexProvider, ZynexError, DEFAULT_URL, DEFAULT_PERSONA, DEFAULT_VOICE, DEFAULT_CONTEXT, STORE_MEMBER_QUESTIONS, MAX_QUESTION_CHARS, MAX_OUTPUT_CHARS };
+module.exports = { ZynexProvider, ZynexError, composeQuestion, DEFAULT_URL, DEFAULT_PERSONA, DEFAULT_VOICE, DEFAULT_CONTEXT, STORE_MEMBER_QUESTIONS, MAX_QUESTION_CHARS, MAX_OUTPUT_CHARS, MAX_HISTORY_ITEMS };
