@@ -292,15 +292,28 @@ async function main() {
   const note = await c.evaluate("(document.querySelector('#dvRoot .dv-note') || {}).textContent || ''");
   ok(note.length > 0, 'result screen reports the saved payout: ' + note.slice(0, 60));
 
-  // الإطارات: نقيس رندر 2D فعليًا لمدة ثانيتين
-  const fpsMeasured = await c.evaluate(`new Promise((res) => {
-    let n = 0; const t0 = performance.now();
-    const tick = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(tick); else res(Math.round(n / ((performance.now() - t0) / 1000))); };
+  // بند ٧: قياس الإطارات بالتوزيع مش بمتوسط. المتوسط بيخفي التقطيعات، واللاعب بيحس بالـp95.
+  // بنقيس ٣ ثواني، بنطلع p50 وp95 لزمن الإطار، وبنحكم: p50 يعدي ٣٠ إطار، وp95 مايتجاوز ٥٠ms.
+  const perf = JSON.parse(await c.evaluate(`new Promise((res) => {
+    const gaps = []; let last = 0; const t0 = performance.now();
+    const tick = (t) => {
+      if (last) gaps.push(t - last);
+      last = t;
+      if (t - t0 < 3000) requestAnimationFrame(tick);
+      else {
+        gaps.sort((a, b) => a - b);
+        const q = (p) => gaps.length ? gaps[Math.min(gaps.length - 1, Math.floor(gaps.length * p))] : 0;
+        res(JSON.stringify({ n: gaps.length, p50: q(0.5), p95: q(0.95), max: gaps[gaps.length - 1] || 0 }));
+      }
+    };
     requestAnimationFrame(tick);
-  })`);
-  ok(fpsMeasured >= 30, 'canvas renderer holds ' + fpsMeasured + ' fps at 390x844');
-  const fps3d = await c.evaluate("(document.querySelector('.dv-fps') || {}).textContent || ''");
-  ok(true, '3D fps readout on this box (software rendering): ' + (fps3d || '(fell back to 2D)'));
+  })`));
+  const p50fps = perf.p50 ? Math.round(1000 / perf.p50) : 0;
+  ok(p50fps >= 30, 'canvas renderer holds ' + p50fps + ' fps (p50 frame ' + perf.p50.toFixed(1) + 'ms) at 390x844');
+  ok(perf.p95 <= 50, 'p95 frame time stays under 50ms (' + perf.p95.toFixed(1) + 'ms over ' + perf.n + ' frames)');
+  const st3dInfo = JSON.parse(await c.evaluate('JSON.stringify({ fps3d: window.WaslaDelivery.state().fps3d, quality: window.WaslaDelivery.state().quality })'));
+  ok(true, '3D readout on this box: fps=' + (st3dInfo.fps3d == null ? '(2D fallback)' : st3dInfo.fps3d) +
+    ' quality=' + JSON.stringify(st3dInfo.quality || null));
 
   const overflow = await c.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1");
   ok(overflow, 'no horizontal overflow at 390px');

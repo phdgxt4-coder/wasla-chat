@@ -727,8 +727,19 @@
   }
 
   // ---------- الحلقة والـHUD ----------
+  // عدّاد إطارات صغير للقياس: بيظهر بس لما العنوان فيه fps=1، ومابيتكتبش فوق قراءة الـ3D.
+  const SHOW_FPS = /(?:^|[?&])fps=1(?:&|$)/.test(location.search || '');
   function loop(ts) {
     if (S.screen !== 'play') { S.raf = 0; return; }
+    if (SHOW_FPS) {
+      S.frames = (S.frames || 0) + 1;
+      if (!S.fpsAt) S.fpsAt = ts;
+      if (ts - S.fpsAt >= 500) {
+        S.fps = Math.round((S.frames * 1000) / (ts - S.fpsAt));
+        S.frames = 0; S.fpsAt = ts;
+        if (!st3d) { const b = $('.dv-fps'); if (b) b.textContent = S.fps + ' ' + TXT.fps; }
+      }
+    }
     const elapsed = Math.max(0, (ts - (S.last || ts)) / 1000);
     S.last = ts;
     if (!S.paused && !S.over) {
@@ -1196,6 +1207,8 @@
       speed: Math.round(S.speed), car: S.car ? { x: S.car.x, y: S.car.y, a: S.car.a, v: S.car.v } : null,
       walk: S.walk ? { x: S.walk.x, y: S.walk.y } : null,
       target: S.target ? { x: S.target.x, y: S.target.y, kind: S.target.kind } : null,
+      fps3d: st3d && st3d.fps ? st3d.fps() : (S.fps || null),
+      quality: st3d && st3d.quality ? st3d.quality() : null,
     }),
   };
 })();

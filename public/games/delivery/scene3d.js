@@ -8,6 +8,18 @@ const COL = {
   lamp: 0xfff6c2, tail: 0xff5a4a, pickup: 0xffc857, drop: 0x43d17c,
 };
 
+// بند ٧: أرقام الجودة التلقائية في مكان واحد. القاعدة اللي الاختبار بيحرسها:
+// عتبة إطفاء الظلال الحقيقية لازم تفضل تحت الأرضية اللي بنوعد بيها (٣٠ إطار) عشان جهاز
+// بيجري على ٢٨ مايفقدش الظلال، ومش أقل بكتير عشان الأجهزة الضعيفة مانسخنهاش.
+// الظل البيضاوي تحت العربية والعربيات والشجر بيفضل شغال في كل الحالات، فالمنظر مايبقاش طاير.
+export const QUALITY = {
+  shadowOffFps: 26,      // تحت كده ٣ نوافذ ورا بعض = نقفل الظلال الحقيقية
+  pixelRatioOffFps: 20,  // تحت كده ٦ نوافذ = نقلل كثافة البكسل
+  windowMs: 500,         // طول نافذة القياس
+  shadowStreak: 3,       // نوافذ متتالية قبل إطفاء الظلال
+  pixelStreak: 6,        // نوافذ متتالية قبل تقليل الدقة
+};
+
 const lam = (c, o) => new THREE.MeshLambertMaterial(Object.assign({ color: c }, o || {}));
 const pho = (c, o) => new THREE.MeshPhongMaterial(Object.assign({ color: c, shininess: 40, specular: 0x334455 }, o || {}));
 const bas = (c, o) => new THREE.MeshBasicMaterial(Object.assign({ color: c }, o || {}));
@@ -822,17 +834,17 @@ export function createStreet(container, world, opts) {
     }
 
     frames++;
-    if (now - fpsAt >= 500) {
+    if (now - fpsAt >= QUALITY.windowMs) {
       fps = Math.round((frames * 1000) / (now - fpsAt));
       frames = 0; fpsAt = now;
       onFps(fps);
       // جودة تلقائية: لو الإطارات واطية نشيل الظلال الأول وبعدها نقلل الدقة
-      if (fps > 0 && fps < 26) lowStreak++; else lowStreak = 0;
-      if (lowStreak >= 3 && qualityStep === 0) {
+      if (fps > 0 && fps < QUALITY.shadowOffFps) lowStreak++; else lowStreak = 0;
+      if (lowStreak >= QUALITY.shadowStreak && qualityStep === 0) {
         qualityStep = 1;
         renderer.shadowMap.enabled = false;
         scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => { m.needsUpdate = true; }); } });
-      } else if (lowStreak >= 6 && qualityStep === 1) {
+      } else if (lowStreak >= QUALITY.pixelStreak && qualityStep === 1) {
         qualityStep = 2;
         renderer.setPixelRatio(1);
         resize();
@@ -853,6 +865,7 @@ export function createStreet(container, world, opts) {
   return {
     update,
     fps: () => fps,
+    quality: () => ({ ...QUALITY, step: qualityStep, shadows: !!renderer.shadowMap.enabled }),
     dispose() {
       disposed = true;
       if (ro) ro.disconnect();
