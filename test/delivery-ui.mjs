@@ -170,7 +170,11 @@ async function main() {
   // الاستلام على الرجل: نسوق فعلاً لحد العميل بالچويستيك (نفس اللي المشي بيستخدمه).
   // نقطة العميل بتتولد عشوائية، فالمسافة والطريق بيختلفوا؛ الاختبار بيدور على الفشل الحقيقي:
   // توصل، أو تفضل واقفة/بتلف في مكانها. لو اتحشرت في حيطة بترجع لورا شوية وتكمل.
-  const BUDGET = 2500, NO_MOVE_TICKS = 30, MAX_RECOVERIES = 10;
+  // ميزانية بالوقت الحقيقي مش بعدد لفات: تحت ضغط السويت (عشرات السيرفرات شغالة) المحرك بيمشي
+  // أبطأ، فالعدّاد بعدد اللفات بيخلص قبل ما العربية توصل، والاختبار بيفشل على حاجة مش موجودة.
+  // القاعدة هنا: نستنى حركة حقيقية بمهلة، والفشل بيتحسب بس لو العربية واقفة فعلاً (مش بتتحرك خالص)
+  // أو خلصت المحاولتين وهي لسه بعيدة. لو كانت بتتحرك وخلص الوقت، بنديها محاولة تانية.
+  const DRIVE_MS = 90000, STILL_MS = 5000, MAX_RECOVERIES = 12;
   const jbox = await c.evaluate("(() => { const r = document.querySelector('.dv-joy'); if (!r) return null; const b = r.getBoundingClientRect(); return { x: b.x + b.width/2, y: b.y + b.height/2 }; })()");
   assert.ok(jbox, 'the driving joystick is on screen');
   const drive = async (dx, dy) => {
@@ -178,60 +182,78 @@ async function main() {
     await c.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: jbox.x + dx, y: jbox.y + dy }] });
   };
   const release = async () => { await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
-  let reachedWalk = false, lastG = null, stuck = false, recoveries = 0;
-  const trail = [];
-  let lastX = null, lastY = null, stillTicks = 0, reversing = 0;
-  for (let i = 0; i < BUDGET; i++) {
-    const g = JSON.parse(await c.evaluate('JSON.stringify(window.WaslaDelivery.state())'));
-    lastG = g;
-    if (!g || !g.car || !g.target) break;
-    if (g.phase === 'walk') { reachedWalk = true; break; }
-    trail.push({ i, x: Math.round(g.car.x), y: Math.round(g.car.y), a: Math.round((g.car.a || 0) * 100) / 100, v: Math.round(g.speed || 0) });
-    if (trail.length > 10) trail.shift();
-    if (lastX !== null && Math.hypot(g.car.x - lastX, g.car.y - lastY) < 0.5) stillTicks++; else stillTicks = 0;
-    lastX = g.car.x; lastY = g.car.y;
 
-    const ang = Math.atan2(g.target.y - g.car.y, g.target.x - g.car.x);
-    const d = ((ang - g.car.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-    const dist = Math.hypot(g.target.x - g.car.x, g.target.y - g.car.y);
+  async function driveToCustomer(budgetMs) {
+    const startedAt = Date.now();
+    const deadline = startedAt + budgetMs;
+    const trail = [];
+    let lastG = null, stuck = false, recoveries = 0, reversing = 0;
+    let lastX = null, lastY = null, lastMoveAt = Date.now(), movedAtAll = false;
+    while (Date.now() < deadline) {
+      const g = JSON.parse(await c.evaluate('JSON.stringify(window.WaslaDelivery.state())'));
+      lastG = g;
+      if (!g || !g.car || !g.target) break;
+      if (g.phase === 'walk') return { reached: true, stuck: false, trail, lastG, recoveries, movedAtAll };
+      trail.push({ ms: Date.now() - startedAt, x: Math.round(g.car.x), y: Math.round(g.car.y), a: Math.round((g.car.a || 0) * 100) / 100, v: Math.round(g.speed || 0) });
+      if (trail.length > 12) trail.shift();
+      const step = lastX === null ? 99 : Math.hypot(g.car.x - lastX, g.car.y - lastY);
+      if (step >= 0.5) { lastMoveAt = Date.now(); movedAtAll = true; }
+      lastX = g.car.x; lastY = g.car.y;
 
-    if (reversing > 0) {
-      await drive(-Math.sign(d || 1) * 40, 40);   // لورا مع عكس الدريكسيون عشان تخرج من الحيطة
-      reversing--;
-      if (reversing === 0) await release();
+      const ang = Math.atan2(g.target.y - g.car.y, g.target.x - g.car.x);
+      const d = ((ang - g.car.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      const dist = Math.hypot(g.target.x - g.car.x, g.target.y - g.car.y);
+
+      if (reversing > 0) {
+        await drive(-Math.sign(d || 1) * 40, 40);   // لورا مع عكس الدريكسيون عشان تخرج من الحيطة
+        reversing--;
+        if (reversing === 0) await release();
+        await sleep(40);
+        continue;
+      }
+      // «واقفة» معناها مفيش حركة أرضية لمدة STILL_MS بالوقت الحقيقي، مش عدد لفات
+      if (Date.now() - lastMoveAt >= STILL_MS) {
+        recoveries++;
+        lastMoveAt = Date.now();
+        if (recoveries > MAX_RECOVERIES) return { reached: false, stuck: true, trail, lastG, recoveries, movedAtAll };
+        reversing = 22;
+        continue;
+      }
+      await drive(Math.max(-40, Math.min(40, d * 60)), dist > 90 ? -40 : 0);
       await sleep(40);
-      continue;
+      await release();
     }
-    if (stillTicks >= NO_MOVE_TICKS) {
-      recoveries++;
-      stillTicks = 0;
-      if (recoveries > MAX_RECOVERIES) { stuck = true; break; }
-      reversing = 22;
-      continue;
-    }
-    await drive(Math.max(-40, Math.min(40, d * 60)), dist > 90 ? -40 : 0);
-    await sleep(40);
-    await release();
+    return { reached: false, stuck: false, trail, lastG, recoveries, movedAtAll };
   }
-  const why = reachedWalk ? '' : ' [ticks=' + (trail.length ? trail[trail.length - 1].i : -1) + ' stuck=' + stuck +
+
+  let res = await driveToCustomer(DRIVE_MS);
+  if (!res.reached && !res.stuck) res = await driveToCustomer(DRIVE_MS);   // كانت بتتحرك: فرصة تانية
+  const reachedWalk = res.reached;
+  const lastG = res.lastG, trail = res.trail, stuck = res.stuck, recoveries = res.recoveries;
+  const why = reachedWalk ? '' : ' [stuck=' + stuck + ' movedAtAll=' + !!res.movedAtAll +
     ' recoveries=' + recoveries + ' trail=' + JSON.stringify(trail) +
     ' target=' + JSON.stringify(lastG && lastG.target) + ' car=' + JSON.stringify(lastG && lastG.car) +
     ' speed=' + (lastG && lastG.speed) + ']';
   ok(reachedWalk, 'driving to the customer starts the on-foot pickup phase' + why);
   await c.shot('05-walk');
-  let picked = false;
-  for (let i = 0; i < 90; i++) {
-    const st = JSON.parse(await c.evaluate('JSON.stringify(window.WaslaDelivery.state())'));
-    if (!st || !st.target) break;
-    if (st.phase === 'drop') { picked = true; break; }
-    if (st.phase !== 'walk' || !st.walk) { await sleep(120); continue; }
-    const ang = Math.atan2(st.target.y - st.walk.y, st.target.x - st.walk.x);
-    const jbx = await c.evaluate("(() => { const r = document.querySelector('.dv-joy').getBoundingClientRect(); return { x: r.x + r.width/2, y: r.y + r.height/2 }; })()");
-    await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: jbx.x, y: jbx.y }] });
-    await c.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: jbx.x + Math.cos(ang) * 40, y: jbx.y + Math.sin(ang) * 40 }] });
-    await sleep(220);
-    await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  async function walkToCustomer(budgetMs) {
+    const deadline = Date.now() + budgetMs;
+    while (Date.now() < deadline) {
+      const st = JSON.parse(await c.evaluate('JSON.stringify(window.WaslaDelivery.state())'));
+      if (!st || !st.target) return false;
+      if (st.phase === 'drop') return true;
+      if (st.phase !== 'walk' || !st.walk) { await sleep(120); continue; }
+      const ang = Math.atan2(st.target.y - st.walk.y, st.target.x - st.walk.x);
+      const jbx = await c.evaluate("(() => { const r = document.querySelector('.dv-joy').getBoundingClientRect(); return { x: r.x + r.width/2, y: r.y + r.height/2 }; })()");
+      await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: jbx.x, y: jbx.y }] });
+      await c.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: jbx.x + Math.cos(ang) * 40, y: jbx.y + Math.sin(ang) * 40 }] });
+      await sleep(220);
+      await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    }
+    return false;
   }
+  let picked = await walkToCustomer(30000);
+  if (!picked) picked = await walkToCustomer(30000);   // المشي بيتأخر تحت الضغط، مش بيبوظ
   ok(picked, 'walking to the customer picks the order up (phase becomes drop)');
 
   // النتيجة: نوقف الشيفت بالزرار ونشوف شاشة النتيجة
