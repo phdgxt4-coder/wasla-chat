@@ -15,6 +15,7 @@ const contents = (...turns) => turns.map(([role, text]) => ({ role, text }));
 const idle = new ZynexProvider({ fetchImpl: async () => { throw new Error('should not fetch'); } });
 ok(idle.status().ready === true, 'المساعد متاح من غير أي مفتاح أو تفعيل Gemini');
 ok(idle.status().persona === DEFAULT_PERSONA && DEFAULT_PERSONA === 'max', 'الشخصية الافتراضية ماكس');
+ok(idle.timeoutMs >= 30000, 'مدة الانتظار ٣٠ ثانية على الأقل عشان مسار ZYNEX مايتقطعش (طلع ' + idle.timeoutMs + 'ms)');
 
 // ٢) الطلب: POST JSON، آخر رسالة من العضو بس، الشخصية ماكس.
 let seen = null;
