@@ -237,7 +237,11 @@ async function run() {
   await B.evaluate("document.querySelector('#newBtn').click()");
   assert.ok(await waitFor(A, "window.__vc.state === 'call'", 25000), 'أ: اتقابل مع ب بعد فك الحظر A=' + await A.evaluate("JSON.stringify({s:window.__vc.state,log:(window.__vcLog||[]).slice(-12)})") + ' B=' + await B.evaluate("JSON.stringify({s:window.__vc.state,log:(window.__vcLog||[]).slice(-12)})"));
   assert.ok(await waitFor(B, "window.__vc.state === 'call'", 25000), 'ب: اتقابل مع أ بعد فك الحظر');
-  assert.ok(await waitFor(A, "window.__vc.pc && window.__vc.pc.connectionState === 'connected'", 25000), 'أ: المكالمة العشوائية وصلت');
+  // الاتصال بياخد وقت أطول على جهاز مشغول (السويت بيشغّل كروم كتير على نفس النواة)،
+  // فبنسيب مهلة أوسع، وبنطبع حالة ICE وقت الفشل عشان لو ده عيب حقيقي يبان سببه.
+  const connected = await waitFor(A, "window.__vc.pc && window.__vc.pc.connectionState === 'connected'", 45000);
+  const pcDiag = connected ? '' : await A.evaluate("JSON.stringify({conn:window.__vc.pc&&window.__vc.pc.connectionState,ice:window.__vc.pc&&window.__vc.pc.iceConnectionState,gather:window.__vc.pc&&window.__vc.pc.iceGatheringState,log:(window.__vcLog||[]).slice(-10)})");
+  assert.ok(connected, 'أ: المكالمة العشوائية وصلت ' + pcDiag);
   ok(await A.evaluate("document.querySelector('#peerName').textContent.includes(" + JSON.stringify(b) + ")"), 'أ: شايف مين قدامه');
   await A.shot('vc-04-random-a');
   await A.evaluate("document.querySelector('#nextBtn').click()");
