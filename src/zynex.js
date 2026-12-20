@@ -13,9 +13,9 @@ const DEFAULT_CONTEXT = 'إنت المساعد الرسمي جوه «وصلة»�
 // مسار ZYNEX بياخد لحد ~٢٥ ثانية في أسوأ حالة، فالحد هنا ٣٥ عشان ما نقطعش رد كان جاي.
 const REQUEST_TIMEOUT_MS = 35000;
 const MAX_QUESTION_CHARS = 1200;
-// آخر تبادلين من محادثة العضو نفسه بس، عشان سؤال متابع زي «طب الفرق بينهم؟» يوصل مفهوم.
+// آخر تبادلين من محادثة العضو نفسه بس، بيتبعتوا في حقل history (مسار ZYNEX بياخد لحد ٨).
 const MAX_HISTORY_ITEMS = 4;        // ٢ تبادل = سؤالين وردّين
-const MAX_HISTORY_ITEM_CHARS = 300;
+const MAX_HISTORY_ITEM_CHARS = 600;
 const MAX_OUTPUT_CHARS = 3000;
 
 class ZynexError extends Error {
@@ -27,30 +27,20 @@ class ZynexError extends Error {
   }
 }
 
-// السؤال اللي بيتبعت: رسالة العضو الأخيرة، ومَعاها لو فيه محادثة قبلها آخر تبادلين
-// كسياق (من نفس العضو بس). مسار ZYNEX لسه مابيقراش حقل تاريخ، فبنبعت السياق جوه السؤال نفسه.
-function composeQuestion(contents) {
-  const current = lastUserText(contents);
-  if (!current) return '';
-  const head = 'السؤال الحالي: ' + current;
-  const HEADER = '\n\nسياق من المحادثة اللي فاتت (مش جزء من السؤال):\n';
+// السياق اللي بيتبعت في حقل history: آخر تبادلين من محادثة العضو نفسه بس،
+// وبصيغة المسار: role = user/assistant و content نص. السؤال نفسه بيتبعت لوحده.
+function buildHistory(contents) {
   const all = Array.isArray(contents) ? contents : [];
   let idx = all.length - 1;
   while (idx >= 0 && !(all[idx] && all[idx].role === 'user' && String(all[idx].text || '').trim())) idx--;
   const before = idx > 0 ? all.slice(0, idx) : [];
-  // الأحدث له الأولوية: بناخد آخر العناصر، ولو المساحة ضاقت بنشيل الأقدم مش الأحدث.
-  const items = before
+  return before
     .filter((item) => item && (item.role === 'user' || item.role === 'model') && String(item.text || '').trim())
     .slice(-MAX_HISTORY_ITEMS)
-    .map((item) => (item.role === 'user' ? 'العضو: ' : 'المساعد: ') + String(item.text).trim().slice(0, MAX_HISTORY_ITEM_CHARS));
-  // من غير محادثة قبلها، السؤال بيتبعت لوحده زي ما هو.
-  if (!items.length) return current.slice(0, MAX_QUESTION_CHARS);
-  if (head.length + HEADER.length >= MAX_QUESTION_CHARS) return head.slice(0, MAX_QUESTION_CHARS);
-  while (items.length > 1 && (head + HEADER + items.join('\n')).length > MAX_QUESTION_CHARS) items.shift();
-  let block = items.join('\n');
-  const room = MAX_QUESTION_CHARS - head.length - HEADER.length;
-  if (block.length > room) block = block.slice(block.length - Math.max(0, room));
-  return block ? head + HEADER + block : head.slice(0, MAX_QUESTION_CHARS);
+    .map((item) => ({
+      role: item.role === 'user' ? 'user' : 'assistant',
+      content: String(item.text).trim().slice(0, MAX_HISTORY_ITEM_CHARS),
+    }));
 }
 
 // آخر رسالة من العضو في سياق المحادثة اللي اتبنى من قاعدة البيانات.
@@ -82,7 +72,8 @@ class ZynexProvider {
   }
 
   async generate(contents) {
-    const question = composeQuestion(contents).slice(0, MAX_QUESTION_CHARS);
+    const question = lastUserText(contents).slice(0, MAX_QUESTION_CHARS);
+    const history = buildHistory(contents);
     if (!question) throw new ZynexError('empty_question');
     if (!this.url) throw new ZynexError('missing_url');
     const controller = new AbortController();
@@ -94,7 +85,8 @@ class ZynexProvider {
         headers: { 'content-type': 'application/json', accept: 'application/json', 'user-agent': 'Wasla-Assistant/1.0' },
         // store:false — رسايل الأعضاء مايتحفظوش كمعرفة عند ZYNEX. voice:helper — رد مساعد عادي مش باحث بمصادر.
         // context — سطر واحد بيقول للموديل إنه مساعد جوه وصلة.
-        body: JSON.stringify({ question, persona: this.persona, store: STORE_MEMBER_QUESTIONS, voice: this.voice, context: this.context }),
+        // history — آخر تبادلين من محادثة العضو نفسه (q/question = رسالته الأخيرة بس، من غير حشو).
+        body: JSON.stringify({ q: question, question, history, persona: this.persona, store: STORE_MEMBER_QUESTIONS, voice: this.voice, context: this.context }),
         signal: controller.signal,
       });
     } catch (err) {
@@ -121,4 +113,4 @@ class ZynexProvider {
   }
 }
 
-module.exports = { ZynexProvider, ZynexError, composeQuestion, DEFAULT_URL, DEFAULT_PERSONA, DEFAULT_VOICE, DEFAULT_CONTEXT, STORE_MEMBER_QUESTIONS, MAX_QUESTION_CHARS, MAX_OUTPUT_CHARS, MAX_HISTORY_ITEMS };
+module.exports = { ZynexProvider, ZynexError, buildHistory, DEFAULT_URL, DEFAULT_PERSONA, DEFAULT_VOICE, DEFAULT_CONTEXT, STORE_MEMBER_QUESTIONS, MAX_QUESTION_CHARS, MAX_OUTPUT_CHARS, MAX_HISTORY_ITEMS };
