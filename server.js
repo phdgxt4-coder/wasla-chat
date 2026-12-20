@@ -406,7 +406,9 @@ function notify(userId, actorId, kind, refId) {
 const zynexProvider = new ZynexProvider();
 const botQueues = new Map();
 // نص الموافقة اتغير من Gemini لخدمة ZYNEX، فأي موافقة قديمة لازم تتاخد تاني على النص الجديد.
-const BOT_CONSENT_VERSION = 'zynex-2026-12-19-v1';
+// النص والحمولة اتوسّعوا: بقى بيتبعت مع الرسالة آخر تبادلين من نفس المحادثة،
+// فالموافقة القديمة (اللي كانت على الرسالة لوحدها) مابتحسبش — كل عضو يوافق تاني على النص الجديد.
+const BOT_CONSENT_VERSION = 'zynex-history-2026-12-20-v1';
 const BOT_MAX_INPUT_CHARS = 1200;
 // سقف يومي صلب لردود المساعد (تاريخ UTC): الحصة المجانية للموديل بتخلص بسرعة،
 // والعدّاد محفوظ في القاعدة فإعادة التشغيل مش بتفتحه تاني.
