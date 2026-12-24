@@ -591,7 +591,7 @@ async function botFileTurn(userId, row, recv) {
           sendBotReply(userId, BOT_APK_STARTED);
           return done('apk_started');
         }
-        sendBotReply(userId, job.code === 'too_large' ? BOT_APK_BIG : BOT_SAFE_FAILURE);
+        sendBotReply(userId, job.code === 'too_large' ? BOT_APK_BIG : (job.message || BOT_SAFE_FAILURE));
         return done('apk_failed');
       } catch (err) {
         log('apk submit failed', String((err && err.message) || err).slice(0, 60));

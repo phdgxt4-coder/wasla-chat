@@ -122,7 +122,9 @@ async function submit(userId, bytes, name) {
   const remoteJob = res.data && (res.data.job || res.data.id);
   if (!res.ok || !remoteJob) {
     env.db.run("UPDATE apk_jobs SET state = 'error', result = ?, updated_at = ? WHERE id = ?", JSON.stringify(res.data || {}).slice(0, 500), Date.now(), id);
-    return { ok: false, code: 'rejected' };
+    // خدمة ليو بترجّع جملة عربية واضحة؛ بنقولها للعضو زي ما هي بدل رسالة عامة.
+    const msg = res.data && typeof res.data.error === 'string' ? res.data.error.slice(0, 200) : null;
+    return { ok: false, code: 'rejected', message: msg };
   }
   env.db.run("UPDATE apk_jobs SET state = ?, remote_job = ?, updated_at = ? WHERE id = ?", String(res.data.state || 'opened'), String(remoteJob), Date.now(), id);
   return { ok: true, id, state: res.data.state || 'opened' };
