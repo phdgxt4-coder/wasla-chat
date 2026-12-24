@@ -2367,6 +2367,8 @@ const BOT_PICK = [
   { id: 'post.delete', label: 'امسح بوست', ph: 'رقم البوست' },
   { id: 'profile.bio', label: 'غيّر النبذة', ph: 'النبذة الجديدة' },
   { id: 'follow', label: 'متابعة حساب', ph: '@اسم_المستخدم' },
+  { id: 'story.create', label: 'ستوري جديد', ph: 'نص الستوري' },
+  { id: 'profile.name', label: 'غيّر الاسم', ph: 'الاسم الظاهر الجديد' },
 ];
 const BOT_ACTION_STATE = { pending: 'مستني تأكيدك', running: 'بيتنفّذ', done: 'اتنفذ', cancelled: 'اتلغى', failed: 'ماحصلش', expired: 'انتهت صلاحيته' };
 let botLinkBusy = false;
@@ -2575,7 +2577,9 @@ async function proposeBotAction() {
   const payload = pick === 'post.create' ? { body: raw }
     : pick === 'post.delete' ? { postId: Number(raw.replace(/\D/g, '')) }
       : pick === 'profile.bio' ? { bio: raw }
-        : { username: raw.replace(/^@/, '') };
+        : pick === 'story.create' ? { text: raw }
+          : pick === 'profile.name' ? { name: raw }
+            : { username: raw.replace(/^@/, '') };
   const btn = $('#botAccGo');
   btn.disabled = true;
   try {

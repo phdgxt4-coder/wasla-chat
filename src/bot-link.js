@@ -14,7 +14,7 @@
 //   مفيش أي طريق منها للوحة الإدارة، ولا لتغيير إيميل/باسورد/رقم، ولا لحساب حد تاني.
 // - كل إجراء بيتسجل في سجل (bot_actions) بيتعرض للعضو، وبيتلغي بربط واحد.
 
-const { cleanBody, validUsername } = require('./validate');
+const { cleanBody, cleanName, validUsername } = require('./validate');
 
 // مدة الإذن: ٩٠ يوم، بيتجدد لو العضو وافق تاني، وبيتلغي في أي وقت بضغطة.
 const LINK_TTL_MS = 90 * 24 * 60 * 60 * 1000;
@@ -32,6 +32,8 @@ const ACTIONS = [
   { id: 'post.delete', label: 'يمسح بوست من بوستاتك' },
   { id: 'profile.bio', label: 'يغيّر النبذة (البايو)' },
   { id: 'follow', label: 'يتابع أو يلغي متابعة حساب' },
+  { id: 'story.create', label: 'ينشر ستوري نصي' },
+  { id: 'profile.name', label: 'يغيّر اسمك الظاهر' },
 ];
 const ACTION_IDS = ACTIONS.map((a) => a.id);
 const ACTION_LABEL = new Map(ACTIONS.map((a) => [a.id, a.label]));
@@ -162,6 +164,16 @@ function normalize(action, payload) {
     const bio = cleanBody(p.bio, 160);
     return bio ? { action: id, payload: { bio } } : null;
   }
+  if (id === 'story.create') {
+    const text = cleanBody(p.text, 300);
+    if (!text) return null;
+    const bg = Math.max(0, Math.min(5, Math.floor(Number(p.bg) || 0)));
+    return { action: id, payload: { text, bg, audience: p.audience === 'followers' ? 'followers' : 'all' } };
+  }
+  if (id === 'profile.name') {
+    const name = cleanName(p.name);
+    return name ? { action: id, payload: { name } } : null;
+  }
   if (id === 'follow') {
     const username = String(p.username || '').trim().toLowerCase().replace(/^@/, '');
     if (!validUsername(username)) return null;
@@ -182,6 +194,8 @@ function summarize(action, payload) {
   if (action === 'post.delete') return 'مسح البوست رقم ' + Number(p.postId);
   if (action === 'profile.bio') return 'تغيير النبذة إلى «' + clip(p.bio, 60) + '»';
   if (action === 'follow') return (p.on === false ? 'إلغاء متابعة @' : 'متابعة @') + String(p.username || '');
+  if (action === 'story.create') return 'نشر ستوري: «' + clip(p.text, 80) + '»';
+  if (action === 'profile.name') return 'تغيير الاسم الظاهر إلى «' + clip(p.name, 40) + '»';
   return '';
 }
 
@@ -189,6 +203,7 @@ function summarize(action, payload) {
 // أوامر واضحة وبس: المساعد مايستنتجش إجراء من سؤال عادي. اللي مش أمر بيتعامل كسؤال.
 const POST_HEADS = new Set(['انشر', 'انشر بوست', 'انشر منشور', 'بوست', 'منشور', 'اكتب بوست', 'اكتب منشور', 'post']);
 const BIO_HEADS = new Set(['بايو', 'النبذة', 'نبذة', 'bio']);
+const STORY_HEADS = new Set(['ستوري', 'ستورى', 'story']);
 
 function headAndTail(text) {
   const s = String(text || '').trim();
@@ -204,6 +219,7 @@ function parseIntent(text) {
   if (split) {
     if (POST_HEADS.has(split.head)) return normalize('post.create', { body: split.tail });
     if (BIO_HEADS.has(split.head)) return normalize('profile.bio', { bio: split.tail });
+    if (STORY_HEADS.has(split.head)) return normalize('story.create', { text: split.tail });
   }
   let m = raw.match(/^(?:امسح|احذف|delete)\s+(?:البوست|بوست|المنشور|منشور)?\s*#?(\d{1,12})\s*$/i);
   if (m) return normalize('post.delete', { postId: Number(m[1]) });

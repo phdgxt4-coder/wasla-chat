@@ -118,7 +118,7 @@ try {
   // 1) قبل الربط: مفيش إذن، ومفيش أي توكن في الرد.
   let link = await api(A.cookie, 'GET', '/api/bot/link');
   ok(link.status === 200 && link.data.linked === false, 'قبل الربط: الحساب مش مربوط');
-  ok(Array.isArray(link.data.available) && link.data.available.length === 4, 'الأذونات المتاحة معروضة (' + (link.data.available || []).length + ')');
+  ok(Array.isArray(link.data.available) && link.data.available.length === 6, 'الأذونات المتاحة معروضة (' + (link.data.available || []).length + ')');
   ok(!JSON.stringify(link.data).includes('token'), 'الرد مافيهوش أي توكن');
 
   // 2) كلمة سر غلط: مفيش ربط.
@@ -225,6 +225,28 @@ try {
   ok(describedRun.status === 200, 'العضو نفّذ البطاقة اللي جت من الوصف (' + describedRun.status + ')');
   const vague = await api(A.cookie, 'POST', '/api/bot/actions/describe', { text: 'اعمل حاجة غريبة خالص' });
   ok(vague.status === 200 && vague.data.ok === false && !vague.data.proposal, 'طلب مش مفهوم = مفيش بطاقة (' + vague.status + ')');
+
+  // 13ج) ستوري والاسم الظاهر: بطاقة، وبعدين تنفيذ، وسجل.
+  await api(A.cookie, 'POST', '/api/bot/link', { password: PASS, scopes: ['story.create', 'profile.name'] });
+  const storyCard = await api(A.cookie, 'POST', '/api/bot/actions', { action: 'story.create', payload: { text: 'ستوري تجربة من المساعد' } });
+  ok(storyCard.status === 201 && storyCard.data.proposal.action === 'story.create', 'بطاقة الستوري اتعملت (' + storyCard.status + ')');
+  const storiesBefore = await api(A.cookie, 'GET', '/api/stories');
+  ok(!JSON.stringify(storiesBefore.data).includes('ستوري تجربة من المساعد'), 'مفيش ستوري اتنشر قبل التأكيد');
+  const storyRun = await api(A.cookie, 'POST', '/api/bot/actions/' + storyCard.data.proposal.id + '/run');
+  ok(storyRun.status === 200 && storyRun.data.result.storyId, 'الستوري اتنشر بعد التأكيد (' + storyRun.status + ')');
+  const storiesAfter = await api(A.cookie, 'GET', '/api/stories');
+  ok(JSON.stringify(storiesAfter.data).includes('ستوري تجربة من المساعد'), 'الستوري ظاهر في الستوريز');
+
+  const nameCard = await api(A.cookie, 'POST', '/api/bot/actions', { action: 'profile.name', payload: { name: 'اسم من المساعد' } });
+  ok(nameCard.status === 201, 'بطاقة الاسم اتعملت (' + nameCard.status + ')');
+  const meBefore = await api(A.cookie, 'GET', '/api/me');
+  ok(meBefore.data.user.name !== 'اسم من المساعد', 'الاسم ماتغيرش قبل التأكيد');
+  const nameRun = await api(A.cookie, 'POST', '/api/bot/actions/' + nameCard.data.proposal.id + '/run');
+  ok(nameRun.status === 200, 'الاسم اتغير بعد التأكيد (' + nameRun.status + ')');
+  const meAfter = await api(A.cookie, 'GET', '/api/me');
+  ok(meAfter.data.user.name === 'اسم من المساعد', 'الاسم الجديد ظاهر في الحساب');
+  const audit = await api(A.cookie, 'GET', '/api/bot/actions');
+  ok(audit.data.actions.some((x) => /ستوري/.test(x.summary)) && audit.data.actions.some((x) => /الاسم/.test(x.summary)), 'السجل فيه الستوري والاسم');
 
   // 14) أمر مش مفهوم مايتحولش لإجراء.
   const bogus = await api(A.cookie, 'POST', '/api/bot/actions', { action: 'account.delete', payload: {} });

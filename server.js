@@ -1528,6 +1528,7 @@ const BOT_ERRORS = {
   bad_target: 'مش مسموح بالحركة دي',
   bad_action: 'الطلب مش مفهوم',
   failed: 'حصل خطأ',
+  story_limit: 'وصلت لحد الستوريز المسموح في الوقت ده',
 };
 
 function botErr(code) { const e = new Error(code); e.code = code; return e; }
@@ -1563,6 +1564,25 @@ function botExecute(userId, norm) {
   if (action === 'profile.bio') {
     db.run('UPDATE users SET bio = ? WHERE id = ?', payload.bio, userId);
     return { bio: payload.bio };
+  }
+  if (action === 'story.create') {
+    const key = 'up:' + userId;
+    if (uploadByUser.blocked(key)) throw botErr('too_many');
+    const active = db.get('SELECT COUNT(*) AS n FROM stories WHERE user_id = ? AND expires_at > ?', userId, Date.now());
+    if (active && Number(active.n) >= STORY_MAX_ACTIVE) throw botErr('story_limit');
+    uploadByUser.hit(key);
+    const now = Date.now();
+    const info = db.run(`INSERT INTO stories (user_id, file, kind, bg_idx, text, caption, audience, audio_file, audio_type, music_name, music_track_id, music_start, music_len, created_at, expires_at)
+      VALUES (?, '', 'text', ?, ?, NULL, ?, NULL, NULL, NULL, NULL, 0, 30, ?, ?)`,
+    userId, payload.bg, payload.text, payload.audience, now, now + STORY_TTL_MS);
+    return { storyId: Number(info.lastInsertRowid) };
+  }
+  if (action === 'profile.name') {
+    const key = 'name:' + userId;
+    if (nameByUser.blocked(key)) throw botErr('too_many');
+    nameByUser.hit(key);
+    db.run('UPDATE users SET name = ?, named = 1 WHERE id = ?', payload.name, userId);
+    return { name: payload.name };
   }
   if (action === 'follow') {
     const u = db.get('SELECT id, username, is_bot, is_private FROM users WHERE username = ?', payload.username);
@@ -1700,6 +1720,8 @@ const BOT_DESCRIBE_PROMPT = `إنت بتحوّل طلب عضو في «وصلة»
 [[ACTION:post.delete]]{"postId":123}[[/ACTION]] — يمسح بوست من بوستاته
 [[ACTION:profile.bio]]{"bio":"النبذة"}[[/ACTION]] — يغيّر النبذة (١٦٠ حرف)
 [[ACTION:follow]]{"username":"name","on":true}[[/ACTION]] — يتابع (on:false لإلغاء المتابعة)
+[[ACTION:story.create]]{"text":"نص الستوري"}[[/ACTION]] — ينشر ستوري نصي (٣٠٠ حرف، bg من ٠ لـ٥ للخلفية)
+[[ACTION:profile.name]]{"name":"الاسم الجديد"}[[/ACTION]] — يغيّر الاسم الظاهر
 قواعد: ردك بلوك واحد بس من غير أي شرح. لو الطلب مش واضح أو مش من الأربعة دول اكتب NOACTION وبس.
 لو العضو وصف فكرة بوست، اكتب نص البوست بنفسك بالمصري وبأسلوب بسيط.
 طلب العضو: `;
