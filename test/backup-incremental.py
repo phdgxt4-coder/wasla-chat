@@ -165,10 +165,23 @@ class IncrementalBackupTest(unittest.TestCase):
 
     def test_part_limit_and_bad_drive_download_are_rejected(self):
         large = self.root / "large.tar"
-        large.write_bytes(b"x" * (mod.PART_LIMIT + 3))
+        block = b"x" * mod.PART_COPY_BLOCK
+        with large.open("wb") as output:
+            for _ in range(mod.PART_LIMIT // mod.PART_COPY_BLOCK):
+                output.write(block)
+            output.write(b"xxx")
         parts, _ = mod.write_parts(large, "large.tar", self.out)
         self.assertEqual([p["sizeBytes"] for p in parts], [mod.PART_LIMIT, 3])
         self.assertTrue(all(p["sizeBytes"] <= mod.PART_LIMIT for p in parts))
+        self.assertTrue(all(p["sha256"] == mod.sha256_file(self.out / "parts" / p["fileName"])
+                            for p in parts))
+        assembled = hashlib.sha256()
+        for part in parts:
+            with (self.out / "parts" / part["fileName"]).open("rb") as source:
+                for chunk in iter(lambda: source.read(mod.PART_COPY_BLOCK), b""):
+                    assembled.update(chunk)
+        self.assertEqual(assembled.hexdigest(), mod.sha256_file(large),
+                         "reassembled parts must preserve the source archive bytes")
 
         _, plan, db = self.make_build("2026-12-24", {"a.bin": b"data"})
         map_path = self.root / "bad-map.json"
