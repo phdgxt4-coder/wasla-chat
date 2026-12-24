@@ -2402,8 +2402,10 @@ function renderBotLink() {
   // الباسورد بيتطلب بس وقت التشغيل؛ وهو شغال مفيش داعي يتكتب تاني.
   $('#botAccSave').classList.toggle('hidden', !!st.linked);
   $('#botAccRevoke').classList.add('hidden');
+  // خانة الباسورد مخفية لحد ما يشغّل المفتاح؛ والزرار كمان.
   const pw = document.querySelector('.bot-acc-pw');
-  if (pw) pw.classList.toggle('hidden', !!st.linked);
+  if (pw) pw.classList.add('hidden');
+  $('#botAccSave').classList.add('hidden');
   // سجل اللي المساعد عمله
   const list = $('#botAccLog');
   list.replaceChildren();

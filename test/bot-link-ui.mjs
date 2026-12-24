@@ -197,16 +197,12 @@ try {
     ok(log.length >= 1 && /بوست/.test(log[0]), w + ': السجل فيه الإجراء (' + (log[0] || '').slice(0, 40) + ')');
     console.log('shot', await c.shot('botlink-log-' + w));
 
-    // طلب بإذن مش مفتوح: المسح
-    await c.evaluate("(function(){var s=document.getElementById('botAccPick');s.value='follow';s.dispatchEvent(new Event('change',{bubbles:true}));var i=document.getElementById('botAccInput');i.value='@somebody';document.getElementById('botAccGo').click();return true;})()");
-    await sleep(2200);
-    const scopeCard = await c.evaluate("(function(){var k=document.querySelector('.bot-act.open');return k?{sum:(k.querySelector('.bot-act-sum')||{}).textContent}:null;})()");
-    ok(!!scopeCard, w + ': طلب المتابعة اتعمل من اللوحة');
-    await c.evaluate("(function(){var k=document.querySelector('.bot-act.open');if(k){k.querySelector('.bot-act-run').click();return true;}return false;})()");
+    // طلب من اللوحة نفسها: بيتحوّل لبطاقة في الشات، ومفيش تنفيذ
+    await c.evaluate("(function(){var s=document.getElementById('botAccPick');s.value='story.create';s.dispatchEvent(new Event('change',{bubbles:true}));var i=document.getElementById('botAccInput');i.value='ستوري من اللوحة';document.getElementById('botAccGo').click();return true;})()");
     await sleep(2500);
-    const scopeErr = await c.evaluate("(function(){var p=document.getElementById('botAccountPanel');return {open:!!p&&!p.classList.contains('hidden'),err:(document.getElementById('botAccErr')||{}).textContent||''};})()");
-    ok(scopeErr.open, w + ': الإذن الناقص بيفتح لوحة الربط');
-    console.log('shot', await c.shot('botlink-scope-' + w));
+    const panelCard = await c.evaluate("(function(){var k=[...document.querySelectorAll('.bot-act')].pop();return k?{sum:(k.querySelector('.bot-act-sum')||{}).textContent,open:k.classList.contains('open')}:null;})()");
+    ok(!!panelCard && panelCard.open, w + ': طلب من اللوحة بقى بطاقة مستنية');
+    console.log('shot', await c.shot('botlink-panelcard-' + w));
   }
 
   const pageErrors = await c.evaluate("(function(){return (window.__errs||[]).length;})()").catch(() => 0);
