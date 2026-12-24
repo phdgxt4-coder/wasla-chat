@@ -88,6 +88,40 @@ async function upload(buffer, meta) {
   throw e;
 }
 
+// رفع ملف (مش فيديو) كـraw: نفس الدوران ونفس حساب الحصة، عشان الملفات ما تتحطش على الفوليوم خالص.
+async function uploadRaw(buffer, meta) {
+  meta = meta || {};
+  const list = sync();
+  if (!list.length) {
+    const e = new Error('no_video_host');
+    e.code = 'no_video_host';
+    throw e;
+  }
+  let last = null;
+  const tried = new Set();
+  for (;;) {
+    const next = candidates(meta.reserve).filter(r => !tried.has(r.name))[0];
+    if (!next) break;
+    tried.add(next.name);
+    try {
+      const up = await cloudinary.uploadRawTo({ cloud: next.name, preset: next.preset }, buffer, meta);
+      const tick = database.get('SELECT COALESCE(MAX(last_used_at), 0) + 1 AS t FROM video_host_accounts').t;
+      database.run('UPDATE video_host_accounts SET used_bytes = used_bytes + ?, last_used_at = ? WHERE name = ?', Number(up.bytes) || buffer.length, tick, next.name);
+      return up;
+    } catch (e) {
+      last = e;
+      if (e && e.code === 'no_video_host') throw e;
+      if (e && e.quota) {
+        database.run('UPDATE video_host_accounts SET blocked_until = ? WHERE name = ?', Date.now() + BLOCK_MS, next.name);
+      }
+    }
+  }
+  const e = new Error('all_video_hosts_failed');
+  e.code = 'all_video_hosts_failed';
+  e.detail = last && (last.detail || last.message);
+  throw e;
+}
+
 // ملخص حصة الفيديو: أرقام مجمّعة بس (من غير أسماء حسابات ولا مفاتيح) عشان نعرف كام فيديو لسه بيسع.
 function usage() {
   const list = rows();
@@ -116,6 +150,7 @@ module.exports = {
   usage,
   sync,
   upload,
+  uploadRaw,
   cap,
   reservePercent,
   limitFor,

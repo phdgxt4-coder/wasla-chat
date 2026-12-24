@@ -81,6 +81,34 @@ async function uploadTo(account, buffer, { mimetype = 'video/mp4', filename = 'v
 }
 
 
+// ملفات عامة (مش فيديو): بترفع raw على نفس الحسابات بالـpreset الموجود. كلاوديناري بترفض امتدادات
+// زي .bin، فبنستخدم امتداد محايد مقبول (.enc) — البايتات مشفّرة عند العميل أصلاً.
+async function uploadRawTo(account, buffer, { filename = 'file.enc', mimetype = 'application/octet-stream' } = {}) {
+  const cloud = String(account && account.cloud || '').trim();
+  const preset = String(account && account.preset || '').trim();
+  if (!cloud || !preset) {
+    const e = new Error('cloudinary_not_configured');
+    e.code = 'no_video_host';
+    throw e;
+  }
+  const form = new FormData();
+  form.append('file', new Blob([buffer], { type: mimetype }), filename);
+  form.append('upload_preset', preset);
+  const r = await fetch(`https://api.cloudinary.com/v1_1/${cloud}/raw/upload`, { method: 'POST', body: form });
+  const text = await r.text();
+  let data = null;
+  try { data = JSON.parse(text); } catch (_) { data = null; }
+  if (!r.ok || !data || !data.secure_url) {
+    const detail = (data && (data.error && data.error.message)) || text.slice(0, 200);
+    const e = new Error('cloudinary_raw_upload_failed');
+    e.status = r.status;
+    e.detail = detail;
+    e.quota = isQuotaError(r.status, detail);
+    throw e;
+  }
+  return { url: data.secure_url, id: data.public_id, provider: 'cloudinary', account: cloud, bytes: data.bytes || buffer.length };
+}
+
 // ---------- بوستر الفيديو (أول فريم) ----------
 // كلاوديناري بيرفض طلب الصورة اللي جاي من المتصفح (قيود allowed referrers) وبيرضى بالطلب من غير Referer،
 // فبنجيب البوستر من السيرفر وبنرجّعه same-origin من عندنا. مسموح بس لحساباتنا وبس لمسارات فيديو.
@@ -108,6 +136,7 @@ module.exports = {
   accounts: parseAccounts,
   enabled(env) { return parseAccounts(env).length > 0; },
   uploadTo,
+  uploadRawTo,
   needsTranscode,
   browserSafeUrl,
   isQuotaError,

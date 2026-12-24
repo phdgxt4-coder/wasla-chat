@@ -3023,6 +3023,27 @@ app.post('/api/photo', requireUser, rawPhoto, (req, res) => {
   res.status(201).json({ name });
 });
 
+// ملفات في الشات (فيديو/PDF/أي حاجة): الملف بيتشفّر عند العميل وبيتقسم أجزاء ٨ ميجا، وكل جزء
+// بيترفع raw على كلاوديناري — مفيش أي بايت على الفوليوم، ومفيش رسالة بتتبعت غير لما كل الأجزاء تنجح.
+const FILE_PART_MAX = 8 * 1024 * 1024;
+const rawFilePart = express.raw({ type: () => true, limit: FILE_PART_MAX + 1024 * 1024 });
+const filePartsByUser = makeLimiter({ limit: 60, windowMs: 10 * 60 * 1000 });
+app.post('/api/file/part', requireUser, uploadGate.gate, rawFilePart, async (req, res) => {
+  const buf = req.body;
+  if (!Buffer.isBuffer(buf) || !buf.length) return res.status(400).json({ error: 'empty_part' });
+  if (buf.length > FILE_PART_MAX) return res.status(413).json({ error: 'part_too_large', max: FILE_PART_MAX });
+  if (filePartsByUser.blocked('fp:' + req.me.id)) return res.status(429).json({ error: 'too_many_parts' });
+  filePartsByUser.hit('fp:' + req.me.id);
+  try {
+    const up = await videoHosts.uploadRaw(buf, { filename: 'file.enc', mimetype: 'application/octet-stream' });
+    res.status(201).json({ url: up.url, bytes: up.bytes });
+  } catch (e) {
+    const code = e && e.code === 'no_video_host' ? 'no_storage' : 'upload_failed';
+    log('file part failed', code, e && (e.detail || e.message));
+    res.status(code === 'no_storage' ? 503 : 502).json({ error: code });
+  }
+});
+
 // Only the sender may edit or delete. Edit is for encrypted text messages only.
 function ownMessage(req, res) {
   const id = validId(req.params.id);
@@ -4698,9 +4719,13 @@ wss.on('connection', (ws, req, me) => {
       const reel = data.kind === 'reel';
       // خلفية الشات: زي الصوت والصورة، بايتات مشفرة على السيرفر ومفتاحها جوه الرسالة المشفرة.
       const wallpaper = data.kind === 'wallpaper';
+      // ملف (فيديو/PDF/أي حاجة): الأجزاء على كلاوديناري مشفرة، والسيرفر بيشوف قايمة الأجزاء بس جوه النص المشفر.
+      const fileMsg = data.kind === 'file';
       const blobKind = voice || photo || album || wallpaper;
-      const messageKind = reel ? 'reel' : album ? 'photos' : photo ? 'photo' : voice ? 'voice' : wallpaper ? 'wallpaper' : 'text';
+      const messageKind = fileMsg ? 'file' : reel ? 'reel' : album ? 'photos' : photo ? 'photo' : voice ? 'voice' : wallpaper ? 'wallpaper' : 'text';
       if (blobKind && (isBot || !enc)) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
+      // البوت مفيهوش مفتاح، فمفيش ملفات ليه — والباقي لازم يكون مشفر.
+      if (fileMsg && (isBot || !enc)) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
       const text = enc ? (album ? cleanCipherAlbum(data.text) : cleanCipher(data.text)) : cleanText(data.text);
       if (!text) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
       if (isBot) {

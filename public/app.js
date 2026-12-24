@@ -1965,6 +1965,7 @@ async function exportPeerChat(peer) {
       else if (m.kind === 'voice') t = '(رسالة صوتية)';
       else if (m.kind === 'photo') t = '(صورة)' + (x.dec && x.dec.t ? ' ' + x.dec.t : '');
       else if (m.kind === 'photos') t = '(صور)' + (x.dec && x.dec.t ? ' ' + x.dec.t : '');
+      else if (m.kind === 'file') t = '📎 ' + ((x.dec && x.dec.f && x.dec.f.n) || 'ملف');
       else if (m.kind === 'reel') t = '(ريل)';
       else if (m.kind === 'wallpaper') continue;
       else t = (x.dec && x.dec.t) || '';
@@ -2349,7 +2350,7 @@ function ticksFor(m) {
 
 function msgSig(m) {
   // عدد صور الألبوم جزء من التوقيع، وإلا الصف اللي اتبني والصورة لسه بترفع يفضل فاضي.
-  return [m.dec ? 'd' : 'p', m.failed ? 'f' : '', m.deleted ? 'x' : '', m.edited ? 'e' : '', m.photoUrl ? 'i' : '', 'A' + ((m.photos || []).length) + '/' + (m.dec && m.dec.ps ? m.dec.ps.length : 0), m.replyTo ? 'r' + m.replyTo : '', m.fwdFrom ? 'F' + m.fwdFrom : '', (m.reactions || []).map(r => r.emoji + r.count + (r.mine ? 'y' : '')).join(',')].join('|');
+  return [m.dec ? 'd' : 'p', m.progress != null ? 'P' + m.progress : '', m.failed ? 'f' : '', m.deleted ? 'x' : '', m.edited ? 'e' : '', m.photoUrl ? 'i' : '', 'A' + ((m.photos || []).length) + '/' + (m.dec && m.dec.ps ? m.dec.ps.length : 0), m.replyTo ? 'r' + m.replyTo : '', m.fwdFrom ? 'F' + m.fwdFrom : '', (m.reactions || []).map(r => r.emoji + r.count + (r.mine ? 'y' : '')).join(',')].join('|');
 }
 function buildMsg(m) {
   if (m.kind === 'wallpaper') return wallpaperRow(m);
@@ -2363,6 +2364,7 @@ function buildMsg(m) {
     if (m.kind === 'voice' && m.dec && m.dec.a) bubble.append(voicePlayer(m));
     else if (m.kind === 'photo' && m.dec && m.dec.p) bubble.append(photoView(m));
     else if (m.kind === 'photos' && m.dec && m.dec.ps) bubble.append(photosView(m));
+    else if (m.kind === 'file' && m.dec && m.dec.f) bubble.append(fileView(m));
     else if (m.kind === 'reel' && m.dec && m.dec.r) bubble.append(reelCard(m));
     else bubble.append(el('p', { class: 'txt', rich: m.dec ? (m.dec.t || '') : '...' }));
   }
@@ -3658,6 +3660,7 @@ function snippetOf(m) {
   if (m.deleted) return 'رسالة اتمسحت';
   if (m.kind === 'photo') return 'صورة';
   if (m.kind === 'photos') return 'صور';
+  if (m.kind === 'file') return 'ملف';
   if (m.kind === 'voice') return 'رسالة صوتية';
   if (m.kind === 'reel') return 'فيديو';
   const t = (m.dec && m.dec.t) || '';
@@ -4254,6 +4257,244 @@ function resendAlbum(m) {
   m.failed = false;
   renderMessages(false);
   armAck(m);   // لو مفيش تأكيد في ACK_MS بيرجع فاشل تاني ويفضل فاشل
+}
+
+// ---------- ملفات في الشات: فيديو، PDF، أي حاجة ----------
+// الملف بيتشفّر في الجهاز بمفتاحه الخاص (زي الصورة بالظبط)، بيتقسم أجزاء ٨ ميجا، وكل جزء بيترفع
+// raw على كلاوديناري عن طريق السيرفر (سقف كلاوديناري ١٠ ميجا للجزء). مفيش بايت على فوليوم السيرفر،
+// ومفيش رسالة بتتبعت غير لما كل الأجزاء تنجح. الأجزاء اللي اترفعت بتفضل محفوظة لو الإرسال فشل،
+// فالضغط على الرسالة بيكمّل من غير ما يرفع تاني من الأول.
+const FILE_MAX_BYTES = 100 * 1024 * 1024;
+const FILE_PART_BYTES = 8 * 1024 * 1024;
+const FILE_KEEP = new Map();   // cid -> { keyRaw, parts: [url], size, name, mime }
+
+function fmtBytes(n) {
+  n = Number(n) || 0;
+  if (n < 1024) return n + ' بايت';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' كيلو';
+  return (n / (1024 * 1024)).toFixed(n < 10 * 1024 * 1024 ? 1 : 0) + ' ميجا';
+}
+function fileKindOf(mime, name) {
+  const m = String(mime || '');
+  const ext = String(name || '').split('.').pop().toLowerCase();
+  if (m.indexOf('video/') === 0 || /^(mp4|mov|m4v|webm|mkv)$/.test(ext)) return 'video';
+  if (m.indexOf('image/') === 0) return 'image';
+  if (m.indexOf('audio/') === 0) return 'audio';
+  if (m === 'application/pdf' || ext === 'pdf') return 'pdf';
+  if (/^(zip|rar|7z|tar|gz)$/.test(ext)) return 'archive';
+  return 'file';
+}
+const FILE_GLYPH = { video: '🎬', image: '🖼️', audio: '🎵', pdf: '📄', archive: '🗜️', file: '📎' };
+
+function openFilePicker() {
+  const i = $('#chatFile');
+  if (!i) return;
+  i.value = '';
+  i.click();
+}
+
+// شيت تأكيد قبل أي رفع: مفيش أجزاء بتترفع قبل ما العضو يقول «إرسال».
+function confirmFile(file) {
+  if (!S.chat || !S.priv) return;
+  const peer = S.chat;
+  const info = S.contactInfo.get(peer);
+  if (info && info.isBot) return toast('البوت مش بياخد ملفات');
+  if (!file || !file.size) return toast('الملف فاضي');
+  if (file.size > FILE_MAX_BYTES) return toast('أقصى حجم للملف ١٠٠ ميجا، والملف ده ' + fmtBytes(file.size));
+  const back = el('div', { class: 'sheet-back' });
+  const sheet = el('div', { class: 'sheet', role: 'dialog', 'aria-label': 'إرسال ملف' });
+  const close = () => back.remove();
+  back.addEventListener('click', e => { if (e.target === back) close(); });
+  sheet.append(el('div', { class: 'sheet-grab' }));
+  sheet.append(el('div', { class: 'file-confirm' }, [
+    el('div', { class: 'file-glyph', text: FILE_GLYPH[fileKindOf(file.type, file.name)] || '📎' }),
+    el('div', { class: 'file-meta' }, [
+      el('div', { class: 'file-name', text: file.name || 'ملف' }),
+      el('div', { class: 'file-sub', text: fmtBytes(file.size) + (file.type ? ' · ' + file.type : '') }),
+    ]),
+  ]));
+  const parts = Math.max(1, Math.ceil(file.size / FILE_PART_BYTES));
+  sheet.append(el('p', { class: 'file-note', text: 'هيتبعت مشفّر على ' + parts + (parts === 1 ? ' جزء' : ' أجزاء') + '. مش هيتبعت أي حاجة قبل ما تدوس إرسال.' }));
+  const go = el('button', { class: 'btn primary', type: 'button', text: 'إرسال' });
+  go.onclick = () => { close(); sendFile(file); };
+  const cancel = el('button', { class: 'btn', type: 'button', text: 'إلغاء' });
+  cancel.onclick = close;
+  sheet.append(el('div', { class: 'file-actions' }, [go, cancel]));
+  back.append(sheet);
+  document.body.append(back);
+}
+
+async function sendFile(file) {
+  if (!S.chat || !S.priv) return;
+  const peer = S.chat;
+  try { await sharedKey(peer); } catch (e) { return toast(e && e.nokey ? 'الشخص ده لسه مش جاهز للشات المشفر' : errText(e)); }
+  const cid = uid();
+  const replyTo = takeReplyId();
+  const local = {
+    key: 'c' + cid, cid, from: S.me, to: peer, text: '', ts: Date.now(), kind: 'file', enc: true,
+    likes: 0, liked: false, mine: true, replyTo,
+    dec: { t: '', f: { k: '', m: file.type || 'application/octet-stream', n: file.name || 'file', s: file.size, parts: [] } },
+    progress: 0,
+  };
+  local._src = file;
+  addMsg(peer, local);
+  renderMessages(true);
+  await pushFile(local, file, peer);
+}
+
+async function pushFile(local, file, peer) {
+  if (local._busy) return;
+  local._busy = true;
+  try {
+    const keep = FILE_KEEP.get(local.cid) || { parts: [], keyRaw: null };
+    FILE_KEEP.set(local.cid, keep);
+    let key = null;
+    if (keep.keyRaw) key = await crypto.subtle.importKey('raw', keep.keyRaw, { name: 'AES-GCM' }, true, ['encrypt', 'decrypt']);
+    else { key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']); keep.keyRaw = new Uint8Array(await crypto.subtle.exportKey('raw', key)); }
+    const total = Math.max(1, Math.ceil(file.size / FILE_PART_BYTES));
+    for (let i = keep.parts.length; i < total; i++) {
+      const slice = file.slice(i * FILE_PART_BYTES, Math.min(file.size, (i + 1) * FILE_PART_BYTES));
+      const bytes = new Uint8Array(await slice.arrayBuffer());
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes));
+      const blob = new Blob([concat(iv, ct)], { type: 'application/octet-stream' });
+      const up = await uploadRaw('/api/file/part', blob, p => { local.progress = Math.round(((i + p / 100) / total) * 100); renderMessages(false); });
+      keep.parts.push(up.url);
+      local.dec.f.parts = keep.parts.slice();
+      local.progress = Math.round(((i + 1) / total) * 100);
+      renderMessages(false);
+    }
+    const f = { k: b64(keep.keyRaw), m: local.dec.f.m, n: local.dec.f.n, s: local.dec.f.s, parts: keep.parts.slice() };
+    local.dec.f = f;
+    local.progress = null;
+    local.text = await seal(peer, { t: '', f });
+    local.wire = { type: 'message', to: peer, text: local.text, enc: 1, kind: 'file', cid: local.cid, replyTo: local.replyTo };
+    outboxPut({ cid: local.cid, to: peer, ct: local.text, enc: 1, replyTo: local.replyTo || null, ts: local.ts, kind: 'file', wire: local.wire, tries: 0, state: 'pending' });
+    wsSend(local.wire);
+    local.failed = false;
+    FILE_KEEP.delete(local.cid);   // الأجزاء بقت جوه الرسالة المشفرة، مش محتاجينها في الذاكرة
+    renderMessages(false);
+    armAck(local);
+  } catch (e) {
+    local.failed = true;
+    local.progress = null;
+    renderMessages(false);
+    toast(e && e.status === 413 ? 'الجزء كبير على السيرفر' : (e && e.data && e.data.error === 'no_storage' ? 'التخزين الخارجي مش متاح دلوقتي، جرب بعد شوية' : errText(e)));
+  } finally {
+    local._busy = false;
+  }
+}
+
+async function retryFile(m) {
+  if (m._busy) return;
+  if (!m.wire) {
+    const e = outboxRead().find(x => x.cid === m.cid);
+    if (e && e.wire) m.wire = e.wire;
+  }
+  if (m.wire) {
+    if (!S.ws || S.ws.readyState !== 1) { toast('مفيش اتصال دلوقتي. الملف لسه ما اتبعتش.'); return; }
+    try { wsSend(m.wire); } catch (e) { return; }
+    m.failed = false;
+    renderMessages(false);
+    armAck(m);
+    return;
+  }
+  const file = m._src;
+  if (!file) { toast('الملف ده مش محفوظ عندنا، ابعته تاني من الأول'); return; }
+  await pushFile(m, file, peerOf(m));
+}
+
+// فك تشفير جزء واحد من الرسالة (الـIV أول ١٢ بايت، والباقي ciphertext).
+async function filePartBytes(f, url) {
+  const r = await fetch(url, { credentials: 'omit' });
+  if (!r.ok) throw new Error('part_http_' + r.status);
+  const raw = new Uint8Array(await r.arrayBuffer());
+  const key = await crypto.subtle.importKey('raw', unb64(f.k), { name: 'AES-GCM' }, false, ['decrypt']);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12) }, key, raw.slice(12));
+  return new Uint8Array(pt);
+}
+
+async function downloadFile(m) {
+  const f = m.dec && m.dec.f;
+  if (!f) return;
+  try {
+    toast('بننزّل الملف…');
+    const chunks = [];
+    for (const url of f.parts) chunks.push(await filePartBytes(f, url));
+    const blob = new Blob(chunks, { type: f.m || 'application/octet-stream' });
+    const a = el('a', { href: URL.createObjectURL(blob), download: f.n || 'file' });
+    document.body.append(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    hideToast();
+  } catch (e) {
+    toast('الملف مش بينزل دلوقتي، جرب تاني');
+  }
+}
+
+// فيديو: بنفك الأجزاء بالترتيب ونبدأ التشغيل بأول جزء، وبنكبّر الـblob ورا التشغيل لحد ما يكتمل.
+function fileVideo(m, host) {
+  const f = m.dec.f;
+  const v = el('video', { class: 'file-video', controls: true, playsinline: true, preload: 'metadata' });
+  v.setAttribute('playsinline', '');
+  host.append(v);
+  let url = null;
+  const chunks = [];
+  let idx = 0;
+  let playing = false;
+  const swap = () => {
+    const at = v.currentTime || 0;
+    const next = URL.createObjectURL(new Blob(chunks, { type: f.m || 'video/mp4' }));
+    v.src = next;
+    if (url) setTimeout(() => URL.revokeObjectURL(url), 5000);
+    url = next;
+    if (at) v.currentTime = at;
+    if (!playing) { playing = true; v.play().catch(() => {}); }
+  };
+  const step = async () => {
+    while (idx < f.parts.length) {
+      const i = idx++;
+      try { chunks.push(await filePartBytes(f, f.parts[i])); } catch (e) { v.controls = false; host.append(el('div', { class: 'file-sub', text: 'الفيديو مش بيفتح دلوقتي' })); return; }
+      if (i === 0) swap();
+      else if (!playing || v.error) swap();
+    }
+    if (!playing || v.error) swap();
+  };
+  v.addEventListener('error', () => { if (idx < f.parts.length) return; });
+  step();
+  return v;
+}
+
+function fileView(m) {
+  const f = m.dec && m.dec.f;
+  const wrap = el('div', { class: 'file-card' });
+  if (!f) { wrap.append(el('div', { class: 'file-name', text: 'ملف' })); return wrap; }
+  const kind = fileKindOf(f.m, f.n);
+  const head = el('div', { class: 'file-head' }, [
+    el('div', { class: 'file-glyph', text: FILE_GLYPH[kind] || '📎' }),
+    el('div', { class: 'file-meta' }, [
+      el('div', { class: 'file-name', text: f.n || 'ملف', title: f.n || '' }),
+      el('div', { class: 'file-sub', text: fmtBytes(f.s) + (f.m ? ' · ' + String(f.m).replace(/^application\//, '') : '') }),
+    ]),
+  ]);
+  wrap.append(head);
+  if (m.progress != null) {
+    const bar = el('div', { class: 'file-progress' }, [el('i', { style: 'width:' + Math.max(2, m.progress) + '%' })]);
+    wrap.append(bar, el('div', { class: 'file-sub', text: 'بنرفع ' + m.progress + '%' }));
+    return wrap;
+  }
+  if (m.failed) { wrap.append(el('div', { class: 'file-sub', text: 'ما اتبعتش، اضغط عشان تحاول تاني' })); wrap.onclick = () => retryFile(m); return wrap; }
+  if (kind === 'video') { fileVideo(m, wrap); wrap.append(fileButtons(m, f)); return wrap; }
+  wrap.append(fileButtons(m, f));
+  return wrap;
+}
+
+function fileButtons(m, f) {
+  const row = el('div', { class: 'file-actions' });
+  const dl = el('button', { class: 'btn', type: 'button', text: 'تنزيل' });
+  dl.onclick = e => { e.stopPropagation(); downloadFile(m); };
+  row.append(dl);
+  return row;
 }
 
 // ---------- account sheet ----------
@@ -5270,6 +5511,7 @@ const ICO = {
   wp: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 15l4-4 4 4 3-3 7 7"/>',
   loc: '<path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
 };
 
 function openAttachSheet() {
@@ -5285,6 +5527,7 @@ function openAttachSheet() {
   sheet.append(el('div', { class: 'attach-grid' }, [
     row('cam', 'الكاميرا', ICO.cam, () => { const i = $('#chatPhoto'); i.setAttribute('capture', 'environment'); i.click(); }),
     row('gal', 'المعرض', ICO.gal, () => { const i = $('#chatPhoto'); i.removeAttribute('capture'); i.click(); }),
+    row('file', 'ملف', ICO.file, () => openFilePicker()),
     row('wp', 'خلفية الشات', ICO.wp, () => openWallpaperSheet()),
     row('loc', 'الموقع', ICO.loc, () => sendLocation()),
   ]));
@@ -5774,6 +6017,12 @@ function wire() {
     const list = Array.prototype.slice.call(e.target.files || []);
     e.target.value = '';
     if (list.length > 1) sendPhotos(list); else if (list.length === 1) sendPhoto(list[0]);
+  });
+  const cf = $('#chatFile');
+  if (cf) cf.addEventListener('change', e => {
+    const f = (e.target.files || [])[0];
+    e.target.value = '';
+    if (f) confirmFile(f);
   });
   $('#ctxX').addEventListener('click', clearCtx);
   $('#privBtn').addEventListener('click', togglePrivacy);

@@ -264,6 +264,25 @@ img.avatar{display:block;object-fit:cover}
 .photo{display:block;max-width:min(260px,70vw);border-radius:14px;min-height:120px;background:var(--av)}
 .photo.broken{min-height:0}
 
+/* file bubble: glyph, name, size, progress, download */
+.file-card{min-width:210px;max-width:min(300px,74vw);display:flex;flex-direction:column;gap:8px}
+.file-head{display:flex;align-items:center;gap:10px;min-width:0}
+.file-glyph{width:38px;height:38px;flex:none;display:grid;place-items:center;border-radius:10px;background:rgba(255,255,255,.10);font-size:18px;line-height:1}
+.mine .file-glyph{background:rgba(0,0,0,.14)}
+.file-meta{min-width:0;flex:1}
+.file-name{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:ltr;text-align:start}
+.file-sub{font-size:11.5px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:ltr;text-align:start}
+.file-progress{height:5px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden}
+.mine .file-progress{background:rgba(0,0,0,.18)}
+.file-progress i{display:block;height:100%;background:currentColor;border-radius:3px;transition:width .2s}
+.file-actions{display:flex;gap:8px}
+.file-actions .btn{min-height:34px;padding:0 14px;font-size:13px}
+.file-video{display:block;width:100%;max-height:320px;border-radius:12px;background:#000}
+.file-confirm{display:flex;align-items:center;gap:12px;padding:8px 0 2px}
+.file-confirm .file-glyph{width:46px;height:46px;font-size:22px;background:rgba(127,127,127,.16)}
+.file-confirm .file-name{font-size:15px;white-space:normal;overflow-wrap:anywhere}
+.file-note{font-size:12.5px;opacity:.75;margin:6px 0 12px;line-height:1.5}
+
 /* voice bubble: play circle, waveform, duration */
 .voice{display:flex;align-items:center;gap:10px;min-width:200px;padding:2px 0}
 .v-play{position:relative;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:#06231F;color:var(--accent);flex:none}
@@ -862,6 +881,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
           </div>
           <button id="attachBtn" class="attach" type="button" aria-label="مرفقات" title="مرفقات"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
           <input id="chatPhoto" type="file" accept="image/*" class="hidden" multiple>
+          <input id="chatFile" type="file" class="hidden">
           <input id="audioFile" type="file" accept="audio/*" capture class="hidden">
           <div class="input">
             <label class="sr" for="msgInput">اكتب رسالتك</label>
