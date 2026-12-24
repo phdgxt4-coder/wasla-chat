@@ -2322,10 +2322,29 @@ function seedGitMusic() {
     // their file names are random, and they are not marked from_repo.
     const folderNames = new Set(fs.readdirSync(MUSIC_SEED_DIR).filter(f => MUSIC_SEED_MIME[path.extname(f).toLowerCase()])
       .map(f => crypto.createHash('md5').update(f).digest('hex') + '.mus'));
-    for (const r of db.all('SELECT id, file, from_repo FROM music_tracks WHERE active = 1')) {
-      if ((r.from_repo || folderNames.has(r.file)) && !wantedNames.has(r.file)) {
-        db.run('UPDATE music_tracks SET active = 0 WHERE id = ?', r.id);
+    // ممنوع نطفي المكتبة لما المجلد يبقى فاضي: الملفات اللي اتشالت من الريبو (مؤشرات LFS ميتة)
+    // بقت بتطفي الـ38 أغنية عند كل تشغيل. الإطفاء بيحصل بس لما المجلد فيه أغاني فعلاً
+    // والملف مش واحد منهم.
+    if (wantedNames.size > 0) {
+      for (const r of db.all('SELECT id, file, from_repo FROM music_tracks WHERE active = 1')) {
+        if ((r.from_repo || folderNames.has(r.file)) && !wantedNames.has(r.file)) {
+          db.run('UPDATE music_tracks SET active = 0 WHERE id = ?', r.id);
+        }
       }
+    }
+    // إصلاح لمرة واحدة: قبل التصليح، أي تشغيل والمجلد فاضي كان بيطفي كل أغاني الريبو.
+    // بنرجّع الأغاني اللي ملفها لسه على الفوليوم مرة واحدة بس، وبعد كده الإطفاء المتعمد
+    // (شيل السطر من tracks.json) يفضل شغال زي ما هو.
+    db.run('CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT)');
+    const repaired = db.get("SELECT value FROM app_meta WHERE key = 'music_repair_v1'");
+    if (!repaired) {
+      let revived = 0;
+      for (const r of db.all('SELECT id, file FROM music_tracks WHERE active = 0 AND from_repo = 1')) {
+        const file = musicPath(r.file);
+        if (file && fs.existsSync(file)) { db.run('UPDATE music_tracks SET active = 1 WHERE id = ?', r.id); revived++; }
+      }
+      db.run("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('music_repair_v1', ?)", String(revived));
+      if (revived) log(`music seed: رجّعت ${revived} أغنية كانت مقفولة وملفها موجود`);
     }
     if (added) log(`music seed: اتضافت ${added} أغنية من مجلد music`);
   } catch (e) {

@@ -2,7 +2,7 @@ import { completeTestGreetings } from './greeting-fixture.mjs';
 // Music library from the repo folder: lines in tracks.json hide and show folder songs; admin songs stay.
 // Also covers the unread counter ignoring a deleted message. Runs on temp folders.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, mkdirSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -87,6 +87,29 @@ try {
   await restart();
   const t = (await call('GET', '/api/stories/music', undefined, u.cookie)).data.tracks.find(x => x.name === 'Fresh Song');
   check(t && t.artist === 'Some Artist' && /one/.test(t.lyrics), 'a file named "Artist - Title" gets title, artist and its lyrics file');
+
+  // المجلد بقى فاضي (زي ما حصل لما اتشالت 38 مؤشر LFS من الريبو): الأغاني اللي ملفاتها على
+  // الفوليوم لازم تفضل ظاهرة. الإطفاء مسموح بس لما المجلد فيه أغاني فعلاً.
+  for (const f of readdirSync(MUSIC)) rmSync(join(MUSIC, f), { recursive: true, force: true });
+  await restart();
+  const afterEmpty = await names(u.cookie);
+  check(/Song A/.test(afterEmpty) && /Fresh Song/.test(afterEmpty), 'an empty repo music folder does not hide songs whose files are on the volume');
+  // وأغنية اتقفلت غلط بترجع لوحدها لو ملفها موجود.
+  await stop();
+  const d3 = new Database(join(DATA_DIR, 'wasla.db'));
+  d3.prepare("UPDATE music_tracks SET active = 0 WHERE title = 'Song A'").run();
+  // قاعدة قديمة من قبل التصليح: مفيش علامة الإصلاح، فالتشغيل بيرجّع الأغاني اللي ملفها موجود.
+  d3.prepare("DELETE FROM app_meta WHERE key = 'music_repair_v1'").run();
+  d3.close();
+  await start();
+  check(/Song A/.test(await names(u.cookie)), 'a from_repo song that was switched off comes back when its file still exists');
+  // وبعد الإصلاح، الإطفاء المتعمد بيفضل شغال (مش بيرجع لوحده كل تشغيل).
+  await stop();
+  const d4 = new Database(join(DATA_DIR, 'wasla.db'));
+  d4.prepare("UPDATE music_tracks SET active = 0 WHERE title = 'Song A'").run();
+  d4.close();
+  await start();
+  check(!/Song A/.test(await names(u.cookie)), 'after the repair, a deliberate hide stays hidden');
 
   // Unread counter ignores a deleted message.
   const bob = await call('POST', '/api/signup', { username: 'unread_bob', email: String('unread_bob') + '@test.local', name: 'اسم تجريبي', password: PASS });
