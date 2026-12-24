@@ -36,6 +36,7 @@ const accounts = require('./src/accounts');
 const { notFound } = require('./src/not-found');
 const postTags = require('./src/tags');
 const { ZynexProvider, ZynexError } = require('./src/zynex');
+const botIntake = require('./src/bot-intake');
 const botLink = require('./src/bot-link');
 
 // ---------- config (see .env.example) ----------
@@ -416,7 +417,8 @@ const BOT_MAX_INPUT_CHARS = 1200;
 // سقف يومي صلب لردود المساعد (تاريخ UTC): الحصة المجانية للموديل بتخلص بسرعة،
 // والعدّاد محفوظ في القاعدة فإعادة التشغيل مش بتفتحه تاني.
 const BOT_DAILY_CAP = Math.max(1, Number(process.env.BOT_DAILY_CAP) || 40);
-const BOT_DAILY_LINE = 'وصلت لحد ردود المساعد النهاردة. هرجع أرد عليك بكرة.';
+// الرد عند السقف اليومي: من غير أي كلام عن حدود أو حصص — العضو بياخد رد محترم وبس.
+const BOT_DAILY_LINE = 'المساعد مش قادر يرد دلوقتي. جرّب تاني بعد شوية.';
 const BOT_PAUSED_LINE = 'المساعد بيتحدّث دلوقتي. هرجع أرد عليك بعد شوية.';
 const BOT_SAFE_FAILURE = 'المساعد مش قادر يرد دلوقتي. مفيش حاجة اتغيرت في حسابك؛ جرّب بعد شوية.';
 
@@ -427,7 +429,7 @@ function botHistory(userId, latestMessageId) {
       AND m.kind = 'text' AND m.enc = 0 AND m.deleted_at IS NULL
       AND (m.expires_at IS NULL OR m.expires_at > ?)
       AND NOT EXISTS (SELECT 1 FROM hidden_messages h WHERE h.user_id = ? AND h.kind = 'p' AND h.message_id = m.id)
-    ORDER BY m.id DESC LIMIT 12`,
+    ORDER BY m.id DESC LIMIT 240`,
   latestMessageId, botId, userId, userId, botId, Date.now(), userId).reverse();
   const contents = [];
   for (const item of rows) {
@@ -527,6 +529,76 @@ function botActionIntent(userId, row) {
   return true;
 }
 
+// ---------- ملفات وصور للمساعد ----------
+// الملف بيوصل كحمولة نص عادية فيها مفتاح التشفير (البوت مفيهوش مفاتيح)، والسيرفر بيفكها بنفسه
+// (src/bot-intake.js). صورة -> بتتصغّر وتروح للموديل كـ data URL. نص/PDF -> بيتقرا ويروح كنص.
+// APK -> مابيروحش للموديل خالص، بيروح لخط إنتاج ليو.
+const BOT_IMAGE_PROMPT = 'العضو بعتلك صورة في الشات. قول له اللي فيها باختصار وبالمصري، ولو فيها نص اقراه.';
+const BOT_FILE_PROMPT = 'العضو بعتلك ملف اسمه «{name}». ده محتواه، ورد على اللي فيه باختصار وبالمصري:\n\n';
+const BOT_FILE_UNREADABLE = 'الملف ده مش قادر أقراه (نوعه مش مدعوم، أو PDF ممسوح بالصورة). جرّب تبعت نصه، أو صوّر الصفحة وابعتها صورة.';
+const BOT_APK_LINE = 'الـAPK ده بيروح لخط إنتاج ليو (فك وتعديل وبناء وتوقيع)، مش للموديل. هيتنفذ هناك وترجعلك النسخة المعدّلة.';
+const BOT_APK_OFF = 'الـAPK ده بيروح لخط إنتاج ليو، والخط مش متوصل بوصلة لسه. ابعته في شات ZYNEX لحد ما يتوصل.';
+
+async function botFileTurn(userId, row, recv) {
+  const start = Date.now();
+  const done = (outcome) => botTiming({ recv, start, typing: start, prep: start, up: 0, post: Date.now(), outcome });
+  if (!BOT_ANSWERS_ENABLED) { sendBotReply(userId, BOT_PAUSED_LINE); return done('paused'); }
+  let read;
+  try {
+    read = await botIntake.readFile(row.text);
+  } catch (err) {
+    log('bot intake failed', String((err && err.message) || err).slice(0, 80));
+    read = { kind: 'unreadable', reason: 'error' };
+  }
+  // الـAPK لخط إنتاج ليو، ومش بيتبعت للموديل ولا بيتحسب من سقف ردود المساعد.
+  if (read.kind === 'apk') {
+    const apkUrl = String(process.env.ZYNEX_APK_URL || '').trim();
+    if (apkUrl) {
+      try {
+        await fetch(apkUrl, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ member: userId, name: read.name, mime: read.mime, payload: row.text }),
+        });
+        sendBotReply(userId, BOT_APK_LINE);
+        return done('apk');
+      } catch (err) {
+        log('apk handoff failed', String((err && err.message) || err).slice(0, 60));
+      }
+    }
+    sendBotReply(userId, BOT_APK_OFF);
+    return done('apk_off');
+  }
+  if (read.kind === 'unreadable') { sendBotReply(userId, BOT_FILE_UNREADABLE); return done('unreadable'); }
+  if (!botDailyAllow()) { sendBotReply(userId, BOT_DAILY_LINE); return done('capped'); }
+  sendTo(userId, { type: 'typing', from: BOT_USER });
+  const typing = Date.now();
+  const contents = botHistory(userId, row.id);
+  // الملف نفسه هو سؤال العضو: بنحطه كآخر رسالة بدل نص فاضي.
+  const prompt = read.kind === 'image' ? BOT_IMAGE_PROMPT : BOT_FILE_PROMPT.replace('{name}', read.name) + read.text;
+  let answer;
+  let up = 0;
+  try {
+    answer = await zynexProvider.generate(contents.concat([{ role: 'user', text: prompt }]), {
+      conv: botConvId(userId),
+      images: read.kind === 'image' ? [{ mime: read.mime, data: read.image }] : undefined,
+    });
+    up = Date.now();
+  } catch (err) {
+    up = Date.now();
+    log('zynex file request failed', err instanceof ZynexError ? err.code : 'internal_error');
+    answer = BOT_SAFE_FAILURE;
+  }
+  if (!botConsented(userId)) return;
+  const parsed = botLink.parseModelAction(answer || '');
+  if (parsed.action) {
+    const proposal = botLink.createProposal(db, userId, parsed.action.action, parsed.action.payload, 'model');
+    if (proposal) { sendBotReply(userId, parsed.text || BOT_PROPOSAL_LEAD, { botActionId: proposal.id }); return done('action'); }
+  }
+  sendBotReply(userId, answer || BOT_SAFE_FAILURE);
+  botTiming({ recv, start, typing, prep: typing, up, post: Date.now() });
+}
+
 // قياس زمن مسار المساعد: من وصول رسالة العضو لحد ما الرد بيتحط في الشات.
 function botTiming(t) {
   try {
@@ -552,6 +624,8 @@ function botHandle(senderId, row, recvAt) {
     if (!member || member.is_bot || !botConsented(senderId)) return;
     // كلمة سر في المحادثة: بتتشال فورًا، ومفيش أي إجراء بيتبني عليها.
     if (await botSecretGuard(senderId, row)) return;
+    // ملف أو صورة: بنقراه ونبعته للموديل (أو لخط إنتاج الـAPK).
+    if (row.kind === 'file') { await botFileTurn(senderId, row, recv); return; }
     // أمر واضح بيتحوّل لبطاقة تأكيد، من غير ما نستدعي الموديل.
     if (botActionIntent(senderId, row)) { botTiming({ recv, start, typing: start, prep: start, up: 0, post: Date.now(), outcome: 'action' }); return; }
     // المفتاح مقفول: سطر واحد بس، ومن غير أي طلب خارجي ولا عدّاد.
@@ -5042,7 +5116,7 @@ wss.on('connection', (ws, req, me) => {
       if (blobKind && !dup) for (const n of (albumFiles || [file])) db.run('UPDATE blobs SET attached = 1 WHERE name = ?', n);
       sendTo(me.id, { type: 'ack', cid, msg: viewFor(row, me.id) });
       if (dup) return;
-      if (isBot) { if (messageKind === 'file') return; return botHandle(me.id, row, tRecv); }
+      if (isBot) return botHandle(me.id, row, tRecv);
       notify(target.id, me.id, 'message', row.id);
       sendTo(target.id, { type: 'message', msg: viewFor(row, target.id) });
       try { push.afterMessage(target.id, { id: me.id, username: me.username, name: me.name }, { msgId: row.id }); } catch (e) { /* push never blocks a message */ }

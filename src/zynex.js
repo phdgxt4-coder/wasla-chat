@@ -9,14 +9,18 @@ const DEFAULT_PERSONA = 'max';           // ماكس
 const DEFAULT_VOICE = 'helper';
 const STORE_MEMBER_QUESTIONS = false;
 // سطر سياق واحد بيروح مع كل سؤال: المساعد عارف إنه جوه وصلة، مش بوت عام.
-const DEFAULT_CONTEXT = 'إنت المساعد الرسمي جوه «وصلة»، تطبيق شات وسوشيال مصري: محادثات خاصة وجروبات، منشورات وستوريز وريلز، مكالمات صوت وفيديو، وألعاب، وتطبيق أندرويد.';
+const DEFAULT_CONTEXT = 'Wasla: تطبيق محادثة للمجموعات';
 // مسار ZYNEX بياخد لحد ~٢٥ ثانية في أسوأ حالة، فالحد هنا ٣٥ عشان ما نقطعش رد كان جاي.
 const REQUEST_TIMEOUT_MS = 35000;
 const MAX_QUESTION_CHARS = 1200;
 // آخر تبادلين من محادثة العضو نفسه بس، بيتبعتوا في حقل history (مسار ZYNEX بياخد لحد ٨).
-const MAX_HISTORY_ITEMS = 4;        // ٢ تبادل = سؤالين وردّين
+// ذاكرة المحادثة الطويلة: لحد ١٢٠ دور، ٦٠٠ حرف للدور، والإجمالي تحت ٢٤ ألف حرف (عقد الراوتر).
+const MAX_HISTORY_ITEMS = 120;
+const MAX_HISTORY_TOTAL_CHARS = 24000;
 const MAX_HISTORY_ITEM_CHARS = 600;
 const MAX_OUTPUT_CHARS = 3000;
+// صور: data URL كاملة (data:image/jpeg;base64,...)، ٤ صور كحد أقصى، وعرض ٧٦٨ بكسل.
+const MAX_IMAGES = 4;
 
 class ZynexError extends Error {
   constructor(code, httpStatus) {
@@ -34,13 +38,20 @@ function buildHistory(contents) {
   let idx = all.length - 1;
   while (idx >= 0 && !(all[idx] && all[idx].role === 'user' && String(all[idx].text || '').trim())) idx--;
   const before = idx > 0 ? all.slice(0, idx) : [];
-  return before
+  const turns = before
     .filter((item) => item && (item.role === 'user' || item.role === 'model') && String(item.text || '').trim())
     .slice(-MAX_HISTORY_ITEMS)
     .map((item) => ({
       role: item.role === 'user' ? 'user' : 'assistant',
       content: String(item.text).trim().slice(0, MAX_HISTORY_ITEM_CHARS),
     }));
+  // بنقص من الأقدم لحد ما الإجمالي ينزل تحت السقف، عشان الطلب مايتقبلش مرفوض.
+  let total = turns.reduce((n, t) => n + t.content.length, 0);
+  while (turns.length > 1 && total > MAX_HISTORY_TOTAL_CHARS) {
+    total -= turns[0].content.length;
+    turns.shift();
+  }
+  return turns;
 }
 
 // آخر رسالة من العضو في سياق المحادثة اللي اتبنى من قاعدة البيانات.
@@ -74,6 +85,13 @@ class ZynexProvider {
   async generate(contents, options = {}) {
     const question = lastUserText(contents).slice(0, MAX_QUESTION_CHARS);
     const history = buildHistory(contents);
+    // الصور بتروح كـ data URL كاملة: الراوتر مابيقدرش يجيب لينك من وصلة (مشفر ومحتاج تسجيل دخول).
+    const images = Array.isArray(options.images)
+      ? options.images
+        .filter((x) => x && typeof x.data === 'string' && /^image\//.test(String(x.mime || '')))
+        .slice(0, MAX_IMAGES)
+        .map((x) => 'data:' + x.mime + ';base64,' + x.data)
+      : [];
     // معرّف ثابت للمحادثة (عضو + بوت) عشان كاش مسار ZYNEX يبقى لكل محادثة لوحدها.
     const conv = String(options.conv || '').trim().slice(0, 64);
     if (!question) throw new ZynexError('empty_question');
@@ -88,7 +106,7 @@ class ZynexProvider {
         // store:false — رسايل الأعضاء مايتحفظوش كمعرفة عند ZYNEX. voice:helper — رد مساعد عادي مش باحث بمصادر.
         // context — سطر واحد بيقول للموديل إنه مساعد جوه وصلة.
         // history — آخر تبادلين من محادثة العضو نفسه (q/question = رسالته الأخيرة بس، من غير حشو).
-        body: JSON.stringify({ q: question, question, history, conv: conv || undefined, persona: this.persona, store: STORE_MEMBER_QUESTIONS, voice: this.voice, context: this.context }),
+        body: JSON.stringify({ q: question, question, history, conv: conv || undefined, persona: this.persona, store: STORE_MEMBER_QUESTIONS, voice: this.voice, context: this.context, ...(images.length ? { images } : {}) }),
         signal: controller.signal,
       });
     } catch (err) {
@@ -115,4 +133,4 @@ class ZynexProvider {
   }
 }
 
-module.exports = { ZynexProvider, ZynexError, buildHistory, DEFAULT_URL, DEFAULT_PERSONA, DEFAULT_VOICE, DEFAULT_CONTEXT, STORE_MEMBER_QUESTIONS, MAX_QUESTION_CHARS, MAX_OUTPUT_CHARS, MAX_HISTORY_ITEMS };
+module.exports = { ZynexProvider, ZynexError, buildHistory, DEFAULT_URL, DEFAULT_PERSONA, DEFAULT_VOICE, DEFAULT_CONTEXT, STORE_MEMBER_QUESTIONS, MAX_QUESTION_CHARS, MAX_OUTPUT_CHARS, MAX_HISTORY_ITEMS, MAX_HISTORY_TOTAL_CHARS, MAX_IMAGES };
