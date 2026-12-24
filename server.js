@@ -413,7 +413,11 @@ const botQueues = new Map();
 // نص الموافقة اتغير من Gemini لخدمة ZYNEX، فأي موافقة قديمة لازم تتاخد تاني على النص الجديد.
 // النص والحمولة اتوسّعوا: بقى بيتبعت مع الرسالة الجزء الأخير من نفس المحادثة (بحد أقصى للتبادلات والحروف)،
 // فالموافقة القديمة (اللي كانت على الرسالة لوحدها) مابتحسبش — كل عضو يوافق تاني على النص الجديد.
-const BOT_CONSENT_VERSION = 'zynex-history-2026-12-20-v1';
+// v1 (القديم): آخر رسالة + آخر تبادلين، ومن غير ملفات. v2 (الحالي): تاريخ أطول + قراءة ملفات وصور
+// العضو اللي بيبعتها للمساعد نفسه. أي عضو موافق على v1 بيفضل شغال بالنص القديم بالظبط،
+// وملفاته مش بتتقرا، لحد ما يوافق على v2 بنفسه. النصوص في help/privacy بتوصف v2.
+const BOT_CONSENT_V1 = 'zynex-history-2026-12-20-v1';
+const BOT_CONSENT_VERSION = 'zynex-files-2026-12-24-v2';
 const BOT_MAX_INPUT_CHARS = 1200;
 // سقف يومي صلب لردود المساعد (تاريخ UTC): الحصة المجانية للموديل بتخلص بسرعة،
 // والعدّاد محفوظ في القاعدة فإعادة التشغيل مش بتفتحه تاني.
@@ -423,14 +427,14 @@ const BOT_DAILY_LINE = 'المساعد مش قادر يرد دلوقتي. جرّ
 const BOT_PAUSED_LINE = 'المساعد بيتحدّث دلوقتي. هرجع أرد عليك بعد شوية.';
 const BOT_SAFE_FAILURE = 'المساعد مش قادر يرد دلوقتي. مفيش حاجة اتغيرت في حسابك؛ جرّب بعد شوية.';
 
-function botHistory(userId, latestMessageId) {
+function botHistory(userId, latestMessageId, wide) {
   if (!botId) return [];
   const rows = db.all(`SELECT m.from_id, m.text FROM messages m
     WHERE m.id <= ? AND ((m.from_id = ? AND m.to_id = ?) OR (m.from_id = ? AND m.to_id = ?))
       AND m.kind = 'text' AND m.enc = 0 AND m.deleted_at IS NULL
       AND (m.expires_at IS NULL OR m.expires_at > ?)
       AND NOT EXISTS (SELECT 1 FROM hidden_messages h WHERE h.user_id = ? AND h.kind = 'p' AND h.message_id = m.id)
-    ORDER BY m.id DESC LIMIT 240`,
+    ORDER BY m.id DESC LIMIT ${wide ? 240 : 12}`,
   latestMessageId, botId, userId, userId, botId, Date.now(), userId).reverse();
   const contents = [];
   for (const item of rows) {
@@ -450,7 +454,15 @@ function botConvId(userId) {
 }
 
 // الموافقة بقت مربوطة بنصها: لو النص اتغير، الموافقة القديمة مش بتحسب.
+// موافق بأي نسخة: البوت بيرد. الإصدار اللي بيحدد حجم اللي بيتبعت هو botConsentWide.
 function botConsented(userId) {
+  const row = db.get('SELECT terms_version FROM bot_consents WHERE user_id = ?', userId);
+  if (!row) return false;
+  return row.terms_version === BOT_CONSENT_VERSION || row.terms_version === BOT_CONSENT_V1;
+}
+
+// الموافقة الواسعة (v2) بس هي اللي بتسمح بتاريخ أطول وقراءة ملفات وصور.
+function botConsentWide(userId) {
   const row = db.get('SELECT terms_version FROM bot_consents WHERE user_id = ?', userId);
   return !!row && row.terms_version === BOT_CONSENT_VERSION;
 }
@@ -575,6 +587,7 @@ const BOT_FILE_PROMPT = 'العضو بعتلك ملف اسمه «{name}». ده 
 const BOT_FILE_UNREADABLE = 'الملف ده مش قادر أقراه (نوعه مش مدعوم، أو PDF ممسوح بالصورة). جرّب تبعت نصه، أو صوّر الصفحة وابعتها صورة.';
 const BOT_APK_LINE = 'الـAPK ده بيروح لخط إنتاج ليو (فك وتعديل وبناء وتوقيع)، مش للموديل. هيتنفذ هناك وترجعلك النسخة المعدّلة.';
 const BOT_APK_OFF = 'الـAPK ده بيروح لخط إنتاج ليو، والخط مش متوصل بوصلة لسه. ابعته في شات ZYNEX لحد ما يتوصل.';
+const BOT_NEED_NEW_CONSENT = 'عشان أقرا الملفات والصور، محتاج موافقتك على النسخة الجديدة من شروط المساعد (تاريخ المحادثة الأطول + الملفات اللي تبعتهم). اضغط «أوافق» فوق، وبعدها ابعت الملف تاني.';
 const BOT_PW_SENT = 'بعتلك كود على إيميلك. اكتبه هنا في الشات، وبعدها هفتحلك شاشة تغيير الباسورد في التطبيق — الباسورد الجديد بتكتبه هناك، مش هنا.';
 const BOT_PW_NO_EMAIL = 'حسابك مش مربوط بإيميل، فمفيش طريقة أبعتلك كود. اربط إيميلك من الإعدادات الأول.';
 const BOT_PW_MAIL_FAIL = 'مقدرتش أبعت الكود دلوقتي. جرّب بعد شوية.';
@@ -587,6 +600,8 @@ async function botFileTurn(userId, row, recv) {
   const start = Date.now();
   const done = (outcome) => botTiming({ recv, start, typing: start, prep: start, up: 0, post: Date.now(), outcome });
   if (!BOT_ANSWERS_ENABLED) { sendBotReply(userId, BOT_PAUSED_LINE); return done('paused'); }
+  // موافقة قديمة (v1) مابتغطيش قراءة الملفات: مفيش قراية، وبنطلب الموافقة الجديدة بضغطة.
+  if (!botConsentWide(userId)) { sendBotReply(userId, BOT_NEED_NEW_CONSENT); return done('consent_v1'); }
   let read;
   try {
     read = await botIntake.readFile(row.text);
@@ -634,7 +649,7 @@ async function botFileTurn(userId, row, recv) {
   if (!botDailyAllow()) { sendBotReply(userId, BOT_DAILY_LINE); return done('capped'); }
   sendTo(userId, { type: 'typing', from: BOT_USER });
   const typing = Date.now();
-  const contents = botHistory(userId, row.id);
+  const contents = botHistory(userId, row.id, true); // الملفات للناس اللي وافقوا على v2 بس (اتأكد فوق)
   // الملف نفسه هو سؤال العضو: بنحطه كآخر رسالة بدل نص فاضي.
   const prompt = read.kind === 'image' ? BOT_IMAGE_PROMPT : BOT_FILE_PROMPT.replace('{name}', read.name) + read.text;
   let answer;
@@ -701,7 +716,7 @@ function botHandle(senderId, row, recvAt) {
     let prep = typing;
     let up = 0;
     try {
-      const contents = botHistory(senderId, row.id);
+      const contents = botHistory(senderId, row.id, botConsentWide(senderId));
       prep = Date.now();
       if (!contents.length || contents[contents.length - 1].role !== 'user') return;
       answer = await zynexProvider.generate(contents, { conv: botConvId(senderId) });
@@ -1509,7 +1524,7 @@ app.get('/api/bot/status', requireUser, (req, res) => {
   const provider = zynexProvider.status();
   const available = provider.ready;
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ available, consented: botConsented(req.me.id), issue: available ? null : provider.code });
+  res.json({ available, consented: botConsented(req.me.id), wide: botConsentWide(req.me.id), issue: available ? null : provider.code });
 });
 
 app.post('/api/bot/consent', requireUser, (req, res) => {
