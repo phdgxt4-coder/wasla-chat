@@ -193,6 +193,7 @@ try {
   // السطر والصفحات لازم يقولوا: خدمة ZYNEX + جزء من المحادثة (مش رسالة واحدة) + الملفات،
   // وإن رسايل تانية/خاصة مابتنعتش. الصياغة نفسها ممكن تتغير، المعنى لأ.
   ok(/ZYNEX/.test(line) && /محادثت/.test(line) && /ملف/.test(line), 'سطر الموافقة بيقول خدمة ZYNEX والمحادثة والملفات: ' + line);
+  ok(/consented && state\.wide/.test(app), 'الواجهة بتعرض سطر الموافقة تاني للعضو اللي على النسخة القديمة');
   const help = await (await fetch(BASE + '/help.html')).text();
   ok(/ZYNEX/.test(help) && /محادث/.test(help) && /ملف/.test(help) && !/مفيش محادثات تانية ولا ملفات/.test(help), 'صفحة المساعدة بتوصف المحادثة والملفات');
   const privacy = await (await fetch(BASE + '/privacy.html')).text();

@@ -2330,8 +2330,10 @@ function renderBotConsent() {
   if (!panel) return;
   const info = S.chat && S.contactInfo.get(S.chat);
   const state = S.botState;
-  const consented = !!(state && state.consented);
-  // اللي وافق خلاص مش بيشوف أي حاجة في المحادثة.
+  // الموافقة القديمة (قبل توسّع الحمولة) مابتغطيش التاريخ الأطول ولا قراءة الملفات،
+  // فالعضو اللي عليها بيشوف السطر تاني ويقدر يوافق على النسخة الجديدة بضغطة. لغاية ما يوافق
+  // البوت بيفضل شغال بالنطاق القديم بالظبط (رسالته وآخر تبادلين، ومن غير ملفات).
+  const consented = !!(state && state.consented && state.wide);
   if (!info || !info.isBot || consented) { panel.classList.add('hidden'); return; }
   panel.classList.remove('hidden');
   const text = $('#botConsentText');
