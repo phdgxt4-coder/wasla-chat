@@ -8,6 +8,7 @@
 const crypto = require('crypto');
 
 const MAX_FILE_BYTES = 12 * 1024 * 1024;   // ١٢ ميجا: كفاية لملف نصي أو PDF عادي
+const MAX_APK_BYTES = 60 * 1024 * 1024;    // سقف خط إنتاج ليو للـAPK
 const MAX_PARTS = 24;                      // سقف الأجزاء اللي بنجيبها للمساعد
 const MAX_TEXT_CHARS = 12000;              // اللي بيتبعت للموديل من نص الملف
 const MAX_IMAGE_EDGE = 768;                // أقصى عرض للصورة (عقد الراوتر: ٧٦٨)
@@ -56,7 +57,7 @@ function extOf(name) {
 }
 
 // فك تشفير الأجزاء: كل جزء iv(١٢ بايت) + ciphertext + tag(١٦ بايت)، والمفتاح AES-256-GCM.
-async function readBytes(payload, fetchImpl = fetch) {
+async function readBytes(payload, fetchImpl = fetch, maxBytes = MAX_FILE_BYTES) {
   const key = Buffer.from(payload.key, 'base64');
   if (key.length !== 32) return null;
   const chunks = [];
@@ -67,7 +68,7 @@ async function readBytes(payload, fetchImpl = fetch) {
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.length <= 28) return null;
     total += buf.length;
-    if (total > MAX_FILE_BYTES) return null;
+    if (total > maxBytes) return null;
     try {
       const iv = buf.subarray(0, 12);
       const tag = buf.subarray(buf.length - 16);
@@ -145,4 +146,4 @@ async function readFile(text, opts = {}) {
   return { kind: 'unreadable', reason: 'unsupported', name: payload.name, mime: payload.mime };
 }
 
-module.exports = { readFile, payloadOf, readBytes, pdfText, allowedUrl, ALLOWED_HOSTS, MAX_FILE_BYTES, MAX_TEXT_CHARS, MAX_IMAGE_EDGE };
+module.exports = { readFile, payloadOf, readBytes, pdfText, allowedUrl, ALLOWED_HOSTS, MAX_FILE_BYTES, MAX_APK_BYTES, MAX_TEXT_CHARS, MAX_IMAGE_EDGE };

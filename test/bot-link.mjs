@@ -8,6 +8,8 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
+import crypto from 'node:crypto';
+import Database from 'better-sqlite3';
 import { completeTestGreetings, verifyTestEmails } from './greeting-fixture.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -87,6 +89,21 @@ async function waitFor(list, pred, ms = 12000) {
 }
 
 const botMsg = (m) => m && m.type === 'message' && m.msg && m.msg.from === 'wasla_bot';
+
+// كود تغيير الباسورد محفوظ كهاش (زي السيرفر)، فبنرجّعه من القاعدة بتجربة الأرقام الستة.
+function currentCode() {
+  const db = new Database(join(DATA_DIR, 'wasla.db'), { readonly: true });
+  let row = null;
+  try { row = db.prepare("SELECT user_id, code_hash FROM email_codes WHERE purpose = 'reset' AND used = 0 ORDER BY id DESC LIMIT 1").get(); }
+  finally { db.close(); }
+  if (!row) return null;
+  const sha = (v) => crypto.createHash('sha256').update(v).digest('hex');
+  for (let i = 0; i < 1000000; i++) {
+    const c = String(i).padStart(6, '0');
+    if (sha(row.user_id + '|reset|' + c) === row.code_hash) return c;
+  }
+  return null;
+}
 
 try {
   await new Promise((resolve, reject) => {
@@ -225,6 +242,36 @@ try {
   ok(describedRun.status === 200, 'العضو نفّذ البطاقة اللي جت من الوصف (' + describedRun.status + ')');
   const vague = await api(A.cookie, 'POST', '/api/bot/actions/describe', { text: 'اعمل حاجة غريبة خالص' });
   ok(vague.status === 200 && vague.data.ok === false && !vague.data.proposal, 'طلب مش مفهوم = مفيش بطاقة (' + vague.status + ')');
+
+  // 13د) تغيير الباسورد من الشات: كود على الإيميل، غلط = «الكود غلط»، صح = شاشة التغيير.
+  await api(A.cookie, 'POST', '/api/bot/link', { password: PASS, scopes: ['post.create'] });
+  // الإيميل لازم يبقى مربوط على الحساب: الكود بيتبعت عليه.
+  {
+    const db = new Database(join(DATA_DIR, 'wasla.db'));
+    try { db.prepare('UPDATE users SET email = ? WHERE username = ?').run(A.username + '@test.local', A.username); }
+    finally { db.close(); }
+  }
+  msgsA.length = 0;
+  wsA.send(JSON.stringify({ type: 'message', to: 'wasla_bot', text: 'عايز أغير كلمة السر', cid: 'pw1', enc: 0 }));
+  await sleep(1500);
+  const code = currentCode();
+  ok(!!code, 'الكود اتولد واتخزن (' + (code ? '٦ أرقام' : 'مفيش') + ')');
+  msgsA.length = 0;
+  wsA.send(JSON.stringify({ type: 'message', to: 'wasla_bot', text: '000000', cid: 'pw2', enc: 0 }));
+  const wrong = await waitFor(msgsA, (m) => botMsg(m) && String(m.msg.text).trim() === 'الكود غلط', 8000);
+  ok(!!wrong, 'الكود الغلط بيرد «الكود غلط»');
+  ok(!msgsA.some((m) => m && m.type === 'bot_password_change'), 'الكود الغلط مابيفتحش شاشة التغيير');
+  msgsA.length = 0;
+  wsA.send(JSON.stringify({ type: 'message', to: 'wasla_bot', text: code, cid: 'pw3', enc: 0 }));
+  const changeEv = await waitFor(msgsA, (m) => m && m.type === 'bot_password_change', 8000);
+  ok(!!changeEv, 'الكود الصح بيفتح شاشة تغيير الباسورد في التطبيق');
+  const okLine = await waitFor(msgsA, (m) => botMsg(m) && /شاشة تغيير الباسورد/.test(String(m.msg.text)), 4000);
+  ok(!!okLine, 'والبوت بيقول إن الباسورد الجديد بيتكتب هناك مش في الشات');
+  // الكود بيتستهلك: تاني مرة مابيشتغلش
+  msgsA.length = 0;
+  wsA.send(JSON.stringify({ type: 'message', to: 'wasla_bot', text: code, cid: 'pw4', enc: 0 }));
+  await sleep(1200);
+  ok(!msgsA.some((m) => m && m.type === 'bot_password_change'), 'نفس الكود مايتستخدمش تاني');
 
   // 13ج) ستوري والاسم الظاهر: بطاقة، وبعدين تنفيذ، وسجل.
   await api(A.cookie, 'POST', '/api/bot/link', { password: PASS, scopes: ['story.create', 'profile.name'] });

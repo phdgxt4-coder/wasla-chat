@@ -1312,6 +1312,11 @@ function onEvent(d) {
     case 'ack': onAck(d); if (window.WaslaPush) WaslaPush.maybeAsk(); break;
     case 'edit': onEditEvent(d.msg); break;
     case 'deleted': onDeletedEvent(d.msg); break;
+    case 'bot_password_change': {
+      // الكود صح: بنفتح شاشة تغيير الباسورد في التطبيق، والباسورد الجديد بيتكتب هناك.
+      openChangePassword();
+      break;
+    }
     case 'bot_picker': {
       // المساعد بيطلب اختيار بوست من لستة العضو (مش رقم بيتكتب).
       if (d.kind === 'post.delete') openBotPicker();
@@ -2373,21 +2378,15 @@ const BOT_PICK = [
 const BOT_ACTION_STATE = { pending: 'مستني تأكيدك', running: 'بيتنفّذ', done: 'اتنفذ', cancelled: 'اتلغى', failed: 'ماحصلش', expired: 'انتهت صلاحيته' };
 let botLinkBusy = false;
 
+// مفتاح واحد: المساعد ينفذ في حسابي أو لأ. التفاصيل بقت في البطاقة اللي بتظهر لكل طلب.
 function botScopeList() {
   const box = $('#botAccScopes');
-  if (!box) return;
-  const avail = (S.botLink && S.botLink.available) || [];
-  // القايمة بتيجي من السيرفر، فبنبنيها أول ما توصل (وقبل كده مفيش حاجة تتقفل).
-  if (box.dataset.built === String(avail.length) && avail.length) return;
-  box.replaceChildren();
-  box.dataset.built = String(avail.length);
-  for (const scope of avail) {
-    const id = 'botScope_' + scope.id.replace(/\W/g, '_');
-    box.append(el('label', { class: 'bot-acc-scope', for: id }, [
-      el('input', { type: 'checkbox', id, value: scope.id }),
-      el('span', { text: scope.label }),
-    ]));
-  }
+  if (!box || box.dataset.built) return;
+  box.dataset.built = '1';
+  box.replaceChildren(el('label', { class: 'bot-acc-switch', for: 'botAccSwitch' }, [
+    el('input', { type: 'checkbox', id: 'botAccSwitch' }),
+    el('span', { text: 'المساعد ينفذ في حسابي' }),
+  ]));
 }
 
 function renderBotLink() {
@@ -2395,15 +2394,16 @@ function renderBotLink() {
   if (!panel || panel.classList.contains('hidden')) return;
   botScopeList();
   const st = S.botLink || { linked: false, scopes: [], actions: [], available: [] };
-  const granted = new Set(st.scopes || []);
-  for (const input of document.querySelectorAll('#botAccScopes input[type=checkbox]')) {
-    input.checked = granted.has(input.value);
-  }
+  const sw = $('#botAccSwitch');
+  if (sw) sw.checked = !!st.linked;
   $('#botAccState').textContent = st.linked
-    ? 'المساعد موصول بحسابك. ينفّذ بالأذونات اللي تحت بس، وبعد ما انت تأكد كل طلب. تقدر توقف الربط في أي وقت.'
-    : 'المساعد مش موصول بحسابك. لو عايزه ينفّذ، اختار الأذونات واكتب كلمة سرك هنا (مش في المحادثة).';
-  $('#botAccSave').textContent = st.linked ? 'حدّث الأذونات' : 'اربط حسابي';
-  $('#botAccRevoke').classList.toggle('hidden', !st.linked);
+    ? 'المساعد بينفذ في حسابك. الحاجات البسيطة (الاسم، النبذة، الصورة، المتابعة) بتتنفذ على طول، والنشر والمسح والرسايل والجروبات بتستنى تأكيدك في بطاقة. تقدر تقفله من هنا في أي وقت.'
+    : 'المساعد مش بينفذ في حسابك. لو عايزه ينفّذ، شغّل المفتاح واكتب كلمة سرك هنا (مش في المحادثة).';
+  // الباسورد بيتطلب بس وقت التشغيل؛ وهو شغال مفيش داعي يتكتب تاني.
+  $('#botAccSave').classList.toggle('hidden', !!st.linked);
+  $('#botAccRevoke').classList.add('hidden');
+  const pw = document.querySelector('.bot-acc-pw');
+  if (pw) pw.classList.toggle('hidden', !!st.linked);
   // سجل اللي المساعد عمله
   const list = $('#botAccLog');
   list.replaceChildren();
@@ -2459,6 +2459,17 @@ async function submitBotAsk() {
 }
 
 // لستة بوستات العضو لاختيار واحد بمسحه: صور مصغّرة ونص وتاريخ، والدوسة بتعمل بطاقة تأكيد بس.
+function openChangePassword() {
+  try { showTab('settings'); } catch (e) { /* ignore */ }
+  const box = $('#pwOld');
+  if (!box) return;
+  const det = box.closest('details');
+  if (det) det.open = true;
+  setTimeout(() => {
+    try { box.scrollIntoView({ block: 'center' }); box.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+  }, 250);
+}
+
 function openBotPicker() {
   const sheet = $('#botPickSheet');
   if (!sheet) return;
@@ -2529,7 +2540,7 @@ async function saveBotLink() {
   if (botLinkBusy) return;
   const err = $('#botAccErr');
   err.textContent = '';
-  const scopes = Array.from(document.querySelectorAll('#botAccScopes input[type=checkbox]')).filter(i => i.checked).map(i => i.value);
+  const scopes = ((S.botLink && S.botLink.available) || []).map((a) => a.id);
   if (!scopes.length) { err.textContent = ERR.no_scopes; return; }
   const password = $('#botAccPass').value;
   if (!password) { err.textContent = 'اكتب كلمة سرك هنا (مش في المحادثة).'; return; }
@@ -4448,7 +4459,8 @@ async function sendPhoto(file) {
   if (!S.chat || !S.priv) return;
   const peer = S.chat;
   const info = S.contactInfo.get(peer);
-  if (info && info.isBot) return toast('البوت مش بيشوف الصور');
+  // المساعد بيقرا الصور: بنبعتها بنفس مسار الملف (نص عادي بمفتاح)، وهو اللي بيفكها ويشوفها.
+  if (info && info.isBot) return sendFile(file);
   let blob = null;
   try { blob = await shrinkPhoto(file); } catch (e) { return toast('الصورة دي مش مقروءة، جرب صورة تانية'); }
   if (!blob) return toast('الصورة كبيرة قوي، جرب صورة أصغر');
@@ -4486,7 +4498,12 @@ async function sendPhotos(files) {
   if (!S.chat || !S.priv) return;
   const peer = S.chat;
   const info = S.contactInfo.get(peer);
-  if (info && info.isBot) return toast('البوت مش بيشوف الصور');
+  // مع المساعد: صور واحدة واحدة بنفس مسار الملف (المساعد بيشوف لحد ٤ صور في الطلب).
+  if (info && info.isBot) {
+    const list = Array.prototype.slice.call(files || [], 0, 4);
+    for (const f of list) await sendFile(f);
+    return;
+  }
   const list = Array.prototype.slice.call(files || [], 0, 150);
   if (!list.length) return;
   if (list.length === 1) return sendPhoto(list[0]);
@@ -6248,6 +6265,23 @@ function wire() {
   if (botAccBtn) botAccBtn.addEventListener('click', () => {
     const panel = $('#botAccountPanel');
     if (panel && !panel.classList.contains('hidden')) closeBotAccount(); else openBotAccount();
+  });
+  const botAccSwitch = $('#botAccSwitch') || document; // المفتاح بيتولد مع اللوحة، فبنسمع على الحاوية
+  document.addEventListener('change', (e) => {
+    if (!e.target || e.target.id !== 'botAccSwitch') return;
+    const err = $('#botAccErr');
+    if (err) err.textContent = '';
+    if (e.target.checked) {
+      // التشغيل محتاج كلمة السر: بنوريها ونستنى الضغط على «اربط حسابي».
+      const pw = document.querySelector('.bot-acc-pw');
+      if (pw) pw.classList.remove('hidden');
+      const save = $('#botAccSave');
+      if (save) save.classList.remove('hidden');
+      const pass = $('#botAccPass');
+      if (pass) pass.focus();
+    } else {
+      revokeBotLink();
+    }
   });
   const botPickCancel = $('#botPickCancel');
   if (botPickCancel) botPickCancel.addEventListener('click', closeBotPicker);

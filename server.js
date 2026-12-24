@@ -547,6 +547,15 @@ function botActionIntent(userId, row) {
     sendTo(userId, { type: 'bot_picker', kind: 'post.delete' });
     return true;
   }
+  // «غيّر الباسورد»: كود على الإيميل، والباسورد الجديد في شاشة التطبيق.
+  if (/(كلمة\s*(ال)?سر|الباسورد|password)/i.test(raw) && /(غير|غيّر|تغيير|بدل|change)/i.test(raw)) {
+    botStartPassword(userId).then((r) => {
+      if (r.sent) sendBotReply(userId, BOT_PW_SENT);
+      else if (r.error === 'no_email') sendBotReply(userId, BOT_PW_NO_EMAIL);
+      else if (r.error === 'mail_failed') sendBotReply(userId, BOT_PW_MAIL_FAIL);
+    }).catch(() => {});
+    return true;
+  }
   const intent = botLink.parseIntent(raw);
   if (!intent) return false;
   const proposal = botLink.createProposal(db, userId, intent.action, intent.payload, 'command');
@@ -566,6 +575,11 @@ const BOT_FILE_PROMPT = 'العضو بعتلك ملف اسمه «{name}». ده 
 const BOT_FILE_UNREADABLE = 'الملف ده مش قادر أقراه (نوعه مش مدعوم، أو PDF ممسوح بالصورة). جرّب تبعت نصه، أو صوّر الصفحة وابعتها صورة.';
 const BOT_APK_LINE = 'الـAPK ده بيروح لخط إنتاج ليو (فك وتعديل وبناء وتوقيع)، مش للموديل. هيتنفذ هناك وترجعلك النسخة المعدّلة.';
 const BOT_APK_OFF = 'الـAPK ده بيروح لخط إنتاج ليو، والخط مش متوصل بوصلة لسه. ابعته في شات ZYNEX لحد ما يتوصل.';
+const BOT_PW_SENT = 'بعتلك كود على إيميلك. اكتبه هنا في الشات، وبعدها هفتحلك شاشة تغيير الباسورد في التطبيق — الباسورد الجديد بتكتبه هناك، مش هنا.';
+const BOT_PW_NO_EMAIL = 'حسابك مش مربوط بإيميل، فمفيش طريقة أبعتلك كود. اربط إيميلك من الإعدادات الأول.';
+const BOT_PW_MAIL_FAIL = 'مقدرتش أبعت الكود دلوقتي. جرّب بعد شوية.';
+const BOT_PW_WRONG = 'الكود غلط';
+const BOT_PW_OK = 'تمام. افتحلك شاشة تغيير الباسورد في التطبيق، واكتب الباسورد الجديد هناك — مابيتبعتش في الشات.';
 const BOT_APK_STARTED = 'وصلني الـAPK. هفكه وأعدّله وأبنيه وأوقّعه، وده بياخد كام دقيقة. هرجعلك هنا بالنسخة المعدّلة والأصلية لما يخلص.';
 const BOT_APK_BIG = 'الـAPK ده أكبر من ٦٠ ميجا، وخط إنتاج ليو مابيستقبلش أكبر من كده.';
 
@@ -585,7 +599,7 @@ async function botFileTurn(userId, row, recv) {
     // الخط متوصل؟ بنفك التشفير، بنحطه لينك مؤقت، وبنبعت الشغل لليو ونتابعه.
     if (apkJobs.enabled()) {
       try {
-        const bytes = await botIntake.readBytes(read.payload);
+        const bytes = await botIntake.readBytes(read.payload, fetch, botIntake.MAX_APK_BYTES);
         const job = bytes ? await apkJobs.submit(userId, bytes, read.name) : { ok: false, code: 'no_bytes' };
         if (job.ok) {
           sendBotReply(userId, BOT_APK_STARTED);
@@ -669,6 +683,8 @@ function botHandle(senderId, row, recvAt) {
     const start = Date.now();
     const member = db.get('SELECT is_bot FROM users WHERE id = ?', senderId);
     if (!member || member.is_bot || !botConsented(senderId)) return;
+    // كود من ٦ أرقام في محادثة المساعد: ده كود تغيير الباسورد، مش رسالة عادية.
+    if (/^\d{6}$/.test(String((row && row.text) || '').trim()) && botPasswordCode(senderId, String(row.text).trim())) { return; }
     // كلمة سر في المحادثة: بتتشال فورًا، ومفيش أي إجراء بيتبني عليها.
     if (await botSecretGuard(senderId, row)) return;
     // ملف أو صورة: بنقراه ونبعته للموديل (أو لخط إنتاج الـAPK).
@@ -1693,6 +1709,48 @@ app.post('/api/bot/actions', requireUser, (req, res) => {
   const allowed = !!(link && link.scopes.includes(proposal.action));
   sendBotReply(req.me.id, allowed ? BOT_PROPOSAL_LEAD : BOT_PROPOSAL_NO_LINK, { botActionId: proposal.id });
   res.status(201).json({ proposal: botLink.proposalView(proposal) });
+});
+
+// تغيير الباسورد من الشات: بنبعت كود على إيميل العضو، وهو بيكتبه هنا،
+// وبعدها بنفتحله شاشة تغيير الباسورد في التطبيق. الباسورد الجديد عمره ما بيعدي على الشات ولا على البوت.
+async function botStartPassword(userId) {
+  const u = db.get('SELECT email FROM users WHERE id = ?', userId);
+  if (!u || !u.email) return { sent: false, error: 'no_email' };
+  const key = 'pwbot:' + userId;
+  if (codeByUser.blocked(key)) return { sent: false, error: 'too_many' };
+  codeByUser.hit(key);
+  const code = newCode();
+  storeCode(userId, 'reset', code, u.email);
+  try {
+    await mail.sendCode({ to: u.email, code, purpose: 'reset', log });
+  } catch (e) {
+    log('mail failed', (e && e.code) || 'unknown');
+    return { sent: false, error: 'mail_failed' };
+  }
+  return { sent: true };
+}
+
+// الكود اللي العضو بيكتبه في الشات: غلط = «الكود غلط»، صح = شاشة التغيير في التطبيق.
+function botPasswordCode(userId, code) {
+  if (!botLink.activeLink(db, userId)) return false;
+  const row = db.get("SELECT id FROM email_codes WHERE user_id = ? AND purpose = 'reset' AND used = 0 AND expires_at > ? ORDER BY id DESC LIMIT 1", userId, Date.now());
+  if (!row) return false;
+  const r = checkCode(userId, 'reset', code, 'try:botpw:' + userId);
+  if (!r.ok) { sendBotReply(userId, BOT_PW_WRONG); return true; }
+  db.run('UPDATE email_codes SET used = 1 WHERE id = ?', r.row.id);
+  sendBotReply(userId, BOT_PW_OK);
+  sendTo(userId, { type: 'bot_password_change' });
+  return true;
+}
+
+app.post('/api/bot/password/start', requireUser, async (req, res) => {
+  if (!botChatReady(req.me.id)) return res.status(404).json({ error: 'not_found' });
+  if (!botLink.activeLink(db, req.me.id)) return res.status(403).json({ error: 'link_required' });
+  const r = await botStartPassword(req.me.id);
+  if (r.sent) { sendBotReply(req.me.id, BOT_PW_SENT); return res.json({ sent: true }); }
+  if (r.error === 'no_email') sendBotReply(req.me.id, BOT_PW_NO_EMAIL);
+  else if (r.error === 'mail_failed') sendBotReply(req.me.id, BOT_PW_MAIL_FAIL);
+  return res.status(r.error === 'too_many' ? 429 : 400).json({ error: r.error });
 });
 
 // مسح بوست: العضو بيشوف بوستاته هو وبيختار واحد بضغطة، مش رقم بيتكتب.

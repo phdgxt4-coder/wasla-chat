@@ -124,22 +124,25 @@ try {
     await sleep(400);
     await c.evaluate("(function(){document.getElementById('botAccountBtn').click();return true;})()");
     await sleep(1400);
-    const p1 = await c.evaluate("(function(){var p=document.getElementById('botAccountPanel');var vis=!!p&&!p.classList.contains('hidden');return {vis:vis,scopes:[...document.querySelectorAll('#botAccScopes input[type=checkbox]')].length,pw:!!document.getElementById('botAccPass'),save:(document.getElementById('botAccSave')||{}).textContent,revokeHidden:document.getElementById('botAccRevoke').classList.contains('hidden'),state:(document.getElementById('botAccState')||{}).textContent};})()");
+    const p1 = await c.evaluate("(function(){var p=document.getElementById('botAccountPanel');var vis=!!p&&!p.classList.contains('hidden');var sw=document.getElementById('botAccSwitch');return {vis:vis,switches:[...document.querySelectorAll('#botAccScopes input[type=checkbox]')].length,swOff:!!sw&&!sw.checked,label:sw?sw.parentElement.textContent.trim():'',pwVisible:!!document.querySelector('.bot-acc-pw')&&!document.querySelector('.bot-acc-pw').classList.contains('hidden'),state:(document.getElementById('botAccState')||{}).textContent};})()");
     ok(p1.vis, w + ': لوحة الربط فتحت');
-    ok(p1.scopes === 4, w + ': أربع أذونات (' + p1.scopes + ')');
-    ok(p1.pw, w + ': خانة كلمة السر جوه التطبيق');
-    ok(/اربط/.test(p1.save || ''), w + ': الزرار بيقول «اربط حسابي»');
-    ok(p1.revokeHidden, w + ': «أوقف الربط» مخفي قبل الربط');
+    ok(p1.switches === 1, w + ': مفتاح واحد بس بدل الأذونات (' + p1.switches + ')');
+    ok(/المساعد ينفذ في حسابي/.test(p1.label || ''), w + ': نص المفتاح «المساعد ينفذ في حسابي»');
+    ok(p1.swOff, w + ': المفتاح مقفول قبل الربط');
+    ok(!p1.pwVisible, w + ': خانة كلمة السر مخفية لحد ما يشغّل المفتاح');
     console.log('shot', await c.shot('botlink-panel-' + w));
 
-    // الربط: اختار إذنين بس + كلمة السر
-    await c.evaluate("(function(){var boxes=[...document.querySelectorAll('#botAccScopes input')];boxes.forEach(b=>{b.checked=(b.value==='post.create'||b.value==='profile.bio'||b.value==='post.delete');});var p=document.getElementById('botAccPass');p.value='" + PASS + "';document.getElementById('botAccSave').click();return true;})()");
+    // الربط: المفتاح + كلمة السر
+    await c.evaluate("(function(){var sw=document.getElementById('botAccSwitch');sw.checked=true;sw.dispatchEvent(new Event('change',{bubbles:true}));return true;})()");
+    await sleep(500);
+    const pwShown = await c.evaluate("(function(){var p=document.querySelector('.bot-acc-pw');return !!p&&!p.classList.contains('hidden')&&!!document.getElementById('botAccPass');})()");
+    ok(pwShown, w + ': تشغيل المفتاح بيطلب كلمة السر');
+    await c.evaluate("(function(){var p=document.getElementById('botAccPass');p.value='" + PASS + "';document.getElementById('botAccSave').click();return true;})()");
     await sleep(2000);
-    const p2 = await c.evaluate("(function(){var p=document.getElementById('botAccountPanel');return {linked:/موصول/.test((document.getElementById('botAccState')||{}).textContent||''),checked:[...document.querySelectorAll('#botAccScopes input')].filter(b=>b.checked).map(b=>b.value),revokeHidden:document.getElementById('botAccRevoke').classList.contains('hidden'),pwEmpty:(document.getElementById('botAccPass')||{}).value==='',err:(document.getElementById('botAccErr')||{}).textContent};})()");
+    const p2 = await c.evaluate("(function(){var p=document.getElementById('botAccountPanel');var sw=document.getElementById('botAccSwitch');return {linked:/بينفذ في حسابك/.test((document.getElementById('botAccState')||{}).textContent||''),swOn:!!sw&&sw.checked,pwVisible:!document.querySelector('.bot-acc-pw').classList.contains('hidden'),err:(document.getElementById('botAccErr')||{}).textContent};})()");
     ok(p2.linked, w + ': الحساب بقى مربوط');
-    ok(JSON.stringify(p2.checked.sort()) === JSON.stringify(['post.create', 'post.delete', 'profile.bio']), w + ': الأذونات اللي اتاختارت بس (' + p2.checked.join(',') + ')');
-    ok(!p2.revokeHidden, w + ': «أوقف الربط» بقى ظاهر');
-    ok(p2.pwEmpty, w + ': خانة كلمة السر اتنضفت بعد الربط');
+    ok(p2.swOn, w + ': المفتاح بقى مفتوح');
+    ok(!p2.pwVisible, w + ': خانة كلمة السر اختفت بعد الربط');
     console.log('shot', await c.shot('botlink-linked-' + w));
     await c.evaluate("(function(){document.getElementById('botAccClose').click();return true;})()");
     await sleep(600);
