@@ -29,7 +29,9 @@ const fake = createServer((req, res) => {
     modelCalls++;
     let q = '';
     try { q = JSON.parse(body).q || ''; } catch (e) { q = ''; }
-    const answer = q.includes('بروبوزال')
+    const answer = q.includes('بتحوّل طلب عضو')
+      ? (q.split('طلب العضو:').pop().includes('بوست') ? '[[ACTION:post.create]]{"body":"بوست مكتوب من وصف العضو"}\n[[/ACTION]]' : 'NOACTION')
+      : q.includes('بروبوزال')
       ? 'تمام، جهزت لك البوست.\n[[ACTION:post.create]]{"body":"بوست من الموديل"}\n[[/ACTION]]'
       : 'أهلاً بيك.';
     res.setHeader('content-type', 'application/json');
@@ -211,6 +213,18 @@ try {
   // 13) الحدود مع الإدارة: العضو المربوط مش أدمن.
   const adminTry = await api(A.cookie, 'GET', '/api/admin/reports');
   ok(adminTry.status === 403 || adminTry.status === 404, 'المسارات الإدارية مقفولة على العضو (' + adminTry.status + ')');
+
+  // 13ب) «اكتب اللي عايزه»: كلام عادي -> بطاقة، من غير تنفيذ.
+  await api(A.cookie, 'POST', '/api/bot/link', { password: PASS, scopes: ['post.create'] });
+  const described = await api(A.cookie, 'POST', '/api/bot/actions/describe', { text: 'عايز بوست عن أول يوم لينا' });
+  ok(described.status === 201 && described.data.ok && described.data.proposal, 'الوصف بقى بطاقة (' + described.status + ')');
+  ok(described.data.proposal && described.data.proposal.action === 'post.create', 'البطاقة نوعها بوست');
+  const feedAfterDescribe = await api(A.cookie, 'GET', '/api/feed');
+  ok(!JSON.stringify(feedAfterDescribe.data).includes('بوست مكتوب من وصف العضو'), 'الوصف ماتنفذش لوحده');
+  const describedRun = await api(A.cookie, 'POST', '/api/bot/actions/' + (described.data.proposal && described.data.proposal.id) + '/run');
+  ok(describedRun.status === 200, 'العضو نفّذ البطاقة اللي جت من الوصف (' + describedRun.status + ')');
+  const vague = await api(A.cookie, 'POST', '/api/bot/actions/describe', { text: 'اعمل حاجة غريبة خالص' });
+  ok(vague.status === 200 && vague.data.ok === false && !vague.data.proposal, 'طلب مش مفهوم = مفيش بطاقة (' + vague.status + ')');
 
   // 14) أمر مش مفهوم مايتحولش لإجراء.
   const bogus = await api(A.cookie, 'POST', '/api/bot/actions', { action: 'account.delete', payload: {} });

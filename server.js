@@ -519,7 +519,14 @@ async function botSecretGuard(userId, row) {
 // طلب إجراء واضح من العضو (نشر/مسح/بايو/متابعة) بيتحوّل لبطاقة تأكيد.
 // ده مابيستدعيش الموديل خالص، فبيشتغل حتى لو ردود المساعد متوقفة.
 function botActionIntent(userId, row) {
-  const intent = botLink.parseIntent(String((row && row.text) || ''));
+  const raw = String((row && row.text) || '').trim();
+  // «امسح بوست» من غير رقم: بنفتح لستة بوستاته هو يختار منها.
+  if (/^(?:امسح|احذف|delete)\s+(?:البوست|بوست|المنشور|منشور)\s*$/i.test(raw)) {
+    sendBotReply(userId, 'اختار البوست اللي عايز تمسحه من اللستة.');
+    sendTo(userId, { type: 'bot_picker', kind: 'post.delete' });
+    return true;
+  }
+  const intent = botLink.parseIntent(raw);
   if (!intent) return false;
   const proposal = botLink.createProposal(db, userId, intent.action, intent.payload, 'command');
   if (!proposal) return false;
@@ -1610,6 +1617,72 @@ app.post('/api/bot/actions', requireUser, (req, res) => {
   const allowed = !!(link && link.scopes.includes(proposal.action));
   sendBotReply(req.me.id, allowed ? BOT_PROPOSAL_LEAD : BOT_PROPOSAL_NO_LINK, { botActionId: proposal.id });
   res.status(201).json({ proposal: botLink.proposalView(proposal) });
+});
+
+// مسح بوست: العضو بيشوف بوستاته هو وبيختار واحد بضغطة، مش رقم بيتكتب.
+// السيرفر بيرجّع بوستات العضو نفسه بس، والباقي زي أي بطاقة: مفيش مسح قبل التأكيد.
+app.get('/api/bot/posts', requireUser, (req, res) => {
+  if (!botChatReady(req.me.id)) return res.status(404).json({ error: 'not_found' });
+  const rows = db.all('SELECT id, kind, body, file, created_at FROM posts WHERE user_id = ? ORDER BY id DESC LIMIT 30', req.me.id);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    posts: rows.map((p) => ({
+      id: p.id,
+      kind: p.kind || 'text',
+      text: String(p.body || '').slice(0, 140),
+      at: p.created_at,
+      thumb: p.file ? photoUrl(p.file) : null,
+    })),
+  });
+});
+
+// «اكتب اللي عايزه»: كلام عادي من العضو -> إجراء واحد -> بطاقة هو بيأكدها.
+// ده مش تنفيذ: الناتج بطاقة، والتنفيذ لسه بيد العضو.
+const BOT_DESCRIBE_PROMPT = `إنت بتحوّل طلب عضو في «وصلة» لسطر إجراء واحد بس.
+الإجراءات المتاحة (واحد منهم بس، أو NOACTION):
+[[ACTION:post.create]]{"body":"نص البوست"}[[/ACTION]] — ينشر بوست نصي باسمه (٥٠٠ حرف كحد أقصى)
+[[ACTION:post.delete]]{"postId":123}[[/ACTION]] — يمسح بوست من بوستاته
+[[ACTION:profile.bio]]{"bio":"النبذة"}[[/ACTION]] — يغيّر النبذة (١٦٠ حرف)
+[[ACTION:follow]]{"username":"name","on":true}[[/ACTION]] — يتابع (on:false لإلغاء المتابعة)
+قواعد: ردك بلوك واحد بس من غير أي شرح. لو الطلب مش واضح أو مش من الأربعة دول اكتب NOACTION وبس.
+لو العضو وصف فكرة بوست، اكتب نص البوست بنفسك بالمصري وبأسلوب بسيط.
+طلب العضو: `;
+
+const BOT_DESCRIBE_UNKNOWN = 'مش فاهم الطلب ده كإجراء في حسابك. وضّحه أكتر، مثلاً: «انشر بوست عن …» أو «تابع @اسم» أو «غيّر النبذة لـ …».';
+
+app.post('/api/bot/actions/describe', requireUser, async (req, res) => {
+  if (!botChatReady(req.me.id)) return res.status(404).json({ error: 'not_found' });
+  const key = 'desc:' + req.me.id;
+  if (botLinkByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const text = cleanBody(req.body && req.body.text, 500);
+  if (!text) return res.status(400).json({ error: 'bad_text' });
+  if (!zynexProvider.status().ready) return res.status(503).json({ error: 'bot_unavailable' });
+  botLinkByUser.hit(key);
+  if (!botDailyAllow()) return res.status(429).json({ error: 'too_many' });
+  let parsed;
+  try {
+    const answer = await zynexProvider.generate([{ role: 'user', text: BOT_DESCRIBE_PROMPT + text }], { conv: botConvId(req.me.id) });
+    parsed = botLink.parseModelAction(answer || '');
+  } catch (err) {
+    log('bot describe failed', err instanceof ZynexError ? err.code : 'internal_error');
+    return res.status(502).json({ error: 'bot_unavailable' });
+  }
+  if (!parsed.action) {
+    sendBotReply(req.me.id, BOT_DESCRIBE_UNKNOWN);
+    return res.json({ ok: false, proposal: null });
+  }
+  // المسح بالكلام: بنفتح لستة بوستاته، ومابنعملش بطاقة برقم البوست اللي الموديل خمّنه.
+  if (parsed.action.action === 'post.delete') {
+    sendBotReply(req.me.id, 'اختار البوست اللي عايز تمسحه من اللستة.');
+    sendTo(req.me.id, { type: 'bot_picker', kind: 'post.delete' });
+    return res.json({ ok: true, picker: 'post.delete' });
+  }
+  const proposal = botLink.createProposal(db, req.me.id, parsed.action.action, parsed.action.payload, 'describe');
+  if (!proposal) return res.status(400).json({ error: 'bad_action' });
+  const link = botLink.activeLink(db, req.me.id);
+  const allowed = !!(link && link.scopes.includes(proposal.action));
+  sendBotReply(req.me.id, allowed ? BOT_PROPOSAL_LEAD : BOT_PROPOSAL_NO_LINK, { botActionId: proposal.id });
+  res.status(201).json({ ok: true, proposal: botLink.proposalView(proposal) });
 });
 
 app.post('/api/bot/actions/:id/cancel', requireUser, (req, res) => {

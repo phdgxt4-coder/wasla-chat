@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
+import sharp from 'sharp';
 import { completeTestGreetings } from './greeting-fixture.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -69,6 +70,11 @@ try {
     ok(addBot.status === 200 || addBot.status === 201, 'البوت في جهات الاتصال');
     const consent = await fetch(BASE + '/api/bot/consent', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify({ confirm: true }) });
     ok(consent.status === 200, 'الموافقة على المساعد');
+    // بوستات للحساب: اتنين نص وواحد بصورة، عشان لستة المسح تبان حقيقية.
+    await fetch(BASE + '/api/posts', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify({ body: 'أول بوست في الحساب ده' }) });
+    const shot = await sharp({ create: { width: 600, height: 400, channels: 3, background: { r: 220, g: 70, b: 90 } } }).jpeg().toBuffer();
+    await fetch(BASE + '/api/posts/photo', { method: 'POST', headers: { 'Content-Type': 'image/jpeg', Cookie: cookie }, body: shot });
+    await fetch(BASE + '/api/posts', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify({ body: 'بوست تالت عشان اللستة تبقى أطول' }) });
     return cookie;
   };
 
@@ -106,6 +112,16 @@ try {
     await openBot();
     const btn = await c.evaluate("(function(){var b=document.getElementById('botAccountBtn');return {exists:!!b,visible:!!b&&!b.classList.contains('hidden')&&b.getBoundingClientRect().width>0};})()");
     ok(btn.exists && btn.visible, w + ': زرار «حسابي مع المساعد» ظاهر في محادثة البوت');
+    const ask = await c.evaluate("(function(){var b=document.getElementById('botAskBtn');return {exists:!!b,visible:!!b&&!b.classList.contains('hidden')&&b.getBoundingClientRect().width>0,label:b?b.textContent.trim():''};})()");
+    ok(ask.exists && ask.visible && ask.label === 'اكتب اللي عايزه', w + ': زرار «اكتب اللي عايزه» ظاهر (' + ask.label + ')');
+    await c.evaluate("(function(){document.getElementById('botAskBtn').click();return true;})()");
+    await sleep(700);
+    const sheet = await c.evaluate("(function(){var s=document.getElementById('botAskSheet');var t=document.getElementById('botAskText');if(!s||!t)return null;var r=s.querySelector('.bot-ask-card').getBoundingClientRect();return {open:!s.classList.contains('hidden'),hasText:!!t,w:Math.round(r.width),overflow:r.right>window.innerWidth+1||r.left<-1};})()");
+    ok(!!sheet && sheet.open, w + ': شيت «اكتب اللي عايزه» فتح');
+    ok(!!sheet && sheet.hasText && !sheet.overflow, w + ': الشيت جوه الشاشة (' + (sheet && sheet.w) + 'px)');
+    console.log('shot', await c.shot('botlink-ask-' + w));
+    await c.evaluate("(function(){document.getElementById('botAskText').value='عايز بوست عن أول يوم';document.getElementById('botAskCancel').click();return true;})()");
+    await sleep(400);
     await c.evaluate("(function(){document.getElementById('botAccountBtn').click();return true;})()");
     await sleep(1400);
     const p1 = await c.evaluate("(function(){var p=document.getElementById('botAccountPanel');var vis=!!p&&!p.classList.contains('hidden');return {vis:vis,scopes:[...document.querySelectorAll('#botAccScopes input[type=checkbox]')].length,pw:!!document.getElementById('botAccPass'),save:(document.getElementById('botAccSave')||{}).textContent,revokeHidden:document.getElementById('botAccRevoke').classList.contains('hidden'),state:(document.getElementById('botAccState')||{}).textContent};})()");
@@ -117,11 +133,11 @@ try {
     console.log('shot', await c.shot('botlink-panel-' + w));
 
     // الربط: اختار إذنين بس + كلمة السر
-    await c.evaluate("(function(){var boxes=[...document.querySelectorAll('#botAccScopes input')];boxes.forEach(b=>{b.checked=(b.value==='post.create'||b.value==='profile.bio');});var p=document.getElementById('botAccPass');p.value='" + PASS + "';document.getElementById('botAccSave').click();return true;})()");
+    await c.evaluate("(function(){var boxes=[...document.querySelectorAll('#botAccScopes input')];boxes.forEach(b=>{b.checked=(b.value==='post.create'||b.value==='profile.bio'||b.value==='post.delete');});var p=document.getElementById('botAccPass');p.value='" + PASS + "';document.getElementById('botAccSave').click();return true;})()");
     await sleep(2000);
     const p2 = await c.evaluate("(function(){var p=document.getElementById('botAccountPanel');return {linked:/موصول/.test((document.getElementById('botAccState')||{}).textContent||''),checked:[...document.querySelectorAll('#botAccScopes input')].filter(b=>b.checked).map(b=>b.value),revokeHidden:document.getElementById('botAccRevoke').classList.contains('hidden'),pwEmpty:(document.getElementById('botAccPass')||{}).value==='',err:(document.getElementById('botAccErr')||{}).textContent};})()");
     ok(p2.linked, w + ': الحساب بقى مربوط');
-    ok(JSON.stringify(p2.checked.sort()) === JSON.stringify(['post.create', 'profile.bio']), w + ': الأذونات اللي اتاختارت بس (' + p2.checked.join(',') + ')');
+    ok(JSON.stringify(p2.checked.sort()) === JSON.stringify(['post.create', 'post.delete', 'profile.bio']), w + ': الأذونات اللي اتاختارت بس (' + p2.checked.join(',') + ')');
     ok(!p2.revokeHidden, w + ': «أوقف الربط» بقى ظاهر');
     ok(p2.pwEmpty, w + ': خانة كلمة السر اتنضفت بعد الربط');
     console.log('shot', await c.shot('botlink-linked-' + w));
@@ -138,12 +154,37 @@ try {
     ok(card && !card.overflow && card.w > 120, w + ': البطاقة جوه الشاشة (' + (card && card.w) + 'px)');
     console.log('shot', await c.shot('botlink-card-' + w));
 
+    // ننفّذ بطاقة النشر الأول، عشان اللي جاي يبقى بطاقة المسح لوحدها
+    await c.evaluate("(function(){var k=document.querySelector('.bot-act.open');if(k){var b=k.querySelector('.bot-act-run');if(b){b.click();return true;}}return false;})()");
+    await sleep(3000);
+
+    // «امسح بوست» بالكلام: بيفتح لستة بوستاته هو، والدوسة بتعمل بطاقة بس
+    await c.evaluate("(function(){var i=document.getElementById('msgInput');i.value='امسح بوست';i.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('sendBtn').click();return true;})()");
+    await sleep(3000);
+    const pick = await c.evaluate("(function(){var s=document.getElementById('botPickSheet');if(!s||s.classList.contains('hidden'))return null;var rows=[...document.querySelectorAll('.bot-pick-row')];var r=s.querySelector('.bot-ask-card').getBoundingClientRect();return {rows:rows.length,thumbs:rows.filter(x=>x.querySelector('img.bot-pick-thumb')).length,texts:rows.map(x=>(x.querySelector('b')||{}).textContent||''),w:Math.round(r.width),overflow:r.right>window.innerWidth+1||r.left<-1,scroll:rows.length>0};})()");
+    ok(!!pick, w + ': «امسح بوست» فتح لستة البوستات');
+    ok(pick && pick.rows >= 3, w + ': اللستة فيها بوستاته (' + (pick && pick.rows) + ')');
+    ok(pick && pick.thumbs >= 1, w + ': البوست اللي فيه صورة ليه مصغّر (' + (pick && pick.thumbs) + ')');
+    ok(pick && !pick.overflow, w + ': اللستة جوه الشاشة (' + (pick && pick.w) + 'px)');
+    console.log('shot', await c.shot('botlink-picker-' + w));
+    // دوسة على أول بوست = بطاقة تأكيد، مش مسح
+    const postsBefore = (await (await fetch(BASE + '/api/bot/posts', { headers: { Cookie: cookie } })).json()).posts.length;
+    await c.evaluate("(function(){var r=document.querySelector('.bot-pick-row');if(r)r.click();return true;})()");
+    await sleep(2600);
+    const afterPick = await c.evaluate("(function(){var s=document.getElementById('botPickSheet');var k=[...document.querySelectorAll('.bot-act.open')].pop();return {sheetClosed:!s||s.classList.contains('hidden'),card:!!k,state:k?(k.querySelector('.bot-act-state')||{}).textContent:''};})()");
+    ok(afterPick.sheetClosed, w + ': اللستة قفلت بعد الاختيار');
+    ok(afterPick.card && /مستني/.test(afterPick.state || ''), w + ': بطاقة المسح مستنية تأكيد (' + afterPick.state + ')');
+    const postsMid = (await (await fetch(BASE + '/api/bot/posts', { headers: { Cookie: cookie } })).json()).posts.length;
+    ok(postsMid === postsBefore, w + ': مفيش بوست اتمسح قبل التأكيد (' + postsMid + '=' + postsBefore + ')');
+
     // التنفيذ
     await c.evaluate("(function(){var k=document.querySelector('.bot-act.open');if(k){var b=k.querySelector('.bot-act-run');if(b){b.click();return true;}}return false;})()");
     await sleep(3000);
     const after = await c.evaluate("(function(){var k=document.querySelector('.bot-act');return {state:(k&&k.querySelector('.bot-act-state')||{}).textContent,buttons:[...document.querySelectorAll('.bot-act.open button')].length,toast:(document.querySelector('.toast')||{}).textContent||''};})()");
     ok(/اتنفذ/.test(after.state || ''), w + ': البطاقة بقت «اتنفذ» (' + after.state + ')');
     ok(after.buttons === 0, w + ': الزراير اختفت بعد التنفيذ');
+    const postsAfter = (await (await fetch(BASE + '/api/bot/posts', { headers: { Cookie: cookie } })).json()).posts.length;
+    ok(postsAfter === postsBefore - 1, w + ': البوست اتمسح بعد التأكيد (' + postsAfter + ' من ' + postsBefore + ')');
     console.log('shot', await c.shot('botlink-done-' + w));
 
     // السجل جوه اللوحة
@@ -154,10 +195,10 @@ try {
     console.log('shot', await c.shot('botlink-log-' + w));
 
     // طلب بإذن مش مفتوح: المسح
-    await c.evaluate("(function(){var s=document.getElementById('botAccPick');s.value='post.delete';s.dispatchEvent(new Event('change',{bubbles:true}));var i=document.getElementById('botAccInput');i.value='999999';document.getElementById('botAccGo').click();return true;})()");
+    await c.evaluate("(function(){var s=document.getElementById('botAccPick');s.value='follow';s.dispatchEvent(new Event('change',{bubbles:true}));var i=document.getElementById('botAccInput');i.value='@somebody';document.getElementById('botAccGo').click();return true;})()");
     await sleep(2200);
     const scopeCard = await c.evaluate("(function(){var k=document.querySelector('.bot-act.open');return k?{sum:(k.querySelector('.bot-act-sum')||{}).textContent}:null;})()");
-    ok(!!scopeCard, w + ': طلب المسح اتعمل من اللوحة');
+    ok(!!scopeCard, w + ': طلب المتابعة اتعمل من اللوحة');
     await c.evaluate("(function(){var k=document.querySelector('.bot-act.open');if(k){k.querySelector('.bot-act-run').click();return true;}return false;})()");
     await sleep(2500);
     const scopeErr = await c.evaluate("(function(){var p=document.getElementById('botAccountPanel');return {open:!!p&&!p.classList.contains('hidden'),err:(document.getElementById('botAccErr')||{}).textContent||''};})()");

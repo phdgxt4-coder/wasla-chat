@@ -1312,6 +1312,11 @@ function onEvent(d) {
     case 'ack': onAck(d); if (window.WaslaPush) WaslaPush.maybeAsk(); break;
     case 'edit': onEditEvent(d.msg); break;
     case 'deleted': onDeletedEvent(d.msg); break;
+    case 'bot_picker': {
+      // المساعد بيطلب اختيار بوست من لستة العضو (مش رقم بيتكتب).
+      if (d.kind === 'post.delete') openBotPicker();
+      break;
+    }
     case 'msg_deleted': {
       // السيرفر شال رسالة فيها كلمة سر: بنشيلها من الشاشة على طول.
       for (const [peer, arr] of S.msgs) {
@@ -2299,6 +2304,8 @@ function renderChatHead() {
   }
   const accBtn = $('#botAccountBtn');
   if (accBtn) accBtn.classList.toggle('hidden', !(info && info.isBot));
+  const askBtn = $('#botAskBtn');
+  if (askBtn) askBtn.classList.toggle('hidden', !(info && info.isBot));
   renderBotConsent();
   ensureChatSearchUi();
 }
@@ -2420,6 +2427,74 @@ async function refreshBotLink() {
     if (err) err.textContent = errText(e);
   }
   renderBotLink();
+}
+
+// «اكتب اللي عايزه»: كلام عادي، والمساعد بيحوّله لبطاقة. مفيش تنفيذ من غير دوسة العضو.
+function openBotAsk() {
+  const sheet = $('#botAskSheet');
+  if (!sheet) return;
+  $('#botAskErr').textContent = '';
+  $('#botAskText').value = '';
+  sheet.classList.remove('hidden');
+  setTimeout(() => $('#botAskText').focus(), 50);
+}
+function closeBotAsk() { const s = $('#botAskSheet'); if (s) s.classList.add('hidden'); }
+async function submitBotAsk() {
+  const err = $('#botAskErr');
+  err.textContent = '';
+  const text = $('#botAskText').value.trim();
+  if (text.length < 3) { err.textContent = 'اكتب الطلب الأول.'; return; }
+  const btn = $('#botAskGo');
+  btn.disabled = true;
+  try {
+    const r = await api('POST', '/api/bot/actions/describe', { text });
+    closeBotAsk();
+    if (r && r.ok) toast('جهّزت الطلب في الشات. راجعه واضغط «نفّذ».');
+    if (S.chat) openChat(S.chat);
+  } catch (e) {
+    err.textContent = errText(e);
+  } finally { btn.disabled = false; }
+}
+
+// لستة بوستات العضو لاختيار واحد بمسحه: صور مصغّرة ونص وتاريخ، والدوسة بتعمل بطاقة تأكيد بس.
+function openBotPicker() {
+  const sheet = $('#botPickSheet');
+  if (!sheet) return;
+  $('#botPickErr').textContent = '';
+  const list = $('#botPickList');
+  list.replaceChildren(el('li', { class: 'bot-pick-empty', text: 'بنجيب بوستاتك…' }));
+  sheet.classList.remove('hidden');
+  api('GET', '/api/bot/posts').then((r) => {
+    list.replaceChildren();
+    const posts = (r && r.posts) || [];
+    if (!posts.length) { list.append(el('li', { class: 'bot-pick-empty', text: 'مفيش بوستات في حسابك.' })); return; }
+    for (const p of posts) {
+      const row = el('li', { class: 'bot-pick-row' }, [
+        p.thumb ? el('img', { class: 'bot-pick-thumb', src: p.thumb, alt: '' }) : el('span', { class: 'bot-pick-thumb bot-pick-noimg', text: 'نص' }),
+        el('div', { class: 'bot-pick-txt' }, [
+          el('b', { text: p.text || 'بوست من غير نص' }),
+          el('small', { text: new Date(p.at).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short', year: 'numeric' }) }),
+        ]),
+      ]);
+      row.addEventListener('click', () => pickBotPost(p.id));
+      list.append(row);
+    }
+  }).catch((e) => {
+    list.replaceChildren(el('li', { class: 'bot-pick-empty', text: errText(e) }));
+  });
+}
+function closeBotPicker() { const s = $('#botPickSheet'); if (s) s.classList.add('hidden'); }
+async function pickBotPost(postId) {
+  const err = $('#botPickErr');
+  err.textContent = '';
+  try {
+    await api('POST', '/api/bot/actions', { action: 'post.delete', payload: { postId } });
+    closeBotPicker();
+    toast('جهّزت البطاقة. اضغط «نفّذ» لو عايز تمسحه فعلًا.');
+    if (S.chat) openChat(S.chat);
+  } catch (e) {
+    err.textContent = errText(e);
+  }
 }
 
 function openBotAccount() {
@@ -6170,6 +6245,18 @@ function wire() {
     const panel = $('#botAccountPanel');
     if (panel && !panel.classList.contains('hidden')) closeBotAccount(); else openBotAccount();
   });
+  const botPickCancel = $('#botPickCancel');
+  if (botPickCancel) botPickCancel.addEventListener('click', closeBotPicker);
+  const botPickSheet = $('#botPickSheet');
+  if (botPickSheet) botPickSheet.addEventListener('click', (e) => { if (e.target === botPickSheet) closeBotPicker(); });
+  const botAskBtn = $('#botAskBtn');
+  if (botAskBtn) botAskBtn.addEventListener('click', openBotAsk);
+  const botAskGo = $('#botAskGo');
+  if (botAskGo) botAskGo.addEventListener('click', submitBotAsk);
+  const botAskCancel = $('#botAskCancel');
+  if (botAskCancel) botAskCancel.addEventListener('click', closeBotAsk);
+  const botAskSheet = $('#botAskSheet');
+  if (botAskSheet) botAskSheet.addEventListener('click', (e) => { if (e.target === botAskSheet) closeBotAsk(); });
   const botAccClose = $('#botAccClose');
   if (botAccClose) botAccClose.addEventListener('click', closeBotAccount);
   const botAccSave = $('#botAccSave');

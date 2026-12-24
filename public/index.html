@@ -810,6 +810,27 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
     <button id="emailBarGo" class="mini" type="button">اربط إيميلك</button>
   </div>
 
+  <div id="botAskSheet" class="bot-ask-sheet hidden" role="dialog" aria-modal="true" aria-label="اكتب اللي عايزه">
+    <div class="bot-ask-card">
+      <b>اكتب اللي عايزه</b>
+      <p>بالعامية. المساعد بيجهّز الطلب في بطاقة، ومش بيتنفذ غير لما تدوس «نفّذ».</p>
+      <textarea id="botAskText" rows="3" maxlength="500" placeholder="مثال: انشر بوست عن إني فتحت الحساب النهاردة"></textarea>
+      <div class="bot-ask-actions">
+        <button id="botAskGo" type="button">جهّز الطلب</button>
+        <button id="botAskCancel" type="button" class="ghost">إلغاء</button>
+      </div>
+      <p id="botAskErr" class="bot-acc-err" role="alert"></p>
+    </div>
+  </div>
+  <div id="botPickSheet" class="bot-ask-sheet hidden" role="dialog" aria-modal="true" aria-label="اختار البوست">
+    <div class="bot-ask-card bot-pick-card">
+      <b>اختار البوست اللي عايز تمسحه</b>
+      <p>دوس على البوست، وبعدها بطاقة التأكيد هتظهر في الشات. مفيش حاجة بتتمسح قبل ما تدوس «نفّذ».</p>
+      <ul id="botPickList" class="bot-pick-list"></ul>
+      <div class="bot-ask-actions"><button id="botPickCancel" type="button" class="ghost">إلغاء</button></div>
+      <p id="botPickErr" class="bot-acc-err" role="alert"></p>
+    </div>
+  </div>
   <section id="paneChat" class="pane on" aria-label="الشات">
     <aside class="side" id="sideBox" data-view="chats">
       <div class="seg side-tabs" role="tablist" aria-label="الشات والجروبات">
@@ -900,6 +921,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
         <div id="pinBar" class="pin-bar hidden" role="status"></div>
         <div id="msgs" class="msgs" role="log" aria-live="polite"></div>
         <div id="ctxBar" class="ctx-bar hidden"><span id="ctxText"></span><button id="ctxX" class="rec-x" type="button" aria-label="الغي">&times;</button></div>
+        <button id="botAskBtn" class="bot-ask hidden" type="button">اكتب اللي عايزه</button>
         <div class="composer">
           <div id="recBar" class="rec-bar hidden">
             <span class="rec-dot" aria-hidden="true"></span>
