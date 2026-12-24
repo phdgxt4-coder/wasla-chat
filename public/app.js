@@ -1986,7 +1986,7 @@ async function exportPeerChat(peer) {
     }
     const info = S.contactInfo.get(peer) || {};
     const peerName = info.name || peer;
-    const lines = ['محادثة مع: ' + peerName + ' (@' + peer + ')', 'اتصدّرت: ' + new Date().toLocaleString('ar-EG-u-nu-latn'), ''];
+    const lines = ['محادثة مع: ' + peerName + ' (@' + peer + ')', 'اتصدّرت: ' + new Date().toLocaleString(dateLocale() + '-u-nu-latn'), ''];
     for (const m of rows) {
       const x = S.byId.get(m.id) || { ...m };
       await ensureDec(x);
@@ -2000,7 +2000,7 @@ async function exportPeerChat(peer) {
       else if (m.kind === 'wallpaper') continue;
       else t = (x.dec && x.dec.t) || '';
       const who = m.from === S.me ? 'انت' : peerName;
-      const when = new Date(m.ts).toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'short', timeStyle: 'short' });
+      const when = new Date(m.ts).toLocaleString(dateLocale() + '-u-nu-latn', { dateStyle: 'short', timeStyle: 'short' });
       lines.push('[' + when + '] ' + who + ': ' + t);
     }
     const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/plain;charset=utf-8' });
@@ -2413,7 +2413,7 @@ function renderBotLink() {
   if (!rows.length) list.append(el('li', { class: 'bot-acc-empty', text: 'لسه مفيش حاجة.' }));
   for (const row of rows) {
     const when = new Date(row.at);
-    const stamp = when.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' }) + ' ' + fmtTime(row.at);
+    const stamp = when.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' }) + ' ' + fmtTime(row.at);
     list.append(el('li', { class: row.status === 'done' ? '' : 'off' }, [
       el('span', { class: 'bot-acc-log-t', text: row.summary || row.label }),
       el('span', { class: 'bot-acc-log-w', text: stamp + (row.status === 'done' ? '' : ' · ' + (BOT_ACTION_STATE[row.status] || row.status)) }),
@@ -2488,7 +2488,7 @@ function openBotPicker() {
         p.thumb ? el('img', { class: 'bot-pick-thumb', src: p.thumb, alt: '' }) : el('span', { class: 'bot-pick-thumb bot-pick-noimg', text: 'نص' }),
         el('div', { class: 'bot-pick-txt' }, [
           el('b', { text: p.text || 'بوست من غير نص' }),
-          el('small', { text: new Date(p.at).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short', year: 'numeric' }) }),
+          el('small', { text: new Date(p.at).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' }) }),
         ]),
       ]);
       row.addEventListener('click', () => pickBotPost(p.id));
