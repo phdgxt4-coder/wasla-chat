@@ -687,7 +687,10 @@ function clientIp(req) {
 app.use((req, res, next) => {
   res.setHeader('Content-Security-Policy', [
     "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
-    "font-src 'self' data:", "img-src 'self' data: blob: https://res.cloudinary.com", "media-src 'self' blob: https://res.cloudinary.com", "connect-src 'self'",
+    "font-src 'self' data:", "img-src 'self' data: blob: https://res.cloudinary.com", "media-src 'self' blob: https://res.cloudinary.com",
+    // الملفات في الشات أجزاؤها على كلاوديناري، والعميل بينزّلها بـfetch عشان يفك تشفيرها.
+    // من غير الهوست ده في connect-src المتصفح بيرفض الطلب والتنزيل بيفشل (كان بيقول «الملف مش بينزل»).
+    "connect-src 'self' https://res.cloudinary.com",
     "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'self'",
     "frame-src 'self' https://www.tiktok.com",
     "worker-src 'self'", "manifest-src 'self'",

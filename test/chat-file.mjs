@@ -109,6 +109,12 @@ try {
   ok((await uploadPart(a.cookie, Buffer.alloc(8 * 1024 * 1024, 1))).status === 503, 'a part of exactly 8MB is accepted for upload');
   ok((await uploadPart(a.cookie, Buffer.alloc(8 * 1024 * 1024 + 1, 1))).status === 413, 'a part over 8MB is refused with 413');
 
+  // 1b) CSP: the page must allow fetch() to the CDN, or the recipient cannot download a file at all.
+  const page = await fetch(BASE + '/', { headers: { connection: 'close' } });
+  const csp = String(page.headers.get('content-security-policy') || '');
+  const connect = (csp.split(';').map(x => x.trim()).find(x => x.startsWith('connect-src')) || '');
+  ok(/https:\/\/res\.cloudinary\.com/.test(connect), 'connect-src lets the page fetch file parts from the CDN');
+
   // 2) a file message with three parts inside the encrypted payload
   const parts = ['https://res.cloudinary.com/x/raw/upload/v1/a.enc', 'https://res.cloudinary.com/x/raw/upload/v1/b.enc', 'https://res.cloudinary.com/x/raw/upload/v1/c.enc'];
   A.send({ type: 'message', to: 'fil_b', text: filePayload(parts), cid: 'f-1', enc: 1, kind: 'file' });

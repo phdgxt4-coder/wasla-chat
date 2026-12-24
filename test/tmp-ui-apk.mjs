@@ -40,7 +40,7 @@ function startChrome() {
 }
 function connect(url) {
   const ws = new WebSocket(url); let id = 0; const pending = new Map();
-  ws.on('message', m => { const d = JSON.parse(String(m)); if (d.id && pending.has(d.id)) { const { res, rej } = pending.get(d.id); pending.delete(d.id); if (d.error) rej(new Error(d.error.message)); else res(d.result); } });
+  ws.on('message', m => { const d = JSON.parse(String(m)); if (d.method === 'Log.entryAdded' || d.method === 'Runtime.consoleAPICalled' || d.method === 'Browser.downloadWillBegin' || d.method === 'Browser.downloadProgress') { (global.__ev || (global.__ev = [])).push(d.method + ' ' + JSON.stringify(d.params).slice(0, 200)); } if (d.id && pending.has(d.id)) { const { res, rej } = pending.get(d.id); pending.delete(d.id); if (d.error) rej(new Error(d.error.message)); else res(d.result); } });
   const opened = new Promise((res, rej) => { ws.once('open', res); ws.once('error', rej); });
   const send = (method, params = {}) => { const i = ++id; ws.send(JSON.stringify({ id: i, method, params })); return new Promise((res, rej) => pending.set(i, { res, rej })); };
   const evaluate = async expr => { const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error('page: ' + (r.exceptionDetails.exception?.description || '')); return r.result.value; };
@@ -71,7 +71,11 @@ async function openTab(cookie, label) {
   const list = await (await fetch(browserWs.replace('ws://', 'http://').replace(/\/devtools\/browser\/.*$/, '/json/list'))).json();
   const target = list.find(x => x.id === t.targetId);
   const c = connect(target.webSocketDebuggerUrl); await c.opened;
-  await c.send('Page.enable'); await c.send('Runtime.enable'); await c.send('DOM.enable'); await c.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: DL }).catch(() => {});
+  await c.send('Page.enable'); await c.send('Runtime.enable'); await c.send('DOM.enable'); await c.send('Log.enable');
+  await bws.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: DL, eventsEnabled: true, browserContextId: ctx.browserContextId }).catch(e => console.log('dl behavior err: ' + e.message));
+  await c.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: DL }).catch(() => {});
+  c.logs = [];
+  c.ws = null;
   await c.send('Network.setCookie', { name: 'wasla_sid', value: cookie.split('=')[1], url: BASE + '/', path: '/' });
   await c.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await c.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
@@ -127,6 +131,8 @@ const cardText = await B.evaluate(`(() => { const c=document.querySelector('.fil
 console.log('B card: ' + cardText);
 const t1 = Date.now();
 await B.evaluate(`(() => { const c=document.querySelector('.file-card'); const b=c && c.querySelector('.file-actions .btn'); if(b){ b.click(); return true; } return false; })()`);
+const toastText = await B.evaluate(`(() => { const t=document.querySelector('#toast, .toast'); return t ? t.innerText.trim().slice(0,60) : ''; })()`);
+console.log('toast after click: ' + JSON.stringify(toastText));
 let file = null;
 for (let i = 0; i < 400; i++) {
   const files = readdirSync(DL).filter(f => !f.endsWith('.crdownload'));
@@ -141,6 +147,10 @@ if (file) {
   console.log('identical: ' + (h === sha(APK)));
 } else {
   console.log('download: no file landed in ' + (downMs / 1000).toFixed(1) + 's');
+  const ev = (global.__ev || []).filter(e => /download|Log\.entry|console/.test(e)).slice(-8);
+  console.log('events: ' + JSON.stringify(ev, null, 1));
+  const state = await B.evaluate(`(() => { const c=document.querySelector('.file-card'); return { card: c ? c.innerText.replace(/\\n/g,' | ') : null, btns: c ? [...c.querySelectorAll('button')].map(b=>b.textContent.trim()) : [] }; })()`);
+  console.log('B state: ' + JSON.stringify(state));
 }
 console.log('progress bar visible during send: ' + progressSeen);
 try { chrome.kill('SIGKILL'); } catch (e) {}
