@@ -357,13 +357,13 @@ html body .gc-ring button.gc-btn { padding: 0 var(--sp-4); }
 
 
 /* ---------- حسابي مع المساعد: إذن محدود بدل باسورد في الشات ---------- */
-.bot-acc{padding:10px 14px 12px;border-bottom:1px solid var(--line);background:var(--card);color:var(--ink);font-size:.82rem;line-height:1.55;max-height:64vh;overflow-y:auto;overscroll-behavior:contain}
+.bot-acc{padding:10px 14px 12px;border-bottom:1px solid var(--line);background:var(--card);color:var(--ink);font-size:.82rem;line-height:1.5;max-height:78vh;overflow-y:auto;overscroll-behavior:contain}
 .bot-acc.hidden{display:none}
 .bot-acc-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .bot-acc-head b{font-size:.9rem}
-.bot-acc-state{margin:6px 0 8px;color:var(--muted,#8b8b8b)}
-.bot-acc-scopes{display:grid;gap:6px;margin-bottom:8px}
-.bot-acc-scope{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:12px;background:var(--bg2)}
+.bot-acc-state{margin:4px 0 6px;color:var(--muted,#8b8b8b)}
+.bot-acc-scopes{display:grid;gap:5px;margin-bottom:6px}
+.bot-acc-scope{display:flex;align-items:center;gap:8px;padding:4px 8px;border:1px solid var(--line);border-radius:12px;background:var(--bg2)}
 .bot-acc-scope input{width:18px;height:18px;accent-color:var(--accent)}
 .bot-acc-pw{display:grid;gap:4px;margin-bottom:8px}
 .bot-acc-pw span{color:var(--muted,#8b8b8b);font-size:.78rem}
