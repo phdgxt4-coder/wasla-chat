@@ -54,6 +54,13 @@ const ERR = {
   bot_message_too_long: 'رسالة البوت لازم تكون ١٢٠٠ حرف أو أقل.',
   bot_rate_limited: 'وصلت للحد المؤقت لاستخدام البوت، جرّب بعد شوية.',
   bot_unavailable: 'مساعد وصلة مش متاح حاليًا.',
+  bad_password: 'كلمة السر مش صح.',
+  no_scopes: 'اختار إذن واحد على الأقل.',
+  scope_missing: 'الإذن ده مش مفتوح للمساعد. افتح «حسابي مع المساعد» واسمح بيه.',
+  not_pending: 'الطلب ده اتحسم خلاص.',
+  expired: 'الطلب ده انتهت صلاحيته، اطلبه تاني.',
+  bad_action: 'الطلب مش مفهوم.',
+  not_yours: 'الحاجة دي مش بتاعتك.',
   storage_full: 'المساحة عندنا مليانة دلوقتي، جرب بعد شوية',
   storage_quota: 'مساحة الرفع بتاعت حسابك خلصت. امسح بوستات أو صور قديمة وجرب تاني',
   upload_quota: 'عندك رفع شغال بالفعل، استنى لما يخلص',
@@ -377,7 +384,7 @@ const S = {
   pinnedByPeer: new Map(), pinnedMsgByPeer: new Map(),
   call: null, ackTimers: new Map(), typingUntil: 0, typingFrom: null, typingActive: false, typingStopTimer: null, lastTypingSent: 0, ws: null, wsRetry: 0, wsTimer: null, wsReconnectTimer: null, queue: [], connection: 'offline', historyBusy: new Set(), readBusy: new Set(), readAgain: new Set(), noMore: new Set(), chatOpenedAt: 0,
   feed: [], feedMore: true, feedBusy: false, feedLoaded: false, feedScope: 'all', feedSeq: 0, chatFilter: 'all', openComments: new Set(), profileUser: null, tab: 'chat',
-  storyGroups: [], storyTimer: null, storyUi: null, mode: 'login', resetStep: 1, recording: false, pendingDelete: false, botState: null,
+  storyGroups: [], storyTimer: null, storyUi: null, mode: 'login', resetStep: 1, recording: false, pendingDelete: false, botState: null, botLink: null,
   // الإيميل: هل الحساب محتاج تأكيد، والموعد النهائي لربطه (من السيرفر)، والعنوان اللي الكود اتبعت عليه.
   verifyRequired: false, mailDeadline: null, mailEmail: null,
 };
@@ -1300,6 +1307,14 @@ function onEvent(d) {
     case 'ack': onAck(d); if (window.WaslaPush) WaslaPush.maybeAsk(); break;
     case 'edit': onEditEvent(d.msg); break;
     case 'deleted': onDeletedEvent(d.msg); break;
+    case 'msg_deleted': {
+      // السيرفر شال رسالة فيها كلمة سر: بنشيلها من الشاشة على طول.
+      for (const [peer, arr] of S.msgs) {
+        const i = arr.findIndex(x => x && x.id === d.id);
+        if (i >= 0) { arr.splice(i, 1); S.byId.delete(d.id); if (S.chat === peer) renderMessages(false); }
+      }
+      break;
+    }
     case 'reaction': onReactionEvent(d); break;
     case 'timer': onTimerEvent(d); break;
     case 'gone': onGone(d); break;
@@ -2277,6 +2292,8 @@ function renderChatHead() {
     note.classList.remove('hidden');
     note.textContent = (info && info.isBot) ? 'محادثة المساعد غير مشفّرة من طرف لطرف' : 'الرسايل الخاصة متشفرة من طرف لطرف';
   }
+  const accBtn = $('#botAccountBtn');
+  if (accBtn) accBtn.classList.toggle('hidden', !(info && info.isBot));
   renderBotConsent();
   ensureChatSearchUi();
 }
@@ -2330,6 +2347,224 @@ async function loadBotRevoke() {
     row.hidden = !(st && st.consented);
   } catch (_) { row.hidden = true; }
 }
+/* ---------- حسابي مع المساعد: إذن محدود بدل باسورد في الشات ---------- */
+// المساعد مابيعملش حاجة من نفسه: بيجهّز الطلب في بطاقة، والعضو هو اللي بيأكدها.
+// الربط بكلمة السر في شاشة وصلة نفسها (مش في المحادثة)، والأذونات محدودة وبتتلغي بضغطة.
+const BOT_PICK = [
+  { id: 'post.create', label: 'بوست جديد', ph: 'نص البوست' },
+  { id: 'post.delete', label: 'امسح بوست', ph: 'رقم البوست' },
+  { id: 'profile.bio', label: 'غيّر النبذة', ph: 'النبذة الجديدة' },
+  { id: 'follow', label: 'متابعة حساب', ph: '@اسم_المستخدم' },
+];
+const BOT_ACTION_STATE = { pending: 'مستني تأكيدك', running: 'بيتنفّذ', done: 'اتنفذ', cancelled: 'اتلغى', failed: 'ماحصلش', expired: 'انتهت صلاحيته' };
+let botLinkBusy = false;
+
+function botScopeList() {
+  const box = $('#botAccScopes');
+  if (!box) return;
+  const avail = (S.botLink && S.botLink.available) || [];
+  // القايمة بتيجي من السيرفر، فبنبنيها أول ما توصل (وقبل كده مفيش حاجة تتقفل).
+  if (box.dataset.built === String(avail.length) && avail.length) return;
+  box.replaceChildren();
+  box.dataset.built = String(avail.length);
+  for (const scope of avail) {
+    const id = 'botScope_' + scope.id.replace(/\W/g, '_');
+    box.append(el('label', { class: 'bot-acc-scope', for: id }, [
+      el('input', { type: 'checkbox', id, value: scope.id }),
+      el('span', { text: scope.label }),
+    ]));
+  }
+}
+
+function renderBotLink() {
+  const panel = $('#botAccountPanel');
+  if (!panel || panel.classList.contains('hidden')) return;
+  botScopeList();
+  const st = S.botLink || { linked: false, scopes: [], actions: [], available: [] };
+  const granted = new Set(st.scopes || []);
+  for (const input of document.querySelectorAll('#botAccScopes input[type=checkbox]')) {
+    input.checked = granted.has(input.value);
+  }
+  $('#botAccState').textContent = st.linked
+    ? 'المساعد موصول بحسابك. ينفّذ بالأذونات اللي تحت بس، وبعد ما انت تأكد كل طلب. تقدر توقف الربط في أي وقت.'
+    : 'المساعد مش موصول بحسابك. لو عايزه ينفّذ، اختار الأذونات واكتب كلمة سرك هنا (مش في المحادثة).';
+  $('#botAccSave').textContent = st.linked ? 'حدّث الأذونات' : 'اربط حسابي';
+  $('#botAccRevoke').classList.toggle('hidden', !st.linked);
+  // سجل اللي المساعد عمله
+  const list = $('#botAccLog');
+  list.replaceChildren();
+  const rows = (st.actions || []).slice(0, 10);
+  if (!rows.length) list.append(el('li', { class: 'bot-acc-empty', text: 'لسه مفيش حاجة.' }));
+  for (const row of rows) {
+    const when = new Date(row.at);
+    const stamp = when.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' }) + ' ' + fmtTime(row.at);
+    list.append(el('li', { class: row.status === 'done' ? '' : 'off' }, [
+      el('span', { class: 'bot-acc-log-t', text: row.summary || row.label }),
+      el('span', { class: 'bot-acc-log-w', text: stamp + (row.status === 'done' ? '' : ' · ' + (BOT_ACTION_STATE[row.status] || row.status)) }),
+    ]));
+  }
+}
+
+async function refreshBotLink() {
+  try {
+    const st = await api('GET', '/api/bot/link');
+    S.botLink = st;
+  } catch (e) {
+    S.botLink = null;
+    const err = $('#botAccErr');
+    if (err) err.textContent = errText(e);
+  }
+  renderBotLink();
+}
+
+function openBotAccount() {
+  const panel = $('#botAccountPanel');
+  if (!panel) return;
+  panel.classList.remove('hidden');
+  const err = $('#botAccErr');
+  if (err) err.textContent = '';
+  renderBotLink();
+  refreshBotLink();
+  const pick = $('#botAccPick');
+  if (pick && !pick.dataset.built) {
+    pick.dataset.built = '1';
+    for (const item of BOT_PICK) pick.append(el('option', { value: item.id, text: item.label }));
+    syncBotPick();
+  }
+}
+function closeBotAccount() { const p = $('#botAccountPanel'); if (p) p.classList.add('hidden'); }
+
+function syncBotPick() {
+  const pick = $('#botAccPick');
+  const input = $('#botAccInput');
+  if (!pick || !input) return;
+  const hit = BOT_PICK.find(x => x.id === pick.value);
+  input.placeholder = hit ? hit.ph : '';
+  input.value = '';
+}
+
+async function saveBotLink() {
+  if (botLinkBusy) return;
+  const err = $('#botAccErr');
+  err.textContent = '';
+  const scopes = Array.from(document.querySelectorAll('#botAccScopes input[type=checkbox]')).filter(i => i.checked).map(i => i.value);
+  if (!scopes.length) { err.textContent = ERR.no_scopes; return; }
+  const password = $('#botAccPass').value;
+  if (!password) { err.textContent = 'اكتب كلمة سرك هنا (مش في المحادثة).'; return; }
+  const btn = $('#botAccSave');
+  botLinkBusy = true;
+  btn.disabled = true;
+  try {
+    S.botLink = await api('POST', '/api/bot/link', { password, scopes });
+    $('#botAccPass').value = '';
+    renderBotLink();
+    toast('اتربط. المساعد بينفّذ بالأذونات دي بس، وكل طلب بتأكده انت.');
+  } catch (e) {
+    err.textContent = errText(e);
+  } finally {
+    botLinkBusy = false;
+    btn.disabled = false;
+  }
+}
+
+async function revokeBotLink() {
+  if (botLinkBusy) return;
+  const err = $('#botAccErr');
+  err.textContent = '';
+  const btn = $('#botAccRevoke');
+  botLinkBusy = true;
+  btn.disabled = true;
+  try {
+    S.botLink = await api('DELETE', '/api/bot/link');
+    renderBotLink();
+    toast('اتوقف الربط. المساعد مش هينفّذ أي حاجة في حسابك.');
+  } catch (e) {
+    err.textContent = errText(e);
+  } finally {
+    botLinkBusy = false;
+    btn.disabled = false;
+  }
+}
+
+async function proposeBotAction() {
+  const err = $('#botAccErr');
+  err.textContent = '';
+  const pick = $('#botAccPick').value;
+  const raw = $('#botAccInput').value.trim();
+  if (!raw) { err.textContent = 'اكتب تفاصيل الطلب.'; return; }
+  const payload = pick === 'post.create' ? { body: raw }
+    : pick === 'post.delete' ? { postId: Number(raw.replace(/\D/g, '')) }
+      : pick === 'profile.bio' ? { bio: raw }
+        : { username: raw.replace(/^@/, '') };
+  const btn = $('#botAccGo');
+  btn.disabled = true;
+  try {
+    await api('POST', '/api/bot/actions', { action: pick, payload });
+    $('#botAccInput').value = '';
+    closeBotAccount();
+    toast('جهّزت الطلب في الشات. راجعه واضغط «نفّذ».');
+    if (S.chat) openChat(S.chat);
+  } catch (e) {
+    err.textContent = errText(e);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// حالة البطاقة بتتغير على السيرفر، فبنطابقها هنا على طول بدل ما تفضل «مستنية» على الشاشة.
+function setBotActionStatus(id, status) {
+  let touched = false;
+  for (const arr of S.msgs.values()) {
+    for (const m of arr) {
+      if (m && m.botAction && m.botAction.id === id) { m.botAction = { ...m.botAction, status }; touched = true; }
+    }
+  }
+  if (touched && S.chat) renderMessages(false);
+}
+
+async function runBotAction(id) {
+  try {
+    await api('POST', '/api/bot/actions/' + id + '/run');
+    setBotActionStatus(id, 'done');
+    toast('اتنفذ');
+  } catch (e) {
+    toast(errText(e));
+    if (e && e.status === 403 && e.data && e.data.error === 'scope_missing') openBotAccount();
+    // البطاقة اتحسمت من جهاز تاني: بنعيد تحميل المحادثة عشان الحالة الحقيقية تبان.
+    if (e && e.status === 409 && S.chat) S.loaded.delete(S.chat);
+  }
+  if (S.chat) openChat(S.chat);
+  if (S.botLink) refreshBotLink();
+}
+
+async function cancelBotAction(id) {
+  try {
+    await api('POST', '/api/bot/actions/' + id + '/cancel');
+    setBotActionStatus(id, 'cancelled');
+  } catch (e) { toast(errText(e)); }
+  if (S.chat) openChat(S.chat);
+}
+
+// البطاقة اللي المساعد بيجهّز فيها طلب: بتتعرض جوه المحادثة، والعضو بس اللي بيأكدها.
+function botActionCard(m) {
+  const a = m.botAction;
+  const done = a.status !== 'pending';
+  const card = el('div', { class: 'bot-act ' + (done ? 'settled' : 'open') }, [
+    el('div', { class: 'bot-act-top' }, [
+      el('span', { class: 'bot-act-tag', text: 'طلب في حسابك' }),
+      el('span', { class: 'bot-act-state', text: BOT_ACTION_STATE[a.status] || a.status }),
+    ]),
+    el('p', { class: 'bot-act-sum', text: a.summary }),
+  ]);
+  if (!done) {
+    card.append(el('div', { class: 'bot-act-btns' }, [
+      el('button', { type: 'button', class: 'bot-act-run', text: 'نفّذ', onclick: (e) => { e.stopPropagation(); runBotAction(a.id); } }),
+      el('button', { type: 'button', class: 'bot-act-no ghost', text: 'إلغاء', onclick: (e) => { e.stopPropagation(); cancelBotAction(a.id); } }),
+    ]));
+  }
+  return card;
+}
+
 async function setBotConsent(accept) {
   const peer = S.chat;
   if (!peer || !(S.contactInfo.get(peer) || {}).isBot) return;
@@ -2350,7 +2585,7 @@ function ticksFor(m) {
 
 function msgSig(m) {
   // عدد صور الألبوم جزء من التوقيع، وإلا الصف اللي اتبني والصورة لسه بترفع يفضل فاضي.
-  return [m.dec ? 'd' : 'p', m.progress != null ? 'P' + m.progress : '', m.failed ? 'f' : '', m.deleted ? 'x' : '', m.edited ? 'e' : '', m.photoUrl ? 'i' : '', 'A' + ((m.photos || []).length) + '/' + (m.dec && m.dec.ps ? m.dec.ps.length : 0), m.replyTo ? 'r' + m.replyTo : '', m.fwdFrom ? 'F' + m.fwdFrom : '', (m.reactions || []).map(r => r.emoji + r.count + (r.mine ? 'y' : '')).join(',')].join('|');
+  return [m.dec ? 'd' : 'p', m.progress != null ? 'P' + m.progress : '', m.failed ? 'f' : '', m.deleted ? 'x' : '', m.edited ? 'e' : '', m.photoUrl ? 'i' : '', 'A' + ((m.photos || []).length) + '/' + (m.dec && m.dec.ps ? m.dec.ps.length : 0), m.replyTo ? 'r' + m.replyTo : '', m.botAction ? 'B' + m.botAction.id + m.botAction.status : '', m.fwdFrom ? 'F' + m.fwdFrom : '', (m.reactions || []).map(r => r.emoji + r.count + (r.mine ? 'y' : '')).join(',')].join('|');
 }
 function buildMsg(m) {
   if (m.kind === 'wallpaper') return wallpaperRow(m);
@@ -2359,6 +2594,7 @@ function buildMsg(m) {
   if (m.deleted) {
     bubble.append(el('p', { class: 'txt gone-txt', text: mine ? 'مسحت الرسالة دي' : 'الرسالة دي اتمسحت' }));
   } else {
+    if (m.botAction) bubble.append(botActionCard(m));
     if (m.replyTo) bubble.append(el('div', { class: 'quote jump', text: snippetOf(S.byId.get(m.replyTo)), title: 'اضغط عشان تروح للرسالة الأصلية', onclick: e => { e.stopPropagation(); jumpToMsg(m.replyTo); } }));
     if (m.fwdFrom) bubble.append(el('div', { class: 'fwd-tag', text: '↪ محوّلة من @' + m.fwdFrom }));
     if (m.kind === 'voice' && m.dec && m.dec.a) bubble.append(voicePlayer(m));
@@ -5920,6 +6156,21 @@ function wire() {
   $('#msgInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendTextNow(); } });
   $('#sendBtn').addEventListener('click', () => sendTextNow());
   $('#botConsentAccept').addEventListener('click', () => setBotConsent(true));
+  const botAccBtn = $('#botAccountBtn');
+  if (botAccBtn) botAccBtn.addEventListener('click', () => {
+    const panel = $('#botAccountPanel');
+    if (panel && !panel.classList.contains('hidden')) closeBotAccount(); else openBotAccount();
+  });
+  const botAccClose = $('#botAccClose');
+  if (botAccClose) botAccClose.addEventListener('click', closeBotAccount);
+  const botAccSave = $('#botAccSave');
+  if (botAccSave) botAccSave.addEventListener('click', saveBotLink);
+  const botAccRevoke = $('#botAccRevoke');
+  if (botAccRevoke) botAccRevoke.addEventListener('click', revokeBotLink);
+  const botAccGo = $('#botAccGo');
+  if (botAccGo) botAccGo.addEventListener('click', proposeBotAction);
+  const botAccPick = $('#botAccPick');
+  if (botAccPick) botAccPick.addEventListener('change', syncBotPick);
   // زرار الإلغاء القديم اتشال من البانل؛ الربط بقى محروس وبيرجّع لسطر الإعدادات
   const botRevokeLegacy = $('#botConsentRevoke');
   if (botRevokeLegacy) botRevokeLegacy.addEventListener('click', () => setBotConsent(false));

@@ -64,7 +64,7 @@
 .wp-layer u{position:absolute;inset:-24px;display:block;background-size:cover;background-position:center;background-repeat:no-repeat;filter:blur(22px) saturate(1.1);transform:scale(1.08)}
 .wp-layer i{position:absolute;inset:0;display:block;background-size:contain;background-position:center;background-repeat:no-repeat}
 .wp-layer b{position:absolute;inset:0;display:block;background:var(--t-bg);opacity:.35}
-.chat-in>.chat-head,.chat-in>.chat-note,.chat-in>.bot-consent,.chat-in>#pinBar,.chat-in>#msgs,.chat-in>#ctxBar,.chat-in>.composer{position:relative;z-index:1}
+.chat-in>.chat-head,.chat-in>.chat-note,.chat-in>.bot-consent,.chat-in>.bot-acc,.chat-in>#pinBar,.chat-in>#msgs,.chat-in>#ctxBar,.chat-in>.composer{position:relative;z-index:1}
 html body .chat-in.has-wp #msgs,html body .chat-in.has-wp .msgs{background:transparent;background-image:none}
 
 /* منتقي الخلفية */
@@ -354,3 +354,47 @@ html body .gc-ring button.gc-btn { padding: 0 var(--sp-4); }
 .jump-new { position: absolute; inset-inline-start: 50%; transform: translateX(50%); z-index: 5; min-height: var(--touch); padding: 0 var(--sp-4); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: 700; box-shadow: 0 6px 20px rgba(0,0,0,.16); cursor: pointer; transition: opacity .18s; }
 [dir="ltr"] .jump-new { transform: translateX(-50%); }
 .jump-new.hidden { display: none; }
+
+
+/* ---------- حسابي مع المساعد: إذن محدود بدل باسورد في الشات ---------- */
+.bot-acc{padding:10px 14px 12px;border-bottom:1px solid var(--line);background:var(--card);color:var(--ink);font-size:.82rem;line-height:1.55;max-height:64vh;overflow-y:auto;overscroll-behavior:contain}
+.bot-acc.hidden{display:none}
+.bot-acc-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.bot-acc-head b{font-size:.9rem}
+.bot-acc-state{margin:6px 0 8px;color:var(--muted,#8b8b8b)}
+.bot-acc-scopes{display:grid;gap:6px;margin-bottom:8px}
+.bot-acc-scope{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:12px;background:var(--bg2)}
+.bot-acc-scope input{width:18px;height:18px;accent-color:var(--accent)}
+.bot-acc-pw{display:grid;gap:4px;margin-bottom:8px}
+.bot-acc-pw span{color:var(--muted,#8b8b8b);font-size:.78rem}
+.bot-acc-pw input{min-height:40px;width:100%}
+.bot-acc-actions{display:flex;gap:8px;flex-wrap:wrap}
+.bot-acc-actions button{min-height:40px;padding:0 14px;border:1px solid transparent;border-radius:999px;background:var(--accent);color:var(--accent-ink);font:inherit;font-weight:700}
+.bot-acc-actions button.ghost{background:var(--bg2);color:var(--ink);border-color:var(--line)}
+.bot-acc-actions button.hidden{display:none}
+.bot-acc-err{margin:6px 0 0;color:#c0392b;min-height:1em}
+.bot-acc-propose{margin-top:10px;display:grid;gap:6px}
+.bot-acc-propose-row{display:flex;gap:6px}
+.bot-acc-propose-row input{flex:1;min-width:0;min-height:40px}
+.bot-acc-propose select{min-height:40px;width:100%}
+.bot-acc-propose button{min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg2);color:var(--ink);font:inherit;font-weight:700;white-space:nowrap}
+.bot-acc-log{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+.bot-acc-log ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}
+.bot-acc-log li{display:grid;gap:2px;padding:6px 8px;border-radius:10px;background:var(--bg2)}
+.bot-acc-log li.off{opacity:.6}
+.bot-acc-log-t{font-weight:600}
+.bot-acc-log-w{color:var(--muted,#8b8b8b);font-size:.74rem}
+.bot-acc-log li.bot-acc-empty{background:none;color:var(--muted,#8b8b8b)}
+.bot-acc-btn.hidden{display:none}
+
+/* بطاقة الطلب جوه محادثة المساعد: العضو هو اللي بيأكد */
+.bot-act{margin:2px 0 6px;border:1px solid var(--line);border-radius:14px;background:var(--bg2);padding:8px 10px;max-width:100%}
+.bot-act.open{border-color:var(--accent)}
+.bot-act-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.bot-act-tag{font-size:.72rem;font-weight:700;color:var(--accent)}
+.bot-act-state{font-size:.72rem;color:var(--muted,#8b8b8b)}
+.bot-act-sum{margin:4px 0 8px;font-weight:600;word-break:break-word}
+.bot-act-btns{display:flex;gap:8px}
+.bot-act-btns button{min-height:36px;padding:0 16px;border-radius:999px;border:1px solid transparent;font:inherit;font-weight:700}
+.bot-act-run{background:var(--accent);color:var(--accent-ink)}
+.bot-act-no{background:var(--card);color:var(--ink);border-color:var(--line)}

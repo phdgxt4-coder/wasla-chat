@@ -850,6 +850,7 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
             <b id="peerName"></b>
             <small id="peerState"></small>
           </div>
+          <button id="botAccountBtn" class="icon-btn bot-acc-btn hidden" type="button" aria-label="حسابي مع المساعد" title="حسابي مع المساعد"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 2.6v5.5c0 4.7-3 7.7-7 8.9-4-1.2-7-4.2-7-8.9V5.6z"/><path d="M9 12l2 2 4-4"/></svg></button>
           <button id="callBtn" class="icon-btn call-btn" type="button" aria-label="مكالمة فيديو" title="مكالمة فيديو"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 8.6V6.9A1.9 1.9 0 0 0 13.1 5H4.9A1.9 1.9 0 0 0 3 6.9v10.2A1.9 1.9 0 0 0 4.9 19h8.2a1.9 1.9 0 0 0 1.9-1.9v-1.7l4.1 2.5a.9.9 0 0 0 1.4-.8V6.9a.9.9 0 0 0-1.4-.8L15 8.6z"/></svg></button>
           <div class="timer-wrap">
             <button id="timerBtn" class="icon-btn timer-btn" type="button" aria-label="المسح التلقائي للرسايل" title="المسح التلقائي للرسايل" aria-haspopup="menu" aria-expanded="false" aria-controls="timerMenu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 2.5h5M12 2.5V5"/></svg></button>
@@ -867,6 +868,33 @@ details[open].set-row .set-chev{transform:rotate(-90deg)}
           <p id="botConsentText"></p>
           <div class="bot-consent-actions">
             <button id="botConsentAccept" type="button">أوافق</button>
+          </div>
+        </section>
+        <section id="botAccountPanel" class="bot-acc hidden" aria-label="حسابي مع المساعد">
+          <div class="bot-acc-head">
+            <b>حسابي مع المساعد</b>
+            <button id="botAccClose" class="rec-x" type="button" aria-label="إغلاق">&times;</button>
+          </div>
+          <p id="botAccState" class="bot-acc-state"></p>
+          <div id="botAccScopes" class="bot-acc-scopes" role="group" aria-label="الأذونات"></div>
+          <label class="bot-acc-pw"><span>كلمة سرك هنا، مش في المحادثة</span>
+            <input id="botAccPass" class="input ltr" type="password" autocomplete="current-password" maxlength="64" placeholder="••••••••" aria-label="كلمة السر">
+          </label>
+          <div class="bot-acc-actions">
+            <button id="botAccSave" type="button">اربط حسابي</button>
+            <button id="botAccRevoke" type="button" class="ghost hidden">أوقف الربط</button>
+          </div>
+          <p id="botAccErr" class="bot-acc-err" role="alert"></p>
+          <div id="botAccPropose" class="bot-acc-propose">
+            <select id="botAccPick" class="input" aria-label="نوع الطلب"></select>
+            <div class="bot-acc-propose-row">
+              <input id="botAccInput" class="input" type="text" maxlength="500" placeholder="" aria-label="تفاصيل الطلب">
+              <button id="botAccGo" type="button" class="ghost">جهّزه في الشات</button>
+            </div>
+          </div>
+          <div class="bot-acc-log">
+            <b>اللي المساعد عمله</b>
+            <ul id="botAccLog"></ul>
           </div>
         </section>
         <div id="pinBar" class="pin-bar hidden" role="status"></div>

@@ -36,6 +36,7 @@ const accounts = require('./src/accounts');
 const { notFound } = require('./src/not-found');
 const postTags = require('./src/tags');
 const { ZynexProvider, ZynexError } = require('./src/zynex');
+const botLink = require('./src/bot-link');
 
 // ---------- config (see .env.example) ----------
 const PORT = Number(process.env.PORT) || 3000;
@@ -275,7 +276,7 @@ function sendTo(userId, payload) {
   for (const ws of set) if (ws.readyState === WebSocket.OPEN) ws.send(data);
 }
 // ---------- messages ----------
-const MSG_SQL = `SELECT m.id, m.cid, m.text, m.ts, m.kind, m.file, m.enc, m.from_id, m.to_id, m.reply_to, m.edited_at, m.deleted_at, m.expires_at, m.fwd_from, f.username AS from_u, t.username AS to_u, fu.username AS fwd_u,
+const MSG_SQL = `SELECT m.id, m.cid, m.text, m.ts, m.kind, m.file, m.enc, m.from_id, m.to_id, m.reply_to, m.bot_action_id, m.edited_at, m.deleted_at, m.expires_at, m.fwd_from, f.username AS from_u, t.username AS to_u, fu.username AS fwd_u,
   (SELECT COUNT(*) FROM message_likes ml WHERE ml.message_id = m.id) AS likes
   FROM messages m JOIN users f ON f.id = m.from_id JOIN users t ON t.id = m.to_id LEFT JOIN users fu ON fu.id = m.fwd_from`;
 // Text is plain for the demo bot and ciphertext (enc = 1) for everyone else. The server cannot read enc messages.
@@ -288,6 +289,8 @@ const viewMsg = r => ({
   enc: !!r.enc, likes: r.likes || 0,
   replyTo: r.reply_to || null, edited: !!r.edited_at, deleted: !!r.deleted_at, expiresAt: r.expires_at || null, reactions: [],
   fwdFrom: r.deleted_at ? null : (r.fwd_u || null),
+  // بطاقة إجراء جهّزها المساعد: بتظهر لصاحبها بس، وحالتها بتتقرا من القاعدة كل مرة.
+  botAction: botActionOf(r),
 });
 // Reaction counts per message, plus which ones the viewer added (mine).
 function reactionsFor(ids, viewerId) {
@@ -458,11 +461,70 @@ function botDailyAllow() {
   return true;
 }
 
-function sendBotReply(userId, text) {
+function sendBotReply(userId, text, opts) {
+  const botActionId = opts && Number.isSafeInteger(opts.botActionId) ? opts.botActionId : null;
   if (!botId || !db.get('SELECT 1 AS x FROM users WHERE id = ? AND is_bot = 0', userId)) return;
-  const info = db.run('INSERT INTO messages (from_id, to_id, text, ts, cid, kind, enc) VALUES (?, ?, ?, ?, NULL, \'text\', 0)', botId, userId, text, Date.now());
+  const info = db.run('INSERT INTO messages (from_id, to_id, text, ts, cid, kind, enc, bot_action_id) VALUES (?, ?, ?, ?, NULL, \'text\', 0, ?)', botId, userId, text, Date.now(), botActionId);
   const m = viewMsg(db.get(`${MSG_SQL} WHERE m.id = ?`, Number(info.lastInsertRowid)));
   sendTo(userId, { type: 'message', msg: m });
+}
+
+// ---------- ربط حساب العضو بالمساعد: إذن محدود، مش باسورد في الشات ----------
+// الطلب اللي المساعد بيجهّزه بيتعرض في الشات كبطاقة، والعضو هو اللي بينفّذه.
+const BOT_PROPOSAL_LEAD = 'جهّزت الطلب ده. راجعه واضغط «نفّذ» لو تمام، أو «إلغاء».';
+const BOT_PROPOSAL_NO_LINK = 'جهّزت الطلب، بس محتاج تربط حسابك الأول من «حسابي مع المساعد» فوق. مفيش باسورد بيتبعت في الشات.';
+// التحذير اللي بيتبعت لما العضو يبعت كلمة سره في المحادثة نفسها.
+const BOT_SECRET_WARN = 'شيلت الرسالة دي لأن فيها كلمة سرك، ومش هتستخدم في أي حاجة ومش هتتحفظ. غيّر كلمة السر من الإعدادات، والربط بيتم من زرار «حسابي مع المساعد» فوق — مفيش باسورد بيتبعت في المحادثة.';
+// محاولات التحقق من كلمة السر في محادثة المساعد: قليلة عشان المسار ده مايبقاش أداة تخمين.
+const botSecretByUser = makeLimiter({ limit: 12, windowMs: 60 * 1000 });
+
+// صاحب البطاقة بس هو اللي بيشوفها: الرسالة دي في محادثة المساعد مع العضو نفسه.
+function botActionOf(r) {
+  if (!r || !r.bot_action_id) return null;
+  const row = db.get('SELECT * FROM bot_action_proposals WHERE id = ?', r.bot_action_id);
+  if (!row) return null;
+  if (row.user_id !== r.to_id && row.user_id !== r.from_id) return null;
+  return botLink.proposalView(row);
+}
+
+// لو العضو كتب كلمة سره في محادثة المساعد (اقتراح كان بيقول كده)، بنمسحها فورًا:
+// الرسالة دي السيرفر بيقراها، فالباسورد فيها خطر حقيقي. التحقق من الهاش نفسه، مش تخمين شكل.
+async function botSecretGuard(userId, row) {
+  const text = String((row && row.text) || '').trim();
+  if (!text || text.length > 72) return false;
+  const parts = text.split(/\s+/).filter(Boolean);
+  if (!parts.length || parts.length > 3) return false;
+  const key = 'secret:' + userId;
+  if (botSecretByUser.blocked(key)) return false;
+  const rowU = db.get('SELECT pass_hash FROM users WHERE id = ?', userId);
+  if (!rowU || !rowU.pass_hash) return false;
+  botSecretByUser.hit(key);
+  // الرسالة نفسها + كلماتها: كلمة السر لوحدها، أو «اسم المستخدم كلمة السر».
+  const candidates = parts.length === 1 ? parts : [text].concat(parts);
+  for (const cand of candidates) {
+    if (cand.length < 8 || cand.length > 64) continue;
+    if (await verifyPassword(cand, rowU.pass_hash)) {
+      db.run('DELETE FROM messages WHERE id = ? AND from_id = ?', row.id, userId);
+      sendTo(userId, { type: 'msg_deleted', id: row.id });
+      sendBotReply(userId, BOT_SECRET_WARN);
+      log('bot secret removed', 'user=' + userId);
+      return true;
+    }
+  }
+  return false;
+}
+
+// طلب إجراء واضح من العضو (نشر/مسح/بايو/متابعة) بيتحوّل لبطاقة تأكيد.
+// ده مابيستدعيش الموديل خالص، فبيشتغل حتى لو ردود المساعد متوقفة.
+function botActionIntent(userId, row) {
+  const intent = botLink.parseIntent(String((row && row.text) || ''));
+  if (!intent) return false;
+  const proposal = botLink.createProposal(db, userId, intent.action, intent.payload, 'command');
+  if (!proposal) return false;
+  const link = botLink.activeLink(db, userId);
+  const allowed = !!(link && link.scopes.includes(intent.action));
+  sendBotReply(userId, allowed ? BOT_PROPOSAL_LEAD : BOT_PROPOSAL_NO_LINK, { botActionId: proposal.id });
+  return true;
 }
 
 // قياس زمن مسار المساعد: من وصول رسالة العضو لحد ما الرد بيتحط في الشات.
@@ -488,6 +550,10 @@ function botHandle(senderId, row, recvAt) {
     const start = Date.now();
     const member = db.get('SELECT is_bot FROM users WHERE id = ?', senderId);
     if (!member || member.is_bot || !botConsented(senderId)) return;
+    // كلمة سر في المحادثة: بتتشال فورًا، ومفيش أي إجراء بيتبني عليها.
+    if (await botSecretGuard(senderId, row)) return;
+    // أمر واضح بيتحوّل لبطاقة تأكيد، من غير ما نستدعي الموديل.
+    if (botActionIntent(senderId, row)) { botTiming({ recv, start, typing: start, prep: start, up: 0, post: Date.now(), outcome: 'action' }); return; }
     // المفتاح مقفول: سطر واحد بس، ومن غير أي طلب خارجي ولا عدّاد.
     if (!BOT_ANSWERS_ENABLED) { sendBotReply(senderId, BOT_PAUSED_LINE); botTiming({ recv, start, typing: start, prep: start, up: 0, post: Date.now(), outcome: 'paused' }); return; }
     // السقف اليومي قبل أي استدعاء للموديل: بعد ما يخلص، مفيش طلب خارجي خالص.
@@ -511,6 +577,12 @@ function botHandle(senderId, row, recvAt) {
     }
     // A revoked consent or deleted account while the remote request was running discards the result.
     if (!botConsented(senderId)) return;
+    // الموديل ممكن يقترح إجراء. الاقتراح بيتحوّل لبطاقة العضو بيأكدها، ومابيتنفذش لوحده أبدًا.
+    const parsed = botLink.parseModelAction(answer || '');
+    if (parsed.action) {
+      const proposal = botLink.createProposal(db, senderId, parsed.action.action, parsed.action.payload, 'model');
+      if (proposal) { sendBotReply(senderId, parsed.text || BOT_PROPOSAL_LEAD, { botActionId: proposal.id }); return; }
+    }
     sendBotReply(senderId, answer || BOT_SAFE_FAILURE);
     botTiming({ recv, start, typing, prep, up, post: Date.now() });
   }).catch(err => {
@@ -1315,6 +1387,194 @@ app.delete('/api/bot/consent', requireUser, (req, res) => {
   if (!BOT_ENABLED || !botId || !isContact(req.me.id, botId)) return res.status(404).json({ error: 'not_found' });
   db.run('DELETE FROM bot_consents WHERE user_id = ?', req.me.id);
   res.json({ ok: true, consented: false });
+});
+
+// ---------- ربط حساب العضو بالمساعد ----------
+// كل المسارات دي بتشتغل بكوكي العضو نفسه، ومابتديش أي توكن لأي حد: الإذن صف في القاعدة.
+// كلمة السر بتتستخدم مرة واحدة للتحقق هنا، ومش بتتخزن ومش بتتسجل في أي مكان.
+const botLinkByUser = makeLimiter({ limit: 8, windowMs: 60 * 60 * 1000 });
+
+// أخطاء التنفيذ بالعربي: العضو لازم يفهم ليه الإجراء ماحصلش.
+const BOT_ERRORS = {
+  too_many: 'الحد الأقصى للحركة في وقت قصير، جرّب بعد شوية',
+  not_found: 'الحاجة المطلوبة مش موجودة',
+  not_yours: 'الحاجة دي مش بتاعتك',
+  blocked: 'فيه حظر بينكم',
+  user_not_found: 'الحساب مش موجود',
+  bad_target: 'مش مسموح بالحركة دي',
+  bad_action: 'الطلب مش مفهوم',
+  failed: 'حصل خطأ',
+};
+
+function botErr(code) { const e = new Error(code); e.code = code; return e; }
+
+// تنفيذ إجراء باسم العضو: نفس الجداول ونفس الحدود ونفس قواعد الخصوصية اللي مسار الواجهة بيستخدمها.
+// مفيش هنا أي طريق لحساب حد تاني: كل كتابة مربوطة بـuserId، ومسح البوست بيتأكد إنه بتاعه.
+function botExecute(userId, norm) {
+  const action = norm.action;
+  const payload = norm.payload;
+  if (action === 'post.create') {
+    const key = 'post:' + userId;
+    if (postByUser.blocked(key)) throw botErr('too_many');
+    postByUser.hit(key);
+    const info = db.run("INSERT INTO posts (user_id, kind, body, file, created_at) VALUES (?, 'text', ?, NULL, ?)", userId, payload.body, Date.now());
+    const id = Number(info.lastInsertRowid);
+    postTags.saveTags(db, id, payload.body);
+    return { postId: id, url: '/p/' + id };
+  }
+  if (action === 'post.delete') {
+    const post = db.get('SELECT user_id, file FROM posts WHERE id = ?', payload.postId);
+    if (!post) throw botErr('not_found');
+    if (post.user_id !== userId) throw botErr('not_yours');
+    db.run('DELETE FROM posts WHERE id = ?', payload.postId);
+    const filePath = post.file ? uploads.filePath(UPLOAD_ABS, post.file) : null;
+    if (filePath) {
+      let bytes = 0;
+      try { bytes = fs.statSync(filePath).size; } catch (_) { /* already gone */ }
+      fs.rm(filePath, { force: true }, () => {});
+      if (bytes) storage.refund(userId, bytes);
+    }
+    return { postId: payload.postId };
+  }
+  if (action === 'profile.bio') {
+    db.run('UPDATE users SET bio = ? WHERE id = ?', payload.bio, userId);
+    return { bio: payload.bio };
+  }
+  if (action === 'follow') {
+    const u = db.get('SELECT id, username, is_bot, is_private FROM users WHERE username = ?', payload.username);
+    if (!u || u.is_bot) throw botErr('user_not_found');
+    if (u.id === userId) throw botErr('bad_target');
+    if (isBlockedEither(userId, u.id)) throw botErr('blocked');
+    const key = 'fol:' + userId;
+    if (followByUser.blocked(key)) throw botErr('too_many');
+    followByUser.hit(key);
+    if (!payload.on) {
+      db.run('DELETE FROM follows WHERE follower_id = ? AND followee_id = ?', userId, u.id);
+      db.run('DELETE FROM follow_requests WHERE requester_id = ? AND target_id = ?', userId, u.id);
+      return { username: u.username, followed: false };
+    }
+    if (isFollowing(userId, u.id)) return { username: u.username, followed: true, already: true };
+    // حساب خاص: المتابعة طلب، إلا لو اللي بيتابع حسابه عام (نفس قاعدة مسار المتابعة).
+    const meRow = db.get('SELECT is_private FROM users WHERE id = ?', userId);
+    const followerIsPublic = !!meRow && !meRow.is_private;
+    if (u.is_private && !followerIsPublic) {
+      db.run('INSERT OR IGNORE INTO follow_requests (requester_id, target_id, created_at) VALUES (?, ?, ?)', userId, u.id, Date.now());
+      notify(u.id, userId, 'follow_request', null);
+      return { username: u.username, followed: false, requested: true };
+    }
+    db.run('INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at) VALUES (?, ?, ?)', userId, u.id, Date.now());
+    notify(u.id, userId, 'follow', null);
+    exploreSignal(userId, 'follow', 'user', u.id);
+    return { username: u.username, followed: true };
+  }
+  throw botErr('bad_action');
+}
+
+function botChatReady(userId) {
+  return !!(BOT_ENABLED && botId && isContact(userId, botId) && !isBlockedEither(userId, botId));
+}
+
+function botLinkState(userId) {
+  const link = botLink.activeLink(db, userId);
+  return {
+    linked: !!link,
+    scopes: link ? link.scopes : [],
+    since: link ? link.since : null,
+    expiresAt: link ? link.expiresAt : null,
+    available: botLink.ACTIONS,
+    actions: botLink.recentActions(db, userId),
+    pending: botLink.pendingFor(db, userId),
+  };
+}
+
+app.get('/api/bot/link', requireUser, (req, res) => {
+  if (!botChatReady(req.me.id)) return res.status(404).json({ error: 'not_found' });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(botLinkState(req.me.id));
+});
+
+// الموافقة: كلمة السر بتتأكد هنا (زي شاشة الدخول بالظبط)، وبعدها الأذونات بتتحفظ.
+app.post('/api/bot/link', requireUser, async (req, res) => {
+  if (!botChatReady(req.me.id)) return res.status(404).json({ error: 'not_found' });
+  const key = 'link:' + req.me.id;
+  if (botLinkByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const scopes = botLink.cleanScopes(req.body && req.body.scopes);
+  if (!scopes.length) return res.status(400).json({ error: 'no_scopes' });
+  const password = req.body && typeof req.body.password === 'string' ? req.body.password : '';
+  if (!password || password.length > 64) return res.status(400).json({ error: 'bad_password' });
+  botLinkByUser.hit(key);
+  const row = db.get('SELECT pass_hash FROM users WHERE id = ?', req.me.id);
+  if (!row || !(await verifyPassword(password, row.pass_hash))) return res.status(403).json({ error: 'bad_password' });
+  const link = botLink.grant(db, req.me.id, scopes);
+  if (!link) return res.status(400).json({ error: 'no_scopes' });
+  log('bot link granted', 'user=' + req.me.id + ' scopes=' + scopes.join(','));
+  res.json(botLinkState(req.me.id));
+});
+
+app.delete('/api/bot/link', requireUser, (req, res) => {
+  if (!botChatReady(req.me.id)) return res.status(404).json({ error: 'not_found' });
+  botLink.revoke(db, req.me.id);
+  log('bot link revoked', 'user=' + req.me.id);
+  res.json(botLinkState(req.me.id));
+});
+
+app.get('/api/bot/actions', requireUser, (req, res) => {
+  if (!botChatReady(req.me.id)) return res.status(404).json({ error: 'not_found' });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ actions: botLink.recentActions(db, req.me.id), pending: botLink.pendingFor(db, req.me.id) });
+});
+
+// طلب إجراء من لوحة «حسابي مع المساعد»: نفس مسار أوامر الشات، بس من غير كتابة.
+app.post('/api/bot/actions', requireUser, (req, res) => {
+  if (!botChatReady(req.me.id)) return res.status(404).json({ error: 'not_found' });
+  const key = 'act:' + req.me.id;
+  if (botLinkByUser.blocked(key)) return res.status(429).json({ error: 'too_many' });
+  const proposal = botLink.createProposal(db, req.me.id, req.body && req.body.action, req.body && req.body.payload, 'panel');
+  if (!proposal) return res.status(400).json({ error: 'bad_action' });
+  botLinkByUser.hit(key);
+  const link = botLink.activeLink(db, req.me.id);
+  const allowed = !!(link && link.scopes.includes(proposal.action));
+  sendBotReply(req.me.id, allowed ? BOT_PROPOSAL_LEAD : BOT_PROPOSAL_NO_LINK, { botActionId: proposal.id });
+  res.status(201).json({ proposal: botLink.proposalView(proposal) });
+});
+
+app.post('/api/bot/actions/:id/cancel', requireUser, (req, res) => {
+  if (!botChatReady(req.me.id)) return res.status(404).json({ error: 'not_found' });
+  const p = botLink.getProposal(db, req.params.id, req.me.id);
+  if (!p) return res.status(404).json({ error: 'not_found' });
+  if (!botLink.decide(db, p.id, req.me.id, 'cancelled')) return res.status(409).json({ error: 'not_pending' });
+  res.json({ ok: true, status: 'cancelled' });
+});
+
+// التنفيذ: إذن + حجز + حدود، وبعدها سجل. الإجراء بيتنفذ مرة واحدة مهما اتداس عليه.
+app.post('/api/bot/actions/:id/run', requireUser, (req, res) => {
+  if (!botChatReady(req.me.id)) return res.status(404).json({ error: 'not_found' });
+  const p = botLink.getProposal(db, req.params.id, req.me.id);
+  if (!p) return res.status(404).json({ error: 'not_found' });
+  if (p.status !== 'pending') return res.status(409).json({ error: 'not_pending', status: p.status });
+  if (p.expires_at <= Date.now()) return res.status(410).json({ error: 'expired' });
+  // الحمولة بتتحقق تاني وقت التنفيذ، مش بس وقت ما البطاقة اتعملت.
+  const norm = botLink.normalize(p.action, p.payload);
+  if (!norm) return res.status(400).json({ error: 'bad_action' });
+  const link = botLink.activeLink(db, req.me.id);
+  if (!link || !link.scopes.includes(norm.action)) return res.status(403).json({ error: 'scope_missing', scopes: link ? link.scopes : [] });
+  if (!botLink.claim(db, p.id, req.me.id)) return res.status(409).json({ error: 'not_pending' });
+  let result;
+  try {
+    result = botExecute(req.me.id, norm);
+  } catch (err) {
+    const code = (err && err.code) || 'failed';
+    const why = BOT_ERRORS[code] || BOT_ERRORS.failed;
+    botLink.finish(db, p.id, req.me.id, 'failed', { code });
+    botLink.record(db, { userId: req.me.id, action: norm.action, summary: p.summary, status: 'failed', result: { code }, proposalId: p.id });
+    sendBotReply(req.me.id, 'مقدرتش أنفّذ «' + p.summary + '»: ' + why + '. مفيش حاجة اتغيرت في حسابك.');
+    return res.status(code === 'too_many' ? 429 : 400).json({ error: code });
+  }
+  botLink.finish(db, p.id, req.me.id, 'done', result);
+  botLink.record(db, { userId: req.me.id, action: norm.action, summary: p.summary, status: 'done', result, proposalId: p.id });
+  botLink.touch(db, req.me.id);
+  sendBotReply(req.me.id, '✅ اتنفذ: ' + p.summary);
+  res.json({ ok: true, action: norm.action, summary: p.summary, result });
 });
 
 app.get('/api/contacts', requireUser, (req, res) => {

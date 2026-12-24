@@ -56,6 +56,8 @@ const MESSAGE_COLUMNS = {
   deleted_at: 'INTEGER', // set when the sender deletes it; text and file are cleared
   expires_at: 'INTEGER', // disappearing messages: removed by the sweep after this time
   fwd_from: 'INTEGER',   // original sender when this message was forwarded (metadata only)
+  // بطاقة إجراء جهّزها مساعد وصلة: الرسالة دي مش نص عادي، هي طلب مستني تأكيد العضو.
+  bot_action_id: 'INTEGER',
 };
 
 // Story columns added after the original photo-only release. Existing rows remain valid
@@ -584,6 +586,8 @@ function openDatabase(file) {
   )`);
   db.exec('CREATE INDEX IF NOT EXISTS game_results_user ON game_results(user_id, game, created_at DESC)');
   require('./games/bustan/schema').install(db);
+  // ربط حساب العضو بالمساعد: جداول الإذن والبطاقات والسجل. إضافة بس، ومفيش أي تعديل على جداول موجودة.
+  require('./bot-link').install(db);
   // المحفظة المشتركة: جداولها بتتعمل مرة، وأرصدة المزرعة القديمة بتتنقل لها مرة واحدة بس (idempotent)
   require('./wallet').install(db);
   try { require('./wallet').migrateFarm(db); } catch (e) { /* الترحيل مايوقفش البوت */ }
