@@ -5765,7 +5765,7 @@ function openAttachSheet() {
     row('cam', 'الكاميرا', ICO.cam, () => { const i = $('#chatPhoto'); i.setAttribute('capture', 'environment'); i.click(); }),
     row('gal', 'المعرض', ICO.gal, () => { const i = $('#chatPhoto'); i.removeAttribute('capture'); i.click(); }),
     row('file', 'ملف', ICO.file, () => openFilePicker()),
-    row('wp', 'خلفية الشات', ICO.wp, () => openWallpaperSheet()),
+    row('wp', 'خلفية', ICO.wp, () => openWallpaperSheet()),
     row('loc', 'الموقع', ICO.loc, () => sendLocation()),
   ]));
   back.append(sheet);
