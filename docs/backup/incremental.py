@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 SCHEMA = "wasla-incremental-media-v1"
 PLAN_SCHEMA = "wasla-incremental-plan-v1"
 PART_LIMIT = 20 * 1024 * 1024
+PART_COPY_BLOCK = 1024 * 1024
 CAIRO = ZoneInfo("Africa/Cairo")
 
 
@@ -210,14 +211,25 @@ def write_parts(archive_path: pathlib.Path, archive_name: str, out_dir: pathlib.
     with archive_path.open("rb") as source:
         index = 0
         while True:
-            data = source.read(PART_LIMIT)
-            if not data:
-                break
             name = f"{archive_name}.part{index:02d}"
             path = parts_dir / name
-            path.write_bytes(data)
+            digest = hashlib.sha256()
+            size = 0
+            with path.open("wb") as target:
+                remaining = PART_LIMIT
+                while remaining:
+                    block = source.read(min(PART_COPY_BLOCK, remaining))
+                    if not block:
+                        break
+                    target.write(block)
+                    digest.update(block)
+                    size += len(block)
+                    remaining -= len(block)
+            if size == 0:
+                path.unlink()
+                break
             parts.append({"part": index, "fileName": name, "path": str(path),
-                          "sizeBytes": len(data), "sha256": sha256_file(path)})
+                          "sizeBytes": size, "sha256": digest.hexdigest()})
             index += 1
     if not parts:
         raise ValueError("refusing to split an empty archive")
