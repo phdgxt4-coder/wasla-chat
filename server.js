@@ -823,10 +823,13 @@ let peakRss = 0;
 setInterval(() => { try { const r = process.memoryUsage().rss; if (r > peakRss) peakRss = r; } catch (e) {} }, 30000).unref();
 function procState() {
   const m = process.memoryUsage();
+  const u = process.resourceUsage();
+  const ruMaxRss = Number.isFinite(u.maxRSS) ? u.maxRSS * 1024 : 0; // Linux getrusage reports KiB
+  const peak = Math.max(peakRss, ruMaxRss);
   const up = Math.max(1, Math.round((Date.now() - PROC_STARTED) / 1000));
   const cpu = process.cpuUsage();
   const cpuSec = Math.round((cpu.user + cpu.system) / 1e6);
-  return { rssMB: Math.round(m.rss / 1048576), heapMB: Math.round(m.heapUsed / 1048576), heapTotalMB: Math.round(m.heapTotal / 1048576), externalMB: Math.round(m.external / 1048576), peakRssMB: Math.round(peakRss / 1048576), uptimeSec: up, cpuSec, cpuPct: Math.round((cpuSec / up) * 1000) / 10 };
+  return { rssMB: Math.round(m.rss / 1048576), heapMB: Math.round(m.heapUsed / 1048576), heapTotalMB: Math.round(m.heapTotal / 1048576), externalMB: Math.round(m.external / 1048576), peakRssMB: Math.round(peak / 1048576), uptimeSec: up, cpuSec, cpuPct: Math.round((cpuSec / up) * 1000) / 10 };
 }
 // ---------- مسارات تطبيق أندرويد ----------
 // النسخة الأصلية (public/download/android) هي اللي بتتقدّم لو موجودة: /app/wasla.apk كان بيرجّع
