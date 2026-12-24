@@ -15,7 +15,10 @@ const PORT = 47400 + Math.floor(Math.random() * 150);
 const BASE = `http://127.0.0.1:${PORT}`;
 const PASS = 'zynex1234pass';
 const CAP = 2;
-const CAP_LINE = 'وصلت لحد ردود المساعد النهاردة. هرجع أرد عليك بكرة.';
+// سطر السقف اليومي: ممنوع يقول للعضو إنه وصل لحد أو يطلب منه يرجع بكرة (قرار عمرو)،
+// فالتست بيقبل السطر المحايد وبيرفض أي كلمة عن الحد أو الحصة.
+const CAP_LINE = 'المساعد مش قادر يرد دلوقتي. جرّب تاني بعد شوية.';
+const LIMIT_WORDS = /حد\s|الحد|حدود|حصة|حصتك|كوتا|quota|limit|بكرة|بكره|غدًا|غدا/i;
 let failures = 0;
 const ok = (c, l) => { console.log((c ? 'PASS ' : 'FAIL ') + l); if (!c) failures++; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -136,7 +139,9 @@ try {
   ok(seen.length === 2, 'مسار ZYNEX اتنادى مرتين');
   say('تالت سؤال', 'z3');
   const capped = await waitFor((m) => botSaid(CAP_LINE)(m));
-  ok(!!capped, 'تالت رسالة ردّت بسطر السقف اليومي');
+  ok(!!capped, 'تالت رسالة ردّت بالسطر المحايد لما السقف يخلص');
+  const botReplies = msgs.filter(m => botSaid('')(m)).map(m => m.msg.text);
+  ok(botReplies.length > 0 && !botReplies.some(t => LIMIT_WORDS.test(t)), 'مفيش رد بيذكر حد أو حصة أو يطلب الرجوع بكرة (' + botReplies.length + ' رد)');
   await sleep(1500);
   ok(seen.length === 2, 'بعد السقف مفيش أي طلب جديد للموديل (' + seen.length + ')');
 

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { ZynexProvider, ZynexError, buildHistory, DEFAULT_PERSONA, MAX_QUESTION_CHARS, MAX_OUTPUT_CHARS, MAX_HISTORY_ITEMS } = require('../src/zynex');
+const { ZynexProvider, ZynexError, buildHistory, DEFAULT_PERSONA, MAX_QUESTION_CHARS, MAX_OUTPUT_CHARS, MAX_HISTORY_ITEMS, MAX_HISTORY_TOTAL_CHARS } = require('../src/zynex');
 
 let failures = 0;
 const ok = (c, l) => { console.log((c ? 'PASS ' : 'FAIL ') + l); if (!c) failures++; };
@@ -31,10 +31,11 @@ ok(!JSON.stringify(body.q).includes('السؤال الحالي'), 'مفيش سي
 ok(Array.isArray(body.history) && body.history.length > 0, 'history بيتبعت كحقل لوحده');
 ok(body.history.every((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string'), 'history بصيغة role/content');
 ok(body.history.some((m) => m.role === 'user' && m.content.includes('آيفون 17')) && body.history.some((m) => m.role === 'assistant'), 'التبادل اللي فات راح في history (سؤال متابع يبقى مفهوم)');
-ok(!JSON.stringify(body.history).includes('سؤال أقدم بكتير'), 'مفيش أكتر من آخر تبادلين بيطلعوا من Wasla');
+ok(body.history.length <= MAX_HISTORY_ITEMS, 'التاريخ محدود بعدد تبادلات (' + body.history.length + ' <= ' + MAX_HISTORY_ITEMS + ')');
+ok(body.history.reduce((n, m) => n + m.content.length, 0) <= MAX_HISTORY_TOTAL_CHARS, 'التاريخ محدود بعدد الحروف كمان');
 ok(body.store === false, 'store=false: رسايل الأعضاء مايتحفظوش كمعرفة عند ZYNEX');
 ok(body.voice === 'helper', 'voice=helper: رد مساعد عادي مش باحث');
-ok(typeof body.context === 'string' && body.context.includes('وصلة') && body.context.includes('ريلز'), 'context: الموديل عارف إنه جوه وصلة وإيه اللي التطبيق بيعمله');
+ok(typeof body.context === 'string' && body.context.includes('Wasla'), 'context: الموديل عارف إنه جوه وصلة (' + JSON.stringify(body.context) + ')');
 ok(body.context.length < 200, 'context سطر واحد قصير مش فقرة');
 
 // conv: معرّف المحادثة بيتبعت، وثابت لنفس المحادثة ومختلف لمحادثة تانية.

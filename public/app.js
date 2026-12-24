@@ -2316,7 +2316,7 @@ function renderChatHead() {
 }
 
 // التفاصيل الكاملة لموافقة المساعد في صفحة المساعدة وسياسة الخصوصية، مش في المحادثة.
-const BOT_CONSENT_LINE = 'لتفعيل المساعد، وافق على إرسال رسائلك إلى خدمة ZYNEX بتاعتنا عشان ترد عليك.';
+const BOT_CONSENT_LINE = 'لتفعيل المساعد، وافق إن خدمة ZYNEX تستقبل الجزء الأخير من محادثتك معاه (وملفاتك لو بعتها) عشان ترد عليك.';
 function botIssueText(issue) {
   if (issue === 'free_tier_confirmation_required') return 'المساعد متوقف لحين تأكيد مالك الخدمة أن مشروع Google API يستخدم الخطة المجانية فقط ولا توجد فوترة مدفوعة مفعّلة.';
   if (issue === 'missing_key' || issue === 'not_checked' || issue === 'missing_url') return 'المساعد غير جاهز حاليًا.';

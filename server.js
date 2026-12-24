@@ -411,7 +411,7 @@ function notify(userId, actorId, kind, refId) {
 const zynexProvider = new ZynexProvider();
 const botQueues = new Map();
 // نص الموافقة اتغير من Gemini لخدمة ZYNEX، فأي موافقة قديمة لازم تتاخد تاني على النص الجديد.
-// النص والحمولة اتوسّعوا: بقى بيتبعت مع الرسالة آخر تبادلين من نفس المحادثة،
+// النص والحمولة اتوسّعوا: بقى بيتبعت مع الرسالة الجزء الأخير من نفس المحادثة (بحد أقصى للتبادلات والحروف)،
 // فالموافقة القديمة (اللي كانت على الرسالة لوحدها) مابتحسبش — كل عضو يوافق تاني على النص الجديد.
 const BOT_CONSENT_VERSION = 'zynex-history-2026-12-20-v1';
 const BOT_MAX_INPUT_CHARS = 1200;
