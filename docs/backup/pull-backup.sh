@@ -1,24 +1,28 @@
 #!/bin/sh
-# سحب نسخة Wasla الاحتياطية من السيرفر (داتابيز كل يوم، وأرشيف الملفات لما يتغير بس).
+# Wasla backup puller. Downloads the DB nightly and stages only media deltas for Drive.
+# This client never writes to the server or deletes anything from Drive.
 #
-# الاستخدام:
-#   BACKUP_PULL_TOKEN=<token> ./pull-backup.sh
-#   أو: RAILWAY_TOKEN_FILE=<path> ./pull-backup.sh     (بيجيب ADMIN_PATH من Railway ويشتق التوكن)
+# Usage:
+#   BACKUP_PULL_TOKEN=<token> PREVIOUS_MANIFEST=<verified Drive manifest path> ./pull-backup.sh
+#   or RAILWAY_TOKEN_FILE=<path> ... ./pull-backup.sh
 #
-# متغيرات اختيارية:
-#   OUT=/downloads/wasla-backup     مكان التنزيل
-#   FORCE_UPLOADS=1                 نزّل أرشيف الملفات حتى لو بصمة القائمة ما اتغيرتش
-#   DB_ONLY=1                       لقطة الداتابيز بس (مفيش أرشيف)
-#   RAILWAY_CLI=railway             مسار الـCLI
+# Options:
+#   OUT=/downloads/wasla-backup
+#   PREVIOUS_MANIFEST=<latest successfully verified incremental manifest from Drive>
+#   FULL_ARCHIVE=1       force a new full media base (also used automatically after a gap)
+#   DB_ONLY=1            download only the DB; does not advance the media chain
+#   RAILWAY_CLI=railway
 #
-# آخر سطر في الخرج JSON فيه: db_file, db_sha256, uploads_file, uploads_sha256, files, bytes, skipped_uploads
+# The final JSON line reports the plan. Upload and download-verify every listed DB/part,
+# then run incremental.py finalize with the exact Drive file IDs and downloaded paths.
 set -eu
 
 BASE=${BASE:-https://wasla-chat-production.up.railway.app}
 OUT=${OUT:-/downloads/wasla-backup}
 RAILWAY_CLI=${RAILWAY_CLI:-railway}
-STATE=${STATE:-$OUT/state.json}
-STAMP=$(date +%Y%m%d-%H%M)
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+HELPER="$SCRIPT_DIR/incremental.py"
+STAMP=$(TZ=Africa/Cairo date +%Y%m%d-%H%M)
 mkdir -p "$OUT"
 
 if [ -z "${BACKUP_PULL_TOKEN:-}" ]; then
@@ -32,41 +36,80 @@ fi
 
 H="X-Backup-Token: $BACKUP_PULL_TOKEN"
 MAN="$OUT/manifest-$STAMP.json"
-
 curl -fsS -H "$H" "$BASE/backup-pull/manifest" -o "$MAN"
-echo "manifest: $(node -e "const m=require(process.argv[1]);console.log(m.uploads.files+' files, '+m.uploads.bytes+' bytes, db '+(m.db?m.db.bytes:0)+' bytes, build '+m.build)" "$MAN")"
+python3 - "$MAN" <<'PY'
+import json,sys
+m=json.load(open(sys.argv[1],encoding='utf-8'))
+u=m['uploads']
+print(f"manifest: {u['files']} files, {u['bytes']} bytes, list {u['listSha256']}, newest {u.get('newestMtime')}, db {(m.get('db') or {}).get('bytes',0)} bytes, build {m.get('build')}")
+PY
 
-# ---- الداتابيز ----
+# ---- DB snapshot, always ----
 DB="$OUT/wasla-$STAMP.db"
 curl -fsS -H "$H" -D "$OUT/db-$STAMP.headers" "$BASE/backup-pull/db" -o "$DB"
 DB_SHA=$(sha256sum "$DB" | cut -d' ' -f1)
+DB_BYTES=$(wc -c < "$DB" | tr -d ' ')
 HDR_SHA=$(grep -i '^x-backup-sha256:' "$OUT/db-$STAMP.headers" | tr -d '\r' | awk '{print $2}')
+HDR_BYTES=$(grep -i '^x-backup-bytes:' "$OUT/db-$STAMP.headers" | tr -d '\r' | awk '{print $2}')
 [ "$DB_SHA" = "$HDR_SHA" ] || { echo "db sha256 mismatch: $DB_SHA vs header $HDR_SHA" >&2; exit 3; }
+[ "$DB_BYTES" = "$HDR_BYTES" ] || { echo "db size mismatch: $DB_BYTES vs header $HDR_BYTES" >&2; exit 3; }
 
-# ---- أرشيف الملفات (لما القائمة تتغير) ----
-LIST_SHA=$(node -e "console.log(require(process.argv[1]).uploads.listSha256)" "$MAN")
-PREV=$( [ -f "$STATE" ] && node -e "try{console.log(require(process.argv[1]).uploadsListSha256||'')}catch(e){console.log('')}" "$STATE" || echo "")
-UP_FILE=""
-UP_SHA=""
-SKIPPED=0
 if [ "${DB_ONLY:-0}" = "1" ]; then
-  SKIPPED=1
-elif [ "$LIST_SHA" = "$PREV" ] && [ "${FORCE_UPLOADS:-0}" != "1" ]; then
-  SKIPPED=1
-else
-  UP_FILE="$OUT/wasla-$STAMP-uploads.tar"
-  curl -fsS -H "$H" -D "$OUT/up-$STAMP.headers" "$BASE/backup-pull/uploads" -o "$UP_FILE"
-  # الأرشيف سليم؟ قائمة الملفات جواه لازم تطابق العدد في المانيفست.
-  GOT=$(tar -tf "$UP_FILE" | grep -v '/$' | wc -l | tr -d ' ')
-  WANT=$(node -e "console.log(require(process.argv[1]).uploads.files)" "$MAN")
-  [ "$GOT" = "$WANT" ] || { echo "tar has $GOT files, manifest says $WANT" >&2; exit 4; }
-  UP_SHA=$(sha256sum "$UP_FILE" | cut -d' ' -f1)
+  python3 - "$MAN" "$DB" "$DB_SHA" <<'PY'
+import json,sys
+m=json.load(open(sys.argv[1],encoding='utf-8'))
+print(json.dumps({'mode':'db-only','db_file':sys.argv[2],'db_sha256':sys.argv[3],
+ 'files':m['uploads']['files'],'bytes':m['uploads']['bytes'],
+ 'media_chain_advanced':False},ensure_ascii=False))
+PY
+  exit 0
 fi
 
-FILES=$(node -e "console.log(require(process.argv[1]).uploads.files)" "$MAN")
-BYTES=$(node -e "console.log(require(process.argv[1]).uploads.bytes)" "$MAN")
-printf '{"at":"%s","uploadsListSha256":"%s","dbFile":"%s","dbSha256":"%s","uploadsFile":"%s","uploadsSha256":"%s","uploadsFiles":%s,"uploadsBytes":%s}\n' \
-  "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$LIST_SHA" "$DB" "$DB_SHA" "${UP_FILE:-}" "${UP_SHA:-}" "$FILES" "$BYTES" > "$STATE.tmp"
-mv "$STATE.tmp" "$STATE"
+if [ -n "${PREVIOUS_MANIFEST:-}" ]; then
+  if [ "${FULL_ARCHIVE:-0}" = "1" ]; then
+    NEED_ARCHIVE=$(python3 "$HELPER" needs-archive --server-manifest "$MAN" --previous-manifest "$PREVIOUS_MANIFEST" --force-full)
+  else
+    NEED_ARCHIVE=$(python3 "$HELPER" needs-archive --server-manifest "$MAN" --previous-manifest "$PREVIOUS_MANIFEST")
+  fi
+elif [ "${FULL_ARCHIVE:-0}" = "1" ]; then
+  NEED_ARCHIVE=$(python3 "$HELPER" needs-archive --server-manifest "$MAN" --force-full)
+else
+  NEED_ARCHIVE=$(python3 "$HELPER" needs-archive --server-manifest "$MAN")
+fi
 
-node -e 'const s=require(process.argv[1]);console.log(JSON.stringify({db_file:s.dbFile,db_sha256:s.dbSha256,uploads_file:s.uploadsFile||null,uploads_sha256:s.uploadsSha256||null,files:s.uploadsFiles,bytes:s.uploadsBytes,skipped_uploads:!(s.uploadsFile),manifest:process.argv[2]}))' "$STATE" "$MAN"
+UP="$OUT/wasla-$STAMP-server-uploads.tar"
+if [ "$NEED_ARCHIVE" = "yes" ]; then
+  curl -fsS -H "$H" -D "$OUT/up-$STAMP.headers" "$BASE/backup-pull/uploads" -o "$UP"
+  HDR_LIST=$(grep -i '^x-backup-list-sha256:' "$OUT/up-$STAMP.headers" | tr -d '\r' | awk '{print $2}')
+  HDR_FILES=$(grep -i '^x-backup-files:' "$OUT/up-$STAMP.headers" | tr -d '\r' | awk '{print $2}')
+  HDR_BYTES=$(grep -i '^x-backup-bytes:' "$OUT/up-$STAMP.headers" | tr -d '\r' | awk '{print $2}')
+  EXPECTED=$(python3 -c "import json,sys;u=json.load(open(sys.argv[1],encoding='utf-8'))['uploads'];print(str(u['files'])+' '+str(u['bytes'])+' '+u['listSha256'])" "$MAN")
+  EXPECTED_FILES=$(printf '%s\n' "$EXPECTED" | awk '{print $1}')
+  EXPECTED_BYTES=$(printf '%s\n' "$EXPECTED" | awk '{print $2}')
+  LIST_SHA=$(printf '%s\n' "$EXPECTED" | awk '{print $3}')
+  [ "$HDR_LIST" = "$LIST_SHA" ] || { echo "uploads list fingerprint mismatch: $HDR_LIST vs $LIST_SHA" >&2; exit 4; }
+  [ "$HDR_FILES" = "$EXPECTED_FILES" ] || { echo "uploads file count mismatch: $HDR_FILES vs $EXPECTED_FILES" >&2; exit 4; }
+  [ "$HDR_BYTES" = "$EXPECTED_BYTES" ] || { echo "uploads size mismatch: $HDR_BYTES vs $EXPECTED_BYTES" >&2; exit 4; }
+fi
+
+# This stages a full base only when needed; otherwise it writes a TAR containing
+# only added/changed files, plus a plan carrying deletion tombstones and the full index.
+# It does not mutate local state. The next run's state comes from a verified Drive manifest.
+if [ -n "${PREVIOUS_MANIFEST:-}" ]; then
+  if [ "${FULL_ARCHIVE:-0}" = "1" ]; then
+    python3 "$HELPER" build --server-manifest "$MAN" --previous-manifest "$PREVIOUS_MANIFEST" \
+      --uploads-tar "$UP" --db-file "$DB" --out-dir "$OUT" --stamp "$STAMP" --force-full
+  elif [ "$NEED_ARCHIVE" = "yes" ]; then
+    python3 "$HELPER" build --server-manifest "$MAN" --previous-manifest "$PREVIOUS_MANIFEST" \
+      --uploads-tar "$UP" --db-file "$DB" --out-dir "$OUT" --stamp "$STAMP"
+  else
+    python3 "$HELPER" build --server-manifest "$MAN" --previous-manifest "$PREVIOUS_MANIFEST" \
+      --db-file "$DB" --out-dir "$OUT" --stamp "$STAMP"
+  fi
+elif [ "${FULL_ARCHIVE:-0}" = "1" ]; then
+  python3 "$HELPER" build --server-manifest "$MAN" --uploads-tar "$UP" --db-file "$DB" \
+    --out-dir "$OUT" --stamp "$STAMP" --force-full
+else
+  python3 "$HELPER" build --server-manifest "$MAN" --uploads-tar "$UP" --db-file "$DB" \
+    --out-dir "$OUT" --stamp "$STAMP"
+fi
