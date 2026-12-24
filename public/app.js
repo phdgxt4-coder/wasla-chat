@@ -417,6 +417,11 @@ async function openSealed(peer, text) {
 }
 async function ensureDec(m) {
   if (m.dec) return;
+  // ملف للبوت: الحمولة نص عادي (مفيش تشفير)، فيها الاسم والمقاس وقايمة الأجزاء والمفتاح.
+  if (!m.enc && m.kind === 'file') {
+    try { m.dec = JSON.parse(m.text || '{}'); if (!m.dec.f) throw new Error('no f'); return; }
+    catch (e) { m.dec = { t: m.text || '' }; return; }
+  }
   if (!m.enc) { m.dec = { t: m.text || '' }; return; }
   const peer = m.from === S.me ? m.to : m.from;
   try { m.dec = await openSealed(peer, m.text); }
@@ -4535,7 +4540,6 @@ function confirmFile(file) {
   if (!S.chat || !S.priv) return;
   const peer = S.chat;
   const info = S.contactInfo.get(peer);
-  if (info && info.isBot) return toast('البوت مش بياخد ملفات');
   if (!file || !file.size) return toast('الملف فاضي');
   if (file.size > FILE_MAX_BYTES) return toast('أقصى حجم للملف ١٠٠ ميجا، والملف ده ' + fmtBytes(file.size));
   const back = el('div', { class: 'sheet-back' });
@@ -4564,7 +4568,10 @@ function confirmFile(file) {
 async function sendFile(file) {
   if (!S.chat || !S.priv) return;
   const peer = S.chat;
-  try { await sharedKey(peer); } catch (e) { return toast(e && e.nokey ? 'الشخص ده لسه مش جاهز للشات المشفر' : errText(e)); }
+  const info = S.contactInfo.get(peer);
+  const isBot = !!(info && info.isBot);
+  // البوت مفيهوش مفاتيح: رسايله نص عادي، فملفه بيتبعت كحمولة نص عادي فيها المفتاح (السيرفر هو اللي بيقراها).
+  if (!isBot) { try { await sharedKey(peer); } catch (e) { return toast(e && e.nokey ? 'الشخص ده لسه مش جاهز للشات المشفر' : errText(e)); } }
   const cid = uid();
   const replyTo = takeReplyId();
   const local = {
@@ -4604,9 +4611,11 @@ async function pushFile(local, file, peer) {
     const f = { k: b64(keep.keyRaw), m: local.dec.f.m, n: local.dec.f.n, s: local.dec.f.s, parts: keep.parts.slice() };
     local.dec.f = f;
     local.progress = null;
-    local.text = await seal(peer, { t: '', f });
-    local.wire = { type: 'message', to: peer, text: local.text, enc: 1, kind: 'file', cid: local.cid, replyTo: local.replyTo };
-    outboxPut({ cid: local.cid, to: peer, ct: local.text, enc: 1, replyTo: local.replyTo || null, ts: local.ts, kind: 'file', wire: local.wire, tries: 0, state: 'pending' });
+    const peerInfo = S.contactInfo.get(peer);
+    const toBot = !!(peerInfo && peerInfo.isBot);
+    local.text = toBot ? JSON.stringify({ t: '', f }) : await seal(peer, { t: '', f });
+    local.wire = { type: 'message', to: peer, text: local.text, enc: toBot ? 0 : 1, kind: 'file', cid: local.cid, replyTo: local.replyTo };
+    outboxPut({ cid: local.cid, to: peer, ct: local.text, enc: toBot ? 0 : 1, replyTo: local.replyTo || null, ts: local.ts, kind: 'file', wire: local.wire, tries: 0, state: 'pending' });
     wsSend(local.wire);
     local.failed = false;
     FILE_KEEP.delete(local.cid);   // الأجزاء بقت جوه الرسالة المشفرة، مش محتاجينها في الذاكرة

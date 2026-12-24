@@ -4984,8 +4984,8 @@ wss.on('connection', (ws, req, me) => {
       const blobKind = voice || photo || album || wallpaper;
       const messageKind = fileMsg ? 'file' : reel ? 'reel' : album ? 'photos' : photo ? 'photo' : voice ? 'voice' : wallpaper ? 'wallpaper' : 'text';
       if (blobKind && (isBot || !enc)) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
-      // البوت مفيهوش مفتاح، فمفيش ملفات ليه — والباقي لازم يكون مشفر.
-      if (fileMsg && (isBot || !enc)) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
+      // الملفات للبشر لازم تكون مشفرة. البوت مفيهوش مفتاح، فملفات البوت بتبقى نص عادي (زي باقي رسايله).
+      if (fileMsg && !isBot && !enc) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
       const text = enc ? (album ? cleanCipherAlbum(data.text) : cleanCipher(data.text)) : cleanText(data.text);
       if (!text) return ws.send(JSON.stringify({ type: 'error', code: 'bad_text', cid }));
       if (isBot) {
@@ -5042,7 +5042,7 @@ wss.on('connection', (ws, req, me) => {
       if (blobKind && !dup) for (const n of (albumFiles || [file])) db.run('UPDATE blobs SET attached = 1 WHERE name = ?', n);
       sendTo(me.id, { type: 'ack', cid, msg: viewFor(row, me.id) });
       if (dup) return;
-      if (isBot) return botHandle(me.id, row, tRecv);
+      if (isBot) { if (messageKind === 'file') return; return botHandle(me.id, row, tRecv); }
       notify(target.id, me.id, 'message', row.id);
       sendTo(target.id, { type: 'message', msg: viewFor(row, target.id) });
       try { push.afterMessage(target.id, { id: me.id, username: me.username, name: me.name }, { msgId: row.id }); } catch (e) { /* push never blocks a message */ }

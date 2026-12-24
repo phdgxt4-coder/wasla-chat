@@ -139,7 +139,12 @@ try {
   const bigDec = JSON.parse(Buffer.from(big.msg.text, 'base64').toString('utf8'));
   ok(bigDec.f.parts.length === 13 && bigDec.f.m === 'video/mp4', 'all 13 parts survive the round trip');
 
-  // 6) the old kinds still work: a text message and a photo message are untouched
+  // 6) a file message to the bot is allowed (the bot has no key, so it is stored as plaintext for it)
+  A.send({ type: 'message', to: 'fil_b', text: filePayload(parts, 'app.apk', 'application/vnd.android.package-archive', 100 * 1024 * 1024), cid: 'f-apk', enc: 1, kind: 'file' });
+  const apk = await A.next(e => e.type === 'ack' && e.cid === 'f-apk');
+  ok(apk.msg.kind === 'file', 'an APK of 100MB (13 parts) is accepted');
+
+  // 7) the old kinds still work: a text message and a photo message are untouched
   A.send({ type: 'message', to: 'fil_b', text: 'QUJD', cid: 't-1', enc: 1, kind: 'text' });
   const txt = await A.next(e => e.type === 'ack' && e.cid === 't-1');
   ok(txt.msg.kind === 'text', 'plain text messages still work');
