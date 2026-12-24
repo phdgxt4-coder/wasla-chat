@@ -37,6 +37,7 @@ const { notFound } = require('./src/not-found');
 const postTags = require('./src/tags');
 const { ZynexProvider, ZynexError } = require('./src/zynex');
 const botIntake = require('./src/bot-intake');
+const apkJobs = require('./src/apk-jobs');
 const botLink = require('./src/bot-link');
 
 // ---------- config (see .env.example) ----------
@@ -471,6 +472,26 @@ function sendBotReply(userId, text, opts) {
   sendTo(userId, { type: 'message', msg: m });
 }
 
+// رسالة ملف من المساعد للعضو: نفس شكل رسايل الملفات في الشات (نص عادي للبوت)،
+// فبتظهر بزرار تنزيل زي أي ملف تاني.
+function sendBotFileMessage(userId, f) {
+  if (!botId || !f || !Array.isArray(f.parts) || !f.parts.length) return;
+  if (!db.get('SELECT 1 AS x FROM users WHERE id = ? AND is_bot = 0', userId)) return;
+  const info = db.run("INSERT INTO messages (from_id, to_id, text, ts, cid, kind, enc) VALUES (?, ?, ?, ?, NULL, 'file', 0)", botId, userId, JSON.stringify({ t: '', f }), Date.now());
+  const m = viewMsg(db.get(`${MSG_SQL} WHERE m.id = ?`, Number(info.lastInsertRowid)));
+  sendTo(userId, { type: 'message', msg: m });
+}
+
+// خط إنتاج الـAPK: مقفول لحد ما ZYNEX_APK_URL يتظبط ويتجرب build حقيقي.
+apkJobs.init({
+  db,
+  uploadRaw: (buf, meta) => videoHosts.uploadRaw(buf, meta),
+  postBotReply: (userId, text) => sendBotReply(userId, text),
+  postBotFile: (userId, f) => sendBotFileMessage(userId, f),
+  log,
+});
+apkJobs.start();
+
 // ---------- ربط حساب العضو بالمساعد: إذن محدود، مش باسورد في الشات ----------
 // الطلب اللي المساعد بيجهّزه بيتعرض في الشات كبطاقة، والعضو هو اللي بينفّذه.
 const BOT_PROPOSAL_LEAD = 'جهّزت الطلب ده. راجعه واضغط «نفّذ» لو تمام، أو «إلغاء».';
@@ -545,6 +566,8 @@ const BOT_FILE_PROMPT = 'العضو بعتلك ملف اسمه «{name}». ده 
 const BOT_FILE_UNREADABLE = 'الملف ده مش قادر أقراه (نوعه مش مدعوم، أو PDF ممسوح بالصورة). جرّب تبعت نصه، أو صوّر الصفحة وابعتها صورة.';
 const BOT_APK_LINE = 'الـAPK ده بيروح لخط إنتاج ليو (فك وتعديل وبناء وتوقيع)، مش للموديل. هيتنفذ هناك وترجعلك النسخة المعدّلة.';
 const BOT_APK_OFF = 'الـAPK ده بيروح لخط إنتاج ليو، والخط مش متوصل بوصلة لسه. ابعته في شات ZYNEX لحد ما يتوصل.';
+const BOT_APK_STARTED = 'وصلني الـAPK. هفكه وأعدّله وأبنيه وأوقّعه، وده بياخد كام دقيقة. هرجعلك هنا بالنسخة المعدّلة والأصلية لما يخلص.';
+const BOT_APK_BIG = 'الـAPK ده أكبر من ٦٠ ميجا، وخط إنتاج ليو مابيستقبلش أكبر من كده.';
 
 async function botFileTurn(userId, row, recv) {
   const start = Date.now();
@@ -559,6 +582,23 @@ async function botFileTurn(userId, row, recv) {
   }
   // الـAPK لخط إنتاج ليو، ومش بيتبعت للموديل ولا بيتحسب من سقف ردود المساعد.
   if (read.kind === 'apk') {
+    // الخط متوصل؟ بنفك التشفير، بنحطه لينك مؤقت، وبنبعت الشغل لليو ونتابعه.
+    if (apkJobs.enabled()) {
+      try {
+        const bytes = await botIntake.readBytes(read.payload);
+        const job = bytes ? await apkJobs.submit(userId, bytes, read.name) : { ok: false, code: 'no_bytes' };
+        if (job.ok) {
+          sendBotReply(userId, BOT_APK_STARTED);
+          return done('apk_started');
+        }
+        sendBotReply(userId, job.code === 'too_large' ? BOT_APK_BIG : BOT_SAFE_FAILURE);
+        return done('apk_failed');
+      } catch (err) {
+        log('apk submit failed', String((err && err.message) || err).slice(0, 60));
+        sendBotReply(userId, BOT_SAFE_FAILURE);
+        return done('apk_failed');
+      }
+    }
     const apkUrl = String(process.env.ZYNEX_APK_URL || '').trim();
     if (apkUrl) {
       try {
@@ -1570,6 +1610,19 @@ function botLinkState(userId) {
     pending: botLink.pendingFor(db, userId),
   };
 }
+
+// لينك مؤقت لخدمة ليو تجيب منه الـAPK: توكن عشوائي ٢٥٦ بت، عمره نص ساعة، ومابيتفتحش بجلسة.
+// الملف ده هو نسخة العضو نفسه اللي بعتها للبوت، وبيتشال من عندنا بعد الشغل.
+app.get('/api/apk/:token', (req, res) => {
+  const hit = apkJobs.lookup(req.params.token);
+  if (!hit) return res.status(404).json({ error: 'not_found' });
+  res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+  res.setHeader('Content-Disposition', 'attachment; filename="app.apk"');
+  res.setHeader('Cache-Control', 'no-store');
+  const stream = fs.createReadStream(hit.path);
+  stream.on('error', () => { if (!res.headersSent) res.status(404).end(); });
+  stream.pipe(res);
+});
 
 app.get('/api/bot/link', requireUser, (req, res) => {
   if (!botChatReady(req.me.id)) return res.status(404).json({ error: 'not_found' });
