@@ -4265,7 +4265,8 @@ function resendAlbum(m) {
 // ومفيش رسالة بتتبعت غير لما كل الأجزاء تنجح. الأجزاء اللي اترفعت بتفضل محفوظة لو الإرسال فشل،
 // فالضغط على الرسالة بيكمّل من غير ما يرفع تاني من الأول.
 const FILE_MAX_BYTES = 100 * 1024 * 1024;
-const FILE_PART_BYTES = 8 * 1024 * 1024;
+// كل جزء = IV (١٢ بايت) + ciphertext + تاج GCM (١٦ بايت)، فالسقف الصافي ٨ ميجا ناقص ٦٤ بايت عشان الجزء ما يعديش سقف السيرفر.
+const FILE_PART_BYTES = 8 * 1024 * 1024 - 64;
 const FILE_KEEP = new Map();   // cid -> { keyRaw, parts: [url], size, name, mime }
 
 function fmtBytes(n) {

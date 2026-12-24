@@ -105,6 +105,9 @@ try {
   ok(tiny.status === 503 && tiny.data && tiny.data.error === 'no_storage', 'with no video host the part endpoint answers 503 no_storage');
   ok((await uploadPart(null, Buffer.alloc(1024, 3))).status === 401, 'an anonymous caller cannot upload a part');
   ok((await uploadPart(a.cookie, Buffer.alloc(0))).status === 400, 'an empty part is refused');
+  // سقف الجزء: ٨ ميجا بالظبط. اللي أكبر منه بيترفض 413، واللي جواه بيعدي للرفع (503 هنا لأن مفيش هوست).
+  ok((await uploadPart(a.cookie, Buffer.alloc(8 * 1024 * 1024, 1))).status === 503, 'a part of exactly 8MB is accepted for upload');
+  ok((await uploadPart(a.cookie, Buffer.alloc(8 * 1024 * 1024 + 1, 1))).status === 413, 'a part over 8MB is refused with 413');
 
   // 2) a file message with three parts inside the encrypted payload
   const parts = ['https://res.cloudinary.com/x/raw/upload/v1/a.enc', 'https://res.cloudinary.com/x/raw/upload/v1/b.enc', 'https://res.cloudinary.com/x/raw/upload/v1/c.enc'];
