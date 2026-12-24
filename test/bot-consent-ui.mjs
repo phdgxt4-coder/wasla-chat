@@ -110,7 +110,7 @@ try {
     const s1 = await panelState();
     console.log(w, 'new user panel', JSON.stringify(s1));
     ok(s1.visible, w + ': البانل ظاهر لحساب لسه ماوافقش');
-    ok(/ZYNEX/.test(s1.text) && /١٢٠/.test(s1.text) && /ملف/.test(s1.text) && s1.text.length < 120, w + ': النص سطر واحد قصير وبيقول التاريخ والملفات (' + s1.text.length + ' حرف)');
+    ok(/ZYNEX/.test(s1.text) && /محادثت/.test(s1.text) && /ملف/.test(s1.text) && s1.text.length < 120, w + ': النص سطر واحد قصير وبيقول المحادثة والملفات (' + s1.text.length + ' حرف)');
     ok(s1.buttons.length === 1 && s1.buttons[0].label === 'أوافق', w + ': زرار واحد «أوافق»');
     console.log('shot', await c.shot('bot-new-' + w));
 
