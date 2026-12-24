@@ -5,7 +5,13 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
+const { pipeline } = require('stream');
+const http = require('http');
+const https = require('https');
 
+// Keep file-upload buffering bounded independently of archive size.
+const UPLOAD_STREAM_HIGH_WATER_MARK = 64 * 1024;
+const UPLOAD_RESPONSE_LIMIT = 64 * 1024;
 const KEEP = Math.max(1, Number(process.env.BACKUP_KEEP || 1));
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -54,17 +60,59 @@ function bucketCandidates(sa) {
   return [`${pid}.firebasestorage.app`, `${pid}.appspot.com`];
 }
 
+function uploadDiskStream(url, token, file) {
+  const size = fs.statSync(file).size;
+  const parsed = new URL(url);
+  const transport = parsed.protocol === 'https:' ? https : http;
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return Promise.reject(new Error('unsupported_upload_protocol'));
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const fail = (err) => { if (!settled) { settled = true; reject(err); } };
+    const req = transport.request(parsed, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + token,
+        'content-type': 'application/gzip',
+        'content-length': String(size),
+      },
+    }, (res) => {
+      const chunks = [];
+      let responseBytes = 0;
+      let tooLarge = false;
+      res.on('data', (chunk) => {
+        responseBytes += chunk.length;
+        if (responseBytes <= UPLOAD_RESPONSE_LIMIT) chunks.push(chunk);
+        else tooLarge = true;
+      });
+      res.on('error', fail);
+      res.on('end', () => {
+        if (tooLarge) { fail(new Error('upload_response_too_large')); return; }
+        const body = Buffer.concat(chunks, responseBytes);
+        const result = {
+          ok: res.statusCode >= 200 && res.statusCode < 300,
+          status: res.statusCode,
+          json: async () => JSON.parse(body.toString('utf8')),
+        };
+        if (!settled) { settled = true; resolve(result); }
+      });
+    });
+    req.on('error', fail);
+    const source = fs.createReadStream(file, { highWaterMark: UPLOAD_STREAM_HIGH_WATER_MARK });
+    pipeline(source, req, (err) => { if (err) fail(err); });
+  });
+}
+
 async function uploadFile(sa, file, name) {
   const token = await googleToken(sa, 'https://www.googleapis.com/auth/devstorage.read_write');
-  const body = fs.readFileSync(file);
+  const size = fs.statSync(file).size;
   let lastErr = null;
   for (const bucket of bucketCandidates(sa)) {
     const url = 'https://storage.googleapis.com/upload/storage/v1/b/' + encodeURIComponent(bucket) +
       '/o?uploadType=media&name=' + encodeURIComponent(name);
-    const r = await fetch(url, { method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/gzip' }, body });
+    const r = await uploadDiskStream(url, token, file);
     if (r.ok) {
       const j = await r.json().catch(() => ({}));
-      return { bucket, name: j.name || name, size: body.length };
+      return { bucket, name: j.name || name, size };
     }
     lastErr = 'upload_' + r.status + '_' + bucket;
     if (r.status !== 404) break; // bucket غلط بس هو اللي بيستاهل نجرب بعده
@@ -181,4 +229,4 @@ function start(opts) {
 }
 function status() { return last; }
 
-module.exports = { run, start, status, snapshotDb, signedJwt, serviceAccount, bucketCandidates };
+module.exports = { run, start, status, snapshotDb, signedJwt, serviceAccount, bucketCandidates, uploadDiskStream, UPLOAD_STREAM_HIGH_WATER_MARK, UPLOAD_RESPONSE_LIMIT };
