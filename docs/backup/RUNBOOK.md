@@ -1,96 +1,88 @@
-# RUNBOOK — النسخة الاحتياطية الليلية لوصلة
+# RUNBOOK: النسخ الاحتياطي الليلي لـ Wasla
 
-ده اللي بيعمله وكيل المهام المجدول كل يوم بالليل (بتوقيت القاهرة). متجرّب فعليًا في ١٠ ديسمبر ٢٠٢٦
-والنسخة الأولى وصلت واتأكدت.
+هذا الدليل يشرح سحب النسخة، حفظ التغييرات على الوسائط فقط بعد أول أساس كامل، والتحقق من أن سلسلة Drive قابلة للاستعادة. يتم العمل على نسخة العميل فقط. لا تكتب على بيانات الخادم، ولا تحذف أو تستبدل أي ملف في Drive.
 
-## الفكرة
+## 1. نقطة البداية والصلاحيات
 
-لقطة الداتابيز كل يوم، وأرشيف ملفات الرفع بس لما بصمة قائمة الملفات تتغير. كل حاجة في Google Drive
-بتاع gggchjckfj2@gmail.com في مجلد `Wasla backups/<YYYY-MM-DD>/`، ومفيش نسخة قديمة بتتمسح.
-آخر خطوة: إيصال للسيرفر عشان `/healthz` يقول آخر نسخة وصلت امتى.
+- استخدم عميل النسخ الموثوق مع صلاحية قراءة متغيرات Railway ورفع ملفات إلى Google Drive الخاص بالنسخ الاحتياطي.
+- `BACKUP_PULL_TOKEN` يُشتق من `ADMIN_PATH` بواسطة HMAC، ولا يوضع أي منهما في المستودع أو في رسالة أو سجل.
+- المجلد الأب هو `Wasla backups`، ومعرّفه الحالي `1RQqgw7PtjWymifCHX7LKBTrNtVJIOWtu`. أنشئ مجلدًا جديدًا بتاريخ النسخة داخل الأب، ولا تعد استخدام ملفات قديمة كوجهة للكتابة.
+- قبل السحب، احصل من Drive على أحدث `incremental-manifest-DATE.json` اكتمل رفعه وفحصه وقراءته مرة أخرى. احفظ نسخة منه محليًا وحدد مسارها في `PREVIOUS_MANIFEST`. لا تستخدم ملفًا محليًا لم يصل إلى Drive بعد على أنه نجاح سابق.
 
-## 1) التوكن
+## 2. السحب وبناء خطة الوسائط
 
-`BACKUP_PULL_TOKEN` = `HMAC_SHA256(key=ADMIN_PATH, msg='wasla-backup-pull-v1')` بصيغة hex (٦٤ حرف).
+المتطلبات المحلية: `sh`, `curl`, `sha256sum`, `python3`, `node`, وRailway CLI إذا كان التوكن سيُشتق من متغيرات Railway.
 
-الطريق اللي بيشتغل من غير أي موافقة من المستخدم: توكن Railway في الـvault باسم
-**"Railway token wasla user-facing project"** (عليه sandbox access)، و`ADMIN_PATH` متغير بيئة في الخدمة.
-
-```bash
-# في صندوق الملفات
-tools vault write-file --name 'Railway token wasla user-facing project' --key password --return-channel whatsapp --json
-# بيرجّع path — حطه في RAILWAY_TOKEN_FILE
+```sh
+cd <مسار-المستودع>
+OUT=/downloads/wasla-backup \
+PREVIOUS_MANIFEST=/downloads/wasla-backup/latest-verified-manifest.json \
+RAILWAY_TOKEN_FILE=<مسار-ملف-توكن-Railway> \
+./docs/backup/pull-backup.sh
 ```
 
-لو المستخدم سمح بـsandbox access لعنصر الـvault **"Wasla backup pull token"**، يبقى مفيش Railway خالص:
-`tools vault write-file --name 'Wasla backup pull token' --key password ...` وبعدها `BACKUP_PULL_TOKEN=$(cat <path>)`.
+السكربت ينزّل لقطة قاعدة البيانات كل ليلة ويتأكد أن بصمتها تطابق هيدر الخادم. لا يسحب أرشيف الوسائط إذا لم تتغير بصمة القائمة ولا أحدث وقت تعديل. عند الحاجة إلى فحص وسائط، يتحقق من العدد والحجم وبصمة المسارات قبل بناء الخطة.
 
-لو Railway CLI مش موجود: `cd /tmp/rw && npm install @railway/cli` (مرة واحدة، ~٢٠ ثانية).
+يكتب `incremental-plan-DATE.json` ويطبع آخر سطر JSON. الحقل `mode` يوضح المسار:
 
-## 2) السحب
+- `full`: لا يوجد بيان سابق صالح، أو الفجوة بين البيان السابق واليوم أكثر من يوم، أو طُلب `FULL_ARCHIVE=1`. يُقسّم الأرشيف الكامل الحالي إلى أجزاء، وهذه تصبح أساس سلسلة جديدة.
+- `incremental`: يكتب TAR للأسماء الجديدة أو التي تغير محتواها فقط. يسجل الحذف في `changes.deletedFiles` كـ tombstone. قد تكون هناك تغييرات في الحذف فقط بلا ملف أرشيف جديد.
+- `unchanged`: لا يوجد ملف وسائط جديد أو متغير أو محذوف. لا تُرفع أجزاء وسائط.
 
-```bash
-cd /tmp/wasla-nightly
-RAILWAY_TOKEN_FILE=<path> RAILWAY_CLI=/tmp/rw/node_modules/.bin/railway OUT=/downloads/wasla-backup ./pull-backup.sh
+أي جزء لا يتجاوز 20 MiB. يحتفظ السكربت بالخطة ولا يحدّث حالة محلية دائمة؛ مصدر الحقيقة للنسخة التالية هو بيان Drive الذي اجتاز التحقق.
+
+إذا كان لا بد من قاعدة بيانات فقط بسبب عطل أو مساحة، `DB_ONLY=1` ينزّل قاعدة البيانات دون أن يتقدم بسلسلة الوسائط. أبلغ عن ذلك ولا تعلن اكتمال نسخة كاملة.
+
+## 3. الرفع والتحقق من كل ملف جديد
+
+1. ارفع لقطة قاعدة البيانات إلى مجلد اليوم.
+2. إن أظهرت الخطة أجزاء، ارفع جميع ملفات `parts` وملف `*-parts-sha256.txt` إلى المجلد نفسه. لا ترفع TAR كاملًا في وضع incremental.
+3. نزّل كل ملف مرفوع إلى العميل للتحقق. سجل معرف Drive الذي أعادته عملية الرفع ومسار النسخة المنزلة، وتأكد أن الملف المنزّل له الحجم والبصمة المتوقعان.
+4. اكتب ملف ربط محليًا بهذا الشكل، مستخدمًا الأسماء والمعرفات والمسارات الفعلية التي أعادتها عمليات Drive، وليس معرفات أو روابط مخمّنة:
+
+```json
+{
+  "folderId": "<معرف مجلد اليوم>",
+  "database": {
+    "fileId": "<معرف ملف قاعدة البيانات>",
+    "downloadPath": "/downloads/wasla-backup/verified-database.db"
+  },
+  "parts": [
+    {
+      "fileName": "wasla-<stamp>-media-delta.tar.part00",
+      "fileId": "<معرف الجزء في Drive>",
+      "downloadPath": "/downloads/wasla-backup/verified-part00"
+    }
+  ]
+}
 ```
 
-بيعمل: مانيفست → لقطة داتابيز ويتأكد إن بصمة الهيدر = بصمة الملف → (لو البصمة اتغيرت) أرشيف tar
-ويتأكد إن عدد الملفات جواه = المانيفست → يحفظ الحالة في `state.json` ويطبع سطر JSON فيه المسارات والبصمات.
-أي عدم تطابق = خروج بكود خطأ، ومش بيكمل.
+في وضع `unchanged`، تكون `parts` مصفوفة فارغة. وفي وضع حذف فقط، تسجل الخطة tombstone رغم عدم وجود جزء. بعد تنزيل الملفات من Drive ومطابقة الحجم وSHA-256، نفّذ:
 
-## 3) الرفع على Drive
-
-**مهم: أداة الرفع بترفض أي ملف أكبر من ٢٥ ميجا** (`file exceeds 26214400 byte limit`). الأرشيف ~٢٠٤ ميجا،
-فبيتقسم ٢٠ ميجا للجزء:
-
-```bash
-cd /downloads/wasla-backup
-rm -rf parts && mkdir parts
-split -b 20M -d -a 2 wasla-<stamp>-uploads.tar parts/wasla-<stamp>-uploads.tar.part
-(cd parts && sha256sum * > ../parts-sha256.txt)
-cat parts/* | cmp - wasla-<stamp>-uploads.tar && echo REASSEMBLY_IDENTICAL
+```sh
+python3 docs/backup/incremental.py finalize \
+  --plan /downloads/wasla-backup/incremental-plan-DATE.json \
+  --mapping /downloads/wasla-backup/drive-map-DATE.json \
+  --output /downloads/wasla-backup/incremental-manifest-DATE.json
 ```
 
-بعدها:
+الأمر يرفض أي ملف قاعدة أو جزء لا يطابق الحجم أو SHA-256 المتوقع. يضمّن معرفات Drive التي قدمها المشغل في البيان، ويرفض خلط أجزاء غير الموجودة في الخطة.
 
-1. مجلد اليوم: `tools google-drive create-folder --name '<YYYY-MM-DD>' --parent-id 1RQqgw7PtjWymifCHX7LKBTrNtVJIOWtu`
-   (المجلد الأب اسمه "Wasla backups"). لو موجود، استخدمه.
-2. ارفع: ملف `.db`، و`manifest-<stamp>.json`، و`parts-sha256.txt`، وكل الأجزاء لو فيه أرشيف،
-   و`RESTORE.md` (من `/tmp/wasla-drive/RESTORE.md` أو انسخه من مجلد 2026-12-10) لو المجلد جديد.
-3. لكل جزء: `tools google-drive upload --file-path <part> --parent-id <folder> --name <basename> --json`
-   (١١ جزء بياخدوا ~٢٥ ثانية، يعني ممكن تعملهم ٥-٦ في كل نداء bash).
+5. ارفع ملف البيان الناتج بعد التحقق من قاعدة البيانات وكل الأجزاء. نزّل البيان الذي أصبح في Drive واقرأه مجددًا، وتأكد من تاريخ اللقطة، قاعدة الأساس، أجزاء delta، قائمة الملفات الحالية، مصادرها وtombstones. لا تعتمد هذا البيان كقاعدة للغد قبل هذا التحقق.
+6. عند اكتمال تحقق القاعدة والوسائط، أرسل إيصالًا إلى `POST /backup-pull/receipt` مع اسم مجلد اليوم ومعرّفه، وبصمة قاعدة البيانات، وبصمة أرشيف الوسائط إن رُفع، وعدد وحجم ملفات الوسائط الحالية، و`verified: true`. في وضع `unchanged` لا تخترع بصمة أرشيف جديدة؛ استخدم قيمة فارغة/`null` مع العدد والحجم الحاليين من البيان.
 
-## 4) التحقق (مش اختياري)
+## 4. الاستعادة
 
-1. `tools google-drive download --file-id <db id>` وبعدين في صندوق الملفات:
-   `sha256sum` للملفين — لازم يساوي `db_sha256` من السكربت.
-2. لو فيه أرشيف: نزّل كل الأجزاء، `cat`، و`sha256sum` لازم يساوي `uploads_sha256` من السكربت،
-   وبعدين `tar -xf` واتأكد إن عدد الملفات = `files` من المانيفست.
-3. `tools google-drive list-folder --folder-id <folder> --json` — الأحجام لازم تطابق اللي رفعته.
+1. اقرأ بيان اليوم المعتمد. نزّل كل جزء في `baseArchive.parts` باستخدام `driveFileId` في البيان، وتحقق من SHA-256 لكل جزء.
+2. ألصق أجزاء الأساس بترتيب أرقام `part` وتحقق من `baseArchive.archiveSha256`. فك الأرشيف داخل `/app/data/uploads`.
+3. اتبع `deltas` بترتيب التاريخ. نزّل وتحقق من أجزاء كل delta، وألصقها وفكها فوق المجلد نفسه. بعد تطبيق كل delta، احذف من مجلد الاستعادة المحلي فقط المسارات المسجلة في `deletedFiles` الخاص بهذا delta. هذه خطوة لاستعادة النسخة المحلية، وليست إذنًا بحذف أي شيء من Drive.
+4. قارن كل المسارات والأحجام وSHA-256 الناتجة مع `currentUploads.fileInventory`. استعد قاعدة البيانات إلى `/app/data/wasla.db` بعد حفظ النسخة الحالية، ثم شغّل الخدمة وتحقق من الموقع.
 
-## 5) الإيصال (اللي بيخلي /healthz صادق)
+الأرشيف الكامل الذي بُني عند أول أساس أو بعد فجوة يبقى في Drive. الأجزاء الأقدم لا تُحذف ولا تُستبدل. عند الفشل، أبلغ في نفس الليلة عن العدد والحجم المتوقع وما وصل بالفعل، ولا تعتمد بيانًا لم يجتز التحقق.
 
-```bash
-curl -fsS -X POST -H "X-Backup-Token: $BACKUP_PULL_TOKEN" -H 'content-type: application/json' \
-  -d '{"target":"google-drive","folderName":"Wasla backups/<date>","folderId":"<id>","dbSha256":"<sha>","uploadsSha256":"<sha أو null>","uploadsFiles":<n>,"uploadsBytes":<n>,"verified":true}' \
-  https://wasla-chat-production.up.railway.app/backup-pull/receipt
-```
+## 5. حالات معروفة
 
-من غير الإيصال `/healthz` بيفضل يقول `did NOT land` — وده مقصود: النسخة مش محسوبة واصلة غير لما حد يتأكد منها.
-
-## 6) المساحة
-
-`tools google-drive about --json` قبل الرفع. الفاضي ~١٤.٥ جيجا (١٠ ديسمبر). كل نسخة كاملة ~٢٠٤ ميجا.
-لو الفاضي أقل من ١.٥ جيجا: ارفع الداتابيز بس وبلّغ المالك إن المساحة قرّبت تخلص.
-
-## 7) لو فشل حاجة
-
-- 404 من السيرفر: التوكن غلط أو النسخة القديمة لسه شغالة.
-- 429: سحب تاني بسرعة — استنى ٣٠ ثانية.
-- عدد ملفات tar مش مطابق: السحب اتقطع، اعمله تاني بـ`FORCE_UPLOADS=1`.
-- أي فشل: بلّغ بالأرقام (المطلوب كام، اللي وصل كام) والخطوة اللي وقفت. متسيبش اليوم يعدي ساكت:
-  لو عدّت ٣٦ ساعة من غير إيصال، `/healthz` بيقول `ok: false` — وده اللي بيخلي الفشل يبان.
-
-## 8) تدريب استعادة المزرعة
-
-شروط النجاح: بعد الاستعادة، `GET /api/games/bustan/state` بيرجّع نفس البلاطات والمخزن والعملات، و`farm_ledger` فيه نفس عدد الحركات، و`farm_state_quarantine` فاضي. أي اختلاف يبقى الاستعادة فشلت.
+- `/healthz` قد يعرض `backup: null` لنحو دقيقة بعد النشر.
+- سحب أرشيفي رفع متقاربين خلال أقل من 30 ثانية قد يرجع 429؛ انتظر على الأقل 30 ثانية قبل المحاولة التالية.
+- أرشيفات الوسائط الأكبر من 20 MiB تُقسّم قبل الرفع.
+- النسخة تشمل SQLite وملفات الرفع داخل `/app/data/uploads` فقط. لا تشمل Cloudinary أو روابط TikTok أو متغيرات بيئة Railway.
