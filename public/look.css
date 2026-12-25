@@ -838,3 +838,24 @@ html[data-theme] body .reels .send {
   background: var(--t-accent) !important;
   color: var(--t-on-accent) !important;
 }
+
+/* ---------- ١٨) شريط علوي واحد، وشبكة الألعاب تسيب مساحة للناف، وحدود من غير شرطات ---------- */
+html[data-theme] body #app :is(#gamesBtn, #reelsBtn, #acctBtn, #getAppBtn) {
+  color: var(--t-ink) !important;
+  border: 1px solid var(--lu-hair-soft) !important;
+  background: var(--lu-tint) !important;
+}
+html[data-theme] body #app :is(#gamesBtn, #reelsBtn, #acctBtn, #getAppBtn).on,
+html[data-theme] body #app :is(#gamesBtn, #reelsBtn, #acctBtn, #getAppBtn):active {
+  color: var(--t-accent) !important;
+  border-color: color-mix(in oklab, var(--t-accent) 42%, transparent) !important;
+  background: color-mix(in oklab, var(--t-accent) 14%, transparent) !important;
+}
+/* آخر صف في الألعاب كان بيتخبى ورا الشريط السفلي */
+html[data-theme] body #paneGames .games-grid {
+  padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)) !important;
+}
+/* الشرطات في الحدود بتبان كأنها لسه متظبطة */
+html[data-theme] body :is(#app#app .chat-start, #paneChat .empty-list, #feedEmpty, .games-empty, .prof-empty) {
+  border: 1px solid var(--lu-hair-soft) !important;
+}
