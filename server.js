@@ -3604,13 +3604,51 @@ app.post('/api/photo', requireUser, rawPhoto, (req, res) => {
 // بيترفع raw على كلاوديناري — مفيش أي بايت على الفوليوم، ومفيش رسالة بتتبعت غير لما كل الأجزاء تنجح.
 const FILE_PART_MAX = 8 * 1024 * 1024;
 const rawFilePart = express.raw({ type: () => true, limit: FILE_PART_MAX + 1024 * 1024 });
-const filePartsByUser = makeLimiter({ limit: 60, windowMs: 10 * 60 * 1000 });
+// السقف بقى بعدد الملفات وحجمها، مش بعدد الأجزاء: العميل بيبعت x-file-id مع كل جزء، فالسيرفر
+// بيعرف الملف الواحد مهما اتقسم وبيحسبه مرة واحدة. الأرقام كبيرة عشان «مفيش حد» في الاستخدام
+// الحقيقي (٣٠٠ ملف أو ٨ جيجا كل ١٠ دقايق)، وسقف الأجزاء خط أخير ضد سبام أجزاء من غير ملفات.
+// اللي بيتعدى بيرجع 429 ومعه retry_after بالثواني، والعميل بيقول للعضو يستنى قد إيه ويكمّل من
+// الجزء اللي بعده بدل ما يبدأ من الأول.
+const FILE_WINDOW_MS = 10 * 60 * 1000;
+const FILES_PER_WINDOW = Math.max(1, Number(process.env.FILES_PER_WINDOW) || 300);
+const FILE_BYTES_PER_WINDOW = Math.max(FILE_PART_MAX, Number(process.env.FILE_BYTES_PER_WINDOW) || 8 * 1024 * 1024 * 1024);
+const PARTS_PER_WINDOW = Math.max(1, Number(process.env.PARTS_PER_WINDOW) || 4000);
+const filePartsByUser = makeLimiter({ limit: PARTS_PER_WINDOW, windowMs: FILE_WINDOW_MS });
+const fileCountByUser = makeLimiter({ limit: FILES_PER_WINDOW, windowMs: FILE_WINDOW_MS });
+const fileBytesByUser = makeLimiter({ limit: FILE_BYTES_PER_WINDOW, windowMs: FILE_WINDOW_MS });
+const fileSeenByUser = new Map();   // userId -> Map(fileId -> ts)
+function fileSeen(userId, fileId) {
+  const m = fileSeenByUser.get(userId);
+  return !!(m && m.has(fileId));
+}
+function markFileSeen(userId, fileId) {
+  const now = Date.now();
+  let m = fileSeenByUser.get(userId);
+  if (!m) { m = new Map(); fileSeenByUser.set(userId, m); }
+  for (const [k, t] of m) if (now - t > FILE_WINDOW_MS) m.delete(k);
+  m.set(fileId, now);
+  if (fileSeenByUser.size > 2000) for (const [u, mm] of fileSeenByUser) if (!mm.size) fileSeenByUser.delete(u);
+}
 app.post('/api/file/part', requireUser, uploadGate.gate, rawFilePart, async (req, res) => {
   const buf = req.body;
   if (!Buffer.isBuffer(buf) || !buf.length) return res.status(400).json({ error: 'empty_part' });
   if (buf.length > FILE_PART_MAX) return res.status(413).json({ error: 'part_too_large', max: FILE_PART_MAX });
-  if (filePartsByUser.blocked('fp:' + req.me.id)) return res.status(429).json({ error: 'too_many_parts' });
-  filePartsByUser.hit('fp:' + req.me.id);
+  const ukey = 'f:' + req.me.id;
+  const fid = String(req.headers['x-file-id'] || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
+  const newFile = !!fid && !fileSeen(req.me.id, fid);
+  // أول جزء من ملف جديد = ملف واحد في عدّاد الملفات، مهما كان عدد أجزائه.
+  if (newFile && fileCountByUser.blocked(ukey)) {
+    return res.status(429).json({ error: 'too_many_files', limit: FILES_PER_WINDOW, retry_after: fileCountByUser.retryAfterSec(ukey) });
+  }
+  if (filePartsByUser.blocked(ukey)) {
+    return res.status(429).json({ error: 'too_many_parts', limit: PARTS_PER_WINDOW, retry_after: filePartsByUser.retryAfterSec(ukey) });
+  }
+  if (fileBytesByUser.count(ukey) + buf.length > FILE_BYTES_PER_WINDOW) {
+    return res.status(429).json({ error: 'too_many_bytes', limit: FILE_BYTES_PER_WINDOW, retry_after: fileBytesByUser.retryAfterSec(ukey) });
+  }
+  if (newFile) { markFileSeen(req.me.id, fid); fileCountByUser.hit(ukey); }
+  filePartsByUser.hit(ukey);
+  fileBytesByUser.hit(ukey, buf.length);
   try {
     const up = await videoHosts.uploadRaw(buf, { filename: 'file.enc', mimetype: 'application/octet-stream' });
     res.status(201).json({ url: up.url, bytes: up.bytes });
@@ -5279,7 +5317,9 @@ wss.on('connection', (ws, req, me) => {
       const cid = typeof data.cid === 'string' && data.cid.length <= 64 ? data.cid : null;
       // حد الرسايل لكل حساب في الدقيقة: الاتصال الواحد ليه حده، وده بيمنع فتح اتصالات كتير للتحايل.
       const dmKey = 'dm:' + me.id;
-      if (dmByUser.blocked(dmKey)) return ws.send(JSON.stringify({ type: 'error', code: 'rate_limited', cid }));
+      // retryMs: العميل بيستنى المدة دي ويعيد لوحده بدل ما يعتبر الرسالة فاشلة — مهم لما عضو
+      // يبعت دفعة ملفات كبيرة مرة واحدة (كل ملف رسالة).
+      if (dmByUser.blocked(dmKey)) return ws.send(JSON.stringify({ type: 'error', code: 'rate_limited', cid, retryMs: Math.max(1000, dmByUser.retryAfterSec(dmKey) * 1000) }));
       dmByUser.hit(dmKey);
       const target = db.get('SELECT id FROM users WHERE username = ?', toU);
       if (!target || !isContact(me.id, target.id)) return ws.send(JSON.stringify({ type: 'error', code: 'not_contact', cid }));

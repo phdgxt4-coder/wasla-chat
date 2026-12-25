@@ -42,11 +42,14 @@ function makeLimiter({ limit, windowMs }) {
       if (Date.now() >= b.resetAt) { buckets.delete(key); return false; }
       return b.count >= limit;
     },
-    hit(key) {
+    // hit(key, n): n وحدات في المرة الواحدة (بايتات مثلًا). الافتراضي وحدة واحدة زي الأول،
+    // فكل الاستخدامات القديمة مابتتغيرش.
+    hit(key, n) {
       const now = Date.now();
       let b = buckets.get(key);
       if (!b || now >= b.resetAt) { b = { count: 0, resetAt: now + windowMs }; buckets.set(key, b); }
-      b.count++;
+      const step = Number(n);
+      b.count += step > 0 ? step : 1;
       if (buckets.size > 5000) for (const [k, v] of buckets) if (now >= v.resetAt) buckets.delete(k);
     },
     reset(key) { buckets.delete(key); },

@@ -25,6 +25,9 @@ const ERR = {
   bad_keys: 'مفاتيح الشات مش صح، جرب تاني',
   keys_exist: 'مفاتيح الشات موجودة بالفعل',
   too_large: 'الملف كبير أوي',
+  too_many_files: 'وصلت لحد الملفات في المدة دي. استنى شوية وجرب تاني.',
+  too_many_bytes: 'وصلت لحجم الرفع المسموح في المدة دي. استنى شوية وجرب تاني.',
+  too_many_parts: 'الرفع كتير في الوقت ده. استنى شوية وجرب تاني.',
   empty_file: 'الملف فاضي',
   not_image: 'لازم تختار صورة (JPG أو PNG أو GIF أو WEBP)',
   bad_email: 'الإيميل مش مكتوب صح. اكتبه كامل زي name@gmail.com',
@@ -268,12 +271,13 @@ async function api(method, url, body, opts) {
   return data;
 }
 
-function uploadRaw(url, blob, onProgress, signal, method) {
+function uploadRaw(url, blob, onProgress, signal, method, headers) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open(method || 'POST', url, true);
     xhr.withCredentials = true;
     xhr.setRequestHeader('Content-Type', blob.type || 'application/octet-stream');
+    if (headers) for (const k in headers) { try { xhr.setRequestHeader(k, headers[k]); } catch (_) { /* هيدر مرفوض */ } }
     const abort = () => xhr.abort();
     if (signal) {
       if (signal.aborted) return reject(Object.assign(new Error('aborted'), { aborted: true }));
@@ -4665,6 +4669,21 @@ function confirmFile(file) {
   document.body.append(back);
 }
 
+// سطر الملف في الشات: نفس الشكل للواحد وللدُفعة، عشان الكارت والتنزيل والفيديو ما يتغيروش.
+function startFileMessage(file, peer, replyTo) {
+  const cid = uid();
+  const local = {
+    key: 'c' + cid, cid, from: S.me, to: peer, text: '', ts: Date.now(), kind: 'file', enc: true,
+    likes: 0, liked: false, mine: true, replyTo: replyTo || null,
+    dec: { t: '', f: { k: '', m: file.type || 'application/octet-stream', n: file.name || 'file', s: file.size, parts: [] } },
+    progress: 0,
+  };
+  local._src = file;
+  addMsg(peer, local);
+  renderMessages(true);
+  return local;
+}
+
 async function sendFile(file) {
   if (!S.chat || !S.priv) return;
   const peer = S.chat;
@@ -4672,22 +4691,14 @@ async function sendFile(file) {
   const isBot = !!(info && info.isBot);
   // البوت مفيهوش مفاتيح: رسايله نص عادي، فملفه بيتبعت كحمولة نص عادي فيها المفتاح (السيرفر هو اللي بيقراها).
   if (!isBot) { try { await sharedKey(peer); } catch (e) { return toast(e && e.nokey ? 'الشخص ده لسه مش جاهز للشات المشفر' : errText(e)); } }
-  const cid = uid();
-  const replyTo = takeReplyId();
-  const local = {
-    key: 'c' + cid, cid, from: S.me, to: peer, text: '', ts: Date.now(), kind: 'file', enc: true,
-    likes: 0, liked: false, mine: true, replyTo,
-    dec: { t: '', f: { k: '', m: file.type || 'application/octet-stream', n: file.name || 'file', s: file.size, parts: [] } },
-    progress: 0,
-  };
-  local._src = file;
-  addMsg(peer, local);
-  renderMessages(true);
+  const local = startFileMessage(file, peer, takeReplyId());
   await pushFile(local, file, peer);
 }
 
-async function pushFile(local, file, peer) {
-  if (local._busy) return;
+// batch (اختياري): الدفعة اللي الملف ده جزء منها، عشان شريط التقدم الكلي يتحدّث مع كل جزء.
+// بترجع { ok:true } أو { ok:false, code } ولو السبب حد من السيرفر: { ok:false, limit, retryAfter }.
+async function pushFile(local, file, peer, batch) {
+  if (local._busy) return { ok: false, code: 'busy' };
   local._busy = true;
   try {
     const keep = FILE_KEEP.get(local.cid) || { parts: [], keyRaw: null };
@@ -4702,7 +4713,12 @@ async function pushFile(local, file, peer) {
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes));
       const blob = new Blob([concat(iv, ct)], { type: 'application/octet-stream' });
-      const up = await uploadRaw('/api/file/part', blob, p => { local.progress = Math.round(((i + p / 100) / total) * 100); renderMessages(false); });
+      // x-file-id: السيرفر بيحسب الملف مرة واحدة في عدّاد الملفات مهما اتقسم أجزاء.
+      const up = await uploadRaw('/api/file/part', blob, p => {
+        local.progress = Math.round(((i + p / 100) / total) * 100);
+        if (batch) { batch.curPct = local.progress; paintBatch(batch); }
+        renderMessages(false);
+      }, null, 'POST', { 'x-file-id': local.cid });
       keep.parts.push(up.url);
       local.dec.f.parts = keep.parts.slice();
       local.progress = Math.round(((i + 1) / total) * 100);
@@ -4721,11 +4737,21 @@ async function pushFile(local, file, peer) {
     FILE_KEEP.delete(local.cid);   // الأجزاء بقت جوه الرسالة المشفرة، مش محتاجينها في الذاكرة
     renderMessages(false);
     armAck(local);
+    return { ok: true };
   } catch (e) {
     local.failed = true;
     local.progress = null;
+    const code = (e && e.data && e.data.error) || '';
+    local.failReason = code || (e && e.status ? 'http_' + e.status : 'network');
     renderMessages(false);
-    toast(e && e.status === 413 ? 'الجزء كبير على السيرفر' : (e && e.data && e.data.error === 'no_storage' ? 'التخزين الخارجي مش متاح دلوقتي، جرب بعد شوية' : errText(e)));
+    // حد السيرفر: بنقول للعضو السبب والمدة، والملف بيفضل قابل للإكمال من الجزء اللي بعده.
+    if (code === 'too_many_files' || code === 'too_many_bytes' || code === 'too_many_parts') {
+      const secs = Number(e.data.retry_after) || 0;
+      toast((ERR[code] || 'وصلت لحد الرفع المؤقت') + (secs ? ' استنى ' + fmtWait(secs) + '.' : ''));
+      return { ok: false, limit: code, retryAfter: secs };
+    }
+    toast(e && e.status === 413 ? 'الجزء كبير على السيرفر' : (code === 'no_storage' ? 'التخزين الخارجي مش متاح دلوقتي، جرب بعد شوية' : errText(e)));
+    return { ok: false, code: code || 'failed' };
   } finally {
     local._busy = false;
   }
@@ -4748,6 +4774,118 @@ async function retryFile(m) {
   const file = m._src;
   if (!file) { toast('الملف ده مش محفوظ عندنا، ابعته تاني من الأول'); return; }
   await pushFile(m, file, peerOf(m));
+}
+
+// ---------- إرسال كذا ملف مرة واحدة ----------
+// مفيش سقف على عدد الملفات اللي بيتختاروا: كل ملف بيتبعت رسالة لوحده بنفس الكارت والتنزيل
+// والفيديو اللي شغالين بالفعل، وشريط واحد فوق خانة الكتابة بيوري التقدم الكلي، وكل ملف ليه
+// نتيجته الواضحة (اتبعت / فشل واضغط عليه يكمّل). لو السيرفر رد بحد، بنوقف ونقول السبب والمدة،
+// والأجزاء اللي اترفعت بتفضل محفوظة فالضغط على الملف بيكمّل من الجزء اللي بعده.
+let BATCH = null;
+
+function fmtWait(sec) {
+  const s = Math.max(1, Math.round(Number(sec) || 0));
+  if (s < 60) return s + ' ثانية';
+  return Math.max(1, Math.round(s / 60)) + ' دقيقة';
+}
+
+function paintBatch(b) {
+  if (!b) return;
+  let bar = $('#batchBar');
+  if (!bar) {
+    const comp = $('.composer');
+    if (!comp || !comp.parentNode) return;
+    bar = el('div', { id: 'batchBar', class: 'batch-bar', role: 'status' });
+    bar.append(el('span', { class: 'batch-txt' }), el('div', { class: 'file-progress' }, [el('i')]));
+    const x = el('button', { class: 'batch-x', type: 'button', 'aria-label': 'وقّف الباقي', text: '✕' });
+    x.onclick = () => { b.cancelled = true; paintBatch(b); };
+    bar.append(x);
+    comp.parentNode.insertBefore(bar, comp);
+  }
+  const pct = Math.min(100, Math.round(((b.done + (b.curPct || 0) / 100) / Math.max(1, b.total)) * 100));
+  const txt = b.stopped
+    ? 'وقفنا عند ' + b.done + ' من ' + b.total + ' · ' + (ERR[b.stopped] || 'حد الرفع') + (b.retryAfter ? ' استنى ' + fmtWait(b.retryAfter) + '.' : '')
+    : b.cancelled
+      ? 'وقفنا · اتبعت ' + b.sent + ' من ' + b.total
+      : 'بنرفع الملف ' + Math.min(b.current || 1, b.total) + ' من ' + b.total + ' · ' + pct + '%';
+  bar.querySelector('.batch-txt').textContent = txt;
+  bar.querySelector('.file-progress i').style.width = Math.max(2, pct) + '%';
+  bar.classList.toggle('done', !!b.stopped || b.cancelled || b.done >= b.total);
+}
+
+function endBatch(b) {
+  if (BATCH === b) BATCH = null;
+  const bar = $('#batchBar');
+  if (bar) setTimeout(() => { if (BATCH !== b) bar.remove(); }, b.stopped ? 10000 : 6000);
+}
+
+// شيت تأكيد الدفعة: بيوري كل الملفات والمجموع قبل أي رفع.
+function confirmFiles(list) {
+  if (!S.chat || !S.priv) return;
+  const files = list.filter(f => f && f.size);
+  if (!files.length) return toast('الملفات دي فاضية');
+  const empty = list.length - files.length;
+  const back = el('div', { class: 'sheet-back' });
+  const sheet = el('div', { class: 'sheet', role: 'dialog', 'aria-label': 'إرسال ملفات' });
+  const close = () => back.remove();
+  back.addEventListener('click', e => { if (e.target === back) close(); });
+  sheet.append(el('div', { class: 'sheet-grab' }), el('h3', { text: 'إرسال ' + files.length + ' ملف' }));
+  const rows = el('div', { class: 'batch-list' });
+  let total = 0;
+  for (const f of files) {
+    total += f.size;
+    rows.append(el('div', { class: 'batch-row' }, [
+      el('div', { class: 'file-glyph', text: FILE_GLYPH[fileKindOf(f.type, f.name)] || '📎' }),
+      el('div', { class: 'file-meta' }, [
+        el('div', { class: 'file-name', text: f.name || 'ملف', title: f.name || '' }),
+        el('div', { class: 'file-sub', text: fmtBytes(f.size) }),
+      ]),
+    ]));
+  }
+  sheet.append(rows);
+  sheet.append(el('p', { class: 'file-note', text: 'المجموع ' + fmtBytes(total) + (empty ? ' · ' + empty + ' ملف فاضي اتشال' : '') + '. كل ملف بيتبعت مشفّر لوحده، وشريط واحد بيوري التقدم. مش هيتبعت أي حاجة قبل ما تدوس إرسال.' }));
+  const go = el('button', { class: 'btn primary', type: 'button', text: 'إرسال' });
+  go.onclick = () => { close(); sendFiles(files); };
+  const cancel = el('button', { class: 'btn', type: 'button', text: 'إلغاء' });
+  cancel.onclick = close;
+  sheet.append(el('div', { class: 'file-actions' }, [go, cancel]));
+  back.append(sheet);
+  document.body.append(back);
+}
+
+async function sendFiles(files) {
+  if (!S.chat || !S.priv || !files.length) return;
+  const peer = S.chat;
+  const info = S.contactInfo.get(peer);
+  const isBot = !!(info && info.isBot);
+  if (!isBot) {
+    try { await sharedKey(peer); }
+    catch (e) { return toast(e && e.nokey ? 'الشخص ده لسه مش جاهز للشات المشفر' : errText(e)); }
+  }
+  const b = { total: files.length, done: 0, sent: 0, failed: 0, current: 0, curPct: 0, cancelled: false, stopped: null, retryAfter: 0 };
+  BATCH = b;
+  const replyTo = takeReplyId();   // الرد بيخص أول ملف في الدفعة
+  paintBatch(b);
+  for (let i = 0; i < files.length; i++) {
+    if (b.cancelled) break;
+    b.current = i + 1;
+    b.curPct = 0;
+    paintBatch(b);
+    const local = startFileMessage(files[i], peer, i === 0 ? replyTo : null);
+    const r = await pushFile(local, files[i], peer, b);
+    b.done = i + 1;
+    if (r && r.ok) b.sent++; else b.failed++;
+    if (r && r.limit) { b.stopped = r.limit; b.retryAfter = r.retryAfter || 0; break; }
+    paintBatch(b);
+  }
+  b.curPct = 0;
+  paintBatch(b);
+  if (!b.stopped) {
+    if (b.cancelled) toast('وقفنا: اتبعت ' + b.sent + ' من ' + b.total);
+    else if (b.failed) toast('اتبعت ' + b.sent + ' من ' + b.total + '. ' + b.failed + ' فشلوا — اضغط على الملف عشان تحاول تاني.');
+    else toast('اتبعت ' + b.sent + ' ملف');
+  }
+  endBatch(b);
 }
 
 // فك تشفير جزء واحد من الرسالة (الـIV أول ١٢ بايت، والباقي ciphertext).
@@ -6410,9 +6548,11 @@ function wire() {
   });
   const cf = $('#chatFile');
   if (cf) cf.addEventListener('change', e => {
-    const f = (e.target.files || [])[0];
+    const list = Array.prototype.slice.call(e.target.files || []);
     e.target.value = '';
-    if (f) confirmFile(f);
+    if (!list.length) return;
+    if (list.length === 1) confirmFile(list[0]);
+    else confirmFiles(list);
   });
   $('#ctxX').addEventListener('click', clearCtx);
   $('#privBtn').addEventListener('click', togglePrivacy);
