@@ -862,16 +862,8 @@ html[data-theme] body :is(#app#app .chat-start, #paneChat .empty-list, #feedEmpt
 
 /* ---------- ١٩) آخر صف ألعاب يطلع كامل فوق الشريط ---------- */
 html[data-theme] body #paneGames {
-  padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
+  padding-bottom: calc(108px + env(safe-area-inset-bottom, 0px)) !important;
 }
-/* تلاشي فوق الشريط السفلي: المحتوى بيدوب بدل ما يتقطع بحد حاد */
-html[data-theme] body #app#app > .tabbar::before {
-  content: "" !important;
-  position: absolute !important;
-  left: -8px !important;
-  right: -8px !important;
-  bottom: 100% !important;
-  height: 36px !important;
-  pointer-events: none !important;
-  background: linear-gradient(180deg, transparent, color-mix(in oklab, var(--t-bg) 86%, transparent)) !important;
+html[data-theme] body #paneGames .games-grid {
+  padding-bottom: calc(108px + env(safe-area-inset-bottom, 0px)) !important;
 }

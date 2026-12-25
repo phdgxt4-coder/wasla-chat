@@ -157,6 +157,24 @@ async function main() {
     await page.waitForFunction("document.querySelectorAll('#gamesGrid .game-card.has-cover').length >= 3", { timeout: 8000 }).catch(() => {});
     await sleep(2200);
     await shot(page, '06-games');
+    if (process.env.SHOT_EXTRA) {
+      const geo = await page.evaluate(() => {
+        const pane = document.getElementById('paneGames');
+        const grid = document.querySelector('#gamesGrid');
+        const nav = document.querySelector('.tabbar');
+        const cards = document.querySelectorAll('#gamesGrid .game-card');
+        const last = cards[cards.length - 1];
+        const b = el => { if (!el) return null; const r = el.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), h: Math.round(r.height) }; };
+        const cs = el => el ? getComputedStyle(el) : null;
+        return { paneOverflowY: cs(pane) && cs(pane).overflowY, panePadBottom: cs(pane) && cs(pane).paddingBottom, paneScrollH: pane && pane.scrollHeight, paneClientH: pane && pane.clientHeight, gridPadBottom: grid && cs(grid).paddingBottom, navH: nav && Math.round(nav.getBoundingClientRect().height), navTop: nav && Math.round(nav.getBoundingClientRect().top), lastCard: b(last) };
+      });
+      console.log('GEO ' + JSON.stringify(geo));
+      await page.evaluate(() => { const p = document.getElementById('paneGames'); let sc = p; while (sc && sc !== document.body && sc.scrollHeight <= sc.clientHeight + 4) sc = sc.parentElement; (sc || document.scrollingElement).scrollTop = 99999; window.scrollTo(0, 99999); });
+      await sleep(1500);
+      await shot(page, '06b-games-bottom');
+      const geo2 = await page.evaluate(() => { const cards = document.querySelectorAll('#gamesGrid .game-card'); const last = cards[cards.length - 1]; const nav = document.querySelector('.tabbar'); const r = last.getBoundingClientRect(); return { lastBottom: Math.round(r.bottom), navTop: nav ? Math.round(nav.getBoundingClientRect().top) : null, clear: nav ? Math.round(nav.getBoundingClientRect().top - r.bottom) : null }; });
+      console.log('GEO2 ' + JSON.stringify(geo2));
+    }
 
     await page.evaluate(() => window.WaslaApp.showTab('me'));
     await sleep(2000);
