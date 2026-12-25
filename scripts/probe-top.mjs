@@ -1,0 +1,40 @@
+import puppeteer from 'puppeteer-core';
+import { spawn } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const ROOT = process.cwd();
+const PORT = 57300, BASE = `http://127.0.0.1:${PORT}`, PASS = 'test1234pass';
+const DATA = mkdtempSync(join(tmpdir(), 'top-'));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const env = { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', DATA_DIR: DATA, UPLOAD_DIR: join(DATA, 'uploads'), BOT_ENABLED: '0', GMAIL_USER: '', GMAIL_APP_PASSWORD: '', BREVO_API_KEY: '', MAIL_FROM: '', SMTP_HOST: '', SMTP_USER: '', SMTP_PASS: '' };
+const srv = spawn(process.execPath, [join(ROOT, 'server.js')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+await new Promise(r => { let o = ''; srv.stdout.on('data', d => { o += d; if (o.includes('شغالة')) r(); }); srv.stderr.on('data', d => { o += d; }); });
+const r = await fetch(BASE + '/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'topprobe', email: 'top@test.local', name: 'أحمد', password: PASS }) });
+const ck = (r.headers.getSetCookie() || []).map(c => c.split(';')[0]).find(c => c.startsWith('wasla_sid='));
+const [n, v] = ck.split('=');
+const br = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--hide-scrollbars'] });
+const p = await br.newPage();
+await p.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+await p.setCookie({ name: n, value: v, domain: '127.0.0.1', path: '/' });
+await p.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
+await sleep(3000);
+await p.evaluate(() => { const x = document.querySelector('#unlockPass'); if (x && x.offsetParent) { x.value = 'test1234pass'; document.querySelector('#unlockGo').click(); } });
+await sleep(2500);
+await p.evaluate(() => { const ng = document.querySelector('#nameGate'); if (ng && !ng.classList.contains('hidden')) { document.querySelector('#ngName').value = 'أحمد'; document.querySelector('#ngGo').click(); } });
+await sleep(2000);
+const info = await p.evaluate(() => {
+  const out = {};
+  ['gamesBtn','reelsBtn','acctBtn','getAppBtn'].forEach(id => {
+    const e = document.getElementById(id);
+    if (!e) { out[id] = 'missing'; return; }
+    const cs = getComputedStyle(e);
+    out[id] = { color: cs.color, bg: cs.backgroundColor, border: cs.borderColor, inApp: !!e.closest('#app'), inTopbar: !!e.closest('.topbar'), cls: e.className };
+  });
+  const app = document.getElementById('app');
+  out._hasApp = !!app;
+  out._headerParent = document.getElementById('gamesBtn') ? document.getElementById('gamesBtn').parentElement.className + ' <' + document.getElementById('gamesBtn').parentElement.tagName + '>' : 'n/a';
+  return out;
+});
+console.log(JSON.stringify(info, null, 1));
+await br.close(); srv.kill('SIGTERM');
