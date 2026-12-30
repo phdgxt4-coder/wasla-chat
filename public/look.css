@@ -914,3 +914,10 @@ html[data-theme] body #paneGames .games-grid {
   html[data-theme] body #paneSettings#paneSettings .set-user { padding-block: 8px !important; }
   html[data-theme] body #paneSettings#paneSettings .set-group-t { margin: 10px 6px 6px !important; }
 }
+
+/* ---------- ٢٣) حالة فاضي الشات: الكارت كان ملزوق تحت ورا لستة فاضية ---------- */
+/* #sideBox عمود فليكس، ولستة المحادثات (فاضية) كانت بتاخد المساحة الحرة كلها،
+   فكارت «مفيش محادثات» كان بينزل تحت بفراغ كبير فوقه. لما الكارت يبان، الستة بتتشال
+   والكارت بياخد المساحة الحرة ويقعد في نصها. */
+html[data-theme] body #paneChat#paneChat:has(#contactsEmpty:not(.hidden)) #contacts { display: none !important; }
+html[data-theme] body #paneChat#paneChat #contactsEmpty:not(.hidden) { margin-block: auto !important; }
