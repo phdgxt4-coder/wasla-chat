@@ -882,3 +882,35 @@ html[data-theme] body #paneGames .games-grid {
     align-content: start !important;
   }
 }
+
+/* ---------- ٢٢) الوضع الأفقي: الشاشات كانت مبنية على ارتفاع الموبايل الطويل ---------- */
+/* في 844×390 الارتفاع كله 316px بعد الهيدر، وكان العنوان والوصف والبحث في استكشاف
+   بياكلوه كله، والغلاف في «أنا» 172px، وهيدر الإعدادات بيسيب أول مجموعة تحت الشاشة. */
+@media (orientation: landscape) and (max-height: 560px) {
+  html[data-theme] body #paneExplore#paneExplore .ex-title {
+    font-size: 22px !important;
+    padding: 8px 20px 2px !important;
+  }
+  html[data-theme] body #paneExplore#paneExplore .sec-sub {
+    font-size: 12.5px !important;
+    padding: 0 20px 12px !important;
+  }
+  html[data-theme] body #paneExplore#paneExplore .ex-search {
+    margin: -4px 6px 10px !important;
+    min-height: 42px !important;
+  }
+
+  html[data-theme] body #paneMe#paneMe #profCover.cover { height: 92px !important; }
+  html[data-theme] body :is(#paneMe, #profHost) .prof .prof-head { margin-top: -28px !important; }
+  html[data-theme] body :is(#paneMe, #profHost) .prof .prof-av {
+    width: 64px !important; height: 64px !important; min-width: 64px;
+  }
+
+  html[data-theme] body #paneSettings#paneSettings .set-head {
+    min-height: 38px !important;
+    padding-block: 2px !important;
+  }
+  html[data-theme] body #paneSettings#paneSettings .set-head h2 { font-size: 1.15rem !important; }
+  html[data-theme] body #paneSettings#paneSettings .set-user { padding-block: 8px !important; }
+  html[data-theme] body #paneSettings#paneSettings .set-group-t { margin: 10px 6px 6px !important; }
+}
