@@ -22,10 +22,24 @@ OUT=${OUT:-/downloads/wasla-backup}
 RAILWAY_CLI=${RAILWAY_CLI:-railway}
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 HELPER="$SCRIPT_DIR/incremental.py"
+BACKUP_PHASE='تهيئة النسخة'
+backup_log_failure() {
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    printf 'النسخة فشلت: %s — تعذّر إكمال الأمر (exit %s) — مفيش إيصال اتسجل\n' "$BACKUP_PHASE" "$rc" >&2
+  fi
+}
+trap backup_log_failure EXIT
+trap 'BACKUP_PHASE="إشارة توقف"; exit 1' HUP INT TERM
 STAMP=$(TZ=Africa/Cairo date +%Y%m%d-%H%M)
+BACKUP_DATE=$(TZ=Africa/Cairo date +%F)
+LAST_RECEIPT_AGE=$(curl -fsS --max-time 10 "$BASE/healthz" 2>/dev/null | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const o=JSON.parse(s).offsite||{};process.stdout.write(o.ageHours==null?'لا يوجد':String(o.ageHours))})" 2>/dev/null || printf 'غير متاح')
+printf 'بدء النسخة: %s — العنوان المستهدف %s — آخر إيصال عمره %s ساعة\n' "$BACKUP_DATE" "$BASE" "$LAST_RECEIPT_AGE"
+BACKUP_PHASE='تهيئة مجلد النسخة'
 mkdir -p "$OUT"
 
 if [ -z "${BACKUP_PULL_TOKEN:-}" ]; then
+  BACKUP_PHASE='التحقق من صلاحية سحب النسخة'
   if [ -z "${RAILWAY_TOKEN_FILE:-}" ]; then
     echo "need BACKUP_PULL_TOKEN or RAILWAY_TOKEN_FILE" >&2
     exit 2
@@ -34,6 +48,7 @@ if [ -z "${BACKUP_PULL_TOKEN:-}" ]; then
   BACKUP_PULL_TOKEN=$(node -e "const v=require(process.argv[1]);process.stdout.write(require('crypto').createHmac('sha256',v.ADMIN_PATH).update('wasla-backup-pull-v1').digest('hex'))" "$OUT/vars.json")
 fi
 
+BACKUP_PHASE='قراءة بيان الخادم'
 H="X-Backup-Token: $BACKUP_PULL_TOKEN"
 MAN="$OUT/manifest-$STAMP.json"
 curl -fsS -H "$H" "$BASE/backup-pull/manifest" -o "$MAN"
@@ -45,8 +60,10 @@ print(f"manifest: {u['files']} files, {u['bytes']} bytes, list {u['listSha256']}
 PY
 
 # ---- DB snapshot, always ----
+BACKUP_PHASE='سحب لقطة قاعدة البيانات'
 DB="$OUT/wasla-$STAMP.db"
 curl -fsS -H "$H" -D "$OUT/db-$STAMP.headers" "$BASE/backup-pull/db" -o "$DB"
+BACKUP_PHASE='التحقق من لقطة قاعدة البيانات'
 DB_SHA=$(sha256sum "$DB" | cut -d' ' -f1)
 DB_BYTES=$(wc -c < "$DB" | tr -d ' ')
 HDR_SHA=$(grep -i '^x-backup-sha256:' "$OUT/db-$STAMP.headers" | tr -d '\r' | awk '{print $2}')
@@ -65,6 +82,7 @@ PY
   exit 0
 fi
 
+BACKUP_PHASE='مقارنة البيان السابق'
 if [ -n "${PREVIOUS_MANIFEST:-}" ]; then
   if [ "${FULL_ARCHIVE:-0}" = "1" ]; then
     NEED_ARCHIVE=$(python3 "$HELPER" needs-archive --server-manifest "$MAN" --previous-manifest "$PREVIOUS_MANIFEST" --force-full)
@@ -79,7 +97,9 @@ fi
 
 UP="$OUT/wasla-$STAMP-server-uploads.tar"
 if [ "$NEED_ARCHIVE" = "yes" ]; then
+  BACKUP_PHASE='سحب أرشيف الوسائط للتحقق من التغييرات'
   curl -fsS -H "$H" -D "$OUT/up-$STAMP.headers" "$BASE/backup-pull/uploads" -o "$UP"
+  BACKUP_PHASE='التحقق من أرشيف الوسائط'
   HDR_LIST=$(grep -i '^x-backup-list-sha256:' "$OUT/up-$STAMP.headers" | tr -d '\r' | awk '{print $2}')
   HDR_FILES=$(grep -i '^x-backup-files:' "$OUT/up-$STAMP.headers" | tr -d '\r' | awk '{print $2}')
   HDR_BYTES=$(grep -i '^x-backup-bytes:' "$OUT/up-$STAMP.headers" | tr -d '\r' | awk '{print $2}')
@@ -95,6 +115,7 @@ fi
 # This stages a full base only when needed; otherwise it writes a TAR containing
 # only added/changed files, plus a plan carrying deletion tombstones and the full index.
 # It does not mutate local state. The next run's state comes from a verified Drive manifest.
+BACKUP_PHASE='بناء خطة النسخة'
 if [ -n "${PREVIOUS_MANIFEST:-}" ]; then
   if [ "${FULL_ARCHIVE:-0}" = "1" ]; then
     python3 "$HELPER" build --server-manifest "$MAN" --previous-manifest "$PREVIOUS_MANIFEST" \
@@ -113,3 +134,4 @@ else
   python3 "$HELPER" build --server-manifest "$MAN" --uploads-tar "$UP" --db-file "$DB" \
     --out-dir "$OUT" --stamp "$STAMP"
 fi
+BACKUP_PHASE='تم تجهيز الخطة؛ بانتظار رفع Drive والتحقق وإرسال الإيصال'
