@@ -236,7 +236,14 @@ class IncrementalBackupTest(unittest.TestCase):
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 request_seen.append((self.path, self.headers.get("X-Backup-Token")))
-                if self.path.endswith("/manifest"):
+                if self.path == "/healthz":
+                    body = json.dumps({"offsite": {"ageHours": 2.5}}).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                elif self.path.endswith("/manifest"):
                     body = json.dumps(server_manifest).encode()
                     self.send_response(200)
                     self.send_header("Content-Type", "application/json")
@@ -296,13 +303,34 @@ class IncrementalBackupTest(unittest.TestCase):
             self.assertEqual(summary["deleted"], 0)
             with tarfile.open(summary["uploads_file"], "r:") as delta:
                 self.assertEqual(delta.getnames(), ["new.bin"])
-            expected_paths = ["/backup-pull/manifest", "/backup-pull/db", "/backup-pull/uploads"] * 2
+            expected_paths = ["/healthz", "/backup-pull/manifest", "/backup-pull/db", "/backup-pull/uploads"] * 2
             self.assertEqual([path for path, token in request_seen], expected_paths)
-            self.assertTrue(all(token == "test-backup-token" for _, token in request_seen))
+            self.assertEqual([token for path, token in request_seen if path != "/healthz"],
+                             ["test-backup-token"] * 6)
+            self.assertIn("بدء النسخة: ", full_result.stdout)
+            self.assertIn("آخر إيصال عمره 2.5 ساعة", full_result.stdout)
+            self.assertIn("بدء النسخة: ", result.stdout)
+            self.assertIn("آخر إيصال عمره 2.5 ساعة", result.stdout)
         finally:
             server.shutdown()
             server.server_close()
             thread.join(timeout=2)
+
+    def test_pull_script_logs_failure_before_exit(self):
+        repo = SCRIPT.parents[2]
+        script = repo / "docs" / "backup" / "pull-backup.sh"
+        with tempfile.TemporaryDirectory(prefix="wasla-backup-log-failure-") as output:
+            env = os.environ.copy()
+            for key in ("RAILWAY_TOKEN_FILE", "PREVIOUS_MANIFEST", "FULL_ARCHIVE", "DB_ONLY"):
+                env.pop(key, None)
+            env.update({"BASE": "http://127.0.0.1:1", "BACKUP_PULL_TOKEN": "test-backup-token",
+                        "OUT": output})
+            result = subprocess.run(["sh", str(script)], cwd=repo, env=env,
+                                    capture_output=True, text=True, timeout=15)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("بدء النسخة: ", result.stdout)
+        self.assertIn("النسخة فشلت: قراءة بيان الخادم — تعذّر إكمال الأمر (exit ", result.stderr)
+        self.assertIn("— مفيش إيصال اتسجل", result.stderr)
 
     def test_archive_paths_are_rejected(self):
         with self.assertRaises(ValueError):
